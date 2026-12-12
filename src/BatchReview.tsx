@@ -1,3 +1,4 @@
+import { useAccess } from './Access'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -37,7 +38,8 @@ function Confirm({
   review: boolean
   done: () => void
 }) {
-  const [user, who] = useState(review ? '' : actor)
+  const access = useAccess()
+  const [user, who] = useState(review && !access.team ? '' : actor)
   const [note, write] = useState('')
   const [exception, explain] = useState('')
   const [confirmed, ack] = useState(false)
@@ -113,6 +115,7 @@ function Confirm({
             maxLength={40}
             placeholder="填写真实姓名"
             value={user}
+            disabled={access.team}
             onChange={(e) => who(e.target.value)}
           />
         </label>
@@ -158,6 +161,7 @@ function Confirm({
 }
 
 export function Acceptance({ run, project, actor, update, message, edit, current, navigate }: Props) {
+  const access = useAccess()
   const [modal, open] = useState('')
   const pending = run.links.filter((l) => l.ticket.status !== '已关闭')
   const blocked = run.checks.some((c) => c.status === 'block')
@@ -175,8 +179,13 @@ export function Acceptance({ run, project, actor, update, message, edit, current
       <section>
         <div className="bw-actions">
           <h3>验收检查</h3>
-          {!run.reviewed && current && (
-            <button className="primary" disabled={blocked} onClick={() => open('review')}>
+          {access.can('accept') && !run.reviewed && current && (
+            <button
+              className="primary"
+              disabled={blocked || (access.team && actor === run.actor)}
+              title={access.team && actor === run.actor ? '请由另一位复核成员签收' : ''}
+              onClick={() => open('review')}
+            >
               <ClipboardCheck size={16} />
               复核签收
             </button>
@@ -229,7 +238,7 @@ export function Acceptance({ run, project, actor, update, message, edit, current
       <section>
         <div className="bw-actions">
           <h3>关联问题 · {pending.length} 项未关闭</h3>
-          {current && !run.reviewed && possible && (
+          {access.can('issue') && current && !run.reviewed && possible && (
             <button className="secondary" onClick={() => open('close')}>
               <CheckCheck size={15} />
               批量确认复测
@@ -260,7 +269,7 @@ export function Acceptance({ run, project, actor, update, message, edit, current
               {run.reviewed && l.ticket.note && <small>{l.ticket.note}</small>}
             </div>
             <Badge text={l.ticket.status} />
-            {!run.reviewed && (
+            {access.can('issue') && !run.reviewed && (
               <button className="link" onClick={() => edit(l.ticket)}>
                 处理
               </button>
@@ -299,7 +308,8 @@ export function ExportBundle({
   close: () => void
   done: () => void
 }) {
-  const [scope, set] = useState<'client' | 'internal'>('client')
+  const access = useAccess()
+  const [scope, set] = useState<'client' | 'internal'>(access.can('handover') ? 'client' : 'internal')
   const [confirmed, ack] = useState(false)
   const [note, write] = useState('')
   const [busy, wait] = useState(false)
@@ -362,11 +372,19 @@ export function ExportBundle({
         </div>
         {!run.reviewed && <small>当前报告会标明待复核，签收后请重新导出正式版本。</small>}
         <div className="bc-mode">
-          <button className={!internal ? 'active' : ''} onClick={() => set('client')}>
+          <button
+            disabled={!access.can('handover')}
+            className={!internal ? 'active' : ''}
+            onClick={() => set('client')}
+          >
             <ShieldCheck size={17} />
             客户摘要
           </button>
-          <button className={internal ? 'active' : ''} onClick={() => set('internal')}>
+          <button
+            disabled={!access.can('internal')}
+            className={internal ? 'active' : ''}
+            onClick={() => set('internal')}
+          >
             <LockKeyhole size={16} />
             内部底稿
           </button>
@@ -434,6 +452,7 @@ export function Basis({
   copy: () => void
   current: boolean
 }) {
+  const rights = useAccess()
   const cfg = run.config
   const pairs = [
     ...cfg.keys.map((p) => ['主键', p.left, p.right]),
@@ -452,7 +471,7 @@ export function Basis({
           <button className="secondary" onClick={close}>
             关闭
           </button>
-          <button className="primary" onClick={copy}>
+          <button className="primary" disabled={!rights.can('batch')} onClick={copy}>
             复用口径新建
             <ArrowRight size={15} />
           </button>

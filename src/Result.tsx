@@ -1,3 +1,4 @@
+import { useAccess } from './Access'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
   ArrowRight,
@@ -52,6 +53,7 @@ export function Result({
   reuse: (d: Details, k: Kind) => void
   createCase?: (task: Details, evidence: string) => void
 }) {
+  const access = useAccess()
   const [tab, setTab] = useState('执行结果')
   const [detail, setDetail] = useState<Details>()
   const [error, setError] = useState('')
@@ -168,13 +170,13 @@ export function Result({
                   <ArrowRight size={15} />
                 </button>
               )}
-              {waiting && k !== 'ssh' && (
+              {access.can('accept') && waiting && k !== 'ssh' && (
                 <button className="primary" disabled={busy} onClick={approve}>
                   <Check size={17} />
                   标记已复核
                 </button>
               )}
-              {waiting && k === 'ssh' && r?.canConfirm && (
+              {access.can('confirm') && waiting && k === 'ssh' && r?.canConfirm && (
                 <button className="primary" disabled={busy} onClick={() => setConfirming(true)}>
                   核对发布信息
                 </button>
@@ -527,7 +529,8 @@ const inputLabels: Record<string, string> = {
   rules: '检查规则',
   keys: '明细主键',
   dimensions: '汇总维度',
-  amount:'金额字段与单位',tolerance:'每组容差（元）',
+  amount: '金额字段与单位',
+  tolerance: '每组容差（元）',
   document: '监管发文',
   start: '开始日期',
   end: '结束日期',

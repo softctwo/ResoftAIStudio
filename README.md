@@ -1,8 +1,8 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.3 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
+RegPilot 0.4 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
 
-[交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
+[团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
 
 ![RegPilot 项目总览](docs/overview.png)
 
@@ -17,6 +17,8 @@ RegPilot 0.3 面向已有监管报送产品的实施团队。用一个项目串�
 - **ETL 开发**　标准工作簿采用八个页签，支持批量访谈 CSV、多取数场景、字段配置、SQL 预览、隔离造数和逐字段验证。
 - **数据验证**　按规则定位到异常记录。报表可配置不同的维度名、金额单位和容差。支持明细归因、合规及跨制度核对。
 - **问题台账**　自动保留检测证据，区分产品、数据、口径与实施问题，跟踪分派、期限、复测、结论并汇入周报和交付文档。
+- **团队交付**　按项目授予七种角色，支持共享内容双人复核、审批与操作记录。使用 ⌘ K 或 Ctrl K 搜字段、问题、任务和批次，从待办直接进入复核或回访。
+- **产品迭代**　同类问题并入现有需求，汇总项目覆盖、版本和回访。支持退回研发、多轮回访、验收与重新打开，导出 Excel 清单。
 - **内部复用**　经人工脱敏后发布解决方案、测试规则和产品需求。其他项目可引用固定版本并将规则直接带入测试。
 
 ![字段设计与取数场景](docs/mapping.png)
@@ -67,6 +69,8 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 | 请求 | 用途 |
 | --- | --- |
 | GET /api/health、GET /api/state?project=huadong | 探测服务，读取项目、任务、模型状态和输入模板 |
+| POST /api/session、POST /api/team、POST /api/worklist | 团队登录、成员授权、操作记录与项目待办 |
+| POST /api/knowledge、POST /api/collaboration | 版本引用、共享复核、研发排期、回访与导出 |
 | POST /api/projects、POST /api/convert | 新建项目，将 Office 材料转为文本 |
 | POST /api/batches/upload、POST /api/batches、POST /api/batches/export | 项目材料、批次执行与查询、复测、复核及分级交付包 |
 | POST /api/plan、POST /api/run | 提议执行计划，提交已检查的智能体和参数 |
@@ -76,8 +80,8 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 
 ### 运行边界
 
-- 单用户或同一受信团队试用。每个数据目录仅运行一个服务实例。项目按 ID 分开保存，共享服务令牌的用户可访问该实例所有项目。未实现逐用户权限、双人审批、防篡改审计、自动清理或数据库加密。
-- 桌面嵌入模式使用临时令牌。本地浏览器模式默认仅监听回环地址，未配置令牌时本机进程可调用 API。团队模式需在服务端设置随机 `RESOFT_TOKEN`，通过受信 HTTPS 网关访问，静态页面与 API 同源。Python 开发服务不直接暴露到公网。真实 SSH 发布仅限已核准的独立服务实例和受信操作人。
+- 每个数据目录仅运行一个服务实例。本机独立模式或使用单一共享令牌时，同一实例的全部项目均可访问。通过[团队初始化](docs/team.md)可启用个人身份与项目角色，复核知识和确认 SSH 发布要求另一位授权成员操作。尚无企业单点登录、防篡改审计、自动清理或数据库加密。
+- 桌面嵌入模式使用临时令牌。本地浏览器模式默认仅监听回环地址，未配置令牌时本机进程可调用 API。团队服务使用受信 HTTPS 网关，静态页面与 API 同源。Python 开发服务不直接暴露到公网。真实 SSH 发布仅限已核准的独立服务实例和受信操作人。
 - 服务端在 `.data/sandbox/` 保存 SQLite 任务、原始输入快照、成果和部署版本。可通过 `RESOFT_DATA_DIR` 覆盖。桌面默认使用 `~/Library/Application Support/RegPilot/sandbox/`。所有演练请使用合成或已获准的脱敏数据。
 - 本版采用受限工具、内存数据库、项目目录和嵌入页面隔离。服务端没有操作系统级多租户容器隔离。生产试点前需结合实际数据库方言、审批、权限、数据留存及密钥管理要求完成接入和验收。
 - SSH 适配对象为 Linux 上由用户级 systemd 管理的 JAR。已完成本地替身和接收端测试，未连接真实服务器。远程任务预检与发布分开，人工确认会重新核对授权、制品和配置摘要。
@@ -97,6 +101,7 @@ npm run server
 ```sh
 npm test
 npm run test:batch
+npm run test:team
 npm run test:volume
 npm run desktop:smoke
 npm run desktop:restart

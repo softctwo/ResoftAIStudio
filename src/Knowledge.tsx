@@ -11,6 +11,8 @@ import {
 } from 'lucide-react'
 import { Overlay, Filter, Spinner } from './common'
 import { DataGrid } from './DataGrid'
+import { Propose, ReviewQueue, Versions, collab, memberName } from './Sharing'
+import { useAccess } from './Access'
 import { formatTime, api, type Ticket, type State } from './domain'
 
 type Entry = {
@@ -35,7 +37,6 @@ type Entry = {
   history: { title: string; status: string; release: string; time: number }[]
 }
 export type Publish = Partial<Entry>
-const stages = ['待评估', '已排期', '研发中', '待验收', '已验收']
 const glossary = ['解决方案', '测试规则', '产品需求']
 const apiCall = (project: string, values: object) => api<Entry[]>('knowledge', { ...values, project })
 export function PublishForm({
@@ -46,9 +47,11 @@ export function PublishForm({
 }: {
   state: State
   item: Publish
-  saved: () => void
+  saved: (kind: string, notice: string) => void
   close: () => void
 }) {
+  const session = useAccess()
+  const [queued, queue] = useState(session.team)
   const [draft, set] = useState<Publish>({
     kind: '解决方案',
     title: '',
@@ -58,7 +61,26 @@ export function PublishForm({
     acceptance: '',
     release: '',
     rules: 'id,field,check,arg,message\nR01,account_id,required,,账号必填',
-    ...item,
+    ...Object.fromEntries(
+      (
+        [
+          'id',
+          'version',
+          'ticket',
+          'task',
+          'kind',
+          'title',
+          'context',
+          'area',
+          'solution',
+          'acceptance',
+          'rules',
+          'release',
+        ] as const
+      )
+        .filter((k) => item[k] !== undefined)
+        .map((k) => [k, item[k]]),
+    ),
     status: item.status || (item.kind === '产品需求' ? '待评估' : '已发布'),
   })
   const [ok, confirm] = useState(false)
@@ -93,8 +115,14 @@ export function PublishForm({
     try {
       wait(true)
       fail('')
-      await apiCall(state.project, { ...draft, op: 'publish', confirmed: ok })
-      saved()
+      if (queued)
+        await collab(state.project, 'submit', {
+          ...draft,
+          actor: session.name || memberName(),
+          confirmed: ok,
+        })
+      else await apiCall(state.project, { ...draft, op: 'publish', confirmed: ok })
+      saved(draft.kind || '', queued ? '已提交本项目复核，尚未共享' : '已发布至内部知识库')
     } catch (e) {
       fail((e as Error).message)
     } finally {
@@ -103,7 +131,7 @@ export function PublishForm({
   }
   return (
     <Overlay
-      title={draft.id ? '更新公司条目' : '发布至公司知识库'}
+      title={draft.id ? '更新公司条目' : product ? '登记产品需求' : '发布至公司知识库'}
       onClose={close}
       size="wide"
       footer={
@@ -111,8 +139,9 @@ export function PublishForm({
           <button className="secondary" onClick={close}>
             取消
           </button>
-          <button className="primary" disabled={!ok || busy} onClick={submit}>
-            {busy ? <Spinner /> : <BookOpenCheck size={16} />}确认发布
+          <button className="primary" disabled={!session.can('share') || !ok || busy} onClick={submit}>
+            {busy ? <Spinner /> : <BookOpenCheck size={16} />}
+            {queued ? '提交复核' : '确认发布'}
           </button>
         </>
       }
@@ -121,6 +150,15 @@ export function PublishForm({
         <ShieldCheck size={16} />
         在同一服务端的项目组之间共享下列内容。原任务和问题证据仅在来源项目内关联，请移除客户名称、真实字段样值和环境信息。
       </div>
+      <Propose
+        state={state}
+        draft={draft}
+        apply={(v) => {
+          set({ ...draft, ...v })
+          confirm(false)
+        }}
+        linked={() => saved('产品需求', '已关联现有需求，原始证据保留在本项目')}
+      />
       <div className="rp-half">
         <label className="field">
           <b>条目类型</b>
@@ -143,19 +181,7 @@ export function PublishForm({
         {input('area', '适用模块', '如 G01、客户信息、跨制度校验')}
       </div>
       {input('title', '标题', product ? '提炼可供研发评估的共性需求' : '用一句话概括适用的问题')}
-      {product && (
-        <div className="rp-half">
-          <label className="field">
-            <b>研发状态</b>
-            <select value={draft.status} onChange={(e) => set({ ...draft, status: e.target.value })}>
-              {stages.map((v) => (
-                <option key={v}>{v}</option>
-              ))}
-            </select>
-          </label>
-          {input('release', '目标版本', '如 2.1.0')}
-        </div>
-      )}
+      {product && <small>新需求进入待评估阶段，负责组、优先级、目标版本和回访在产品需求池维护。</small>}
       {input('context', product ? '业务背景与影响' : '适用场景', '描述脱敏后的业务条件、问题现象和影响面', 2)}
       {input('solution', product ? '需求描述' : '处理方法', '明确规则、边界与处理步骤', 3)}
       {draft.kind === '测试规则' && (
@@ -166,6 +192,12 @@ export function PublishForm({
         />
       )}
       {input('acceptance', '验收标准', '可重复的验证方法和期望结果', 2)}
+      {!session.team && (
+        <label className="mp-option">
+          <input type="checkbox" checked={queued} onChange={(e) => queue(e.target.checked)} />
+          先提交项目复核，由另一位成员确认后再共享
+        </label>
+      )}
       <label className="mp-option">
         <input type="checkbox" checked={ok} onChange={(e) => confirm(e.target.checked)} />
         我已检查并脱敏以上内容，可供其他项目组使用。
@@ -175,26 +207,29 @@ export function PublishForm({
   )
 }
 export function Library({
+  initial,
+  review,
   state,
   edit,
   open,
   source,
   apply,
-  product,
   message,
 }: {
   state: State
+  initial?: string
+  review?: string
   edit: (item: Publish) => void
   open: (id: string) => void
   source: (item: Ticket) => void
   apply: (rules: string) => void
-  product: boolean
   message: (s: string) => void
 }) {
   const [q, search] = useState('')
+  const session = useAccess()
   const [group, filter] = useState('')
   const [entries, set] = useState<Entry[]>()
-  const [id, choose] = useState('')
+  const [id, choose] = useState(initial || '')
   const [local, copy] = useState(false)
   const [error, fail] = useState('')
   const load = async (body = {}) => {
@@ -210,7 +245,6 @@ export function Library({
   }, [state.project])
   const list = (entries || []).filter(
     (r) =>
-      (product ? r.kind === '产品需求' : true) &&
       (!group || (group === '本项目已引用' ? r.adopted : group === r.kind || group === r.status)) &&
       [r.title, r.area, r.context, r.acceptance, r.solution, r.release]
         .join(' ')
@@ -231,23 +265,26 @@ export function Library({
     <div className="rp-library">
       <div className="rp-title">
         <div>
-          <h1>{product ? '产品需求池' : '公司知识库'}</h1>
-          <small>
-            {product
-              ? '按模块跟踪需求、目标版本和验收依据。'
-              : '共享已脱敏的实施经验和规则。项目引用保留版本快照。'}
-          </small>
+          <h1>公司知识库</h1>
+          <small>共享已脱敏的实施经验和规则。项目引用保留版本快照。</small>
         </div>
-        <button className="primary" onClick={() => edit({ kind: product ? '产品需求' : '解决方案' })}>
-          <Plus size={16} />
-          {product ? '登记需求' : '发布知识'}
-        </button>
+        <div className="rp-buttons">
+          <ReviewQueue initial={review} state={state} edit={edit} reload={() => void load()} />
+          <button
+            className="primary"
+            disabled={!session.can('share')}
+            onClick={() => edit({ kind: '解决方案' })}
+          >
+            <Plus size={16} />
+            发布知识
+          </button>
+        </div>
       </div>
       <div className="rp-bar">
         <Filter value={q} change={search} placeholder="搜索标题、模块、方案或版本" />
         <select value={group} onChange={(e) => filter(e.target.value)}>
-          <option value="">全部{product ? '进度' : '类型'}</option>
-          {(product ? stages : [...glossary, '本项目已引用']).map((v) => (
+          <option value="">全部类型</option>
+          {[...glossary, '本项目已引用'].map((v) => (
             <option key={v}>{v}</option>
           ))}
         </select>
@@ -262,12 +299,8 @@ export function Library({
       ) : !target ? (
         <div className="rp-none card">
           <BookMarked size={36} />
-          <h3>{q || group ? '没有符合条件的条目' : product ? '暂无已登记的研发需求' : '暂无已共享的知识'}</h3>
-          <p>
-            {product
-              ? '从问题台账选择「转为产品需求」，可关联问题证据。'
-              : '在问题台账沉淀解决方案，或在这里编写可复用的测试规则。'}
-          </p>
+          <h3>{q || group ? '没有符合条件的条目' : '暂无已共享的知识'}</h3>
+          <p>在问题台账沉淀解决方案，或在这里编写可复用的测试规则。</p>
         </div>
       ) : (
         <div className="rp-library-split card">
@@ -282,7 +315,7 @@ export function Library({
                 }}
               >
                 <small>
-                  {x.area}　·　{product ? x.status : x.kind}
+                  {x.area}　·　{x.kind}
                 </small>
                 <strong>{x.title}</strong>
                 <small>
@@ -295,19 +328,22 @@ export function Library({
           <article>
             <div className="rp-title">
               <h2>{view.title}</h2>
-              {target.own && (
-                <button className="secondary" onClick={() => edit(target)}>
-                  编辑条目
-                </button>
-              )}
+              {target.own &&
+                session.can('share') &&
+                (target.kind !== '产品需求' || target.status === '待评估') && (
+                  <button className="secondary" onClick={() => edit(target)}>
+                    编辑条目
+                  </button>
+                )}
             </div>
             <p className="sub">
               {view.area}　·　{view.kind}　·　{view.status}　{view.release}　·　{target.uses} 个项目引用
             </p>
             <div className="rp-buttons">
+              <Versions state={state} item={target} />
               <button
                 className="secondary"
-                disabled={target.adopted === target.version}
+                disabled={!session.can('share') || target.adopted === target.version}
                 onClick={async () => {
                   try {
                     set(await apiCall(state.project, { op: 'adopt', id: target.id, version: target.version }))

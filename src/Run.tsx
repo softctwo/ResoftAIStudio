@@ -1,3 +1,4 @@
+import { useAccess } from './Access'
 import { DataGrid, toCSV } from './DataGrid'
 import { isSheetField, getTask } from './domain'
 import { useState } from 'react'
@@ -52,6 +53,7 @@ export function Run({
   close: () => void
   submitted: (ids: string[]) => void
 }) {
+  const access = useAccess()
   const [jobs, setJobs] = useState(draft.jobs)
   const [index, setIndex] = useState(0)
   const [title, setTitle] = useState(draft.title)
@@ -163,7 +165,15 @@ export function Run({
           <button className="secondary" onClick={close}>
             取消
           </button>
-          <button className="primary" disabled={sending || reading} onClick={run}>
+          <button
+            className="primary"
+            disabled={
+              sending ||
+              reading ||
+              !access.can(jobs.some((j) => j.kind === 'deploy' || j.kind === 'ssh') ? 'deploy' : 'analysis')
+            }
+            onClick={run}
+          >
             {sending || reading ? (
               <Spinner />
             ) : kind === 'ssh' ? (

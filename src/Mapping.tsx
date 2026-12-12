@@ -1,3 +1,4 @@
+import { useAccess } from './Access'
 import { useEffect, useState, useMemo, useRef } from 'react'
 import {
   ArrowRight,
@@ -106,6 +107,7 @@ export function Mapping({
   request?: { files?: File[]; version?: number }
   consumed: () => void
 }) {
+  const access = useAccess()
   const project = state.project
   const [book, setBook] = useState<Book>(defaultBook)
   const [versions, setVersions] = useState<Version[]>([])
@@ -715,21 +717,29 @@ export function Mapping({
               e.target.value = ''
             }}
           />
-          <button className="secondary" onClick={() => fileRef.current?.click()}>
+          <button
+            className="secondary"
+            disabled={!access.can('mapping')}
+            onClick={() => fileRef.current?.click()}
+          >
             <FileUp size={16} />
             导入
           </button>
-          <button className="secondary" onClick={() => exportBook()}>
+          <button className="secondary" disabled={!access.can('internal')} onClick={() => exportBook()}>
             <Download size={16} />
             导出 Excel
           </button>
-          <button className="secondary" onClick={() => setDialog('保存版本')}>
+          <button
+            className="secondary"
+            disabled={!access.can('mapping')}
+            onClick={() => setDialog('保存版本')}
+          >
             <Save size={16} />
             保存版本
           </button>
           <button
             className="primary"
-            disabled={!eligible || !!integrity}
+            disabled={!access.can('analysis') || !eligible || !!integrity}
             onClick={() => setDialog('生成 ETL 并验证')}
           >
             <Play size={15} />

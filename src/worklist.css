@@ -1,0 +1,162 @@
+.overlay.wl {
+  width: min(765px, 95vw);
+}
+.wl .dialog-body {
+  padding: 16px 22px 12px;
+}
+.wl-input,
+.wl-groups,
+.wl-bottom,
+.wl-rows button,
+.wl-rows i {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.wl-input {
+  border: 1px solid #c4d5ed;
+  border-radius: 8px;
+  padding: 0 12px;
+  color: #62799c;
+}
+.wl-input:focus-within {
+  border-color: #598cf7;
+  box-shadow: 0 0 0 3px #1372ff0d;
+}
+.wl-input input {
+  height: 41px;
+  padding: 0;
+  outline: 0 !important;
+  box-shadow: none !important;
+  border: 0 !important;
+  flex: 1;
+  width: 10px;
+}
+.wl-input input::-webkit-search-cancel-button {
+  display: none;
+}
+.wl-groups {
+  padding: 11px 0;
+  gap: 5px;
+  overflow: auto;
+}
+.wl-groups button {
+  white-space: nowrap;
+  color: #536480;
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 13px;
+}
+.wl-groups button[aria-pressed='true'] {
+  background: #eaf1ff;
+  color: #115ae0;
+  font-weight: 600;
+}
+.wl-groups span {
+  font-size: 11px;
+  opacity: 0.8;
+}
+.wl-rows {
+  max-height: min(460px, 50vh);
+  overflow: auto;
+  border-block: 1px solid #e5ebf3;
+  padding: 5px 0;
+  min-height: 160px;
+}
+.wl-rows button {
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  gap: 13px;
+  border-radius: 7px;
+}
+.wl-rows button[data-selected='true'] {
+  background: #eff5ff;
+}
+.wl-rows button:hover {
+  background: #f4f7fb;
+}
+.wl-rows i {
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  background: #ecf2ff;
+  color: #225ccd;
+  border-radius: 9px;
+}
+.wl-rows .wl-case {
+  color: #b66122;
+  background: #fff4e5;
+}
+.wl-rows .wl-knowledge,
+.wl-rows .wl-field {
+  background: #e6f6f1;
+  color: #13725f;
+}
+.wl-rows .wl-product,
+.wl-rows .wl-agent {
+  color: #7056c3;
+  background: #f0ecfe;
+}
+.wl-rows div {
+  min-width: 35px;
+  flex: 1;
+}
+.wl-rows strong,
+.wl-rows small,
+.wl-bottom span:first-child {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.wl-rows strong {
+  font-size: 14px;
+  font-weight: 550;
+}
+.wl-rows small,
+.wl-bottom {
+  color: #6b7d98;
+  font-size: 12px;
+  margin-top: 4px;
+}
+.wl-rows span {
+  margin-left: auto;
+  text-align: right;
+  font-size: 13px;
+  color: #2c579b;
+}
+.wl-rows .wl-important {
+  color: #bd4f20;
+}
+.wl-rows button > svg {
+  color: #7a8ea8;
+}
+.wl-bottom {
+  justify-content: space-between;
+  padding-top: 9px;
+}
+.wl-bottom span:last-child {
+  white-space: nowrap;
+}
+.wl-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  color: #687b9c;
+  padding-top: 44px;
+}
+@media (max-width: 640px) {
+  .wl-bottom span:last-child,
+  .wl-rows button > svg,
+  .wl-rows span small {
+    display: none;
+  }
+  .wl .dialog-body {
+    padding: 13px;
+  }
+  .wl-rows button {
+    gap: 8px;
+    padding: 9px 5px;
+  }
+}

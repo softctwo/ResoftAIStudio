@@ -1,3 +1,4 @@
+import { useAccess } from './Access'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight,
@@ -119,6 +120,7 @@ function HistoryList({
 }
 
 function Materials({ project, close }: { project: string; close: () => void }) {
+  const access = useAccess()
   const [docs, set] = useState<Material[]>()
   const [q, search] = useState('')
   const [error, fail] = useState('')
@@ -174,7 +176,8 @@ function Materials({ project, close }: { project: string; close: () => void }) {
                 </small>
                 <code>{d.sha}</code>
               </div>
-              {!d.uses &&
+              {access.can('batch') &&
+                !d.uses &&
                 (pending !== d.id ? (
                   <button className="icon-btn" title="移除未使用材料" onClick={() => choose(d.id)}>
                     <Trash2 size={15} />
@@ -329,10 +332,11 @@ export function Batches(
   props: BatchesProps & { request?: Request; consumed: () => void; caseRefresh: number },
 ) {
   const { project, actor, message, refresh, request, consumed, caseRefresh } = props
+  const access = useAccess()
   const [items, index] = useState<BatchHead[]>()
   const [key, pick] = useState(request?.id || '')
   const [run, set] = useState<Batch>()
-  const [modal, open] = useState(request?.files ? 'new' : '')
+  const [modal, open] = useState(access.can('batch') && request?.files ? 'new' : '')
   const [files, initial] = useState(request?.files)
   const [focus, select] = useState<Focus>({ view: 'results' })
   const [reload, bump] = useState(0)
@@ -442,7 +446,7 @@ export function Batches(
               批次记录
             </button>
           )}
-          <button className="primary" onClick={() => open('new')}>
+          <button className="primary" disabled={!access.can('batch')} onClick={() => open('new')}>
             <Plus size={16} />
             新建批次
           </button>
@@ -462,7 +466,10 @@ export function Batches(
           读取批次…
         </div>
       )}
-      {items?.length === 0 && (
+      {items?.length === 0 && !access.can('batch') && (
+        <div className="card bc-empty-cell">当前项目尚无核对批次，请由实施或测试人员导入材料。</div>
+      )}
+      {items?.length === 0 && access.can('batch') && (
         <Start
           open={() => open('new')}
           demo={project === 'huadong'}
@@ -485,24 +492,24 @@ export function Batches(
                 {!current && <Badge text="历史版本" />}
               </div>
               <div className="rp-buttons">
-                {ready && current && run.demo > 0 && run.demo < 3 && (
+                {access.can('batch') && ready && current && run.demo > 0 && run.demo < 3 && (
                   <button className="link" disabled={busy} onClick={() => act('exercise')}>
                     {busy ? <Spinner /> : <RefreshCw size={14} />}演练复测 V{run.demo + 1}
                   </button>
                 )}
-                {ready && current && (
+                {access.can('batch') && ready && current && (
                   <button className="secondary" onClick={() => open('retest')}>
                     <Upload size={15} />
                     导入复测
                   </button>
                 )}
-                {ready && (
+                {(access.can('internal') || access.can('handover')) && ready && (
                   <button className="secondary" onClick={() => open('export')}>
                     <Download size={15} />
                     导出交付包
                   </button>
                 )}
-                {!ready && !running(run) && (
+                {access.can('batch') && !ready && !running(run) && (
                   <button className="secondary" onClick={() => open('copy')}>
                     <Copy size={15} />
                     调整后重试
@@ -535,7 +542,7 @@ export function Batches(
                   </small>
                   <button
                     className="secondary"
-                    disabled={busy || run.state === 'stopping'}
+                    disabled={!access.can('batch') || busy || run.state === 'stopping'}
                     onClick={() => act('stop')}
                   >
                     停止核对

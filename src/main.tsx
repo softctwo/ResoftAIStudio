@@ -5,6 +5,10 @@ import { CaseDesk, CaseForm } from './Cases'
 import { PublishForm, Library, type Publish } from './Knowledge'
 import { Assets } from './Assets'
 import { Batches } from './Batches'
+import { Worklist, useBadge, type Target } from './Worklist'
+import { Team, TeamLogin, logout } from './Team'
+import { AccessContext } from './Access'
+import { ProductDesk } from './ProductDesk'
 import type { Ticket, Values, Job } from './domain'
 import { CircleAlert, LibraryBig, ListTodo } from 'lucide-react'
 import { createRoot } from 'react-dom/client'
@@ -20,7 +24,6 @@ import {
   CircleCheck,
   ClipboardList,
   CodeXml,
-  FileText,
   FlaskConical,
   Folder,
   FolderClosed,
@@ -36,6 +39,7 @@ import {
   Settings,
   ShieldCheck,
   Sparkles,
+  UsersRound,
   X,
 } from 'lucide-react'
 import {
@@ -59,7 +63,7 @@ import {
   type State,
   type Task,
 } from './domain'
-import { Empty, Filter, Grid, GroupList, Overlay, Spinner, Status, TaskTable } from './common'
+import { Empty, Filter, Grid, GroupList, Overlay, Spinner, TaskTable } from './common'
 import { bindInputs, Run } from './Run'
 import { Result } from './Result'
 import './style.css'
@@ -87,10 +91,12 @@ const pages = [
   '产品需求池',
 ]
 navIcons.push(CircleAlert, LibraryBig, ListTodo, GitCompareArrows)
+navIcons.push(UsersRound)
 const includes = (q: string, ...fields: string[]) =>
   fields.join(' ').toLowerCase().includes(q.trim().toLowerCase())
 function App() {
   const [state, setState] = useState<State>()
+  const [login, lock] = useState(false)
   const [ticket, setTicket] = useState<Partial<Ticket>>({})
   const [publication, publish] = useState<Publish>({})
   const [libraryRevision, bump] = useState(0)
@@ -103,6 +109,8 @@ function App() {
   const [collapsed, setCollapsed] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
   const [modal, setModal] = useState('')
+  const [focus, locate] = useState<Target>()
+  const badge = useBadge(state, page, modal, login)
   const [popup, setPopup] = useState('')
   const [prompt, setPrompt] = useState('')
   const [files, setFiles] = useState<Attach[]>([])
@@ -151,6 +159,7 @@ function App() {
     setEditedModel(modelOn)
   }
   function goto(key: string) {
+    locate(undefined)
     if (planning) {
       planRequest.current++
       setPlanning(false)
@@ -168,6 +177,7 @@ function App() {
       const result = await api<State>('state?project=' + encodeURIComponent(id))
       if (token !== req.current) return
       localStorage.setItem('project', result.project)
+      if (result.session?.team && result.session.name) setName(result.session.name)
       setState(result)
       setError('')
     } catch (e) {
@@ -182,7 +192,10 @@ function App() {
     setState((s) => (s && s.project === project ? { ...s, tasks, ...issueState } : s))
   }
   useEffect(() => {
+    const expire = () => lock(true)
+    window.addEventListener('regpilot-login', expire)
     void load(project)
+    return () => window.removeEventListener('regpilot-login', expire)
   }, [])
   useEffect(() => {
     if (!running) return
@@ -370,6 +383,7 @@ function App() {
       message((e as Error).message)
     }
   }
+  if (login) return <TeamLogin />
   if (!state)
     return (
       <div className="loading initial">
@@ -389,7 +403,6 @@ function App() {
       </div>
     )
   const current = state.projects.find((p) => p.id === project)!
-  const queue = state.tasks.filter((t) => t.status === 'waiting' || t.status === 'failed')
   const scoped = groups[page] || kinds
   const rows = state.tasks.filter(
     (t) =>
@@ -451,589 +464,619 @@ function App() {
     })
     .filter(({ t, file }) => includes(query, file, t.title, t.agent))
   const foundAgents = kinds.filter((k) => includes(search, agents[k][0], agents[k][1]))
-  const foundTasks = (modal === '搜索' ? state.tasks : queue).filter((t) =>
-    includes(search, t.title, t.agent, t.filename),
-  )
+  async function locateTarget(item: Target) {
+    if (item.kind === 'task') return open(item.id)
+    if (item.kind === 'agent') return choose(item.id as Kind)
+    if (item.kind === 'case') {
+      const data = await api<Ticket>('case-detail', { project, id: item.id })
+      edit(data)
+      return
+    }
+    if (item.kind === 'batch') {
+      sendBatch({ id: item.id })
+      return goto('交付批次')
+    }
+    goto(item.kind === 'field' ? '项目资产' : item.kind === 'product' ? '产品需求池' : '公司知识库')
+    bump((v) => v + 1)
+    locate(item)
+  }
   return (
-    <div className={'shell ' + (collapsed ? 'collapsed ' : '') + (mobileNav ? 'mobile-nav' : '')}>
-      {mobileNav && (
-        <button className="mobile-cover" onClick={() => setMobileNav(false)} aria-label="关闭导航" />
-      )}
-      <aside>
-        <button className="brand" onClick={() => goto('工作台')}>
-          <img src="/mark.svg" alt="" />
-          <span>RegPilot</span>
-        </button>
-        <button className="primary new-task" title="新建任务" onClick={() => show('新建任务')}>
-          <Plus size={20} />
-          <span>新建任务</span>
-        </button>
-        <nav>
-          {nav('工作台', 0)}
-          {nav('交付批次', 13)}
-          {nav('任务中心', 1)}
-          {nav('项目资产', 2)}
-          {nav('问题台账', 10)}
-          <div className="nav-divider">
-            <span>实施空间</span>
-            <i />
-          </div>
-          {pages.slice(3, 10).map((p, i) => nav(p, i + 3))}
-          <div className="nav-divider">
-            <span>组织协作</span>
-            <i />
-          </div>
-          {nav('公司知识库', 11)}
-          {nav('产品需求池', 12)}
-        </nav>
-        <div className="bottom-nav">
-          <button
-            className="nav-item"
-            title="服务端沙箱"
-            onClick={() => {
-              show('服务端沙箱')
-              void load(project)
-            }}
-          >
-            <i className="online" />
-            <span>服务端沙箱</span>
+    <AccessContext.Provider value={state.session || { team: false }}>
+      <div className={'shell ' + (collapsed ? 'collapsed ' : '') + (mobileNav ? 'mobile-nav' : '')}>
+        {mobileNav && (
+          <button className="mobile-cover" onClick={() => setMobileNav(false)} aria-label="关闭导航" />
+        )}
+        <aside>
+          <button className="brand" onClick={() => goto('工作台')}>
+            <img src="/mark.svg" alt="" />
+            <span>RegPilot</span>
           </button>
-          <button className="nav-item" title="系统设置" onClick={() => show('系统设置')}>
-            <Settings size={19} />
-            <span>系统设置</span>
+          <button className="primary new-task" title="新建任务" onClick={() => show('新建任务')}>
+            <Plus size={20} />
+            <span>新建任务</span>
           </button>
-        </div>
-      </aside>
-      <div className="workspace">
-        <header className="topbar">
-          <button
-            aria-label="切换导航"
-            className="icon-btn menu-btn"
-            onClick={() => (window.innerWidth < 901 ? setMobileNav(!mobileNav) : setCollapsed(!collapsed))}
-          >
-            <Menu size={22} />
-          </button>
-          <i className="sep" />
-          <div className="has-pop project">
-            <button className="project-switch" onClick={() => toggle('project')}>
-              <FolderClosed size={20} />
-              <span>{current.name}</span>
-              <ChevronDown size={16} />
+          <nav>
+            {nav('工作台', 0)}
+            {nav('交付批次', 13)}
+            {nav('任务中心', 1)}
+            {nav('项目资产', 2)}
+            {nav('问题台账', 10)}
+            <div className="nav-divider">
+              <span>实施空间</span>
+              <i />
+            </div>
+            {pages.slice(3, 10).map((p, i) => nav(p, i + 3))}
+            <div className="nav-divider">
+              <span>组织协作</span>
+              <i />
+            </div>
+            {nav('公司知识库', 11)}
+            {nav('产品需求池', 12)}
+            {nav('团队与审计', 14)}
+          </nav>
+          <div className="bottom-nav">
+            <button
+              className="nav-item"
+              title="服务端沙箱"
+              onClick={() => {
+                show('服务端沙箱')
+                void load(project)
+              }}
+            >
+              <i className="online" />
+              <span>服务端沙箱</span>
             </button>
-            {popup === 'project' && (
-              <div className="popup project-pop">
-                <small>切换项目</small>
-                {state.projects.map((p) => (
-                  <button key={p.id} onClick={() => switchProject(p.id)}>
-                    {p.name}
-                    {project === p.id && <Check size={16} />}
-                  </button>
-                ))}
-                <button className="link" onClick={() => show('新建项目')}>
-                  <Plus size={16} />
-                  新建项目
+            <button className="nav-item" title="系统设置" onClick={() => show('系统设置')}>
+              <Settings size={19} />
+              <span>系统设置</span>
+            </button>
+          </div>
+        </aside>
+        <div className="workspace">
+          <header className="topbar">
+            <button
+              aria-label="切换导航"
+              className="icon-btn menu-btn"
+              onClick={() => (window.innerWidth < 901 ? setMobileNav(!mobileNav) : setCollapsed(!collapsed))}
+            >
+              <Menu size={22} />
+            </button>
+            <i className="sep" />
+            <div className="has-pop project">
+              <button className="project-switch" onClick={() => toggle('project')}>
+                <FolderClosed size={20} />
+                <span>{current.name}</span>
+                <ChevronDown size={16} />
+              </button>
+              {popup === 'project' && (
+                <div className="popup project-pop">
+                  <small>切换项目</small>
+                  {state.projects.map((p) => (
+                    <button key={p.id} onClick={() => switchProject(p.id)}>
+                      {p.name}
+                      {project === p.id && <Check size={16} />}
+                    </button>
+                  ))}
+                  {(!state.session?.team || state.session.admin) && (
+                    <button className="link" onClick={() => show('新建项目')}>
+                      <Plus size={16} />
+                      新建项目
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+            <button className="search-btn" onClick={() => show('搜索')} aria-label="搜索项目与知识">
+              <Search size={18} />
+              <span>搜索项目与知识</span>
+              <kbd>⌘ K</kbd>
+            </button>
+            <button aria-label="通知中心" className="icon-btn bell" onClick={() => show('通知中心')}>
+              <Bell size={21} />
+              {badge && <i />}
+            </button>
+            <i className="sep" />
+            <button className="profile" onClick={() => show('系统设置')}>
+              <span>{name.charAt(0)}</span>
+              <strong>{name}</strong>
+            </button>
+          </header>
+          <main key={project}>
+            {error && !modal && (
+              <div className="form-error">
+                {error}
+                <button className="link" onClick={() => load(project)}>
+                  重新连接
                 </button>
               </div>
             )}
-          </div>
-          <button className="search-btn" onClick={() => show('搜索')} aria-label="搜索任务、文件">
-            <Search size={18} />
-            <span>搜索任务、文件</span>
-            <kbd>⌘ K</kbd>
-          </button>
-          <button aria-label="通知中心" className="icon-btn bell" onClick={() => show('通知中心')}>
-            <Bell size={21} />
-            {queue.length > 0 && <i />}
-          </button>
-          <i className="sep" />
-          <button className="profile" onClick={() => show('系统设置')}>
-            <span>{name.charAt(0)}</span>
-            <strong>{name}</strong>
-          </button>
-        </header>
-        <main key={project}>
-          {error && !modal && (
-            <div className="form-error">
-              {error}
-              <button className="link" onClick={() => load(project)}>
-                重新连接
-              </button>
-            </div>
-          )}
-          {mappingMounted && (
-            <div hidden={page !== 'ETL 开发'}>
-              <Mapping
-                analyze={(mapping, dictionary) =>
-                  flow(['metadata'], '工作簿字段影响分析', { mapping, dictionary })
-                }
-                state={state}
-                model={model}
-                message={message}
-                submit={launch}
-                changed={setDirty}
-                request={request}
-                consumed={() => sendMapping(undefined)}
-              />
-            </div>
-          )}
-          {page === '工作台' ? (
-            <Overview {...projectProps} edit={edit} outputs={outputs.length}>
-              <section className="hero">
-                <div className="art" />
-                <div className="hero-inner">
-                  <h2>
-                    <Sparkles size={19} /> AI 实施助手
-                  </h2>
-                  <p>{model ? '本地模型 · ' + state.model.model : '内置调度 · 13 个智能体'}</p>
-                  <div className="prompt">
-                    {files.length > 0 && (
-                      <div className="chips">
-                        {files.map((f, i) => (
-                          <button
-                            key={i}
-                            disabled={planning || reading}
-                            onClick={() => setFiles(files.filter((_, y) => y !== i))}
-                          >
-                            {f.name}
-                            <X size={13} />
-                          </button>
-                        ))}
-                      </div>
-                    )}
-                    <textarea
-                      ref={promptRef}
-                      maxLength={1800}
-                      disabled={planning || reading}
-                      placeholder={
-                        reading
-                          ? '正在读取附件…'
-                          : planning
-                            ? '正在分析任务，编排智能体…'
-                            : '描述任务，或输入 / 选择智能体…'
-                      }
-                      value={prompt}
-                      onChange={(e) => {
-                        if (e.target.value === '/') show('选择智能体')
-                        else setPrompt(e.target.value)
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                          e.preventDefault()
-                          void send()
-                        }
-                      }}
-                    />
-                    <div className="prompt-actions">
-                      <label
-                        className="upload"
-                        title="支持 DOCX、XLSX、CSV、TXT 和 Markdown，办公文件将交由服务端沙箱解析"
-                      >
-                        <Paperclip size={18} />
-                        添加附件
-                        <input
-                          type="file"
-                          multiple
-                          disabled={planning || reading}
-                          accept={inputTypes}
-                          onChange={async (e) => {
-                            const added = Array.from(e.target.files || [])
-                            if (
-                              added.length &&
-                              (agent === 'etl' ||
-                                added.some((f) => /mapping|字段映射|映射设计/i.test(f.name))) &&
-                              added.every((f) => /\.(xlsx|csv)$/i.test(f.name))
-                            ) {
-                              e.target.value = ''
-                              sendMapping({ files: added })
-                              goto('ETL 开发')
-                              return
-                            }
-                            if (
-                              added.length > 0 &&
-                              added.length <= 2 &&
-                              added.every((f) => /\.(xlsx|csv|tsv|txt)$/i.test(f.name)) &&
-                              (added.some((f) => f.size > (/\.xlsx$/i.test(f.name) ? 2097152 : 600000)) ||
-                                (added.length === 2 && /交付批次|复测|历史报送核对/.test(prompt)))
-                            ) {
-                              e.target.value = ''
-                              sendBatch({ files: added })
-                              goto('交付批次')
-                              return
-                            }
-                            e.target.value = ''
-                            if (added.length + files.length > 4) return message('最多可添加 4 份材料')
-                            const turn = planRequest.current
-                            setReading(true)
-                            try {
-                              const loaded = await Promise.all(added.map(readFile))
-                              if (turn === planRequest.current) setFiles([...files, ...loaded])
-                            } catch (err) {
-                              message((err as Error).message)
-                            } finally {
-                              setReading(false)
-                            }
-                          }}
-                        />
-                      </label>
-                      <i className="sep" />
-                      <button disabled={planning || reading} onClick={() => show('选择智能体')}>
-                        <Sparkles size={19} />
-                        {agent ? agents[agent][0] : '智能调度'}
-                        <ChevronDown size={15} />
-                      </button>
-                      <button
-                        className="primary send"
-                        aria-label="发送任务"
+            {mappingMounted && (
+              <div hidden={page !== 'ETL 开发'}>
+                <Mapping
+                  analyze={(mapping, dictionary) =>
+                    flow(['metadata'], '工作簿字段影响分析', { mapping, dictionary })
+                  }
+                  state={state}
+                  model={model}
+                  message={message}
+                  submit={launch}
+                  changed={setDirty}
+                  request={request}
+                  consumed={() => sendMapping(undefined)}
+                />
+              </div>
+            )}
+            {page === '工作台' ? (
+              <Overview {...projectProps} edit={edit} outputs={outputs.length}>
+                <section className="hero">
+                  <div className="art" />
+                  <div className="hero-inner">
+                    <h2>
+                      <Sparkles size={19} /> AI 实施助手
+                    </h2>
+                    <p>{model ? '本地模型 · ' + state.model.model : '内置调度 · 13 个智能体'}</p>
+                    <div className="prompt">
+                      {files.length > 0 && (
+                        <div className="chips">
+                          {files.map((f, i) => (
+                            <button
+                              key={i}
+                              disabled={planning || reading}
+                              onClick={() => setFiles(files.filter((_, y) => y !== i))}
+                            >
+                              {f.name}
+                              <X size={13} />
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                      <textarea
+                        ref={promptRef}
+                        maxLength={1800}
                         disabled={planning || reading}
-                        onClick={send}
-                      >
-                        {planning ? <Spinner /> : <ArrowUp size={23} />}
-                      </button>
+                        placeholder={
+                          reading
+                            ? '正在读取附件…'
+                            : planning
+                              ? '正在分析任务，编排智能体…'
+                              : '描述任务，或输入 / 选择智能体…'
+                        }
+                        value={prompt}
+                        onChange={(e) => {
+                          if (e.target.value === '/') show('选择智能体')
+                          else setPrompt(e.target.value)
+                        }}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                            e.preventDefault()
+                            void send()
+                          }
+                        }}
+                      />
+                      <div className="prompt-actions">
+                        <label
+                          className="upload"
+                          title="支持 DOCX、XLSX、CSV、TXT 和 Markdown，办公文件将交由服务端沙箱解析"
+                        >
+                          <Paperclip size={18} />
+                          添加附件
+                          <input
+                            type="file"
+                            multiple
+                            disabled={planning || reading}
+                            accept={inputTypes}
+                            onChange={async (e) => {
+                              const added = Array.from(e.target.files || [])
+                              if (
+                                added.length &&
+                                (agent === 'etl' ||
+                                  added.some((f) => /mapping|字段映射|映射设计/i.test(f.name))) &&
+                                added.every((f) => /\.(xlsx|csv)$/i.test(f.name))
+                              ) {
+                                e.target.value = ''
+                                sendMapping({ files: added })
+                                goto('ETL 开发')
+                                return
+                              }
+                              if (
+                                added.length > 0 &&
+                                added.length <= 2 &&
+                                added.every((f) => /\.(xlsx|csv|tsv|txt)$/i.test(f.name)) &&
+                                (added.some((f) => f.size > (/\.xlsx$/i.test(f.name) ? 2097152 : 600000)) ||
+                                  (added.length === 2 && /交付批次|复测|历史报送核对/.test(prompt)))
+                              ) {
+                                e.target.value = ''
+                                sendBatch({ files: added })
+                                goto('交付批次')
+                                return
+                              }
+                              e.target.value = ''
+                              if (added.length + files.length > 4) return message('最多可添加 4 份材料')
+                              const turn = planRequest.current
+                              setReading(true)
+                              try {
+                                const loaded = await Promise.all(added.map(readFile))
+                                if (turn === planRequest.current) setFiles([...files, ...loaded])
+                              } catch (err) {
+                                message((err as Error).message)
+                              } finally {
+                                setReading(false)
+                              }
+                            }}
+                          />
+                        </label>
+                        <i className="sep" />
+                        <button disabled={planning || reading} onClick={() => show('选择智能体')}>
+                          <Sparkles size={19} />
+                          {agent ? agents[agent][0] : '智能调度'}
+                          <ChevronDown size={15} />
+                        </button>
+                        <button
+                          className="primary send"
+                          aria-label="发送任务"
+                          disabled={planning || reading}
+                          onClick={send}
+                        >
+                          {planning ? <Spinner /> : <ArrowUp size={23} />}
+                        </button>
+                      </div>
                     </div>
                   </div>
-                </div>
-              </section>
-            </Overview>
-          ) : page === '交付批次' ? (
-            <Batches
-              project={project}
-              actor={name}
-              message={message}
-              edit={edit}
-              refresh={refresh}
-              model={model}
-              request={batchRequest}
-              consumed={() => sendBatch(undefined)}
-              caseRefresh={caseRefresh}
-            />
-          ) : page === 'ETL 开发' ? null : page === '项目资产' ? (
-            <Assets
-              state={state}
-              open={open}
-              workbook={(version) => {
-                sendMapping({ version })
-                goto('ETL 开发')
-              }}
-              reuse={repeat}
-              share={(task) => share({ task })}
-            />
-          ) : page === '问题台账' ? (
-            <CaseDesk
-              batch={(id) => {
-                sendBatch({ id })
-                goto('交付批次')
-              }}
-              state={state}
-              open={open}
-              edit={edit}
-              reuse={repeat}
-              share={(t, kind) => share({ ticket: t.id, task: t.task, kind })}
-            />
-          ) : ['公司知识库', '产品需求池'].includes(page) ? (
-            <Library
-              key={page + libraryRevision}
-              state={state}
-              product={page === '产品需求池'}
-              message={message}
-              edit={share}
-              open={open}
-              source={edit}
-              apply={(rules) => flow(['test'], '复用公司测试规则', { rules })}
-            />
-          ) : page === '全部智能体' ? (
-            <>
-              <div className="rp-title">
-                <h1>全部智能体</h1>
-              </div>
-              {Object.entries(groups).map(([group, list]) => (
-                <section className="agent-section" key={group}>
-                  <h3>{group}</h3>
-                  <Grid list={list} choose={choose} />
                 </section>
-              ))}
-            </>
-          ) : page === '任务中心' ? (
-            <>
-              <div className="rp-title">
-                <h1>任务中心</h1>
-                <button className="primary" onClick={() => show('新建任务')}>
-                  <Plus size={16} />
-                  新建任务
-                </button>
-              </div>
-              <div className="rp-bar">
-                {filterTasks}
-                <small>共 {rows.length} 项任务</small>
-              </div>
-              {table(false)}
-            </>
-          ) : (
-            <ModuleDesk key={page} {...projectProps} page={page} more={more} />
-          )}
-        </main>
-      </div>
-      {modal === '问题详情' && (
-        <CaseForm
-          state={state}
-          item={ticket}
-          actor={name}
-          close={close}
-          open={open}
-          saved={() => {
-            close()
-            void refresh()
-            updatedIssue((n) => n + 1)
-            message('问题已保存')
-          }}
-        />
-      )}
-      {modal === '发布知识' && (
-        <PublishForm
-          state={state}
-          item={publication}
-          close={close}
-          saved={() => {
-            bump((x) => x + 1)
-            goto(publication.kind === '产品需求' ? '产品需求池' : '公司知识库')
-            message('已发布至内部知识库')
-          }}
-        />
-      )}
-      {modal === '执行' && draft && (
-        <Run
-          key={draft.jobs.map((j) => j.kind).join()}
-          state={state}
-          model={model}
-          draft={draft}
-          close={close}
-          submitted={async (ids) => {
-            resetPrompt()
-            await refresh()
-              .then(() => open(ids[0]))
-              .catch(() => {
-                close()
-                message('已提交，请在任务中心检查状态')
-              })
-          }}
-        />
-      )}
-      {modal === '详情' && (
-        <Result
-          key={selected}
-          selected={selected}
-          tasks={state.tasks}
-          select={open}
-          close={close}
-          refresh={refresh}
-          reuse={reuse}
-          createCase={(d, evidence) =>
-            edit({ task: d.id, title: d.title.slice(0, 120), evidence: evidence.slice(0, 4000) })
-          }
-        />
-      )}
-      {['新建任务', '选择智能体', '搜索', '通知中心'].includes(modal) && (
-        <Overlay title={modal} onClose={close}>
-          {modal !== '通知中心' && (
-            <Filter
-              value={search}
-              change={setSearch}
-              placeholder={modal === '搜索' ? '搜索任务、文件、智能体' : '搜索智能体'}
-            />
-          )}
-          {modal === '选择智能体' && (
-            <button
-              className="auto-choose"
-              onClick={() => {
-                setAgent(undefined)
-                close()
-                promptRef.current?.focus()
-              }}
-            >
-              <Sparkles size={18} />
-              智能调度{!agent && <Check size={17} />}
-            </button>
-          )}
-          {modal === '新建任务' && (
-            <button
-              className="auto-choose"
-              onClick={() => {
-                goto('工作台')
-                resetPrompt()
-                requestAnimationFrame(() => promptRef.current?.focus())
-              }}
-            >
-              <Sparkles size={18} />
-              用自然语言描述任务
-              <ArrowRight size={16} />
-            </button>
-          )}
-          {(modal === '搜索' || modal === '通知中心') && (
-            <div className="choice-list">
-              <h3>{modal === '搜索' ? '任务与文件' : '待处理任务'}</h3>
-              {foundTasks.map((t) => (
-                <button key={t.id} onClick={() => open(t.id)}>
-                  <FileText size={18} />
-                  <div>
-                    <strong>{t.title}</strong>
-                    <small>{t.filename || t.summary}</small>
-                  </div>
-                  <Status value={t.status} />
-                </button>
-              ))}
-              {!foundTasks.length && (
-                <Empty>{modal === '通知中心' ? '没有待处理的任务' : '没有匹配的任务或文件'}</Empty>
-              )}
-            </div>
-          )}
-          {modal !== '通知中心' && (
-            <>
-              {modal === '搜索' && <h3>场景智能体</h3>}
-              {!foundAgents.length && <Empty>没有匹配的智能体</Empty>}
-              <GroupList
-                list={foundAgents}
-                choose={(k) => {
-                  if (modal === '选择智能体') {
-                    setAgent(k)
-                    close()
-                    promptRef.current?.focus()
-                  } else choose(k)
+              </Overview>
+            ) : page === '团队与审计' ? (
+              <Team state={state} message={message} />
+            ) : page === '交付批次' ? (
+              <Batches
+                project={project}
+                actor={name}
+                message={message}
+                edit={edit}
+                refresh={refresh}
+                model={model}
+                request={batchRequest}
+                consumed={() => sendBatch(undefined)}
+                caseRefresh={caseRefresh}
+              />
+            ) : page === 'ETL 开发' ? null : page === '项目资产' ? (
+              <Assets
+                key={libraryRevision}
+                focus={focus?.kind === 'field' ? focus : undefined}
+                state={state}
+                open={open}
+                workbook={(version) => {
+                  sendMapping({ version })
+                  goto('ETL 开发')
+                }}
+                reuse={repeat}
+                share={(task) => share({ task })}
+              />
+            ) : page === '问题台账' ? (
+              <CaseDesk
+                batch={(id) => {
+                  sendBatch({ id })
+                  goto('交付批次')
+                }}
+                state={state}
+                open={open}
+                edit={edit}
+                reuse={repeat}
+                share={(t, kind) => share({ ticket: t.id, task: t.task, kind })}
+              />
+            ) : page === '产品需求池' ? (
+              <ProductDesk
+                key={page + libraryRevision}
+                initial={focus?.kind === 'product' ? focus.id : ''}
+                state={state}
+                message={message}
+                edit={share}
+                source={edit}
+                open={open}
+                cases={() => goto('问题台账')}
+                batch={(id) => {
+                  sendBatch({ id })
+                  goto('交付批次')
                 }}
               />
-            </>
-          )}
-        </Overlay>
-      )}
-      {modal === '新建项目' && (
-        <Overlay
-          title="新建项目"
-          onClose={close}
-          footer={
-            <button form="project" className="primary">
-              创建项目
-            </button>
-          }
-        >
-          <form
-            id="project"
-            onSubmit={async (e) => {
-              e.preventDefault()
-              try {
-                const { id } = await api<{ id: string }>('projects', { name: projectName })
-                await switchProject(id)
-              } catch (err) {
-                setError((err as Error).message)
-              }
-            }}
-          >
-            <label className="field">
-              <strong>项目名称</strong>
-              <input
-                autoFocus
-                required
-                value={projectName}
-                onChange={(e) => setProjectName(e.target.value)}
-                placeholder="输入银行与项目名称"
-                maxLength={50}
+            ) : page === '公司知识库' ? (
+              <Library
+                initial={focus?.kind === 'knowledge' ? focus.id : ''}
+                review={focus?.kind === 'review' ? focus.id : ''}
+                key={page + libraryRevision}
+                state={state}
+                message={message}
+                edit={share}
+                open={open}
+                source={edit}
+                apply={(rules) => flow(['test'], '复用公司测试规则', { rules })}
               />
-            </label>
-            <p className="sub">项目分别保存任务、成果文件和沙箱应用版本。</p>
-            {error && <div className="form-error">{error}</div>}
-          </form>
-        </Overlay>
-      )}
-      {modal === '系统设置' && (
-        <Overlay
-          title={modal}
-          onClose={close}
-          footer={
-            <button
-              className="primary"
-              disabled={!editedName.trim()}
-              onClick={() => {
-                setModelOn(editedModel)
-                localStorage.setItem('model', editedModel ? 'on' : 'off')
-                setName(editedName.trim())
-                localStorage.setItem('displayName', editedName.trim())
-                close()
-                message('已保存设置')
+            ) : page === '全部智能体' ? (
+              <>
+                <div className="rp-title">
+                  <h1>全部智能体</h1>
+                </div>
+                {Object.entries(groups).map(([group, list]) => (
+                  <section className="agent-section" key={group}>
+                    <h3>{group}</h3>
+                    <Grid list={list} choose={choose} />
+                  </section>
+                ))}
+              </>
+            ) : page === '任务中心' ? (
+              <>
+                <div className="rp-title">
+                  <h1>任务中心</h1>
+                  <button className="primary" onClick={() => show('新建任务')}>
+                    <Plus size={16} />
+                    新建任务
+                  </button>
+                </div>
+                <div className="rp-bar">
+                  {filterTasks}
+                  <small>共 {rows.length} 项任务</small>
+                </div>
+                {table(false)}
+              </>
+            ) : (
+              <ModuleDesk key={page} {...projectProps} page={page} more={more} />
+            )}
+          </main>
+        </div>
+        {modal === '问题详情' && (
+          <CaseForm
+            state={state}
+            item={ticket}
+            actor={name}
+            close={close}
+            open={open}
+            saved={() => {
+              close()
+              void refresh()
+              updatedIssue((n) => n + 1)
+              message('问题已保存')
+            }}
+          />
+        )}
+        {modal === '发布知识' && (
+          <PublishForm
+            state={state}
+            item={publication}
+            close={close}
+            saved={(kind, note) => {
+              bump((x) => x + 1)
+              goto(kind === '产品需求' ? '产品需求池' : '公司知识库')
+              message(note)
+            }}
+          />
+        )}
+        {modal === '执行' && draft && (
+          <Run
+            key={draft.jobs.map((j) => j.kind).join()}
+            state={state}
+            model={model}
+            draft={draft}
+            close={close}
+            submitted={async (ids) => {
+              resetPrompt()
+              await refresh()
+                .then(() => open(ids[0]))
+                .catch(() => {
+                  close()
+                  message('已提交，请在任务中心检查状态')
+                })
+            }}
+          />
+        )}
+        {modal === '详情' && (
+          <Result
+            key={selected}
+            selected={selected}
+            tasks={state.tasks}
+            select={open}
+            close={close}
+            refresh={refresh}
+            reuse={reuse}
+            createCase={(d, evidence) =>
+              edit({ task: d.id, title: d.title.slice(0, 120), evidence: evidence.slice(0, 4000) })
+            }
+          />
+        )}
+        {(modal === '通知中心' || modal === '搜索') && (
+          <Worklist state={state} inbox={modal === '通知中心'} onSelect={locateTarget} close={close} />
+        )}
+        {['新建任务', '选择智能体'].includes(modal) && (
+          <Overlay title={modal} onClose={close}>
+            <Filter value={search} change={setSearch} placeholder="搜索智能体" />
+            {modal === '选择智能体' && (
+              <button
+                className="auto-choose"
+                onClick={() => {
+                  setAgent(undefined)
+                  close()
+                  promptRef.current?.focus()
+                }}
+              >
+                <Sparkles size={18} />
+                智能调度{!agent && <Check size={17} />}
+              </button>
+            )}
+            {modal === '新建任务' && (
+              <button
+                className="auto-choose"
+                onClick={() => {
+                  goto('工作台')
+                  resetPrompt()
+                  requestAnimationFrame(() => promptRef.current?.focus())
+                }}
+              >
+                <Sparkles size={18} />
+                用自然语言描述任务
+                <ArrowRight size={16} />
+              </button>
+            )}
+            {!foundAgents.length && <Empty>没有匹配的智能体</Empty>}
+            <GroupList
+              list={foundAgents}
+              choose={(k) => {
+                if (modal === '选择智能体') {
+                  setAgent(k)
+                  close()
+                  promptRef.current?.focus()
+                } else choose(k)
+              }}
+            />
+          </Overlay>
+        )}
+        {modal === '新建项目' && (
+          <Overlay
+            title="新建项目"
+            onClose={close}
+            footer={
+              <button form="project" className="primary">
+                创建项目
+              </button>
+            }
+          >
+            <form
+              id="project"
+              onSubmit={async (e) => {
+                e.preventDefault()
+                try {
+                  const { id } = await api<{ id: string }>('projects', { name: projectName })
+                  await switchProject(id)
+                } catch (err) {
+                  setError((err as Error).message)
+                }
               }}
             >
-              保存设置
+              <label className="field">
+                <strong>项目名称</strong>
+                <input
+                  autoFocus
+                  required
+                  value={projectName}
+                  onChange={(e) => setProjectName(e.target.value)}
+                  placeholder="输入银行与项目名称"
+                  maxLength={50}
+                />
+              </label>
+              <p className="sub">项目分别保存任务、成果文件和沙箱应用版本。</p>
+              {error && <div className="form-error">{error}</div>}
+            </form>
+          </Overlay>
+        )}
+        {modal === '系统设置' && (
+          <Overlay
+            title={modal}
+            onClose={close}
+            footer={
+              <button
+                className="primary"
+                disabled={!editedName.trim()}
+                onClick={() => {
+                  setModelOn(editedModel)
+                  localStorage.setItem('model', editedModel ? 'on' : 'off')
+                  if (!state.session?.team) {
+                    setName(editedName.trim())
+                    localStorage.setItem('displayName', editedName.trim())
+                  }
+                  close()
+                  message('已保存设置')
+                }}
+              >
+                保存设置
+              </button>
+            }
+          >
+            <label className="field">
+              <strong>{state.session?.team ? '团队成员 · ' + state.session.label : '显示名称'}</strong>
+              <input
+                disabled={state.session?.team}
+                maxLength={12}
+                value={editedName}
+                onChange={(e) => setEditedName(e.target.value)}
+              />
+              <small>
+                {state.session?.team ? '署名和项目权限由团队管理员分配' : '用作交付文档与周报的默认编制人'}
+              </small>
+            </label>
+            {state.session?.browser && (
+              <button className="link" onClick={() => logout().catch((e) => message(e.message))}>
+                退出团队登录
+              </button>
+            )}
+            <label className="switch-row">
+              <span>
+                <strong>本地模型规划与复核</strong>
+                <small>{state.model.available ? state.model.model : state.model.reason}</small>
+              </span>
+              <input
+                type="checkbox"
+                checked={editedModel}
+                onChange={(e) => setEditedModel(e.target.checked)}
+              />
+            </label>
+            <div className="hint">
+              <ShieldCheck size={17} />
+              模型只在沙箱本机推理。关闭或不可用时，使用内置意图识别与数据工具。监管规则和合规结果均需人工复核。
+            </div>
+            <button className="link" onClick={() => show('服务端沙箱')}>
+              <Server size={17} />
+              查看沙箱状态
+              <ChevronRight size={16} />
             </button>
-          }
-        >
-          <label className="field">
-            <strong>显示名称</strong>
-            <input maxLength={12} value={editedName} onChange={(e) => setEditedName(e.target.value)} />
-            <small>用作交付文档与周报的默认编制人</small>
-          </label>
-          <label className="switch-row">
-            <span>
-              <strong>本地模型规划与复核</strong>
-              <small>{state.model.available ? state.model.model : state.model.reason}</small>
-            </span>
-            <input type="checkbox" checked={editedModel} onChange={(e) => setEditedModel(e.target.checked)} />
-          </label>
-          <div className="hint">
-            <ShieldCheck size={17} />
-            模型只在沙箱本机推理。关闭或不可用时，使用内置意图识别与数据工具。监管规则和合规结果均需人工复核。
-          </div>
-          <button className="link" onClick={() => show('服务端沙箱')}>
-            <Server size={17} />
-            查看沙箱状态
-            <ChevronRight size={16} />
-          </button>
-        </Overlay>
-      )}
-      {modal === '服务端沙箱' && (
-        <Overlay
-          title={
-            <>
-              <Server size={20} />
-              服务端沙箱
-            </>
-          }
-          onClose={close}
-          footer={
-            <button className="secondary" onClick={() => load(project)}>
-              刷新状态
+          </Overlay>
+        )}
+        {modal === '服务端沙箱' && (
+          <Overlay
+            title={
+              <>
+                <Server size={20} />
+                服务端沙箱
+              </>
+            }
+            onClose={close}
+            footer={
+              <button className="secondary" onClick={() => load(project)}>
+                刷新状态
+              </button>
+            }
+          >
+            <div className="hint">
+              <CircleCheck size={18} />
+              已连接　{location.host}
+            </div>
+            <dl>
+              {[
+                ['当前项目', current.name],
+                ['项目 ID', current.id],
+                ['运行中任务', state.tasks.filter((t) => t.status === 'running').length + ' 项'],
+                ['可用工具', kinds.length + ' 个'],
+                ['模型服务', model ? state.model.model : '内置意图识别'],
+                ['执行环境', 'Python · SQLite 内存库'],
+                ['远程发布', 'SSH 本地预检后人工确认'],
+              ].map(([l, v]) => (
+                <div key={l}>
+                  <dt>{l}</dt>
+                  <dd>{v}</dd>
+                </div>
+              ))}
+            </dl>
+            <p className="sub">
+              支持 DOCX、XLSX、CSV 与 UTF-8 文本材料。项目文件及输入快照保存在服务端，未接入银行生产库。
+            </p>
+            <button className="link" onClick={() => choose('ssh')}>
+              进入 SSH 预检 <ArrowRight size={15} />
             </button>
-          }
-        >
-          <div className="hint">
-            <CircleCheck size={18} />
-            已连接　{location.host}
+          </Overlay>
+        )}
+        {notice && (
+          <div className="toast" role="status">
+            {notice}
           </div>
-          <dl>
-            {[
-              ['当前项目', current.name],
-              ['项目 ID', current.id],
-              ['运行中任务', state.tasks.filter((t) => t.status === 'running').length + ' 项'],
-              ['可用工具', kinds.length + ' 个'],
-              ['模型服务', model ? state.model.model : '内置意图识别'],
-              ['执行环境', 'Python · SQLite 内存库'],
-              ['远程发布', 'SSH 本地预检后人工确认'],
-            ].map(([l, v]) => (
-              <div key={l}>
-                <dt>{l}</dt>
-                <dd>{v}</dd>
-              </div>
-            ))}
-          </dl>
-          <p className="sub">
-            支持 DOCX、XLSX、CSV 与 UTF-8 文本材料。项目文件及输入快照保存在服务端，未接入银行生产库。
-          </p>
-          <button className="link" onClick={() => choose('ssh')}>
-            进入 SSH 预检 <ArrowRight size={15} />
-          </button>
-        </Overlay>
-      )}
-      {notice && (
-        <div className="toast" role="status">
-          {notice}
-        </div>
-      )}
-    </div>
+        )}
+      </div>
+    </AccessContext.Provider>
   )
 }
 createRoot(document.getElementById('root')!).render(<App />)

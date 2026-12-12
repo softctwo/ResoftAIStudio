@@ -1,0 +1,152 @@
+/** Independent browser profiles, simulated issues and disposable login credentials. No real organization. */
+const { chromium } = require('playwright')
+const { execFileSync } = require('node:child_process')
+const { mkdtempSync, rmSync } = require('node:fs')
+const { join } = require('node:path')
+const { tmpdir } = require('node:os')
+const assert = require('node:assert/strict')
+const { startServer, stopServer } = require('./browser-harness.cjs')
+
+async function run() {
+  const directory = mkdtempSync(join(tmpdir(), 'regpilot-team-'))
+  let browser, service
+  const errors = []
+  try {
+    const admin = execFileSync(
+      'python3',
+      ['-m', 'server.team', 'init', '--data', directory, '--name', '管理甲', '--demo'],
+      { encoding: 'utf8' },
+    )
+      .trim()
+      .split('\n')
+      .at(-1)
+    service = await startServer(directory)
+    browser = await chromium.launch({
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined,
+    })
+    const signIn = async (token) => {
+      const p = await browser.newPage({ viewport: { width: 1440, height: 950 }, acceptDownloads: true })
+      const btn = (s) => p.getByRole('button', { name: s, exact: typeof s === 'string' }).first()
+      const hit = (s) => btn(s).click()
+      const go = (s) => p.locator('aside button[title="' + s + '"]').click()
+      const text = (s) => p.getByText(s, { exact: true }).first().waitFor({ state: 'visible' })
+      const shot = async (name) => {
+        if (process.env.REGPILOT_SCREENSHOTS)
+          await p.screenshot({ path: join(process.env.REGPILOT_SCREENSHOTS, 'ui-' + name + '.png') })
+      }
+      const dialog = p.locator('dialog[open]')
+      const done = () => dialog.waitFor({ state: 'detached' })
+      const ack = () => dialog.locator('input[type=checkbox]').last().check()
+      p.setDefaultTimeout(7000)
+      p.on('pageerror', (e) => errors.push(e.message.slice(0, 100)))
+      p.on('response', (r) => {
+        if (r.status() >= 400 && r.status() !== 401) errors.push(r.status() + ' ' + r.url().split('?')[0])
+      })
+      await p.goto(service.url)
+      await text('登录团队工作台')
+      await p.locator('input[type=password]').fill(token)
+      await hit('登录')
+      await text('项目总览')
+      assert(!(await p.evaluate(() => JSON.stringify(localStorage).includes('rp_'))))
+      return { p, btn, go, hit, shot, text, dialog, ack, done }
+    }
+    const a = await signIn(admin)
+    await a.go('团队与审计')
+    await a.hit('添加成员')
+    await a.dialog.locator('input').first().fill('实施乙')
+    await a.dialog.locator('select').first().selectOption('engineer')
+    await a.hit('创建并生成凭证')
+    const personal = await a.dialog.locator('input[readonly]').inputValue()
+    assert(personal.length > 32)
+    await a.ack()
+    await a.hit('完成')
+    await a.done()
+    await a.text('实施乙')
+    await a.shot('members')
+    await a.hit('权限矩阵')
+    await a.shot('roles')
+    await a.p.keyboard.press('Control+k')
+    await a.dialog.getByLabel('搜索项目', { exact: true }).fill('id')
+    await a.dialog.locator('.wl-field').first().waitFor()
+    await a.shot('search')
+    await a.dialog.locator('.wl-field').first().click()
+    await a.p.getByLabel('数据表', { exact: true }).waitFor()
+    const b = await signIn(personal)
+    await b.go('问题台账')
+    await b.p.locator('button[title="转为产品需求"]').first().click()
+    await b.hit('生成草稿')
+    await b.dialog.getByPlaceholder('提炼可供研发评估的共性需求').evaluate((el) => el.focus())
+    await b.p.waitForFunction(() => document.querySelector('dialog input[placeholder*="提炼"]')?.value)
+    await b.ack()
+    await b.hit('提交复核')
+    await b.done()
+    await b.go('产品需求池')
+    await b.hit(/共享复核.*1/)
+    await b.text('等待其他有权限的成员复核。')
+    assert.equal(await b.btn('复核发布').count(), 0)
+    await b.hit('关闭')
+    await a.hit('通知中心')
+    await a.dialog.locator('.wl-review').first().waitFor()
+    await a.shot('inbox')
+    await a.dialog.locator('.wl-review').first().click()
+    await a.dialog.getByPlaceholder('核实适用边界、脱敏情况和验收依据').fill('已核对脱敏和验收条件')
+    await a.ack()
+    await a.shot('review')
+    await a.hit('复核发布')
+    await a.p.getByText('当前没有待复核的提报').waitFor()
+    await a.hit('关闭')
+    await a.go('产品需求池')
+    const move = async (status) => {
+      await a.hit('推进研发')
+      const d = a.dialog
+      await d.getByLabel('目标状态').selectOption(status)
+      await d.getByLabel('优先级').selectOption('P1')
+      await d.getByLabel('负责组').selectOption('数据质量组')
+      if (status !== '已验收') await d.getByPlaceholder('如 2.8.0').fill('3.2.1')
+      await d.locator('input[type=date]').fill('2027-01-21')
+      await d.locator('textarea').fill('完成本阶段核对，更新迭代计划。')
+      await a.ack()
+      await a.hit('保存进度')
+      await a.done()
+      await a.p.locator('.pd-detail .bc-badge', { hasText: status }).waitFor()
+    }
+    for (const phase of ['已排期', '研发中', '待验收']) await move(phase)
+    await b.hit('通知中心')
+    await b.dialog.locator('.wl-product').first().click()
+    await b.hit('项目回访')
+    await b.dialog.getByLabel('本轮结果').selectOption('通过')
+    await b.dialog.locator('textarea').fill('在合成数据回归范围内验证通过。')
+    await b.hit('提交回访')
+    await b.done()
+    await b.text('在合成数据回归范围内验证通过。')
+    assert.equal(await b.btn('推进研发').count(), 0)
+    await a.hit('刷新')
+    await a.text('在合成数据回归范围内验证通过。')
+    await a.shot('products')
+    await move('已验收')
+    const pending = a.p.waitForEvent('download')
+    await a.hit('导出清单')
+    const download = await pending
+    assert(download.suggestedFilename().endsWith('.xlsx'))
+    assert.equal(await download.failure(), null)
+    await a.go('团队与审计')
+    await a.hit('操作审计')
+    await a.text('登记产品回访')
+    await a.shot('audit')
+    await b.go('团队与审计')
+    await b.hit('退出登录')
+    await b.text('登录团队工作台')
+    assert.deepEqual(errors, [])
+    console.log(
+      'Team workflow passed, including sign-in, role assignment, independent review, release, follow-up and logout.',
+    )
+  } finally {
+    if (browser) await browser.close()
+    await stopServer(service)
+    rmSync(directory, { recursive: true, force: true })
+  }
+}
+run().catch((e) => {
+  console.error(e)
+  process.exitCode = 1
+})

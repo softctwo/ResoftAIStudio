@@ -79,7 +79,7 @@ def plan(body):
 
 class Workbench:
     def __init__(self, directory):
-        from . import batches, knowledge, catalog, operations
+        from . import batches, knowledge, catalog, operations, team, product
 
         self.root = Path(directory).resolve()
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -107,13 +107,23 @@ class Workbench:
                 "UPDATE tasks SET status='failed',summary='服务重启，任务中断，请核实执行状态',filename='',result='{}' WHERE status='running'"
             )
             db.executescript(knowledge.SCHEMA)
+            db.executescript(product.SCHEMA)
+            product.backfill(db)
             db.executescript(catalog.SCHEMA)
             batches.init(db)
+            db.executescript(team.SCHEMA)
+            self.team_enabled = team.enabled(db)
             catalog.backfill(db)
             operations.backfill(db)
-            seed = db.execute(
-                "INSERT OR IGNORE INTO projects VALUES ('huadong','华东银行监管报送项目')"
-            ).rowcount
+            initial = db.execute("SELECT value FROM team_settings WHERE key='initial_project'").fetchone()
+            if self.team_enabled and initial:
+                seed = False
+                if not db.execute("SELECT 1 FROM projects LIMIT 1").fetchone():
+                    db.execute("INSERT INTO projects VALUES(?,?)", (uuid4().hex, initial[0]))
+            else:
+                seed = db.execute(
+                    "INSERT OR IGNORE INTO projects VALUES ('huadong','华东银行监管报送项目')"
+                ).rowcount
         if seed:
             for n, (kind, title) in enumerate(
                 [
@@ -178,7 +188,7 @@ class Workbench:
                 payload=json.loads(row["payload"]),
             )
 
-    def submit(self, body, seed_time=None):
+    def submit(self, body, seed_time=None, member=None):
         project = checked(body.get("project"), 50)
         title = checked(body.get("title", ""), 100)
         prompt = checked(body.get("prompt", ""), 2000)
@@ -239,6 +249,8 @@ class Workbench:
                         json.dumps(fields, ensure_ascii=False),
                     ),
                 )
+                if member:
+                    db.execute("INSERT INTO team_submission VALUES(?,?,?)", (key, member, project))
         if seed_time is None:
             self.workers.submit(self.execute, project, ids, body.get("model") is True)
         else:
@@ -294,10 +306,12 @@ class Workbench:
                 if kind in ("weekly", "delivery"):
                     from .batches import report_rows
                     from .operations import cases
+                    from . import product
 
                     ctx["tasks"] = self.tasks(project)
                     ctx["cases"] = cases(self, project)
                     ctx["batches"] = report_rows(self, project)
+                    ctx["products"] = product.report_rows(self, project)
                 inherited = generated and kind in ("test", "compliance")
                 if inherited:
                     payload["data"] = generated

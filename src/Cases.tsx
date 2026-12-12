@@ -1,3 +1,4 @@
+import { useAccess } from './Access'
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   ArrowUpRight,
@@ -77,6 +78,7 @@ export function CaseDesk(props: CaseProps) {
 }
 
 function Register({ state, open, edit, share, reuse, batch }: CaseProps) {
+  const access = useAccess()
   const [filters, setFilters] = useState(blankFilters)
   const [page, setPage] = useState(1)
   const [reload, setReload] = useState(0)
@@ -134,7 +136,7 @@ function Register({ state, open, edit, share, reuse, batch }: CaseProps) {
     <div className="cs-desk">
       <div className="cs-heading">
         <h2>问题台账</h2>
-        <button className="primary" onClick={() => edit({})}>
+        <button className="primary" disabled={!access.can('issue')} onClick={() => edit({})}>
           <Plus size={17} />
           登记问题
         </button>
@@ -278,10 +280,14 @@ function Register({ state, open, edit, share, reuse, batch }: CaseProps) {
                         </td>
                         <td className="cs-row-tools">
                           <button className="link" onClick={() => edit(item)}>
-                            处理
+                            {access.can('issue') ? '处理' : '查看'}
                           </button>
                           {item.task && (
-                            <button className="link" onClick={() => reuse(item.task)}>
+                            <button
+                              className="link"
+                              disabled={!access.can('analysis')}
+                              onClick={() => reuse(item.task)}
+                            >
                               复测
                             </button>
                           )}
@@ -289,6 +295,7 @@ function Register({ state, open, edit, share, reuse, batch }: CaseProps) {
                             className="icon-btn"
                             title="转为产品需求"
                             aria-label={'转为产品需求 ' + item.title}
+                            disabled={!access.can('share')}
                             onClick={() => share(item, '产品需求')}
                           >
                             <Lightbulb size={16} />
@@ -297,6 +304,7 @@ function Register({ state, open, edit, share, reuse, batch }: CaseProps) {
                             className="icon-btn"
                             title="沉淀知识"
                             aria-label={'沉淀知识 ' + item.title}
+                            disabled={!access.can('share')}
                             onClick={() => share(item, '解决方案')}
                           >
                             <BookOpen size={16} />
@@ -329,11 +337,19 @@ function Register({ state, open, edit, share, reuse, batch }: CaseProps) {
                                 <History size={14} />
                                 处理记录 ({item.history?.length || 0})
                               </button>
-                              <button className="link" onClick={() => share(item, '产品需求')}>
+                              <button
+                                className="link"
+                                disabled={!access.can('share')}
+                                onClick={() => share(item, '产品需求')}
+                              >
                                 <Lightbulb size={14} />
                                 转为产品需求
                               </button>
-                              <button className="link" onClick={() => share(item, '解决方案')}>
+                              <button
+                                className="link"
+                                disabled={!access.can('share')}
+                                onClick={() => share(item, '解决方案')}
+                              >
                                 <BookOpen size={14} />
                                 沉淀知识
                               </button>
@@ -392,6 +408,7 @@ type FormProps = {
 }
 
 export function CaseForm({ state, item, actor, close, saved, open }: FormProps) {
+  const access = useAccess()
   const existing = !!item.id
   const [fields, setFields] = useState({
     title: item.title || '',
@@ -412,13 +429,14 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
   const history = [...(item.history || [])].reverse()
   function field(key: keyof typeof fields) {
     return {
+      disabled: !access.can('issue'),
       value: fields[key],
       onChange: (event: { target: { value: string } }) => setFields({ ...fields, [key]: event.target.value }),
     }
   }
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (busy) return
+    if (busy || !access.can('issue')) return
     if (!fields.owner.trim() || !fields.title.trim() || !fields.actor.trim()) {
       setError('请填写标题、责任人和经办人')
       return
@@ -449,7 +467,7 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
       title={
         <>
           <ClipboardList size={21} />
-          {existing ? '处理问题' : '登记问题'}
+          {!access.can('issue') ? '问题详情 · 只读' : existing ? '处理问题' : '登记问题'}
         </>
       }
       size="wide cs-form"
@@ -466,7 +484,12 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
           <button type="button" disabled={busy} className="secondary" onClick={close}>
             取消
           </button>
-          <button form="case-editor" disabled={busy} type="submit" className="primary">
+          <button
+            form="case-editor"
+            disabled={busy || !access.can('issue')}
+            type="submit"
+            className="primary"
+          >
             {busy ? <Spinner /> : <Check size={16} />}
             {existing ? '保存处理记录' : '确认登记'}
           </button>
@@ -496,7 +519,7 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
         </label>
         <label>
           经办人
-          <input {...field('actor')} required maxLength={40} />
+          <input {...field('actor')} disabled={access.team || !access.can('issue')} required maxLength={40} />
         </label>
         <label>
           处理状态
@@ -511,7 +534,7 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
         <div className="cs-full cs-task-label">
           <label>
             来源任务{existing ? '（已锁定）' : ''}
-            <select {...field('task')} disabled={existing}>
+            <select {...field('task')} disabled={existing || !access.can('issue')}>
               <option value="">手工登记</option>
               <TaskOptions state={state} value={fields.task} />
             </select>
@@ -610,6 +633,7 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
 type Reference = {
   id: string
   ticket?: string
+  projectTickets?: string[]
   kind: '解决方案' | '产品需求' | '测试规则'
   title: string
   area: string
@@ -667,7 +691,9 @@ function CaseReferences({
       active = false
     }
   }, [project, retry])
-  const related = items?.filter((x) => x.kind === '产品需求' && x.ticket === ticket)
+  const related = items?.filter(
+    (x) => x.kind === '产品需求' && (x.ticket === ticket || x.projectTickets?.includes(ticket)),
+  )
   const ranked = useMemo(() => {
     const subject = terms(title)
     const clues = terms(evidence)

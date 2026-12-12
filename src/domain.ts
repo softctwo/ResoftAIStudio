@@ -1,3 +1,4 @@
+import { requireLogin, type Session } from './Access'
 export const agents = {
   policy: ['监管发文解读', '提取监管要求与变更点', 0],
   metadata: ['元数据分析', '梳理字段映射与业务口径', 1],
@@ -65,6 +66,7 @@ export type Details = Task &
   }
 export type Field = { key: string; label: string; value: string; help: string }
 export type State = {
+  session: Session
   project: string
   projects: { id: string; name: string }[]
   tasks: Task[]
@@ -93,6 +95,7 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
   if (!response.headers.get('Content-Type')?.includes('application/json'))
     throw Error('沙箱未连接，请检查服务地址')
   const result = await response.json()
+  if (response.status === 401 && result.login) requireLogin()
   if (!response.ok) throw Error(result.error || '请求失败，请重试')
   return result as T
 }

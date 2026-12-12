@@ -1,3 +1,4 @@
+import { useAccess } from './Access'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowLeft,
@@ -650,6 +651,7 @@ function verify(cfg: Config, samples: Samples) {
   }
 }
 export function BatchWizard({ project, actor, parent, copy, files, close, started }: StartProps) {
+  const access = useAccess()
   const [step, next] = useState(0)
   const [cfg, update] = useState<Config>(
     parent
@@ -975,7 +977,12 @@ export function BatchWizard({ project, actor, parent, copy, files, close, starte
               </div>
               <label>
                 经办人
-                <input maxLength={40} value={user} onChange={(e) => who(e.target.value)} />
+                <input
+                  disabled={access.team}
+                  maxLength={40}
+                  value={user}
+                  onChange={(e) => who(e.target.value)}
+                />
               </label>
             </div>
             <div className="bw-config-view">

@@ -1,0 +1,157 @@
+"""Single authorization map shared by all HTTP entry points."""
+
+from __future__ import annotations
+
+import re
+from . import team
+from .workbench import checked
+
+READS = {"/api/catalog", "/api/cases", "/api/tasks", "/api/task", "/api/inventory", "/api/preview"}
+POSTS = {
+    "/api/worklist": ("read", ""),
+    "/api/case-detail": ("read", ""),
+    "/api/case-list": ("read", ""),
+    "/api/cases": ("issue", "保存问题"),
+    "/api/mapping/load": ("read", ""),
+    "/api/mapping/sample": ("read", ""),
+    "/api/mapping/check": ("read", ""),
+    "/api/mapping/read": ("mapping", "读取映射材料"),
+    "/api/mapping/suggest": ("mapping", "映射复核"),
+    "/api/mapping/save": ("mapping", "保存工作簿"),
+    "/api/mapping/export": ("internal", "导出映射工作簿"),
+    "/api/batches/upload": ("batch", "上传核对材料"),
+    "/api/review": ("accept", "复核任务"),
+    "/api/confirm": ("confirm", "确认远程发布"),
+}
+BATCHES = {
+    "index": ("read", ""),
+    "detail": ("read", ""),
+    "records": ("read", ""),
+    "evidence": ("read", ""),
+    "analyze": ("read", "研判核对异常"),
+    "materials": ("read", ""),
+    "preview": ("read", ""),
+    "submit": ("batch", "提交核对"),
+    "exercise": ("batch", "提交合成演练"),
+    "stop": ("batch", "停止核对"),
+    "drop": ("batch", "移除未引用材料"),
+    "close": ("issue", "确认复测结论"),
+    "review": ("accept", "签收批次"),
+}
+KNOWLEDGE = {
+    "list": ("read", ""),
+    "publish": ("publish", "发布知识或需求"),
+    "adopt": ("share", "引用知识版本"),
+}
+COLLABORATION = {
+    "submit": ("share", "提交共享复核"),
+    "resolve": ("publish", "处理共享复核"),
+    "withdraw": ("share", "撤回共享"),
+    "extract": ("read", ""),
+    "related": ("read", ""),
+    "inbox": ("read", ""),
+    "versions": ("read", ""),
+    "products": ("read", ""),
+    "export": ("product", "导出需求清单"),
+    "signal": ("share", "关联产品需求"),
+    "move": ("product", "推进研发状态"),
+    "feedback": ("issue", "登记产品回访"),
+}
+
+
+def is_local(host):
+    return bool(re.fullmatch(r"(?:localhost|127\.0\.0\.1)(?::[0-9]{1,5})?", host))
+
+
+def origin_allowed(headers, login=False):
+    host = headers.get("Host", "")
+    origin = headers.get("Origin")
+    if headers.get("Sec-Fetch-Site") in ("cross-site", "same-site"):
+        return False
+    if not origin:
+        return not login
+    return origin == "https://" + host or (is_local(host) and origin == "http://" + host)
+
+
+def action(path, body):
+    if path == "/api/projects":
+        return "admin", "创建项目"
+    if path == "/api/run":
+        jobs = body.get("jobs")
+        if not isinstance(jobs, list) or not jobs or not all(isinstance(j, dict) for j in jobs):
+            raise ValueError("请选择要执行的任务")
+        if any(j.get("kind") in ("deploy", "ssh") for j in jobs):
+            return "deploy", "提交部署任务"
+        return "analysis", "提交实施任务"
+    if path == "/api/batches/export":
+        return (
+            ("internal", "导出内部底稿") if body.get("scope") == "internal" else ("handover", "导出客户摘要")
+        )
+    if path in ("/api/batches", "/api/knowledge"):
+        op = checked(body.get("op", "list"), 30)
+        return (BATCHES if path == "/api/batches" else KNOWLEDGE).get(op, ("", ""))
+    if path == "/api/collaboration":
+        return COLLABORATION.get(checked(body.get("op"), 24), ("", ""))
+    return POSTS.get(path, ("", ""))
+
+
+def guard(service, person, path, body):
+    """Return a short project audit descriptor. Never capture user text, file paths, or payloads."""
+    if path in ("/api/plan", "/api/convert"):
+        if person and not (person.admin or person.grants):
+            raise team.Denied("当前账号暂未分配项目")
+        return None
+    if path == "/api/team":
+        # Management checks owner/admin scope independently.
+        return None
+    project = checked(body.get("project", ""), 50)
+    right, label = action(path, body)
+    if person:
+        if not right:
+            raise team.Denied("该操作未配置授权")
+        if right == "admin":
+            if not person.admin:
+                raise team.Denied("仅管理员可创建团队项目")
+        else:
+            person.require(project, right)
+        if path == "/api/confirm":
+            with service.db() as db:
+                source = db.execute(
+                    "SELECT member FROM team_submission WHERE project=? AND task=?",
+                    (project, checked(body.get("id"), 40)),
+                ).fetchone()
+            if not source or source["member"] == person.id:
+                raise team.Denied("请由另一位有发布确认权的成员复核团队预检")
+        if path in (
+            "/api/cases",
+            "/api/batches",
+            "/api/batches/export",
+            "/api/knowledge",
+            "/api/collaboration",
+        ):
+            body["actor"] = person.name
+        if path == "/api/run":
+            for job in body["jobs"]:
+                if job.get("kind") in ("weekly", "delivery") and isinstance(job.get("payload"), dict):
+                    job["payload"]["owner"] = person.name
+    if not label:
+        return None
+    return (project, label, body.get("id") or body.get("parent") or "")
+
+
+def record(service, person, event, result=None, outcome="成功"):
+    if not event:
+        return
+    project, label, key = event
+    if isinstance(result, dict):
+        key = result.get("id") or result.get("ids") or key
+        if label == "创建项目":
+            project = key
+    if not isinstance(project, str) or not re.fullmatch(r"(?:huadong|[0-9a-f]{32})", project):
+        project = ""
+    keys = key if isinstance(key, list) else [key]
+    subject = ",".join(
+        v for v in keys[:4] if isinstance(v, str) and re.fullmatch(r"[a-f0-9]{32}(?:-\d{1,8})?", v)
+    )
+    with service.db() as db:
+        team.audit(db, person, project, label, subject, outcome)

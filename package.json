@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -17,7 +17,8 @@
     "desktop:restart": "npm run build && node desktop/restart-smoke.cjs",
     "model:install": "python3 scripts/fetch-model.py",
     "test:batch": "npm run build && node scripts/smoke-batch.cjs",
-    "test:volume": "python3 scripts/bench-batch.py"
+    "test:volume": "python3 scripts/bench-batch.py",
+    "test:team": "npm run build && node scripts/smoke-team.cjs"
   },
   "dependencies": {
     "lucide-react": "^0.562.0",

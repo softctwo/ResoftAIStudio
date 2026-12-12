@@ -1,42 +1,11 @@
 /** Headless integration smoke test. A throwaway server owns all synthetic records. */
 const { chromium } = require('playwright')
-const { spawn, execFileSync } = require('node:child_process')
+const { execFileSync } = require('node:child_process')
 const { mkdtempSync, rmSync } = require('node:fs')
 const { join } = require('node:path')
 const { tmpdir } = require('node:os')
-const { once } = require('node:events')
+const { startServer, stopServer } = require('./browser-harness.cjs')
 const assert = require('node:assert/strict')
-
-async function startServer(directory) {
-  const child = spawn('python3', ['-m', 'server.app', '--port', '0'], {
-    env: {
-      ...process.env,
-      RESOFT_DATA_DIR: directory,
-      RESOFT_OLLAMA_PORT: '0',
-      RESOFT_TOKEN: '',
-      RESOFT_DEPLOY_CONFIG: '',
-      RESOFT_MODEL: '',
-    },
-    stdio: ['ignore', 'pipe', 'inherit'],
-  })
-  return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      child.kill()
-      reject(Error('server did not start'))
-    }, 15000)
-    child.once('exit', () => {
-      clearTimeout(timer)
-      reject(Error('server stopped'))
-    })
-    child.stdout.on('data', (data) => {
-      const m = String(data).match(/RESOFT_READY (\d+)/)
-      if (m) {
-        clearTimeout(timer)
-        resolve({ child, url: 'http://127.0.0.1:' + m[1] })
-      }
-    })
-  })
-}
 
 async function run() {
   const directory = mkdtempSync(join(tmpdir(), 'regpilot-workflow-'))
@@ -175,11 +144,7 @@ async function run() {
     throw e
   } finally {
     if (browser) await browser.close()
-    if (service && service.child.exitCode === null) {
-      const exited = once(service.child, 'exit')
-      service.child.kill()
-      await exited
-    }
+    await stopServer(service)
     rmSync(directory, { recursive: true, force: true })
   }
 }

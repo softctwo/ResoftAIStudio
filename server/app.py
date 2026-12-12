@@ -12,13 +12,17 @@ import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import deploy, runtime
+from . import deploy, runtime, access, team
 
 DIST = runtime.ROOT / "dist"
 MAX_BODY = 6_000_000
 
 
 class Handler(BaseHTTPRequestHandler):
+    person = None
+    cookie_header = ""
+    event = None
+
     def send(self, body, code=200, mime="application/json; charset=utf-8"):
         from .handover import Download
 
@@ -39,6 +43,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", mime)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
+        if self.cookie_header:
+            self.send_header("Set-Cookie", self.cookie_header)
         self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header(
@@ -51,16 +57,45 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def allowed(self):
+        service = self.server.workbench
+        if service.team_enabled:
+            if not access.origin_allowed(self.headers):
+                return False
+            self.person = team.authenticate(service, self.headers)
+            return self.person is not None
         host = self.headers.get("Host", "")
         token = self.server.token
         if token:
             return hmac.compare_digest(
                 self.headers.get("Authorization", "").encode(), b"Bearer " + token.encode()
             )
-        if host.split(":")[0] not in ("localhost", "127.0.0.1"):
+        if not access.is_local(host):
             return False
         origin = self.headers.get("Origin")
         return not origin or origin == "http://" + host
+
+    def session(self, service):
+        if (
+            self.command != "POST"
+            or not service.team_enabled
+            or not access.origin_allowed(self.headers, True)
+        ):
+            raise team.Denied("仅支持从团队沙箱同源页面登录")
+        size = int(self.headers.get("Content-Length", 0))
+        if not 0 < size <= 4096 or self.headers.get_content_type() != "application/json":
+            raise ValueError("登录请求无效")
+        body = json.loads(self.rfile.read(size))
+        if not isinstance(body, dict):
+            raise ValueError("登录请求无效")
+        if body.get("op") == "logout":
+            team.logout(service, team.authenticate(service, self.headers))
+            value = ""
+        elif body.get("op") == "login":
+            value = team.login(service, body.get("token"))
+        else:
+            raise ValueError("登录动作无效")
+        self.cookie_header = team.cookie_value(value, self.headers["Origin"].startswith("https://"))
+        return self.send(dict(ok=True))
 
     def api(self, path, query):
         from .workbench import templates, local_model, plan
@@ -72,6 +107,10 @@ class Handler(BaseHTTPRequestHandler):
             project = query.get("project", ["huadong"])[0]
             if path == "/api/health":
                 return dict(ok=True)
+            if self.person and path != "/api/state":
+                if path not in access.READS:
+                    raise team.Denied("该接口未配置授权")
+                self.person.require(project, "read")
             if path == "/api/preview":
                 if len(query.get("project", [])) != 1 or project not in {p["id"] for p in service.projects()}:
                     raise ValueError("请指定有效的实施项目")
@@ -86,11 +125,16 @@ class Handler(BaseHTTPRequestHandler):
                 return operations.overview(service, project)
             if path == "/api/state":
                 projects = service.projects()
+                if self.person and not self.person.admin:
+                    projects = [p for p in projects if p["id"] in self.person.grants]
+                if not projects:
+                    raise team.Denied("当前账号暂未分配项目，请联系团队管理员")
                 if project not in {p["id"] for p in projects}:
                     project = projects[0]["id"]
                 return dict(
                     project=project,
                     projects=projects,
+                    session=self.person.public(project) if self.person else dict(team=False),
                     tasks=service.tasks(project),
                     **operations.overview(service, project),
                     templates=templates(),
@@ -105,6 +149,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/batches/upload":
                 from . import materials
 
+                self.event = access.guard(
+                    service, self.person, path, dict(project=query.get("project", [""])[0])
+                )
                 if self.headers.get_content_type() != "application/octet-stream":
                     raise ValueError("请通过文件上传入口提交材料")
                 return materials.store(
@@ -120,6 +167,17 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(size))
             if not isinstance(body, dict):
                 raise ValueError("无效的任务请求")
+            self.event = access.guard(service, self.person, path, body)
+            if path == "/api/worklist":
+                from . import worklist
+
+                return worklist.handle(service, body, self.person)
+            if path == "/api/team":
+                return team.manage(service, self.person, body)
+            if path == "/api/collaboration":
+                from . import collaboration
+
+                return collaboration.handle(service, body, self.person)
             if path == "/api/batches":
                 from . import batches
 
@@ -160,7 +218,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/plan":
                 return plan(body)
             if path == "/api/run":
-                return dict(ids=service.submit(body))
+                return dict(ids=service.submit(body, member=self.person.id if self.person else None))
             if path in ("/api/review", "/api/confirm"):
                 key, project = body.get("id"), body.get("project")
                 if not isinstance(key, str) or not isinstance(project, str):
@@ -173,12 +231,23 @@ class Handler(BaseHTTPRequestHandler):
         raise ValueError("接口不存在")
 
     def handle_request(self):
+        self.event, self.person, self.cookie_header = None, None, ""
+        service = self.server.workbench
         try:
             url = urlsplit(self.path)
             if url.path.startswith("/api/"):
+                if not service.team_enabled:
+                    with service.db() as db:
+                        service.team_enabled = team.enabled(db)
+                if url.path == "/api/session":
+                    return self.session(service)
                 if not self.allowed():
+                    if service.team_enabled:
+                        return self.send({"error": "请使用团队成员凭证登录", "login": True}, 401)
                     return self.send({"error": "沙箱授权失败，请检查连接配置"}, 403)
-                return self.send(self.api(url.path, parse_qs(url.query)))
+                result = self.api(url.path, parse_qs(url.query))
+                access.record(service, self.person, self.event, result)
+                return self.send(result)
             file = (DIST / (url.path.strip("/") or "index.html")).resolve()
             if not file.is_relative_to(DIST) or not file.is_file() or self.command != "GET":
                 return self.send({"error": "文件不存在"}, 404)
@@ -187,9 +256,14 @@ class Handler(BaseHTTPRequestHandler):
             )
         except (BrokenPipeError, ConnectionResetError):
             pass
+        except team.Denied as exc:
+            if self.person:
+                access.record(service, self.person, ("", "授权拦截", ""), outcome="拒绝")
+            self.send({"error": str(exc)}, 403)
         except (json.JSONDecodeError, UnicodeError, RecursionError):
             self.send({"error": "输入内容编码或格式错误"}, 400)
         except ValueError as exc:
+            access.record(service, self.person, self.event, outcome="未通过")
             self.send({"error": str(exc)}, 400)
         except Exception:
             self.send({"error": "服务器执行异常，请核对参数并重试"}, 500)
@@ -207,13 +281,14 @@ def main():
     args = parser.parse_args()
     os.umask(0o077)
     token = os.getenv("RESOFT_TOKEN", "")
-    if args.host not in ("localhost", "127.0.0.1") and len(token) < 24:
-        parser.error("监听外部地址前需配置不少于 24 位的 RESOFT_TOKEN，并通过 HTTPS 网关访问")
+    directory = os.getenv("RESOFT_DATA_DIR", runtime.ROOT / ".data/sandbox")
+    if args.host not in ("localhost", "127.0.0.1") and len(token) < 24 and not team.configured(directory):
+        parser.error("外部服务需启用团队访问或设置不少于 24 位的 RESOFT_TOKEN，并通过 HTTPS 网关访问")
     from .workbench import Workbench
 
     with ThreadingHTTPServer((args.host, args.port), Handler) as server:
         server.token = token
-        server.workbench = Workbench(os.getenv("RESOFT_DATA_DIR", runtime.ROOT / ".data/sandbox"))
+        server.workbench = Workbench(directory)
         proc = runtime.start()
 
         def stop(*_):

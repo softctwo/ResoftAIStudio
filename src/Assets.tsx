@@ -41,6 +41,7 @@ type Field = {
 }
 type Catalog = { assets: Asset[]; fields: Field[] }
 type Props = {
+  focus?: { id: string; term?: string }
   state: State
   open: (taskId: string) => void
   workbook: (version: number) => void
@@ -259,8 +260,9 @@ function Dictionary({
   fields,
   visit,
   initial,
-}: Catalog & { visit: (a: Asset) => void; initial: string }) {
-  const [query, setQuery] = useState('')
+  term,
+}: Catalog & { visit: (a: Asset) => void; initial: string; term?: string }) {
+  const [query, setQuery] = useState(term || '')
   const [role, setRole] = useState('')
   const [asset, setAsset] = useState(initial)
   const [table, setTable] = useState('')
@@ -781,9 +783,9 @@ export function Assets(props: Props) {
   return <ProjectAssets key={props.state.project} {...props} />
 }
 
-function ProjectAssets({ state, open, workbook, reuse, share }: Props) {
-  const [tab, setTab] = useState<(typeof tabs)[number]>('资产目录')
-  const [initial, setInitial] = useState('')
+function ProjectAssets({ state, open, workbook, reuse, share, focus }: Props) {
+  const [tab, setTab] = useState<(typeof tabs)[number]>(focus ? '字段字典' : '资产目录')
+  const [initial, setInitial] = useState(focus?.id || '')
   const [catalog, setCatalog] = useState<Catalog>({ assets: [], fields: [] })
   const [loading, setLoading] = useState(true)
   const [revision, setRevision] = useState(0)
@@ -876,7 +878,12 @@ function ProjectAssets({ state, open, workbook, reuse, share }: Props) {
             reuse={reuse}
           />
         ) : tab === '字段字典' ? (
-          <Dictionary {...catalog} initial={initial} visit={visit} />
+          <Dictionary
+            {...catalog}
+            term={focus?.id === initial ? focus.term : undefined}
+            initial={initial}
+            visit={visit}
+          />
         ) : (
           <Compare {...catalog} initial={initial} visit={visit} projectId={state.project} />
         )}

@@ -1,0 +1,373 @@
+"""Verify role boundaries via the same HTTP routes as the desktop and web clients."""
+
+from __future__ import annotations
+
+import json
+import os
+import tempfile
+import threading
+import time
+import unittest
+from contextlib import ExitStack
+from http.client import HTTPConnection
+from pathlib import Path
+from unittest.mock import patch
+
+from . import app, batches, team, workbench
+
+
+class TeamTests(unittest.TestCase):
+    def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        self.root = Path(stack.enter_context(tempfile.TemporaryDirectory()))
+        stack.enter_context(patch.dict(os.environ, RESOFT_OLLAMA_PORT="0", RESOFT_DEPLOY_CONFIG=""))
+        self.admin = team.bootstrap(self.root, "管理员甲")
+        self.s = workbench.Workbench(self.root)
+        stack.callback(self.s.workers.shutdown)
+        self.p = self.s.new_project("隔离项目乙")["id"]
+        server = stack.enter_context(app.ThreadingHTTPServer(("127.0.0.1", 0), app.Handler))
+        server.workbench = self.s
+        server.token = "ignored-shared-value"
+        self.port = server.server_port
+        self.origin = "http://127.0.0.1:" + str(self.port)
+        thread = threading.Thread(target=server.serve_forever, args=(0.01,), daemon=True)
+        thread.start()
+        stack.callback(thread.join)
+        stack.callback(server.shutdown)
+
+    def http(self, path, body=None, token=None, code=200, cookie="", origin=None, raw=False):
+        conn = HTTPConnection("127.0.0.1", self.port, timeout=10)
+        headers = {
+            "Content-Type": "application/octet-stream" if raw else "application/json",
+            "Origin": origin or self.origin,
+        }
+        if token:
+            headers["Authorization"] = "Bearer " + token
+        if cookie:
+            headers["Cookie"] = cookie
+        try:
+            data = body if raw or body is None else json.dumps(body).encode()
+            conn.request("GET" if body is None else "POST", "/api/" + path, body=data, headers=headers)
+            r = conn.getresponse()
+            self.cookie = r.getheader("Set-Cookie", "")
+            value = r.read()
+            self.assertEqual(r.status, code, (path, value[:180]))
+            return (
+                json.loads(value) if r.getheader("Content-Type", "").startswith("application/json") else value
+            )
+        finally:
+            conn.close()
+
+    def member(self, name, role, project="huadong"):
+        result = self.http(
+            "team", dict(project=project, op="add", name=name, grants={project: role}), self.admin
+        )
+        return result["id"], result["token"]
+
+    def exercise(self, token, parent=""):
+        info = self.http(
+            "batches", dict(project="huadong", actor="伪造名称", op="exercise", parent=parent), token
+        )
+        deadline = time.monotonic() + 5
+        while time.monotonic() < deadline:
+            item = batches.detail(self.s, "huadong", info["id"])
+            if item["state"] not in batches.RUNNING:
+                self.assertEqual(item["state"], "ready")
+                return item
+            time.sleep(0.01)
+        self.fail("演练处理超时")
+
+    def test_existing_shared_credential_does_not_continue_granting_access(self):
+        self.assertTrue(team.configured(self.root))
+        self.assertTrue(self.http("state", code=401)["login"])
+        self.http("state", token="ignored-shared-value", code=401)
+        state = self.http("state", token=self.admin)
+        self.assertTrue(state["session"]["admin"])
+        self.assertNotIn(self.admin, json.dumps(state))
+        with self.assertRaisesRegex(ValueError, "已启用"):
+            team.bootstrap(self.root, "管理员丙")
+        new = team.bootstrap(self.root, rotate=True)
+        self.http("state", token=self.admin, code=401)
+        self.http("state", token=new)
+
+    def test_independent_member_grants_and_current_scope(self):
+        key, token = self.member("测试工程师", "tester", self.p)
+        state = self.http("state?project=huadong", token=token)
+        self.assertEqual([p["id"] for p in state["projects"]], [self.p])
+        self.assertEqual(state["project"], self.p)
+        self.assertNotIn("accept", state["session"]["permissions"])
+        for path in ["tasks", "catalog", "inventory", "cases", "preview", "task"]:
+            self.http(path + "?project=huadong", token=token, code=403)
+        for path in [
+            "knowledge",
+            "case-list",
+            "case-detail",
+            "mapping/load",
+            "mapping/read",
+            "run",
+            "batches",
+            "batches/export",
+        ]:
+            self.http(
+                path,
+                dict(
+                    project="huadong", op="list" if path == "knowledge" else "index", jobs=[dict(kind="test")]
+                ),
+                token,
+                403,
+            )
+        self.http("batches/upload?project=huadong&name=d.csv", b"a,b\n1,2", token, 403, raw=True)
+        self.http("projects", dict(name="未授权项目"), token, 403)
+        self.http("team", dict(project=self.p, op="events"), token, 403)
+        self.http("team", dict(project=self.p, op="add"), token, 403)
+        members = self.http("team", dict(project=self.p, op="status"), token)
+        self.assertFalse(members["members"])
+        self.http(
+            "team",
+            dict(project=self.p, op="grants", id=key, version=1, grants={"huadong": "reader"}),
+            self.admin,
+        )
+        self.http("tasks?project=" + self.p, token=token, code=403)
+        self.http("tasks?project=huadong", token=token)
+        self.http("team", dict(project=self.p, op="grants", id=key, version=1, grants={}), self.admin, 400)
+
+    def test_readonly_cannot_mutate_project_data(self):
+        _, user = self.member("只读人员", "reader")
+        for route, body in (
+            ("cases", {}),
+            ("mapping/save", {}),
+            ("mapping/export", {}),
+            ("knowledge", {"op": "publish"}),
+            ("batches", dict(op="exercise")),
+            ("batches", dict(op="stop")),
+            ("batches", dict(op="submit")),
+            ("run", dict(jobs=[dict(kind="test")])),
+            ("run", dict(jobs=[dict(kind="ssh")])),
+            ("review", {}),
+            ("confirm", {}),
+            ("batches/export", dict(scope="internal")),
+            ("batches/export", dict(scope="client")),
+        ):
+            self.http(route, dict(project="huadong") | body, user, 403)
+        self.assertEqual(self.http("batches", dict(project="huadong", op="index"), user)["items"], [])
+        self.http("not-registered", dict(project="huadong"), user, 403)
+        self.http("batches", dict(project="huadong", op="unrecognized"), user, 403)
+
+    def test_authority_forces_real_identity_and_does_not_put_values_in_audit(self):
+        _, user = self.member("成员甲", "engineer")
+        form = dict(
+            project="huadong",
+            actor="管理员甲",
+            owner="测试员",
+            title="合成问题",
+            note="内部验证信息",
+            evidence="客户证据样例",
+            category="产品问题",
+            priority="中",
+            status="待处理",
+        )
+        saved = self.http("cases", form, user)
+        self.assertEqual(saved["actor"], "成员甲")
+        self.assertEqual(saved["history"][0]["actor"], "成员甲")
+        logs = self.http("team", dict(project="huadong", op="events"), self.admin)
+        self.assertEqual(logs["items"][0]["actor"], "成员甲")
+        self.assertEqual(logs["items"][0]["subject"], saved["id"])
+        data = json.dumps(logs, ensure_ascii=False)
+        self.assertNotIn("内部验证信息", data)
+        self.assertNotIn(user, data)
+        self.assertNotIn("客户证据样例", data)
+
+    def test_credential_rotation_revocation_and_browser_logout(self):
+        key, token = self.member("成员乙", "tester")
+        self.http("session", dict(op="login", token=token), origin="https://external.invalid", code=403)
+        self.http("session", dict(op="login", token=token))
+        self.assertIn("HttpOnly", self.cookie)
+        self.assertIn("SameSite=Strict", self.cookie)
+        cookie = self.cookie.split(";", 1)[0]
+        self.assertNotIn(token, cookie)
+        self.assertTrue(self.http("state", cookie=cookie)["session"]["browser"])
+        self.http("state", cookie=cookie, origin="https://external.invalid", code=401)
+        self.http("session", dict(op="logout"), cookie=cookie)
+        self.http("state", cookie=cookie, code=401)
+        self.http("session", dict(op="login", token=token))
+        cookie = self.cookie.split(";", 1)[0]
+        response = self.http("team", dict(project="huadong", id=key, version=1, op="rotate"), self.admin)
+        fresh = response["token"]
+        self.http("state", token=token, code=401)
+        self.http("state", cookie=cookie, code=401)
+        self.http("state", token=fresh)
+        self.http("team", dict(project="huadong", op="disable", id=key, version=2), self.admin)
+        self.http("state", token=fresh, code=401)
+        reenabled = self.http("team", dict(project="huadong", op="enable", id=key, version=3), self.admin)
+        self.http("state", token=fresh, code=401)
+        self.http("state", token=reenabled["token"])
+        with self.s.db() as db:
+            self.assertFalse(
+                db.execute(
+                    "SELECT 1 FROM team_users WHERE token IN (?,?,?)", (token, fresh, reenabled["token"])
+                ).fetchone()
+            )
+
+    def test_session_timeout_and_maximum_count(self):
+        _, token = self.member("成员丙", "reader")
+        for _ in range(10):
+            self.http("session", dict(op="login", token=token))
+        cookie = self.cookie.split(";", 1)[0]
+        with self.s.db() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM team_sessions").fetchone()[0], 8)
+            db.execute("UPDATE team_sessions SET expires=0")
+        self.http("state", cookie=cookie, code=401)
+
+    def test_acceptance_owner_cannot_impersonate_second_reviewer(self):
+        _, owner = self.member("负责人甲", "owner")
+        _, reviewer = self.member("复核乙", "reviewer")
+        _, tester = self.member("测试人员丙", "tester")
+        run = self.exercise(owner)
+        self.assertEqual(run["actor"], "负责人甲")
+        self.http("batches/export", dict(project="huadong", id=run["id"], scope="client"), tester, 403)
+        run = self.exercise(owner, run["id"])
+        run = self.exercise(owner, run["id"])
+        body = dict(
+            id=run["id"],
+            project="huadong",
+            op="close",
+            actor="伪造复核人",
+            note="演练确认",
+            confirmed=True,
+            versions=batches.batch_cases.revisions(run["links"]),
+        )
+        self.http("batches", body, owner)
+        run = batches.detail(self.s, "huadong", run["id"])
+        body.update(op="review", versions=batches.batch_cases.revisions(run["links"]))
+        self.http("batches", body, tester, 403)
+        self.http("batches", body, owner, 400)
+        self.http("batches", body, reviewer)
+        self.assertEqual(batches.detail(self.s, "huadong", run["id"])["review"]["actor"], "复核乙")
+
+    def test_no_same_identity_ssh_confirmation_even_for_owner(self):
+        key, owner = self.member("负责人甲", "owner")
+        _, reviewer = self.member("复核乙", "reviewer")
+        with self.s.db() as db:
+            db.execute("INSERT INTO team_submission VALUES('test-task',?,'huadong')", (key,))
+        with patch.object(self.s, "confirm") as confirm:
+            self.http("confirm", dict(id="test-task", project="huadong"), owner, 403)
+            confirm.assert_not_called()
+            self.http("confirm", dict(id="test-task", project="huadong", previewId="only-a-stub"), reviewer)
+            confirm.assert_called_once_with("test-task", "huadong", "only-a-stub")
+
+    def test_invalid_grant_or_name_is_rejected(self):
+        self.member("Research", "reader")
+        for grants, name in [
+            ({}, "成员"),
+            ({"huadong": "admin"}, "成员"),
+            ({"missing": "tester"}, "成员"),
+            ({"huadong": "reader"}, "research"),
+            ({"huadong": "tester"}, "A\nB"),
+        ]:
+            self.http("team", dict(project="huadong", op="add", name=name, grants=grants), self.admin, 400)
+
+    def test_review_is_attributed_and_only_product_staff_control_the_global_schedule(self):
+        _, submitter = self.member("提报人", "reviewer")
+        _, approver = self.member("复核人", "reviewer")
+        _, lead = self.member("项目负责人", "owner")
+        _, product = self.member("产品经理", "product", self.p)
+        _, reader = self.member("查阅成员", "reader", self.p)
+        payload = dict(
+            project="huadong",
+            actor="假冒署名",
+            confirmed=True,
+            kind="产品需求",
+            title="金额精度",
+            context="转换后精度不足",
+            area="校验平台",
+            solution="统一精度转换",
+            acceptance="验证小数",
+            status="待评估",
+        )
+        self.http("knowledge", payload | dict(op="publish"), approver, 400)
+        key = self.http("collaboration", payload | dict(op="submit"), submitter)["id"]
+        self.http("collaboration", dict(project="huadong", op="inbox"), reader, 403)
+        self.assertEqual(self.http("collaboration", dict(project=self.p, op="inbox"), reader), [])
+        review = dict(
+            project="huadong",
+            id=key,
+            confirmed=True,
+            decision="发布",
+            comment="内部记录",
+            actor="伪造",
+            op="resolve",
+        )
+        self.http("collaboration", review, submitter, 400)
+        link = self.http("collaboration", review, approver)["item"]
+        approved = self.http("collaboration", dict(project="huadong", op="inbox"), approver)[0]
+        self.assertEqual((approved["author"], approved["reviewer"]), ("提报人", "复核人"))
+        move = dict(
+            id=link,
+            op="move",
+            confirmed=True,
+            version=1,
+            priority="P2",
+            status="已排期",
+            owner="制度研发组",
+            note="纳入计划",
+            due="2027-01-08",
+            release="1.1",
+        )
+        self.http("collaboration", move | dict(project="huadong"), lead, 403)
+        self.http("collaboration", move | dict(project=self.p), reader, 403)
+        self.http("collaboration", move | dict(project=self.p), product)
+        info = self.http("collaboration", dict(project=self.p, op="products"), reader)
+        self.assertEqual(info["items"][0]["status"], "已排期")
+        for name in ("提报人", "复核人", "内部记录", "huadong", "伪造"):
+            self.assertNotIn(name, str(info))
+
+    def test_clean_team_bootstrap_does_not_add_sample_tasks_on_restart(self):
+        path = self.root / "new-organization"
+        team.bootstrap(path, "新管理员", initial="独立验收项目")
+        for _ in range(2):
+            service = workbench.Workbench(path)
+            try:
+                projects = service.projects()
+                self.assertEqual([p["name"] for p in projects], ["独立验收项目"])
+                self.assertEqual(service.tasks(projects[0]["id"]), [])
+            finally:
+                service.workers.shutdown()
+
+    def test_worklist_is_scoped_and_returns_titles_not_evidence(self):
+        _, user = self.member("交付成员", "tester")
+        _, other = self.member("他组成员", "reader", self.p)
+        body = dict(project="huadong", op="inbox")
+        self.http("worklist", body, other, 403)
+        self.assertEqual(self.http("worklist", body | dict(project=self.p), other)["items"], [])
+        self.assertFalse(self.http("worklist", dict(project=self.p, op="badge"), other)["active"])
+        row = self.http(
+            "cases",
+            dict(
+                project="huadong",
+                title="项目内部专用条目",
+                evidence="正文不可见",
+                owner="待跟进人",
+                status="待处理",
+                priority="高",
+                category="数据问题",
+                due="2020-01-12",
+            ),
+            user,
+        )
+        selected = self.http("worklist", body | dict(q="待跟进人"), user)["items"]
+        self.assertEqual(selected[0]["id"], row["id"])
+        self.assertEqual(selected[0]["action"], "已逾期")
+        self.assertNotIn("正文不可见", str(selected))
+        for q in ("正文不可见", "项目内部专用条目"):
+            self.assertEqual(
+                self.http("worklist", dict(project=self.p, op="search", q=q), other)["items"], []
+            )
+        self.assertEqual(
+            self.http("worklist", dict(project="huadong", op="search", q="正文不可见"), user)["items"], []
+        )
+        fields = self.http("worklist", dict(project="huadong", op="search", q="id"), user)["items"]
+        self.assertTrue(any(item["kind"] == "field" for item in fields))
+        batch = self.exercise(user)
+        pending = self.http("worklist", body, user)["items"]
+        self.assertTrue(any(i["id"] == batch["id"] and i["kind"] == "batch" for i in pending))

@@ -1,0 +1,118 @@
+.sh-propose,
+.sh-version {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 13px;
+  font-size: 13px;
+  margin: 14px 0;
+}
+.sh-propose,
+.sh-related {
+  background: #f4f8ff;
+  border: 1px solid #dee9f9;
+  border-radius: 8px;
+  padding: 13px 15px;
+}
+.sh-related {
+  margin: 10px 0;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.sh-propose small,
+.sh-related > div {
+  margin-top: 5px;
+}
+.sh-related .link {
+  white-space: normal;
+  font-size: 13px;
+  justify-content: flex-start;
+}
+.sh-related p {
+  margin: 5px 0 9px;
+  font-size: 12px;
+  color: #526780;
+}
+.sh-queue {
+  display: grid;
+  grid-template-columns: 245px minmax(0, 1fr);
+  min-height: 310px;
+  gap: 20px;
+}
+.sh-items {
+  max-height: 52vh;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.sh-items button {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px;
+  text-align: left;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  overflow-wrap: anywhere;
+}
+.sh-items button:hover,
+.sh-items button.active {
+  background: #eef4ff;
+  border-color: #c8defc;
+}
+.sh-review {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.sh-review h3 {
+  margin: 14px 0 5px;
+  font-size: 13px;
+}
+.sh-review p,
+.sh-diff p {
+  font-size: 13px;
+  color: #435972;
+  line-height: 1.7;
+  white-space: pre-wrap;
+  margin-bottom: 9px;
+  overflow-wrap: anywhere;
+}
+.sh-review .bc-form {
+  margin-top: 16px;
+  border-top: 1px solid var(--line);
+  padding: 15px 0;
+}
+.sh-version {
+  justify-content: flex-start;
+  flex-wrap: wrap;
+}
+.sh-diff {
+  display: grid;
+  grid-template-columns: 85px 1fr 1fr;
+  gap: 12px;
+  margin-top: 10px;
+  align-items: stretch;
+}
+.sh-diff p {
+  padding: 10px 14px;
+  margin: 0;
+  border-radius: 7px;
+  background: #fff6ef;
+}
+.sh-diff p:last-child {
+  background: #ebf9f3;
+}
+@media (max-width: 680px) {
+  .sh-queue,
+  .sh-diff {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .sh-items {
+    max-height: 175px;
+  }
+  .sh-propose {
+    flex-wrap: wrap;
+  }
+}

@@ -1,9 +1,11 @@
-"""Curated, sanitized internal knowledge. No raw task payload joins on shared reads."""
+"""Only curated content crosses a project boundary. Evidence and review records stay with the source."""
 
 import json
-import time
 import re
+import time
+import unicodedata
 from uuid import uuid4
+
 from .workbench import checked
 
 
@@ -14,11 +16,50 @@ CREATE TABLE IF NOT EXISTS knowledge (
 CREATE TABLE IF NOT EXISTS adoption (
  project TEXT REFERENCES projects(id), item TEXT REFERENCES knowledge(id), version INTEGER,
  created INTEGER, content TEXT, PRIMARY KEY (project,item));
+CREATE TABLE IF NOT EXISTS knowledge_versions(
+ item TEXT REFERENCES knowledge(id),version INTEGER,updated INTEGER,content TEXT,
+ PRIMARY KEY(item,version));
+CREATE TABLE IF NOT EXISTS knowledge_inbox(
+ id TEXT PRIMARY KEY,project TEXT REFERENCES projects(id),creator TEXT,author TEXT,created INTEGER,
+ state TEXT, content TEXT, reviewer TEXT DEFAULT '',reviewed INTEGER DEFAULT 0,comment TEXT DEFAULT '',item TEXT DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS knowledge_inbox_project ON knowledge_inbox(project,created);
 """
+PRODUCT_STEPS = ("待评估", "已排期", "研发中", "待验收", "已验收")
+LIMITS = dict(
+    title=100,
+    kind=20,
+    area=60,
+    context=1200,
+    solution=3000,
+    acceptance=1200,
+    status=20,
+    release=60,
+    rules=20000,
+)
+SENSITIVE = re.compile(
+    r"\d{11,}|[\w.-]+@[\w.-]+\.\w+|(?:\d{1,3}\.){3}\d{1,3}|(?:口令|密码|secret|token|password)\s*[:=：]|rp_[\w-]{32,}|-----BEGIN [A-Z ]*PRIVATE KEY|(?:ssh|https?|jdbc|sftp)://|/(?:Users|home)/|[A-Z]:\\|Bearer\s+[\w.-]{10,}",
+    re.I,
+)
+
+
+def screen(db, text):
+    text = unicodedata.normalize("NFKC", text).casefold()
+    if SENSITIVE.search(text) or any(
+        (len(name) > 2 and unicodedata.normalize("NFKC", name).casefold() in text)
+        or (len(key) > 12 and key in text)
+        for key, name in db.execute("SELECT id,name FROM projects")
+    ):
+        raise ValueError("检测到项目名、长串号码、网络地址或凭据特征，请脱敏后再发布")
 
 
 def _items(db, project):
-    items = []
+    result = []
+    tickets = {}
+    for k, ticket in db.execute(
+        "SELECT item,ticket FROM product_signals WHERE project=? AND ticket<>''", (project,)
+    ):
+        tickets.setdefault(k, []).append(ticket)
     for row in db.execute(
         """SELECT k.*, a.version adopted,a.content copy,
                 (SELECT COUNT(*) FROM adoption WHERE item=k.id) uses
@@ -28,15 +69,120 @@ def _items(db, project):
     ):
         item = json.loads(row["content"])
         own = row["project"] == project
-        item.update(
-            {k: row[k] for k in ["id", "version", "created", "updated", "adopted", "uses"]}, own=own
-        )
+        item.update({k: row[k] for k in ["id", "version", "created", "updated", "adopted", "uses"]}, own=own)
         if own:
             item.update(ticket=row["ticket"], task=row["task"])
+        if row["id"] in tickets:
+            item["projectTickets"] = tickets[row["id"]]
         if row["copy"]:
             item["snapshot"] = json.loads(row["copy"])
-        items.append(item)
-    return items
+        result.append(item)
+    return result
+
+
+def original(db, body):
+    key = checked(body.get("id", ""), 48)
+    if not key:
+        return None
+    row = db.execute("SELECT * FROM knowledge WHERE id=?", (key,)).fetchone()
+    if not row or type(body.get("version")) is not int or row["version"] != body["version"]:
+        raise ValueError("条目已更新，请刷新核对最新版本")
+    return row
+
+
+def validate(db, project, body):
+    if body.get("confirmed") is not True:
+        raise ValueError("请确认已完成脱敏")
+    old = original(db, body)
+    if old and old["project"] != project:
+        raise ValueError("仅来源项目可更新已发布条目")
+    data = {k: checked(body.get(k, ""), limit) for k, limit in LIMITS.items()}
+    if not all(data[k] for k in ("title", "context", "solution", "acceptance", "area")):
+        raise ValueError("请补齐适用场景、处理方案与验收标准")
+    if data["kind"] not in ("产品需求", "解决方案", "测试规则"):
+        raise ValueError("请选择知识类型")
+    if data["status"] not in (PRODUCT_STEPS if data["kind"] == "产品需求" else ("已发布",)):
+        raise ValueError("进度无效")
+    if data["kind"] == "测试规则":
+        from .analysis_tools import _table
+        from .data_enhanced import validate_rules
+
+        rules = _table(data["rules"], "共享测试规则", ("id", "field", "check", "arg", "message"), 48)
+        validate_rules(rules)
+    else:
+        data["rules"] = ""
+    screen(db, " ".join(data.values()))
+    if old and data["kind"] != json.loads(old["content"])["kind"]:
+        raise ValueError("条目类别不可变更")
+    sources = {}
+    for key, table in (("ticket", "cases"), ("task", "tasks")):
+        ref = old[key] if old else checked(body.get(key, ""), 50)
+        if (
+            ref
+            and not db.execute(f"SELECT 1 FROM {table} WHERE id=? AND project=?", (ref, project)).fetchone()
+        ):
+            raise ValueError("来源不在当前项目内")
+        sources[key] = ref
+    return old, data, sources
+
+
+def revision(db, old, data, now):
+    before = json.loads(old["content"])
+    history = before.get("history", [])
+    history.append({k: before[k] for k in ["status", "title", "release"]} | {"time": old["updated"]})
+    prior = {k: v for k, v in before.items() if k != "history"}
+    db.execute(
+        "INSERT OR IGNORE INTO knowledge_versions VALUES(?,?,?,?)",
+        (old["id"], old["version"], old["updated"], json.dumps(prior, ensure_ascii=False)),
+    )
+    db.execute(
+        "UPDATE knowledge SET content=?,version=version+1,updated=? WHERE id=?",
+        (json.dumps(data | dict(history=history), ensure_ascii=False), now, old["id"]),
+    )
+
+
+def publish(db, project, body):
+    old, data, sources = validate(db, project, body)
+    if data["kind"] == "产品需求":
+        if old:
+            previous = json.loads(old["content"])
+            if previous["status"] != "待评估" or data["status"] not in ("待评估", "已排期"):
+                raise ValueError("请在产品需求池变更研发状态")
+            if data["status"] == "已排期" and not data["release"]:
+                raise ValueError("排期必须指定目标版本")
+        elif data["status"] != "待评估":
+            raise ValueError("新需求必须从待评估开始")
+        if (
+            not old
+            and sources["ticket"]
+            and db.execute(
+                "SELECT 1 FROM product_signals WHERE project=? AND ticket=?", (project, sources["ticket"])
+            ).fetchone()
+        ):
+            raise ValueError("来源问题已关联需求，请查看需求池")
+    now = int(time.time())
+    if old:
+        key = old["id"]
+        revision(db, old, data, now)
+    else:
+        key = uuid4().hex
+        db.execute(
+            "INSERT INTO knowledge VALUES(?,?,?,?,1,?,?,?)",
+            (
+                key,
+                project,
+                sources["ticket"],
+                sources["task"],
+                now,
+                now,
+                json.dumps(data | dict(history=[]), ensure_ascii=False),
+            ),
+        )
+    if data["kind"] == "产品需求":
+        from . import product
+
+        product.initialize(db, key, project, sources["ticket"], now)
+    return key
 
 
 def handle(service, body):
@@ -48,95 +194,18 @@ def handle(service, body):
         if op == "list":
             return _items(db, project)
         db.execute("BEGIN IMMEDIATE")
-        key = checked(body.get("id", ""), 48)
-        now = int(time.time())
-        old = None
-        if key:
-            old = db.execute("SELECT * FROM knowledge WHERE id=?", (key,)).fetchone()
-            if not old or type(body.get("version")) is not int or old["version"] != body["version"]:
-                raise ValueError("条目已更新，请刷新核对最新版本")
-        if op == "adopt" and old:
+        if op == "adopt":
+            old = original(db, body)
+            if not old:
+                raise ValueError("请选择知识条目")
             db.execute(
                 "INSERT OR REPLACE INTO adoption VALUES (?,?,?,?,?)",
-                (project, key, old["version"], now, old["content"]),
+                (project, old["id"], old["version"], int(time.time()), old["content"]),
             )
-            return _items(db, project)
-        if op != "publish" or body.get("confirmed") is not True:
-            raise ValueError("请确认已完成脱敏")
-        if old and old["project"] != project:
-            raise ValueError("仅来源项目可更新已发布条目")
-        data = {
-            k: checked(body.get(k, ""), n)
-            for k, n in [
-                ("title", 100),
-                ("kind", 20),
-                ("area", 60),
-                ("context", 1200),
-                ("solution", 3000),
-                ("acceptance", 1200),
-                ("status", 20),
-                ("release", 60),
-                ("rules", 20000),
-            ]
-        }
-        if not all(data[k] for k in ["title", "context", "solution", "acceptance", "area"]):
-            raise ValueError("请补齐适用场景、处理方案与验收标准")
-        if data["kind"] not in ["产品需求", "解决方案", "测试规则"]:
-            raise ValueError("请选择知识类型")
-        states = (
-            ["待评估", "已排期", "研发中", "待验收", "已验收"] if data["kind"] == "产品需求" else ["已发布"]
-        )
-        if data["status"] not in states:
-            raise ValueError("进度无效")
-        if data["kind"] == "测试规则":
-            from .analysis_tools import _table
-            from .data_enhanced import validate_rules
-
-            rules = _table(data["rules"], "共享测试规则", ("id", "field", "check", "arg", "message"), 48)
-            validate_rules(rules)
+        elif op == "publish":
+            if service.team_enabled:
+                raise ValueError("团队模式下请先提交共享复核")
+            publish(db, project, body)
         else:
-            data["rules"] = ""
-        text = " ".join(data.values())
-        if re.search(
-            r"\d{11,}|[\w.-]+@[\w.-]+\.\w+|(?:\d{1,3}\.){3}\d{1,3}|(?:口令|密码|secret|token)\s*[:=：]",
-            text,
-            re.I,
-        ) or any(p["name"] in text for p in service.projects() if len(p["name"]) > 2):
-            raise ValueError("检测到项目名、长串号码、网络地址或凭据特征，请脱敏后再发布")
-        history = []
-        if old:
-            before = json.loads(old["content"])
-            if data["kind"] != before["kind"]:
-                raise ValueError("条目类别不可变更")
-            history = before["history"]
-            history.append(
-                {k: before[k] for k in ["status", "title", "release"]} | {"time": old["updated"]}
-            )
-            db.execute(
-                "UPDATE knowledge SET content=?,version=version+1,updated=? WHERE id=?",
-                (json.dumps(data | dict(history=history), ensure_ascii=False), now, key),
-            )
-        else:
-            ticket = checked(body.get("ticket", ""), 50)
-            task = checked(body.get("task", ""), 50)
-            for tab, ref in [("cases", ticket), ("tasks", task)]:
-                if (
-                    ref
-                    and not db.execute(
-                        f"SELECT 1 FROM {tab} WHERE id=? AND project=?", (ref, project)
-                    ).fetchone()
-                ):
-                    raise ValueError("来源不在当前项目内")
-            db.execute(
-                "INSERT INTO knowledge VALUES(?,?,?,?,1,?,?,?)",
-                (
-                    uuid4().hex,
-                    project,
-                    ticket,
-                    task,
-                    now,
-                    now,
-                    json.dumps(data | dict(history=[]), ensure_ascii=False),
-                ),
-            )
+            raise ValueError("未知知识操作")
         return _items(db, project)

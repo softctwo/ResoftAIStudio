@@ -510,6 +510,69 @@ def _batch_block(records, start, end, blocks, sections, stats):
     )
 
 
+def _product_block(products, start, end, blocks, sections, stats):
+    def day(value):
+        return dt.datetime.fromtimestamp(value, CST).date()
+
+    rows = []
+    decisions = Counter()
+    for product in products:
+        links = [(when, issue) for when, issue in product["links"] if day(when) <= end]
+        versions = [v for v in product["versions"] if day(v["updated"]) <= end]
+        if not links or not versions:
+            continue
+        value = versions[-1]
+        changes = [
+            e for e in product["events"] if day(e["created"]) <= end and e["version"] <= value["version"]
+        ]
+        cycle = sum(e["state"] == "待验收" for e in changes)
+        stage = value["status"]
+        replies = [r for r in product["feedback"] if day(r["created"]) <= end and r["cycle"] == cycle]
+        if stage == "已验收" and max([day(t) for t, _ in links] + [day(value["updated"])]) < start:
+            continue
+        latest = changes[-1] if changes else {}
+        response = "—"
+        if stage in ("待验收", "已验收"):
+            response = replies[-1]["state"] if replies else ("待回访" if stage == "待验收" else "未反馈")
+        decisions[response] += 1
+        rows.append(
+            [
+                "REQ-" + product["id"][:8].upper() + " · " + _text(value["title"]),
+                sum(int(flag) for _, flag in links),
+                stage,
+                latest.get("owner") or "待分派",
+                value["release"] or "待定",
+                latest.get("due") or "—",
+                response,
+            ]
+        )
+    if not rows:
+        return
+    stats.update(
+        productRequests=len(rows), productPending=decisions["待回访"], productFailed=decisions["未通过"]
+    )
+    blocks.append(
+        (
+            "p",
+            f"涉及产品需求 {len(rows)} 项，当前轮次本项目待回访 {decisions['待回访']} 项，回访未通过 {decisions['未通过']} 项。",
+        )
+    )
+    _table_block(
+        blocks,
+        sections,
+        "产品需求与本项目回访",
+        ["需求与编号", "问题数", "研发阶段", "负责组", "版本", "计划完成", "本项目回访"],
+        sorted(rows, key=lambda r: (r[-1] not in ("待回访", "未通过"), r[5], r[0])),
+        [2850, 730, 1110, 1250, 1050, 1470, 1240],
+    )
+    blocks.append(
+        (
+            "meta",
+            "按报告期末还原本项目已关联的需求，含前期未验收项。研发阶段与本项目问题关闭状态分别管理，排期以产品组确认为准。",
+        )
+    )
+
+
 def run(kind, payload, context):
     if kind not in TITLES:
         raise ValueError("未知文档类型")
@@ -660,6 +723,7 @@ def run(kind, payload, context):
         ]
     )
     _case_block(cases, stats, cutoff, blocks, sections)
+    _product_block(context.get("products", []), start, end, blocks, sections, stats)
     if not cases and "cases" in context:
         blocks.append(("meta", "本期未检索到关联台账事项。任务提示仍需分别复核。"))
     if reviews:

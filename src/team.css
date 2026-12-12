@@ -1,0 +1,176 @@
+.team-login {
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: linear-gradient(135deg, #edf4ff, #f7f9fb);
+}
+.team-login form {
+  background: #fff;
+  border: 1px solid var(--line);
+  box-shadow: 0 18px 60px #31538412;
+  width: min(450px, 100%);
+  padding: 36px;
+  border-radius: 14px;
+  display: grid;
+  gap: 16px;
+}
+.team-logo,
+.team-login small,
+.tm-identity,
+.tm-user,
+.tm-head,
+.tm-grant,
+.tm-foot,
+.tm-info {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+}
+.team-logo {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--ink);
+  margin-bottom: 12px;
+}
+.team-logo img {
+  width: 33px;
+}
+.team-login h1 {
+  font-size: 23px;
+}
+.team-login p {
+  font-size: 14px;
+  color: #5c718d;
+  margin-top: -8px;
+}
+.team-login .field {
+  margin: 0;
+}
+.team-login .primary {
+  min-height: 40px;
+}
+.team-login small {
+  align-items: flex-start;
+  gap: 6px;
+}
+.tm-identity {
+  padding: 17px 20px;
+  gap: 13px;
+}
+.tm-identity > span:first-child,
+.tm-user > span {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  font-weight: 600;
+  border-radius: 10px;
+  background: #eaf3ff;
+  color: var(--blue);
+  flex-shrink: 0;
+}
+.tm-identity > div {
+  flex: 1;
+}
+.tm-identity h2 {
+  font-size: 16px;
+}
+.tm-identity small {
+  margin-top: 3px;
+}
+.tm-identity h2,
+.tm-grant span {
+  overflow-wrap: anywhere;
+}
+.tm-panel {
+  margin-top: 16px;
+  overflow: hidden;
+}
+.tm-scroll {
+  overflow: auto;
+  max-height: 66vh;
+}
+.tm-head,
+.tm-foot,
+.tm-grant {
+  justify-content: space-between;
+}
+.tm-head,
+.tm-foot,
+.tm-info {
+  padding: 15px 19px;
+  flex-wrap: wrap;
+}
+.tm-head h2 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 15px;
+}
+.tm-head small {
+  font-weight: 400;
+}
+.tm-head select {
+  min-height: 32px;
+  padding-block: 3px;
+  font-size: 13px;
+}
+.tm-foot {
+  border-top: 1px solid var(--line);
+}
+.tm-panel th {
+  font-size: 12px;
+  z-index: 1;
+}
+.tm-panel td {
+  font-size: 13px;
+  min-width: 60px;
+  padding: 10px 13px;
+}
+.tm-matrix :is(td, th):not(:first-child) {
+  text-align: center;
+  min-width: 90px;
+}
+.tm-matrix :is(th, td):first-child {
+  white-space: nowrap;
+  position: sticky;
+  left: 0;
+  background: #f6f9fd;
+}
+.tm-matrix th:first-child {
+  z-index: 2;
+}
+.tm-matrix td svg {
+  color: #0a956e;
+  stroke-width: 2.5;
+}
+.tm-matrix td span {
+  color: #aebace;
+}
+.tm-matrix .here {
+  background: #f0f6ff;
+  color: #115bd5;
+}
+.tm-user > span {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+}
+.tm-grant {
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--line);
+}
+.tm-grant select {
+  flex-shrink: 0;
+  width: 144px;
+}
+.tm-info {
+  border-top: 1px solid var(--line);
+}
+.profile strong {
+  max-width: 123px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  overflow: hidden;
+}

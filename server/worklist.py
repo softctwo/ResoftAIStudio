@@ -1,0 +1,184 @@
+"""Find project records without returning raw evidence, document bodies or task payloads."""
+
+import datetime as dt
+from .operations import _require_project
+from .workbench import NAMES, checked
+from .report import CST
+
+MAX_ITEMS = 40
+
+
+def _find(db, project, q, person, inbox):
+    items = []
+    today = dt.datetime.now(CST).date().isoformat()
+    limit = MAX_ITEMS if q or inbox else 6
+
+    def append(kind, key, title, meta, action, updated, rank=4, **extra):
+        items.append(
+            dict(
+                kind=kind, id=key, title=title, meta=meta, action=action, updated=updated, rank=rank, **extra
+            )
+        )
+
+    # Keep operational queries independent of full text hidden in evidence and task payloads.
+    for row in db.execute(
+        """WITH scoped AS (
+       SELECT id, json_extract(content,'$.title') title,json_extract(content,'$.status') status,
+       coalesce(json_extract(content,'$.due'),'') due,json_extract(content,'$.owner') owner,
+       json_extract(content,'$.priority') priority, json_extract(content,'$.category') category,updated
+       FROM cases WHERE project=?)
+       SELECT * FROM scoped
+       WHERE (NOT ? OR status!='已关闭') AND (?='' OR instr(lower(title||' '||id||' '||owner||' '||category),?)>0)
+       ORDER BY (status!='已关闭' AND due!='' AND due<=?) DESC,
+       (status!='已关闭' AND priority='高') DESC,updated DESC LIMIT ?""",
+        (project, inbox, q, q, today, limit),
+    ):
+        active = row["status"] != "已关闭"
+        urgent = active and row["due"] and row["due"] <= today
+        action = ("已逾期" if row["due"] < today else "今日到期") if urgent else row["status"]
+        priority = 0 if urgent else 1 if active and row["priority"] == "高" else 4
+        meta = " · ".join(
+            x for x in [row["category"], row["priority"] + "优先级", row["owner"], row["due"]] if x
+        )
+        append("case", row["id"], row["title"], meta, action, row["updated"], priority)
+    for row in db.execute(
+        """SELECT id,title,kind,status,filename,created FROM tasks WHERE project=?
+       AND (NOT ? OR status IN ('waiting','failed')) AND (?='' OR instr(lower(title||' '||id||' '||filename),?)>0)
+       ORDER BY created DESC,rowid DESC LIMIT ?""",
+        (project, inbox, q, q, limit),
+    ):
+        action = dict(done="已完成", running="执行中", waiting="待确认", failed="未通过")[row["status"]]
+        append(
+            "task",
+            row["id"],
+            row["title"],
+            NAMES[row["kind"]] + (" · " + row["filename"] if row["filename"] else ""),
+            action,
+            row["created"],
+            1 if row["status"] == "failed" else 3,
+        )
+    for r in db.execute(
+        """SELECT id,revision,created,state,review!='{}' signed,json_extract(config,'$.name') name,
+         json_extract(config,'$.date') dt, json_extract(config,'$.scheme') scheme
+         FROM batch_runs b WHERE project=? AND (NOT ? OR (review='{}' AND state IN ('ready','failed')
+         AND NOT EXISTS (SELECT 1 FROM batch_runs n WHERE n.family=b.family AND n.revision>b.revision AND n.state!='cancelled')))
+         AND (?='' OR instr(lower(json_extract(config,'$.name')||' '||json_extract(config,'$.date')||' '||id||' '||family),?)>0)
+         ORDER BY created DESC,rowid DESC LIMIT ?""",
+        (project, inbox, q, q, limit),
+    ):
+        action = dict(
+            ready="已复核" if r["signed"] else "待复核",
+            queued="排队中",
+            running="执行中",
+            failed="执行失败",
+            cancelled="已停止",
+            stopping="停止中",
+        )
+        append(
+            "batch",
+            r["id"],
+            r["name"] + " · V" + str(r["revision"]),
+            r["scheme"] + " · " + r["dt"],
+            action.get(r["state"], "查看"),
+            r["created"],
+            1 if r["state"] == "failed" else 2,
+        )
+    if inbox:
+        if person is None or "publish" in person.rights(project):
+            for r in db.execute(
+                """SELECT id,author,created,json_extract(content,'$.title') title,json_extract(content,'$.kind') kind
+               FROM knowledge_inbox WHERE project=? AND state='待复核' AND creator<>?
+               AND (?='' OR instr(lower(json_extract(content,'$.title')||' '||author),?)>0)
+               ORDER BY created LIMIT ?""",
+                (project, person.id if person else "", q, q, limit),
+            ):
+                append(
+                    "review",
+                    r["id"],
+                    r["title"],
+                    r["kind"] + " · " + r["author"],
+                    "共享复核",
+                    r["created"],
+                    2,
+                )
+        products = db.execute(
+            """SELECT k.id,k.updated,json_extract(k.content,'$.title') title,json_extract(k.content,'$.release') rel, (
+           SELECT state FROM product_feedback f WHERE item=k.id AND f.project=? AND f.cycle=p.cycle ORDER BY version DESC LIMIT 1) verdict
+           FROM knowledge k JOIN product_plans p ON p.item=k.id WHERE json_extract(k.content,'$.status')='待验收'
+           AND EXISTS (SELECT 1 FROM product_signals s WHERE s.item=k.id AND s.project=?)
+           AND coalesce(verdict,'')!='通过'
+           AND (?='' OR instr(lower(json_extract(k.content,'$.title')||' '||k.id||' '||json_extract(k.content,'$.release')),?)>0)
+           ORDER BY k.updated DESC LIMIT ?""",
+            (project, project, q, q, limit),
+        )
+        for r in products:
+            append(
+                "product",
+                r["id"],
+                r["title"],
+                "产品版本 · " + r["rel"],
+                "回访未通过" if r["verdict"] else "项目回访",
+                r["updated"],
+                1 if r["verdict"] else 2,
+            )
+    else:
+        for r in db.execute(
+            """SELECT id,updated,version,json_extract(content,'$.kind') kind,json_extract(content,'$.title') title,
+              json_extract(content,'$.area') area,json_extract(content,'$.status') status FROM knowledge
+              WHERE ?='' OR instr(lower(title||' '||area||' '||id||' '||json_extract(content,'$.solution')||' '||json_extract(content,'$.release')),?)>0
+              ORDER BY updated DESC,rowid DESC LIMIT ?""",
+            (q, q, limit),
+        ):
+            append(
+                "product" if r["kind"] == "产品需求" else "knowledge",
+                r["id"],
+                r["title"],
+                r["area"] + " · V" + str(r["version"]),
+                r["status"],
+                r["updated"],
+            )
+        if q:
+            for r in db.execute(
+                """SELECT DISTINCT a.id,a.created,a.kind,a.version,f.name,f.field,f.table_name
+                FROM catalog_assets a JOIN catalog_fields f ON a.id=f.asset WHERE a.project=?
+                AND instr(lower(f.table_name||'.'||f.field||' '||f.name),?)>0
+                ORDER BY a.created DESC,a.version DESC LIMIT ?""",
+                (project, q, limit),
+            ):
+                field = ".".join(x for x in [r["table_name"], r["field"]] if x)
+                append(
+                    "field",
+                    r["id"],
+                    field,
+                    r["name"]
+                    + " · "
+                    + ("映射" if r["kind"] == "mapping" else "字典")
+                    + " V"
+                    + str(r["version"]),
+                    "字段定义",
+                    r["created"],
+                    term=field,
+                )
+    if inbox:
+        return sorted(items, key=lambda r: (r["rank"], -r["updated"]))
+    return sorted(items, key=lambda r: (not (q and q in r["title"].lower()), -r["updated"]))
+
+
+def handle(service, body, person=None):
+    project = checked(body.get("project"), 50)
+    op = checked(body.get("op"), 10)
+    q = checked(body.get("q", ""), 100).lower().removeprefix("req-")
+    if op not in ("inbox", "search", "badge"):
+        raise ValueError("请选择待办或搜索范围")
+    with service.db() as db:
+        db.execute("BEGIN")
+        _require_project(db, project)
+        if op == "badge":
+            if db.execute(
+                """SELECT 1 FROM cases WHERE project=? AND json_extract(content,'$.status')!='已关闭' LIMIT 1""",
+                (project,),
+            ).fetchone():
+                return dict(active=True)
+            return dict(active=bool(_find(db, project, "", person, True)))
+        items = _find(db, project, q, person, op == "inbox")
+        return dict(items=items, limit=MAX_ITEMS if q or op == "inbox" else 6)
