@@ -108,7 +108,8 @@ export function Result({
   const snapshot = useMemo(() => mappingSnapshot(detail?.payload.mapping), [detail?.payload.mapping])
   const checks = r?.verification
   const k = task?.kind
-  const next = !detail?.payload.extractId && !detail?.payload.qualityId && k && nextStep[k]
+  const next =
+    !detail?.payload.extractId && !detail?.payload.qualityId && !detail?.payload.matrixId && k && nextStep[k]
   async function showPreview() {
     if (!task) return
     setError('')
@@ -157,11 +158,13 @@ export function Result({
                   ? waiting
                     ? '打开预检记录'
                     : '打开发布记录'
-                  : detail.payload.qualityId
-                    ? '打开单表测试'
-                    : detail.payload.extractId
-                      ? '打开联调记录'
-                      : '复用参数'}
+                  : detail.payload.matrixId
+                    ? '打开跨表勾稽'
+                    : detail.payload.qualityId
+                      ? '打开单表测试'
+                      : detail.payload.extractId
+                        ? '打开联调记录'
+                        : '复用参数'}
               </button>
               {next && status !== 'failed' && (
                 <button

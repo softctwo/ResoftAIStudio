@@ -3,10 +3,11 @@ import { requireLogin } from './Access'
 import type { Material, Sample, Source } from './batch'
 
 export type QualityKind = 'test' | 'compliance'
-export type Request = { id?: string; source?: Material }
+export type Request = { matrix?: boolean; id?: string; source?: Material }
 export type QualityProps = {
   project: string
   actor: string
+  model?: boolean
   kind: QualityKind
   focus?: Request
   visit: (id: string) => void
@@ -135,14 +136,19 @@ export const checks: Record<string, [string, string, string]> = {
 }
 export const canSkip = (check: string) =>
   !['required', 'unique', 'unique_with', 'required_if'].includes(check)
-export const working = (r: Run) => ['running', 'queued', 'stopping'].includes(r.state)
+export const working = (r: Pick<Run, 'state'>) => ['running', 'queued', 'stopping'].includes(r.state)
 export const qa = <T>(project: string, op: string, data: object = {}) =>
   api<T>('quality', { ...data, op, project })
-export async function downloadQa(project: string, op: 'rules' | 'download' | 'template', id?: string) {
-  const res = await fetch('/api/quality', {
+export async function downloadQa(
+  project: string,
+  op: 'rules' | 'download' | 'template',
+  id?: string,
+  matrix = false,
+) {
+  const res = await fetch(matrix ? '/api/cross' : '/api/quality', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ project, op, id, confirmed: true }),
+    body: JSON.stringify({ project, op: matrix && op === 'rules' ? 'plan' : op, id, confirmed: true }),
   })
   if (!res.ok) {
     if (res.status === 401) requireLogin()

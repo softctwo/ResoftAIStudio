@@ -47,6 +47,8 @@ with TemporaryDirectory(dir=release) as temp:
             "scripts/bench-batch.py",
             "scripts/bench-dictionary.py",
             "scripts/bench-quality.py",
+            "scripts/bench-cross.py",
+            "scripts/bench-issues.py",
         ):
             for path in sorted(root.glob(pattern)):
                 if path.is_symlink() or not path.is_file():

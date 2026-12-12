@@ -337,6 +337,12 @@ function App() {
       bumpQuality((v) => v + 1)
       return
     }
+    if (d.payload.matrixId && d.kind === 'cross') {
+      goto('合规校验')
+      sendQuality({ id: d.id, matrix: true })
+      bumpQuality((v) => v + 1)
+      return
+    }
     if (d.payload.qualityId && (d.kind === 'test' || d.kind === 'compliance')) {
       goto(d.kind === 'test' ? '数据测试' : '合规校验')
       sendQuality({ id: d.id })
@@ -963,6 +969,7 @@ function App() {
                           actor: name,
                           kind: page === '数据测试' ? 'test' : 'compliance',
                           focus: qualityFocus,
+                          model,
                           revision: caseRefresh,
                           open,
                           changed: () => {

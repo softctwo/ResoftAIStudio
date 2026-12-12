@@ -28,7 +28,6 @@ CREATE TABLE IF NOT EXISTS quality_hits(
 );
 CREATE INDEX IF NOT EXISTS quality_ticket ON quality_hits(ticket);
 """
-EXAMPLES = {hashlib.sha256(quality_plan.sample(i)).hexdigest() for i in (1, 2, 3)}
 
 
 def init(db):
@@ -45,7 +44,7 @@ def _get(db, project, key):
         "SELECT * FROM quality_runs WHERE project=? AND id=?", (project, checked(key, 40))
     ).fetchone()
     if not row:
-        raise ValueError("当前项目中找不到这轮单表测试")
+        raise ValueError("当前项目中找不到这轮测试")
     return row
 
 
@@ -101,15 +100,7 @@ def _material(service, project, body):
         raise ValueError("请选择项目材料")
     with service.db() as db:
         doc = materials.get(db, project, spec.get("id"))
-        synthetic = (
-            doc["sha"] in EXAMPLES
-            or db.execute(
-                """SELECT 1 FROM extract_runs e JOIN materials m ON m.id=e.output
-             AND m.project=e.project WHERE e.project=? AND m.sha=? AND json_extract(e.config,'$.demo')=1""",
-                (project, doc["sha"]),
-            ).fetchone()
-            is not None
-        )
+        synthetic = materials.is_exercise(db, project, doc["sha"])
     selection = materials.select(doc, spec)
     with materials.table(service, project, doc, selection) as (headers, rows):
         next(rows)
@@ -124,6 +115,8 @@ def _review(db, project, body, cfg):
         if prior["state"] != "ready" or quality_cases.newest(db, prior) != parent:
             raise ValueError("请从最新一轮已完成的测试发起复测")
         old = json.loads(prior["config"])
+        if old["plan"]["kind"] == "cross":
+            raise ValueError("请从跨表勾稽发起复测")
         if old["demo"] != cfg["demo"]:
             raise ValueError("合成演练和项目材料不可混用于同一轮次系列")
         if set(old["headers"]) != set(headers):
@@ -144,16 +137,22 @@ def submit(service, project, body, cfg, person):
     actor = required(body.get("actor"), 40, "请填写测试经办人")
     with service.db() as db:
         db.execute("BEGIN IMMEDIATE")
-        if materials.get(db, project, cfg["source"]["id"])["sha"] != cfg["sha"]:
-            raise ValueError("材料已变化，请重新预检")
-        fingerprint = _review(db, project, body, cfg)
+        matrix = "inputs" in cfg
+        if matrix:
+            from . import cross_plan
+
+            fingerprint = cross_plan.review(db, project, body, cfg)
+        else:
+            if materials.get(db, project, cfg["source"]["id"])["sha"] != cfg["sha"]:
+                raise ValueError("材料已变化，请重新预检")
+            fingerprint = _review(db, project, body, cfg)
         if fingerprint != body.get("digest"):
             raise ValueError("口径或材料已变化，请重新预检")
         busy = db.execute(
             "SELECT fingerprint FROM quality_runs WHERE state IN ('queued','running','stopping')"
         ).fetchall()
         if len(busy) >= 6:
-            raise ValueError("单表测试队列已满，请稍后重试")
+            raise ValueError("测试队列已满，请稍后重试")
         if any(r["fingerprint"] == fingerprint for r in busy):
             raise ValueError("同一测试已在执行，请查看测试记录")
         parent = checked(body.get("parent", ""), 40)
@@ -162,7 +161,7 @@ def submit(service, project, body, cfg, person):
             "SELECT coalesce(max(revision),0)+1 FROM quality_runs WHERE family=?", (family,)
         ).fetchone()[0]
         plan = cfg["plan"]
-        label = "合规校验" if plan["kind"] == "compliance" else "数据测试"
+        label = "跨表勾稽" if matrix else "合规校验" if plan["kind"] == "compliance" else "数据测试"
         title = (
             f"{'合成演练 · ' if cfg['demo'] else ''}{label} · R{rev} · {plan['name'].removeprefix('合成演练 · ')}"
         )[:100]
@@ -174,10 +173,22 @@ def submit(service, project, body, cfg, person):
             业务键=" + ".join(plan["keys"]) or "未配置",
             规则清单="\n".join(f"{r['id']} · {r['field']} · {r['message']}" for r in plan["rules"]),
         )
+        if matrix:
+            payload["matrixId"] = payload.pop("qualityId")
+            payload["报告日"] = plan["date"]
         db.execute(
             """INSERT INTO tasks(id,project,batch,kind,title,created,status,prompt,payload)
-                     VALUES(?,?,?,?,?,?,'running','单表批量测试',?)""",
-            (key, project, key, plan["kind"], title, now, dump(payload)),
+                     VALUES(?,?,?,?,?,?,'running',?,?)""",
+            (
+                key,
+                project,
+                key,
+                plan["kind"],
+                title,
+                now,
+                "跨表勾稽" if matrix else "单表批量测试",
+                dump(payload),
+            ),
         )
         if person:
             db.execute("INSERT INTO team_submission VALUES(?,?,?)", (key, person.id, project))
@@ -186,7 +197,13 @@ def submit(service, project, body, cfg, person):
         VALUES(?,?,?,?,?,?,?,'queued','排队中',?,?)""",
             (key, project, family, rev, parent, actor, now, dump(cfg), fingerprint),
         )
-        db.execute("INSERT INTO material_uses VALUES(?,?,?)", (cfg["source"]["id"], key, "quality"))
+        if matrix:
+            db.executemany(
+                "INSERT INTO material_uses VALUES(?,?,?)",
+                [(d["source"]["id"], key, "勾稽-" + a) for a, d in cfg["inputs"].items()],
+            )
+        else:
+            db.execute("INSERT INTO material_uses VALUES(?,?,?)", (cfg["source"]["id"], key, "quality"))
     service.workers.submit(execute, service, project, key)
     return dict(id=key)
 
@@ -247,24 +264,31 @@ def execute(service, project, key):
         with service.db() as db:
             row = _get(db, project, key)
             cfg = json.loads(row["config"])
-            doc = materials.get(db, project, cfg["source"]["id"])
+            matrix = "inputs" in cfg
+            if not matrix:
+                doc = materials.get(db, project, cfg["source"]["id"])
             previous = _get(db, project, row["parent"]) if row["parent"] else None
         prior = quality_evidence.path_for(service, previous) if previous else None
-        with materials.table(service, project, doc, cfg["source"]) as (headers, records):
-            if doc["sha"] != cfg["sha"] or headers != cfg["headers"]:
-                raise ValueError("材料版本或表头已变化，请重新预检")
-            result = quality_core.execute(
-                temp,
-                headers,
-                records,
-                cfg["plan"],
-                progress,
-                prior,
-                json.loads(previous["summary"]) if previous else None,
-            )
+        if matrix:
+            from . import cross_core, cross_exchange
+
+            result = cross_core.execute(temp, service, project, cfg, progress, prior)
+        else:
+            with materials.table(service, project, doc, cfg["source"]) as (headers, records):
+                if doc["sha"] != cfg["sha"] or headers != cfg["headers"]:
+                    raise ValueError("材料版本或表头已变化，请重新预检")
+                result = quality_core.execute(
+                    temp,
+                    headers,
+                    records,
+                    cfg["plan"],
+                    progress,
+                    prior,
+                    json.loads(previous["summary"]) if previous else None,
+                )
         progress("建立台账索引", result["rows"])
         sha = batches.digest(temp)
-        receipt = _receipt(row, cfg, result)
+        receipt = cross_exchange.receipt(row, cfg, result) if matrix else _receipt(row, cfg, result)
         now = int(time.time())
         with service.db() as db:
             db.execute("BEGIN IMMEDIATE")
@@ -319,6 +343,7 @@ def report_rows(service, project):
             for r in db.execute(
                 """SELECT family,revision,completed,
          json_extract(config,'$.plan.name') title,json_extract(config,'$.demo') demo,
+         json_extract(config,'$.plan.kind') kind,json_extract(summary,'$.groups') groupsCount, json_extract(summary,'$.checks') checks,
          json_extract(summary,'$.rows') records,json_array_length(summary,'$.counts') rules,
          json_extract(summary,'$.bad') affected,json_extract(summary,'$.issues') hits,
          json_extract(summary,'$.blockers') blockers,json_extract(summary,'$.unchecked') unchecked,
@@ -329,7 +354,7 @@ def report_rows(service, project):
         ]
 
 
-def handle(service, body, person=None):
+def handle(service, body, person=None, *, matrix=False):
     op = checked(body.get("op"), 20)
     project = checked(body.get("project"), 50)
     with service.db() as db:
@@ -354,6 +379,8 @@ def handle(service, body, person=None):
             if op in ("stop", "close"):
                 db.execute("BEGIN IMMEDIATE")
             run = _get(db, project, body.get("id"))
+            if (json.loads(run["config"])["plan"]["kind"] == "cross") != matrix:
+                raise ValueError("请从单表测试查看底稿" if matrix else "请从跨表勾稽查看底稿")
             if op == "detail":
                 return _view(db, run, True)
             if op == "rules":

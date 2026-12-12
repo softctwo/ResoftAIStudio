@@ -247,6 +247,7 @@ class Proof:
                     (project, key),
                 ).fetchone()
                 exercise = False
+                label_mode = "跨表勾稽" if row["kind"] == "cross" else "单表"
                 if qa:
                     config = json.loads(qa["config"])
                     exercise = config["demo"]
@@ -256,19 +257,21 @@ class Proof:
                     if result["unchecked"]:
                         notes.append("存在未实际执行的规则")
                     if result["coverage"]["priorRows"] and not result["coverage"]["covered"]:
-                        notes.append("单表复测覆盖不完整")
+                        notes.append(label_mode + "复测覆盖不完整")
                     if db.execute(
                         "SELECT 1 FROM quality_runs WHERE project=? AND family=? AND state='ready' AND revision>? LIMIT 1",
                         (project, qa["family"], qa["revision"]),
                     ).fetchone():
-                        notes.append("已有更新的单表测试结果")
+                        notes.append(
+                            "已有更新的跨表勾稽结果" if row["kind"] == "cross" else "已有更新的单表测试结果"
+                        )
                     if db.execute(
                         """SELECT 1 FROM quality_hits h JOIN cases c ON c.id=h.ticket
                       WHERE h.run=? AND c.project=? AND json_extract(c.content,'$.status')!='已关闭' LIMIT 1""",
                         (key, project),
                     ).fetchone():
                         notes.append("关联的测试问题尚未关闭")
-                label = NAMES[row["kind"]] + (f" · 单表第 {qa['revision']} 轮" if qa else "")
+                label = NAMES[row["kind"]] + (f" · {label_mode}第 {qa['revision']} 轮" if qa else "")
                 if row["kind"] == "etl":
                     label = f"源表联调 · V{row['book']} / {row['scene']}" if row["run"] else "ETL 造数"
                 return dict(

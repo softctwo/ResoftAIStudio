@@ -47,7 +47,10 @@ def _summary(item):
     ]
     if item["parent"]:
         matrix.extend(
-            [[k, changes.get(k, 0), "相对上一版"] for k in ("新增", "复发", "持续", "有变化", "未再检出", "已移除")]
+            [
+                [k, changes.get(k, 0), "相对上一版"]
+                for k in ("新增", "复发", "持续", "有变化", "未再检出", "已移除")
+            ]
         )
     return [headers] + [[str(v) for v in row] for row in matrix]
 
@@ -266,7 +269,7 @@ class Package:
             out = io.StringIO(newline="")
             writer = csv.writer(out)
             out.write("\ufeff")
-            writer.writerow(headers)
+            writer.writerow([_safe(v) for v in headers])
             for row in rows:
                 writer.writerow([_safe(v) for v in row])
                 if out.tell() > 65536:

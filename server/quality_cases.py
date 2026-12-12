@@ -30,6 +30,7 @@ def capture(db, run, cfg, summary, now):
     }
     key = run["id"]
     label = f"第 {run['revision']} 轮"
+    kind = "跨表勾稽" if cfg["plan"]["kind"] == "cross" else "单表测试"
     for pos, (rule, count) in enumerate(zip(cfg["plan"]["rules"], summary["counts"], strict=True)):
         ident = rule["id"]
         previous = old.get(ident)
@@ -41,7 +42,7 @@ def capture(db, run, cfg, summary, now):
             info = (
                 f"{cfg['plan']['name']} · {label}\n{cfg['name']} · {cfg['sha']}\n"
                 f"规则 {ident} · 字段 {rule['field']} · {rule['check']} {rule['arg']}\n"
-                f"口径 {rule['message']}\n{amount:,} 条异常。全部源行及业务键详见该轮的单表测试底稿。"
+                f"口径 {rule['message']}\n{amount:,} 条异常。全部源行及业务键详见该轮的{kind}底稿。"
             )
             d = dict(
                 actor="测试智能体",
@@ -77,7 +78,7 @@ def capture(db, run, cfg, summary, now):
             else:
                 text = ""
             if text:
-                d.update(actor="测试智能体", retest=key, note=f"单表测试{label} · {text}")
+                d.update(actor="测试智能体", retest=key, note=f"{kind}{label} · {text}")
                 operations.write_ticket(db, ticket, d, now)
         db.execute("INSERT INTO quality_hits VALUES(?,?,?,?,?)", (key, ticket, ident, amount, prior))
     db.execute("INSERT INTO indexed_tasks VALUES(?)", (key,))
@@ -109,7 +110,7 @@ def linked(db, run):
 
 def close(db, run, body, person=None):
     if newest(db, run) != run["id"] or run["state"] != "ready":
-        raise ValueError("请从最新一轮已完成的单表测试确认复测")
+        raise ValueError("请从最新一轮已完成的测试确认复测")
     summary = json.loads(run["summary"])
     if not summary["coverage"]["covered"] or summary["issues"] or summary["unchecked"]:
         raise ValueError("异常未清零或覆盖不全，请逐条复核")
@@ -132,6 +133,7 @@ def close(db, run, body, person=None):
         or versions != {i["id"]: i["version"] for i in items}
     ):
         raise ValueError("关联问题已变化，请刷新后复核")
+    kind = "跨表勾稽" if json.loads(run["config"])["plan"]["kind"] == "cross" else "单表测试"
     changed = 0
     now = int(time.time())
     for item in items:
@@ -146,7 +148,7 @@ def close(db, run, body, person=None):
             actor=actor,
             status="已关闭",
             retest=run["id"],
-            note=f"单表测试第 {run['revision']} 轮确认 · {note}",
+            note=f"{kind}第 {run['revision']} 轮确认 · {note}",
         )
         if d["owner"] == "待分派":
             d["owner"] = actor

@@ -113,6 +113,23 @@ class BatchTests(unittest.TestCase):
             self.assertEqual(entry["sha256"], hashlib.sha256(content).hexdigest())
         return files
 
+    def test_manual_reuse_retains_synthetic_flag(self):
+        first = self.upload(batches._exercise_bytes(3), "重新命名.csv")
+        right = self.upload(batches._exercise_bytes(0), "原基准.csv")
+        config = self.config(
+            "A,1",
+            "A,2",
+            keys=[pair("业务编号", "记录号")],
+            left=dict(id=first["id"]),
+            right=dict(id=right["id"]),
+            value=pair("余额", "历史余额"),
+            dates=pair("报送日期", "数据日期"),
+            groups=[pair("币种")],
+        )
+        run = self.start(config)
+        self.assertEqual(run["demo"], 4)
+        self.assertEqual(run["summary"]["diff"], 0)
+
     def test_import_encoding_header_delimiter_and_text_keys(self):
         raw = "内部工作底表\n业务号|余额\n0001|900\n0002|80".encode("gb18030")
         doc = self.upload(raw, "机构测试.txt")

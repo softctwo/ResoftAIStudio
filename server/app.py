@@ -194,6 +194,10 @@ class Handler(BaseHTTPRequestHandler):
                 from . import releases
 
                 return releases.handle(service, body, self.person)
+            if path == "/api/cross":
+                from . import cross
+
+                return cross.handle(service, body, self.person)
             if path == "/api/quality":
                 from . import quality
 

@@ -203,7 +203,7 @@ def _links(db, project):
 def _hits(db):
     for label, table, reason in (
         ("批次核对", "batch_hits", "b.reason"),
-        ("单表检查", "quality_hits", "h.rule"),
+        ("测试与勾稽", "quality_hits", "h.rule"),
         ("ETL 联调", "extract_hits", "h.signature"),
     ):
         extra = " JOIN batch_issues b ON b.ticket=h.ticket" if table == "batch_hits" else ""

@@ -258,6 +258,15 @@ def submit(service, project, body, demo=0):
                 raise ValueError("复测文件内容与上一版相同，请选择修复后的数据")
         else:
             cfg = reconciliation.configure(db, project, body.get("config"))
+        # Values 1..3 drive built-in guided retries. 4 is a manually assembled exercise.
+        if not demo and (
+            (parent and prior["demo"])
+            or any(
+                materials.is_exercise(db, project, materials.get(db, project, cfg[k]["id"])["sha"])
+                for k in reconciliation.SIDES
+            )
+        ):
+            demo = 4
         if cfg["sameSource"] and cfg["left"]["id"] == cfg["right"]["id"]:
             raise ValueError("两侧不能是同一份数据，请选择独立基准或不同工作表")
         db.execute(
@@ -411,7 +420,7 @@ def transition(service, project, body, op):
         return dict(ok=True)
 
 
-def _exercise_file(service, version):
+def _exercise_bytes(version):
     out = io.StringIO(newline="")
     writer = csv.writer(out)
     if version:
@@ -449,7 +458,11 @@ def _exercise_file(service, version):
         if version == 1 and i == 80:
             writer.writerow(values)
     # A separate export convention models the independent baseline.
-    data = out.getvalue().encode("utf-8-sig")
+    return out.getvalue().encode("utf-8-sig")
+
+
+def _exercise_file(service, version):
+    data = _exercise_bytes(version)
     name = f"演练_初始化_V{version}.csv" if version else "演练_历史报送.csv"
     return materials.store(service, "huadong", name, len(data), io.BytesIO(data))
 

@@ -146,13 +146,14 @@ def submit(service, project, body, person=None):
         if meta_lineage.editions(db, project, book) != book.metadata:
             raise ValueError("客户字典已更新，请重新核实来源定义")
         bindings = bind(db, project, design, body.get("bindings"))
-        demo = len(bindings) == 1 and bindings[0]["sha"] in {
+        demo = any(materials.is_exercise(db, project, b["sha"]) for b in bindings)
+        ledger_sample = len(bindings) == 1 and bindings[0]["sha"] in {
             hashlib.sha256(_sample(flag)[0]).hexdigest() for flag in (True, False)
         }
         history = checked(body.get("history", ""), 40)
         if history:
             doc = materials.get(db, project, history)
-            if not demo or doc["sha"] != hashlib.sha256(_sample(False)[1]).hexdigest():
+            if not ledger_sample or doc["sha"] != hashlib.sha256(_sample(False)[1]).hexdigest():
                 raise ValueError("仅合成总账可预绑定随附的历史演练基准")
         cfg = dict(
             scene=scene,

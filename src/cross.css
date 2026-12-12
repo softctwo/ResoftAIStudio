@@ -1,0 +1,213 @@
+.cr-heading {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr;
+  gap: 16px;
+}
+.cr-bind {
+  display: grid;
+  grid-template-columns: minmax(180px, 235px) minmax(0, 1fr);
+  gap: 15px;
+}
+.cr-bind nav {
+  display: flex;
+  gap: 8px;
+  flex-direction: column;
+}
+.cr-bind nav button:not(.link) {
+  display: grid;
+  text-align: left;
+  grid-template-columns: 40px 1fr;
+  align-items: center;
+  padding: 10px 12px;
+  column-gap: 8px;
+  border-radius: 9px;
+  border: 1px solid var(--edge);
+  background: white;
+}
+.cr-bind nav button.active:not(.link) {
+  border-color: #87b2f8;
+  background: #f1f6ff;
+  color: var(--blue);
+}
+.cr-bind nav span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  color: var(--blue);
+  border-radius: 6px;
+  grid-row: span 2;
+  background: #e4eeff;
+  height: 32px;
+}
+.cr-bind nav span svg {
+  color: #0b8366;
+}
+.cr-bind nav :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  display: block;
+}
+.cr-bind nav .link {
+  padding: 8px;
+}
+.cr-bind-status {
+  margin-top: 10px;
+}
+.cr-wizard .bw-side-head h3 {
+  max-width: 100%;
+  white-space: normal;
+}
+.cr-wizard .cr-editor table {
+  min-width: 690px;
+}
+.cr-wizard .cr-editor :is(.cr-measures, .cr-editrules) {
+  min-width: 1040px;
+  table-layout: fixed;
+}
+.cr-wizard .cr-editor :is(th, td) {
+  padding: 6px;
+  min-width: 0;
+}
+.cr-editor :is(.cr-measures, .cr-editrules) th:last-child {
+  width: 42px;
+}
+.cr-editor :is(.cr-measures, .cr-editrules) th:first-child {
+  width: 87px;
+}
+.cr-editor .cr-measures th:is(:nth-child(3), :nth-child(4), :nth-child(6)),
+.cr-editor .cr-editrules th:is(:nth-child(3), :nth-child(5), :nth-child(6)) {
+  width: 80px;
+}
+.cr-editor .cr-measures th:nth-child(3) {
+  width: 62px;
+}
+.cr-editor :is(.cr-measures, .cr-editrules) td:first-child input {
+  font-weight: 600;
+  color: #215cc0;
+}
+.cr-wizard .cr-editor select,
+.cr-wizard .cr-editor input:not([type]) {
+  padding: 0 7px;
+}
+.cr-editor tbody td:last-child button {
+  width: 30px;
+}
+.cr-equation {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr 1fr 1fr;
+  align-items: center;
+  border: 1px solid #d8e5f9;
+  background: #f5f9ff;
+  border-radius: 10px;
+  padding: 14px;
+  gap: 10px;
+  text-align: center;
+}
+.cr-equation small {
+  display: block;
+  color: #466387;
+}
+.cr-equation strong {
+  color: #153d72;
+  font-size: 19px;
+}
+.qa-scroll :is(.cr-raw, .cr-groups, .cr-terms) td {
+  white-space: pre;
+  min-width: auto;
+  max-width: none;
+}
+.qa-scroll :is(.cr-raw, .cr-groups, .cr-terms) td:last-child {
+  min-width: 94px;
+}
+.qa .cr-filters select {
+  width: auto;
+}
+@media (max-width: 750px) {
+  .cr-heading,
+  .cr-bind {
+    grid-template-columns: 1fr;
+  }
+  .cr-bind nav {
+    flex-flow: row wrap;
+  }
+  .cr-bind nav button {
+    flex: 1 1 145px;
+    max-width: 100%;
+  }
+  .cr-equation {
+    grid-template-columns: 1fr auto 1fr;
+  }
+  .cr-equation > div:last-child {
+    grid-column: 3;
+  }
+}
+.qa-metrics strong.cr-issue {
+  color: #c24e38;
+}
+.cr-guidance {
+  border: 1px solid #dce8fe;
+  background: #f6f9ff;
+  border-radius: 10px;
+  padding: 12px 15px;
+}
+.cr-advice {
+  margin-top: 12px;
+  display: grid;
+  gap: 8px;
+}
+.cr-advice > div {
+  display: grid;
+  grid-template-columns: 1fr 4fr auto;
+  align-items: center;
+  gap: 12px;
+  border-top: 1px solid #dce7f9;
+  padding-top: 10px;
+}
+.qa-scroll .cr-summary td:last-child {
+  min-width: 88px;
+}
+.cr-summary td:is(:nth-child(4), :nth-child(6)) {
+  white-space: nowrap;
+}
+.cr-summary td:nth-child(2) {
+  min-width: 138px;
+}
+.cr-summary td:nth-child(3) {
+  min-width: 98px;
+  color: #285d9d;
+}
+.cr-profile {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 255px), 1fr));
+  border: 1px solid var(--edge);
+  border-radius: 9px;
+  overflow: hidden;
+  background: var(--edge);
+  gap: 1px;
+}
+.cr-profile > div {
+  padding: 14px 16px;
+  background: white;
+}
+.cr-profile > div > div {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.cr-profile span {
+  overflow-wrap: anywhere;
+}
+.cr-profile p {
+  margin: 6px 0;
+}
+.cr-profile small {
+  white-space: nowrap;
+}
+@media (max-width: 750px) {
+  .cr-advice > div {
+    grid-template-columns: 1fr;
+  }
+}

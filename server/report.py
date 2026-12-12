@@ -657,6 +657,45 @@ def _diagnosis_block(records, start, end, blocks, sections, stats):
     )
 
 
+def _matrix_block(records, start, end, blocks, sections, stats):
+    latest = {}
+    runs = 0
+    for r in sorted(records, key=lambda x: x["revision"], reverse=True):
+        if start <= dt.datetime.fromtimestamp(r["completed"], CST).date() <= end:
+            latest.setdefault(r["family"], r)
+            runs += 1
+    if not latest:
+        return
+    stats.update(crossPlans=len(latest), crossRuns=runs)
+    rows = [
+        [
+            ("合成演练 · " if r["demo"] else "") + _text(r["title"]) + " · R" + str(r["revision"]),
+            r["rules"],
+            r["records"],
+            r["groupsCount"],
+            r["checks"],
+            r["hits"],
+            r["blockers"],
+            "初检" if not r["priorRows"] else "完整" if r["covered"] else "缺组",
+        ]
+        for r in latest.values()
+    ]
+    blocks.append(
+        (
+            "p",
+            f"本期完成 {runs} 轮跨表勾稽。每个计划展示本期最后一次完成的检查。覆盖仅针对分组，逐笔情况请回查明细。",
+        )
+    )
+    _table_block(
+        blocks,
+        sections,
+        "跨制度勾稽",
+        ["计划与轮次", "规则", "明细", "维度组", "核对", "异常", "阻断", "复测覆盖"],
+        rows,
+        [2600, 750, 1150, 1050, 1200, 1050, 900, 1200],
+    )
+
+
 def _quality_block(records, start, end, blocks, sections, stats):
     latest = {}
     runs = 0
@@ -966,7 +1005,22 @@ def run(kind, payload, context):
     elif not context.get("batches") and not context.get("quality"):
         blocks.append(("p", "暂无可列示的成果文件。"))
     _release_block(release_events, blocks, sections, stats)
-    _quality_block(context.get("quality", []), start, end, blocks, sections, stats)
+    _quality_block(
+        [r for r in context.get("quality", []) if r.get("kind") != "cross"],
+        start,
+        end,
+        blocks,
+        sections,
+        stats,
+    )
+    _matrix_block(
+        [r for r in context.get("quality", []) if r.get("kind") == "cross"],
+        start,
+        end,
+        blocks,
+        sections,
+        stats,
+    )
     _batch_block(context.get("batches", []), start, end, blocks, sections, stats)
     _dictionary_block(context.get("dictionaries", []), start, end, blocks, sections, stats)
     _trace_block(context.get("requirements", []), start, end, blocks, sections, stats)

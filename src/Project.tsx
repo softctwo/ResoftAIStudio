@@ -317,6 +317,7 @@ const guidance: Record<Kind, [string, string, string]> = {
   deploy: ['应用版本', '切换本地应用并复核制品', '可交互应用预览'],
   ssh: ['登记的 SSH 目标与制品', '预检后人工核准，远程健康检查', '发布日志与回退记录'],
 }
+const CrossDesk = lazy(() => import('./CrossDesk'))
 const QualityDesk = lazy(() => import('./QualityDesk'))
 const TraceDesk = lazy(() => import('./TraceDesk'))
 export function ModuleDesk({
@@ -336,6 +337,7 @@ export function ModuleDesk({
   more: (t: Task, action: string) => void
 } & Actions) {
   const ks = groups[page]
+  const [matrix, showMatrix] = useState(!!qualityProps?.focus?.matrix)
   const [tracking, track] = useState(!!traceProps || !!qualityProps)
   const [kind, setKind] = useState(ks[0])
   const list = state.tasks.filter((t) => t.kind === kind)
@@ -367,13 +369,26 @@ export function ModuleDesk({
         <div className="rp-tabs">
           {qualityProps && (
             <button
-              className={tracking ? 'active' : ''}
+              className={tracking && !matrix ? 'active' : ''}
               onClick={() => {
                 track(true)
+                showMatrix(false)
                 setKind(ks[0])
               }}
             >
               单表批量测试
+            </button>
+          )}
+          {qualityProps?.kind === 'compliance' && (
+            <button
+              className={tracking && matrix ? 'active' : ''}
+              onClick={() => {
+                track(true)
+                showMatrix(true)
+                setKind('cross')
+              }}
+            >
+              跨表勾稽
             </button>
           )}
           {traceProps && (
@@ -401,7 +416,17 @@ export function ModuleDesk({
           ))}
         </div>
         {tracking && qualityProps ? (
-          <QualityDesk {...qualityProps} />
+          matrix ? (
+            <CrossDesk
+              {...qualityProps}
+              focus={qualityProps.focus?.matrix ? qualityProps.focus : undefined}
+            />
+          ) : (
+            <QualityDesk
+              {...qualityProps}
+              focus={!qualityProps.focus?.matrix ? qualityProps.focus : undefined}
+            />
+          )
         ) : tracking && traceProps ? (
           <TraceDesk {...traceProps} />
         ) : (

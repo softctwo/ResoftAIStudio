@@ -110,6 +110,16 @@ QUALITY = {
     "rules": ("internal", "导出单表测试规则"),
     "download": ("internal", "导出单表测试底稿"),
 }
+CROSS = {
+    **{name: ("read", "") for name in ("runs", "detail", "rows", "inspect", "analyze", "template")},
+    **{name: ("batch", "") for name in ("check", "import")},
+    "demo": ("batch", "装入跨表演练"),
+    "submit": ("batch", "提交跨表勾稽"),
+    "stop": ("batch", "停止跨表勾稽"),
+    "close": ("accept", "确认勾稽复测"),
+    "plan": ("internal", "导出勾稽口径"),
+    "download": ("internal", "导出勾稽底稿"),
+}
 EXTRACTS = {
     "review": ("read", ""),
     "plan": ("read", ""),
@@ -180,6 +190,8 @@ def action(path, body):
         return CUSTOMER.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/releases":
         return RELEASES.get(checked(body.get("op"), 20), ("", ""))
+    if path == "/api/cross":
+        return CROSS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/quality":
         return QUALITY.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/extract":
@@ -228,6 +240,7 @@ def guard(service, person, path, body):
             "/api/customer",
             "/api/extract",
             "/api/quality",
+            "/api/cross",
             "/api/releases",
         ):
             body["actor"] = person.name
