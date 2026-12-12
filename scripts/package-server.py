@@ -38,6 +38,8 @@ with TemporaryDirectory(dir=release) as temp:
             "dist/assets/*.css",
             "dist/assets/*.js",
             "docs/*.md",
+            "docs/*.xlsx",
+            "docs/*.png",
             "README.md",
             "desktop/README.md",
             "scripts/fetch-model.py",

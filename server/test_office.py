@@ -31,6 +31,18 @@ def book(rows, **parts):
 
 
 class OfficeTests(unittest.TestCase):
+    def test_sparse_width_and_serialized_text_limits(self):
+        text = convert("wide.xlsx", book('<row><c r="SR1"><v>512</v></c></row>'))
+        self.assertEqual(next(csv.reader(io.StringIO(text))), [""] * 511 + ["512"])
+        with self.assertRaisesRegex(ValueError, "512"):
+            convert("wide.xlsx", book('<row><c r="SS1"><v>513</v></c></row>'))
+        with self.assertRaisesRegex(ValueError, "200000"):
+            convert(
+                "wide.xlsx", book("".join(f'<row><c r="SR{i}"><v>1</v></c></row>' for i in range(1, 420)))
+            )
+        with self.assertRaisesRegex(ValueError, "1500"):
+            convert("tall.xlsx", book("<row><c><v>1</v></c></row>" * 1502))
+
     def test_word_runs_and_table(self):
         xml = (
             '<w:document xmlns:w="urn:word"><w:body><w:p><w:r><w:t>第一</w:t></w:r>'

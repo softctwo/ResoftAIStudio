@@ -1,0 +1,561 @@
+import { useState, useEffect, type ReactNode } from 'react'
+import {
+  ArrowRight,
+  ArrowUpRight,
+  BookOpenCheck,
+  CheckCheck,
+  ChevronRight,
+  CircleAlert,
+  Clock3,
+  Database,
+  Download,
+  FileSearch,
+  FileStack,
+  FlaskConical,
+  GitCompareArrows,
+  Layers,
+  Monitor,
+  Plus,
+  Rocket,
+  Server,
+  ShieldCheck,
+  Workflow,
+  Zap,
+} from 'lucide-react'
+import {
+  getTask,
+  type Details,
+  agents,
+  api,
+  formatTime,
+  groups,
+  type Kind,
+  type State,
+  type Task,
+  type Ticket,
+  type Values,
+} from './domain'
+import { Empty, Icon, Status } from './common'
+
+type Actions = {
+  state: State
+  goto: (page: string) => void
+  open: (id: string) => void
+  choose: (k: Kind) => void
+  flow: (ks: Kind[], title: string, values?: Values) => void
+}
+const icons = [FileSearch, Database, FlaskConical, GitCompareArrows, ShieldCheck, FileStack, Rocket]
+const pairs: Partial<Record<Kind, [Kind[], string]>> = {
+  policy: [['policy', 'metadata'], '发文解读与字段影响分析'],
+  compare: [['compare', 'detail', 'cause'], '报表比对、明细下钻与归因'],
+  compliance: [['test', 'compliance', 'cross'], '数据质量、合规与跨制度校验'],
+  test: [['etl', 'test'], 'ETL 造数与数据测试'],
+}
+export function Overview({
+  state,
+  goto,
+  open,
+  choose,
+  flow,
+  edit,
+  children,
+  outputs,
+}: { edit: (t: Partial<Ticket>) => void; children: ReactNode; outputs: number } & Actions) {
+  const { tasks, cases, caseStats: stats } = state
+  const waiting = tasks.filter((t) => t.status === 'waiting' || t.status === 'failed')
+  const stages = Object.entries(groups)
+  const active = stages.filter(([, ks]) => tasks.some((t) => ks.includes(t.kind))).length
+  const briefs = cases
+    .filter((c) => c.status !== '已关闭')
+    .sort((a, b) => Number(b.priority === '高') - Number(a.priority === '高'))
+    .slice(0, 3)
+  return (
+    <>
+      <div className="rp-title">
+        <div className="rp-home-title">
+          <h1>项目总览</h1>
+          {state.project === 'huadong' && <span>演练项目</span>}
+        </div>
+        <div className="rp-buttons">
+          <button className="secondary" onClick={() => choose('weekly')}>
+            <FileStack size={16} />
+            生成周报
+          </button>
+          <button className="primary" onClick={() => edit({})}>
+            <Plus size={16} />
+            登记问题
+          </button>
+        </div>
+      </div>
+      <div className="rp-kpis">
+        {[
+          {
+            title: '实施任务',
+            n: tasks.length,
+            s: '运行中 ' + tasks.filter((t) => t.status === 'running').length + ' 项',
+            icon: Layers,
+            go: '任务中心',
+          },
+          {
+            title: '待处理任务',
+            n: waiting.length,
+            s: '待确认 ' + waiting.filter((t) => t.status === 'waiting').length + ' 项',
+            icon: Clock3,
+            go: '待处理任务',
+          },
+          {
+            title: '未关闭问题',
+            n: stats.total - stats.closed,
+            s: '高优先级 ' + stats.high + ' 项',
+            icon: CircleAlert,
+            go: '问题台账',
+          },
+          {
+            title: '交付成果',
+            n: outputs,
+            s: '含 ' + tasks.filter((t) => t.has_word).length + ' 份 Word',
+            icon: FileStack,
+            go: '项目资产',
+          },
+        ].map(({ title, n, s, icon: I, go }, index) => (
+          <button key={title} className={'rp-kpi kp' + index} onClick={() => goto(go)}>
+            <div>
+              <label>{title}</label>
+              <strong>{n}</strong>
+              <small>{s}</small>
+            </div>
+            <span>
+              <I size={23} />
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="rp-home-grid">
+        <section className="card rp-road">
+          <div className="rp-box-title">
+            <h2>项目实施进展</h2>
+            <span>
+              已启动 <b>{active}</b> / {stages.length} 个阶段
+            </span>
+          </div>
+          <div className="rp-track">
+            {stages.map(([p, k]) => (
+              <button
+                key={p}
+                title={p}
+                onClick={() => goto(p)}
+                className={tasks.some((t) => k.includes(t.kind)) ? 'on' : ''}
+              />
+            ))}
+          </div>
+          {stages.map(([p, ks], i) => {
+            const I = icons[i]
+            const ts = tasks.filter((t) => ks.includes(t.kind))
+            const last = ts[0]
+            const pending = ts.filter((t) => ['failed', 'waiting'].includes(t.status))
+            return (
+              <div className="rp-stage" key={p}>
+                <button onClick={() => goto(p)}>
+                  <span>
+                    <I size={18} />
+                  </span>
+                  <strong>{p}</strong>
+                </button>
+                {last ? (
+                  <button className="rp-activity" onClick={() => open(last.id)}>
+                    <span>{last.title}</span>
+                    <small>
+                      {formatTime(last.created).slice(5)}　·　{ts.length} 项任务
+                    </small>
+                  </button>
+                ) : (
+                  <button className="rp-activity" onClick={() => goto(p)}>
+                    <small>
+                      {p === 'ETL 开发' ? '设计工作簿与造数验证' : ks.map((k) => agents[k][0]).join(' · ')}
+                    </small>
+                  </button>
+                )}
+                {last ? (
+                  <button
+                    className={'rp-stage-tag ' + (pending.length ? 'pending' : last.status)}
+                    onClick={() => open((pending[0] || last).id)}
+                  >
+                    {pending.length ? (
+                      <>
+                        <i />
+                        {pending.length} 项待办
+                      </>
+                    ) : last.status === 'running' ? (
+                      <>
+                        <i />
+                        运行中
+                      </>
+                    ) : (
+                      <>
+                        <CheckCheck size={15} />
+                        已执行
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <button className="rp-stage-tag" onClick={() => goto(p)}>
+                    未启动
+                  </button>
+                )}
+                <button title={'进入' + p} className="icon-btn" onClick={() => goto(p)}>
+                  <ChevronRight size={16} />
+                </button>
+              </div>
+            )
+          })}
+        </section>
+        <div className="rp-rail">
+          {children}
+          <section className="card rp-queue">
+            <div className="rp-box-title">
+              <h2>问题跟进</h2>
+              <button className="link" onClick={() => goto('问题台账')}>
+                全部问题 <ArrowRight size={14} />
+              </button>
+            </div>
+            {!briefs.length && <Empty>最近记录中暂无未关闭问题</Empty>}
+            {briefs.map((t) => (
+              <button key={t.id} className="rp-alert" onClick={() => edit(t)}>
+                <span className={t.priority === '高' ? 'high' : ''}>{t.priority}</span>
+                <div>
+                  <strong>{t.title}</strong>
+                  <small>
+                    {t.category}　·　{t.owner}
+                  </small>
+                </div>
+                <ChevronRight size={15} />
+              </button>
+            ))}
+          </section>
+        </div>
+      </div>
+      <div className="rp-box-title">
+        <h2>常用流程</h2>
+        <button className="link" onClick={() => goto('全部智能体')}>
+          全部智能体 <ArrowRight size={16} />
+        </button>
+      </div>
+      <div className="rp-recipes">
+        {(['policy', 'compare', 'compliance'] as Kind[]).map((k) => (
+          <button key={k} className="card" onClick={() => flow(...pairs[k]!)}>
+            <Icon kind={k} />
+            <div>
+              <strong>{pairs[k]![1]}</strong>
+              <small>{pairs[k]![0].length} 个智能体协作</small>
+            </div>
+            <ChevronRight size={16} />
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
+const guidance: Record<Kind, [string, string, string]> = {
+  policy: ['发文原文', '条款、时点与报送要求', '影响矩阵'],
+  metadata: ['数据字典与取数口径', '源字段覆盖与类型核对', '字段差距清单'],
+  etl: ['映射工作簿', '生成 SQL 并在沙箱造数', '执行与验证明细'],
+  test: ['待测明细与测试规则', '按规则检查每条记录', '异常明细与问题台账'],
+  compare: ['初始化数据和已报数据', '统一金额单位与统计维度', '汇总差异和分组构成'],
+  detail: ['两期明细及业务主键', '识别新增、缺失与字段变更', '逐笔差异'],
+  cause: ['异常记录与字段映射', '回溯源字段、换算与关联口径', '归因线索与验证建议'],
+  compliance: ['监管明细与业务清单', '逐条验证规则和例外', '合规问题清单'],
+  cross: ['1104 与 EAST 明细', '按机构、币种和报告日勾稽', '跨制度差异及原始记录'],
+  weekly: ['本周任务及问题台账', '统计进展与未关闭问题', '项目周报 · Word'],
+  delivery: ['实施记录与交付范围', '整理成果、遗留问题和验收项', '交付文档 · Word'],
+  deploy: ['应用版本', '切换本地应用并复核制品', '可交互应用预览'],
+  ssh: ['登记的 SSH 目标与制品', '预检后人工核准，远程健康检查', '发布日志与回退记录'],
+}
+type Env = {
+  local: { current: string; previous: string; error: string }
+  remote: { alias: string; versions: string[] }[]
+  error: string
+}
+export function ModuleDesk({
+  state,
+  goto,
+  open,
+  choose,
+  flow,
+  page,
+  more,
+}: { page: string; more: (t: Task, action: string) => void } & Actions) {
+  const ks = groups[page]
+  const [kind, setKind] = useState(ks[0])
+  const [env, setEnv] = useState<Env>()
+  const [error, fail] = useState('')
+  const deploy = page === '应用部署'
+  const list = state.tasks.filter((t) => t.kind === kind)
+  const last = list.find((t) => t.filename)
+  const pair = pairs[ks[0]]
+  useEffect(() => {
+    if (deploy)
+      api<Env>('inventory?project=' + state.project)
+        .then(setEnv)
+        .catch((e) => fail(e.message))
+  }, [state.project, state.tasks, deploy])
+  return (
+    <>
+      <div className="rp-title">
+        <h1>{page}</h1>
+        <div className="rp-buttons">
+          {pair && (
+            <button className="secondary" onClick={() => flow(...pair)}>
+              <Workflow size={16} />
+              {pair[1]}
+            </button>
+          )}
+          <button className="primary" onClick={() => choose(kind)}>
+            <Plus size={16} />
+            {kind === 'ssh' ? '新建预检' : '发起' + agents[kind][0]}
+          </button>
+        </div>
+      </div>
+      <section className="card rp-module">
+        <div className="rp-tabs">
+          {ks.map((k) => (
+            <button key={k} className={kind === k ? 'active' : ''} onClick={() => setKind(k)}>
+              {agents[k][0]} <small>{state.tasks.filter((t) => t.kind === k).length}</small>
+            </button>
+          ))}
+        </div>
+        <div className="rp-stage-flow">
+          {guidance[kind].map((x, i) => {
+            const I = [Database, Zap, BookOpenCheck][i]
+            return (
+              <div key={x}>
+                <I size={19} />
+                <div>
+                  <small>{['输入材料', '智能体处理', '输出成果'][i]}</small>
+                  <strong>{x}</strong>
+                </div>
+                {i !== 2 && <ArrowRight size={17} />}
+              </div>
+            )
+          })}
+        </div>
+        {deploy && env && (
+          <div className="rp-env">
+            {kind === 'deploy' ? (
+              <>
+                <Monitor size={23} />
+                <div>
+                  <strong>本地沙箱　G01 核对应用</strong>
+                  <small>
+                    {env.local.error ||
+                      '当前版本 ' +
+                        (env.local.current || '未发布') +
+                        '　·　回滚版本 ' +
+                        (env.local.previous || '无')}
+                  </small>
+                </div>
+                {env.local.previous && (
+                  <button
+                    className="secondary"
+                    onClick={() =>
+                      flow(['deploy'], '回滚至 ' + env.local.previous, {
+                        version: env.local.previous,
+                        action: '回滚',
+                      })
+                    }
+                  >
+                    回滚设置
+                  </button>
+                )}
+              </>
+            ) : (
+              <>
+                <Server size={23} />
+                <div>
+                  <strong>SSH 受信任环境</strong>
+                  <small>
+                    {env.error ||
+                      (!env.remote.length
+                        ? '尚未登记目标，在服务端配置 RESOFT_DEPLOY_CONFIG 后可选择已授权环境。'
+                        : '选择已登记版本进入预检。预检通过并确认后才会连接远程服务器。')}
+                  </small>
+                </div>
+                {env.remote.map((r) => (
+                  <div key={r.alias}>
+                    {r.versions.map((v) => (
+                      <button
+                        className="secondary"
+                        key={v}
+                        onClick={() =>
+                          flow(['ssh'], '预检 ' + r.alias + ' ' + v, { target: r.alias, version: v })
+                        }
+                      >
+                        {r.alias} · {v}
+                      </button>
+                    ))}
+                  </div>
+                ))}
+              </>
+            )}
+          </div>
+        )}
+        {error && <div className="form-error">{error}</div>}
+        <div className="rp-module-results">
+          <div>
+            <div className="rp-box-title">
+              <h2>最近成果</h2>
+              {last && (
+                <button className="link" onClick={() => open(last.id)}>
+                  查看详情 <ArrowUpRight size={15} />
+                </button>
+              )}
+            </div>
+            {last ? (
+              <>
+                <h3>{last.title}</h3>
+                <p>{last.summary}</p>
+                <div className="rp-buttons">
+                  <button className="secondary" onClick={() => more(last, '复用参数')}>
+                    复用参数
+                  </button>
+                  <button className="secondary" onClick={() => more(last, '下载成果')}>
+                    <Download size={15} />
+                    下载{last.has_word ? ' Word' : '成果'}
+                  </button>
+                </div>
+              </>
+            ) : (
+              <Empty>完成首次任务后，成果会归档至项目资产。</Empty>
+            )}
+          </div>
+          <div>
+            <div className="rp-box-title">
+              <h2>后续工作</h2>
+            </div>
+            {(kind === 'metadata' || kind === 'policy') && (
+              <button className="rp-jump" onClick={() => goto('ETL 开发')}>
+                打开 Mapping 工作簿 <ArrowRight size={15} />
+              </button>
+            )}
+            {kind === 'test' && (
+              <button className="rp-jump" onClick={() => goto('公司知识库')}>
+                引用公司测试规则 <ArrowRight size={15} />
+              </button>
+            )}
+            <button className="rp-jump" onClick={() => goto('问题台账')}>
+              问题台账 · {state.caseStats.total - state.caseStats.closed} 项未关闭
+              <ChevronRight size={15} />
+            </button>
+            <button className="rp-jump" onClick={() => goto('项目资产')}>
+              查看项目资产与版本 <ChevronRight size={15} />
+            </button>
+          </div>
+        </div>
+      </section>
+      {last && <RecentEvidence key={last.id} task={last} open={open} />}
+      <div className="rp-box-title">
+        <h2>执行记录</h2>
+        <span>共 {list.length} 项</span>
+      </div>
+      <div className="card rp-runs">
+        {!list.length && <Empty>暂无记录</Empty>}
+        {list.map((t) => (
+          <button key={t.id} onClick={() => open(t.id)}>
+            <strong>{t.title}</strong>
+            <span>{t.summary || '执行中'}</span>
+            <Status value={t.status} />
+            <small>{formatTime(t.created)}</small>
+            <ChevronRight size={15} />
+          </button>
+        ))}
+      </div>
+    </>
+  )
+}
+
+function RecentEvidence({ task, open }: { task: Task; open: (id: string) => void }) {
+  const [detail, set] = useState<Details>()
+  const [section, show] = useState(0)
+  const [failure, fail] = useState('')
+  useEffect(() => {
+    let active = true
+    getTask(task)
+      .then((d) => {
+        if (active) set(d)
+      })
+      .catch((e) => {
+        if (active) fail(e.message)
+      })
+    return () => {
+      active = false
+    }
+  }, [task.id])
+  if (!detail) return failure ? <div className="form-error">{failure}</div> : null
+  const r = detail.result
+  const sections = [
+    { title: '结果明细', rows: r.rows || [], columns: r.columns || [], total: r.rows?.length || 0 },
+    ...(r.sections || []),
+  ].filter((s) => s.columns.length > 0)
+  const current = sections[section]
+  if (!current) return null
+  const n = current.columns.length
+  return (
+    <section className="rp-evidence card">
+      {r.metrics?.length && (
+        <div className="rp-facts">
+          {r.metrics.map((v, i) => (
+            <div key={i}>
+              <small>{v.label}</small>
+              <b>{v.value}</b>
+            </div>
+          ))}
+        </div>
+      )}
+      <div className="rp-tabs">
+        {sections.map((s, i) => (
+          <button className={i === section ? 'active' : ''} key={i} onClick={() => show(i)}>
+            {s.title}
+            <small>{s.total}</small>
+          </button>
+        ))}
+      </div>
+      <div className="rp-scroll-x">
+        <table style={{ minWidth: Math.min(1800, n * 137) }}>
+          <thead>
+            <tr>
+              {current.columns.map((t, i) => (
+                <th key={i}>{t}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {current.rows.slice(0, 5).map((row, j) => (
+              <tr key={j} onClick={() => open(task.id)}>
+                {row.map((val, i) => (
+                  <td
+                    key={i}
+                    title={String(val)}
+                    className={
+                      /^(异常|存在差异|金额差异|仅初始化|仅历史报送|不通过|未通过|待复核)$/.test(String(val))
+                        ? 'rp-risk'
+                        : ''
+                    }
+                  >
+                    {String(val ?? '—')}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <div>
+        <small>
+          展示 {Math.min(5, current.rows.length)} / {current.total} 项
+        </small>
+        <button className="link" onClick={() => open(task.id)}>
+          查看完整结果与证据 <ArrowRight size={14} />
+        </button>
+      </div>
+    </section>
+  )
+}

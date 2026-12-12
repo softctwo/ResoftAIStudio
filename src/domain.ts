@@ -51,6 +51,7 @@ export type Details = Task &
       metrics?: { label: string; value: string }[]
       columns?: string[]
       rows?: string[][]
+      sections?: { title: string; columns: string[]; rows: string[][]; total: number }[]
       steps?: string[]
       content?: string
       filename?: string
@@ -67,6 +68,8 @@ export type State = {
   project: string
   projects: { id: string; name: string }[]
   tasks: Task[]
+  cases: Ticket[]
+  caseStats: { total: number; closed: number; high: number; product: number }
   templates: Record<Kind, Field[]>
   model: { available: boolean; model: string; reason: string }
 }
@@ -144,3 +147,40 @@ export function initialJob(templates: State['templates'], kind: Kind, values: Va
   return { kind, payload: Object.fromEntries(templates[kind].map((f) => [f.key, values[f.key] ?? f.value])) }
 }
 export const inputTypes = '.txt,.csv,.md,.xlsx,.docx'
+
+export type Ticket = {
+  id: string
+  category: string
+  title: string
+  status: string
+  task: string
+  priority: string
+  owner: string
+  actor: string
+  due: string
+  note: string
+  evidence: string
+  updated: number
+  created: number
+  version: number
+  retest: string
+  history: {
+    category: string
+    status: string
+    actor: string
+    time: number
+    owner: string
+    note: string
+    retest: string
+  }[]
+}
+export const isSheetField = (key: string) =>
+  ['mapping', 'history', 'east', 'rules', 'data', 'dictionary'].includes(key)
+export function saveBlob(data: Blob, name: string) {
+  const link = document.createElement('a')
+  link.href = URL.createObjectURL(data)
+  link.download = name
+  link.click()
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000)
+}
+export const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })

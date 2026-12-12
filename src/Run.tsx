@@ -1,3 +1,5 @@
+import { DataGrid, toCSV } from './DataGrid'
+import { isSheetField, getTask } from './domain'
 import { useState } from 'react'
 import { ArrowRight, ChevronRight, FileUp, RotateCcw, Play, Sparkles, ShieldCheck } from 'lucide-react'
 import {
@@ -13,6 +15,29 @@ import {
   type State,
 } from './domain'
 import { Icon, Overlay, Spinner } from './common'
+
+function snapshot(value: string) {
+  if (!value?.trimStart().startsWith('{')) return
+  try {
+    const data = JSON.parse(value)
+    if (data.format === 'mapping-v1' && Array.isArray(data.rows))
+      return toCSV([
+        ['原行', '目标表', '目标字段', '字段名称', '类型', '源表', '源字段', '加工逻辑'],
+        ...data.rows.map((v: Record<string, string>) => [
+          String(v.rowNo),
+          v.targetTable,
+          v.targetField,
+          v.targetName,
+          v.targetType,
+          v.sourceTable,
+          v.sourceField,
+          v.rule,
+        ]),
+      ])
+  } catch {
+    return
+  }
+}
 
 export function Run({
   draft,
@@ -41,7 +66,16 @@ export function Run({
     setJobs((old) =>
       old.map((job, i) => {
         // Share related source fields among the steps, never conflate two rule sets.
-        const shared = ['history', 'mapping', 'data', 'keys'].includes(key)
+        const shared = [
+          'history',
+          'mapping',
+          'data',
+          'keys',
+          'document',
+          'dictionary',
+          'amount',
+          'tolerance',
+        ].includes(key)
         if ((i === index || shared) && key in job.payload)
           return { ...job, payload: { ...job.payload, [key]: value } }
         return job
@@ -197,6 +231,7 @@ export function Run({
       )}
       {state.templates[kind].map((f) => {
         const long = textFields.includes(f.key)
+        const workbook = f.key === 'mapping' ? snapshot(payload[f.key]) : undefined
         if (linked && f.key === 'data')
           return (
             <div key={f.key} className="hint">
@@ -257,7 +292,66 @@ export function Run({
                 ))}
               </div>
             )}
-            {long ? (
+            {long &&
+              !linked &&
+              state.tasks.some(
+                (t) =>
+                  t.status !== 'failed' &&
+                  t.status !== 'running' &&
+                  (state.templates[t.kind].some((field) => field.key === f.key) ||
+                    (f.key === 'data' && t.generated)),
+              ) && (
+                <select
+                  className="rp-inherit"
+                  aria-label={'复用' + f.label}
+                  value=""
+                  onChange={async (e) => {
+                    const id = e.target.value
+                    if (!id) return
+                    setReading(true)
+                    try {
+                      const d = await getTask({ id, project: state.project })
+                      const v =
+                        f.key === 'data' && d.result.generatedData ? d.result.generatedData : d.payload[f.key]
+                      if (!v) throw Error('没有可复用的数据')
+
+                      setField(f.key, v)
+                    } catch (e) {
+                      setError((e as Error).message)
+                    } finally {
+                      setReading(false)
+                    }
+                  }}
+                >
+                  <option value="">从项目任务复用{f.label}…</option>
+                  {state.tasks
+                    .filter(
+                      (t) =>
+                        t.status !== 'failed' &&
+                        t.status !== 'running' &&
+                        (state.templates[t.kind].some((field) => field.key === f.key) ||
+                          (f.key === 'data' && t.generated)),
+                    )
+                    .map((t) => (
+                      <option key={t.id} value={t.id}>
+                        {t.title} · {new Date(t.created * 1000).toLocaleString('zh-CN')}
+                      </option>
+                    ))}
+                </select>
+              )}
+            {workbook ? (
+              <>
+                <small>沿用原任务的字段快照。可在 ETL 开发中编辑工作簿。</small>
+                <DataGrid label={f.label} value={workbook} />
+              </>
+            ) : isSheetField(f.key) ? (
+              <DataGrid
+                label={f.label}
+                id={'param-' + f.key}
+                value={payload[f.key]}
+                onChange={(v) => setField(f.key, v)}
+              />
+            ) : long ? (
               <textarea
                 id={'param-' + f.key}
                 spellCheck={false}
@@ -282,7 +376,7 @@ export function Run({
                 onChange={(e) => setField(f.key, e.target.value)}
               />
             )}
-            <small>{f.help}</small>
+            {!workbook && <small>{f.help}</small>}
             {long && f.key === state.templates[kind].find((x) => textFields.includes(x.key))?.key && (
               <small>
                 可导入纯值 XLSX、DOCX（≤ 2 MB）或 UTF-8 CSV、TXT、MD（≤ 600 KB）。Excel

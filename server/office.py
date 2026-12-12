@@ -188,8 +188,8 @@ def _sheet(sheet, shared):
                 col = 0
                 for a in match[1]:
                     col = col * 26 + ord(a) - 64
-            if col <= len(values) or col > 32:
-                raise ValueError("工作表列顺序错误或超过 32 列")
+            if col <= len(values) or col > 512:
+                raise ValueError("工作表列顺序错误或超过 512 列")
             value = _cell(c, strings)
             if value.lstrip().startswith(("=", "@")):
                 raise ValueError(_FORMULA)
@@ -203,6 +203,9 @@ def _sheet(sheet, shared):
             width = max(width, len(values))
             if len(rows) > 1501:
                 raise ValueError("工作表最多包含 1500 条数据和一行表头")
+            # Empty columns still produce CSV delimiters, even with sparse cells.
+            if total + (width - 1) * len(rows) > 200000:
+                raise ValueError("导入文本超过 200000 个字符")
     output = io.StringIO(newline="")
     writer = csv.writer(output)
     for row in rows:

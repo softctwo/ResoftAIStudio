@@ -1,0 +1,252 @@
+.dg-root {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #d7e1ef;
+  border-radius: 9px;
+  background: white;
+  color: var(--ink);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  overflow: hidden;
+}
+.dg-root button {
+  height: 26px;
+  gap: 4px;
+  padding: 0 8px;
+  border-radius: 5px;
+  white-space: nowrap;
+}
+.dg-root button:focus-visible {
+  outline-offset: -2px;
+}
+.dg-root button:enabled:hover {
+  color: var(--blue);
+  background: var(--pale);
+}
+.dg-toolbar,
+.dg-footer,
+.dg-pages,
+.dg-tools,
+.dg-views,
+.dg-search,
+.dg-alert {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.dg-toolbar,
+.dg-footer {
+  padding: 7px 10px;
+  color: var(--muted);
+  flex-wrap: wrap;
+}
+.dg-toolbar {
+  border-bottom: 1px solid var(--line);
+}
+.dg-views {
+  gap: 1px;
+  border-radius: 7px;
+  background: #edf2f9;
+  padding: 2px;
+}
+.dg-views button[aria-pressed='true'] {
+  color: var(--blue);
+  font-weight: 560;
+  background: white;
+  box-shadow: 0 1px 3px #193b7221;
+}
+.dg-count {
+  margin-right: auto;
+  white-space: nowrap;
+}
+.dg-tools {
+  margin-left: auto;
+}
+.dg-search {
+  gap: 5px;
+  padding: 0 7px;
+  border: 1px solid #dbe4f1;
+  border-radius: 6px;
+}
+.dg-search:focus-within {
+  border-color: var(--blue);
+}
+.dg-root .dg-search input[type='search'],
+.dg-root .dg-search input[type='search']:focus,
+.dg-root textarea.dg-raw,
+.dg-root textarea.dg-raw:focus,
+.dg-root textarea.dg-cell,
+.dg-root textarea.dg-cell:focus {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  border-radius: 0;
+  border: 0;
+  box-shadow: none;
+  color: var(--ink);
+  background: transparent;
+  padding: 0;
+  font: inherit;
+}
+.dg-root .dg-search input[type='search'],
+.dg-root .dg-search input[type='search']:focus {
+  width: 95px;
+  height: 26px;
+}
+.dg-root button.dg-add {
+  color: var(--blue);
+  background: #f0f6ff;
+  height: 28px;
+  font-weight: 550;
+}
+.dg-root button.dg-add:hover {
+  background: #dceaff;
+}
+.dg-alert {
+  background: #fff6ec;
+  color: #9d510d;
+  padding: 7px 10px;
+  overflow-wrap: anywhere;
+}
+.dg-alert svg {
+  flex: none;
+}
+.dg-root textarea.dg-raw,
+.dg-root textarea.dg-raw:focus {
+  padding: 10px 12px;
+  resize: vertical;
+  min-height: 90px;
+  font:
+    13px/1.65 ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace;
+  white-space: pre;
+}
+.dg-root textarea.dg-raw:focus {
+  box-shadow: inset 0 0 0 1px var(--blue);
+}
+.dg-scroll {
+  max-height: min(340px, 38vh);
+  overflow: auto;
+  scroll-padding-top: 34px;
+  scrollbar-width: thin;
+}
+.dg-scroll table {
+  width: 100%;
+  font-size: 13px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.dg-scroll th,
+.dg-scroll td {
+  padding: 0;
+  vertical-align: middle;
+  border-right: 1px solid var(--line);
+  border-top: 0;
+  min-width: 85px;
+  max-width: 290px;
+}
+.dg-scroll tr > :last-child {
+  border-right: 0;
+}
+.dg-scroll tbody tr + tr > * {
+  border-top: 1px solid var(--line);
+}
+.dg-scroll thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 7px 9px;
+  text-align: left;
+  font-size: 12px;
+  color: #41536f;
+  background: #f2f6fc;
+  border-bottom: 1px solid #dfe7f2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dg-scroll :is(th, td):is(.dg-index, .dg-option) {
+  width: 36px;
+  min-width: 36px;
+  padding: 0 3px;
+  color: #8191a9;
+  font-size: 12px;
+  font-weight: 500;
+  text-align: center;
+}
+.dg-scroll .dg-index {
+  position: sticky;
+  left: 0;
+}
+.dg-scroll thead .dg-index {
+  z-index: 3;
+}
+.dg-scroll tbody .dg-index {
+  top: auto;
+  background: #f8fafd;
+  z-index: 1;
+}
+.dg-scroll .dg-option button {
+  width: 26px;
+  padding: 0;
+}
+.dg-scroll .dg-option button:hover:enabled {
+  color: #c73e51;
+  background: #ffeff1;
+}
+.dg-scroll tr:focus-within,
+.dg-scroll tr:focus-within .dg-index {
+  background: #f2f7ff;
+}
+.dg-scroll tr:focus-within .dg-index {
+  color: var(--blue);
+}
+.dg-value,
+.dg-root textarea.dg-cell,
+.dg-root textarea.dg-cell:focus {
+  font: inherit;
+  padding: 7px 9px;
+  line-height: 19px;
+  min-height: 33px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  resize: none;
+  field-sizing: content;
+}
+.dg-root textarea.dg-cell:focus {
+  box-shadow: inset 0 0 0 1.5px var(--blue);
+  background: white;
+}
+.dg-empty {
+  text-align: center;
+  color: var(--muted);
+  padding: 19px 8px;
+}
+.dg-footer {
+  color: #73829b;
+  background: #fbfcff;
+  border-top: 1px solid var(--line);
+  min-height: 32px;
+  padding-block: 4px;
+}
+.dg-footer > button {
+  color: var(--blue);
+  padding-inline: 0;
+}
+.dg-pages {
+  margin-left: auto;
+  gap: 6px;
+  color: #41536f;
+}
+.dg-pages button {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+}
+.dg-pages button:disabled {
+  opacity: 0.35;
+}

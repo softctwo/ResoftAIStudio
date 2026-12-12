@@ -1,0 +1,798 @@
+import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
+import {
+  ArrowUpRight,
+  BookOpen,
+  Boxes,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  CircleCheck,
+  ClipboardList,
+  Flag,
+  History,
+  Lightbulb,
+  Link2,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  X,
+} from 'lucide-react'
+import { api, formatTime, today, type State, type Ticket } from './domain'
+import { Overlay, Spinner } from './common'
+import './cases.css'
+
+const categories = ['数据问题', '产品问题', '口径问题', '实施问题']
+const statuses = ['待处理', '修复中', '待复测', '已关闭']
+const priorities = ['高', '中', '低']
+const pageSize = 25
+const blankFilters = { q: '', status: '', category: '', task: '' }
+type ListResult = { items: Ticket[]; total: number }
+type CaseProps = {
+  state: State
+  open: (taskId: string) => void
+  edit: (item: Partial<Ticket>) => void
+  share: (item: Ticket, kind: '产品需求' | '解决方案') => void
+  reuse: (taskId: string) => void
+}
+
+function Options({ items }: { items: string[] }) {
+  return items.map((text) => (
+    <option key={text} value={text}>
+      {text}
+    </option>
+  ))
+}
+
+function TaskOptions({
+  state,
+  value = '',
+  retest = false,
+}: {
+  state: State
+  value?: string
+  retest?: boolean
+}) {
+  const list = state.tasks.filter((t) => !retest || t.status === 'done' || t.status === 'waiting')
+  return (
+    <>
+      {value && !list.some((t) => t.id === value) && <option value={value}>{value}</option>}
+      {list.map((task) => (
+        <option key={task.id} value={task.id}>
+          {task.title} · {task.agent} · {formatTime(task.created)}
+        </option>
+      ))}
+    </>
+  )
+}
+
+function Progress({ value }: { value: string }) {
+  return <span className={'cs-status cs-phase-' + statuses.indexOf(value)}>{value}</span>
+}
+
+export function CaseDesk(props: CaseProps) {
+  return <Register key={props.state.project} {...props} />
+}
+
+function Register({ state, open, edit, share, reuse }: CaseProps) {
+  const [filters, setFilters] = useState(blankFilters)
+  const [page, setPage] = useState(1)
+  const [reload, setReload] = useState(0)
+  const [expanded, setExpanded] = useState('')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
+  const stats = state.caseStats
+  const [data, setData] = useState<ListResult>({ items: state.cases.slice(0, pageSize), total: stats.total })
+  const active = Object.values(filters).some(Boolean)
+  const version = state.cases.map((row) => row.id + '@' + row.version).join()
+  const pages = Math.max(1, Math.ceil(data.total / pageSize))
+  const taskNames = new Map(state.tasks.map((t) => [t.id, t.title]))
+  const date = today()
+  useEffect(() => {
+    let cancelled = false
+    setError('')
+    setLoading(true)
+    setExpanded('')
+    const timer = setTimeout(
+      () => {
+        api<ListResult>('case-list', { project: state.project, ...filters, q: filters.q.trim(), page })
+          .then((result) => {
+            if (cancelled) return
+            const last = Math.max(1, Math.ceil(result.total / pageSize))
+            if (page > last) setPage(last)
+            else setData(result)
+          })
+          .catch((e) => {
+            if (!cancelled) setError(e.message)
+          })
+          .finally(() => {
+            if (!cancelled) setLoading(false)
+          })
+      },
+      filters.q ? 180 : 0,
+    )
+    return () => {
+      cancelled = true
+      clearTimeout(timer)
+    }
+  }, [state.project, filters, page, reload, version, stats.total])
+
+  function filter(update: Partial<typeof blankFilters>) {
+    setPage(1)
+    setFilters({ ...filters, ...update })
+  }
+
+  const metrics = [
+    { label: '全部问题', count: stats.total, icon: ClipboardList },
+    { label: '高优先级未关闭', count: stats.high, icon: Flag },
+    { label: '产品问题', count: stats.product, icon: Boxes },
+    { label: '已关闭', count: stats.closed, icon: CircleCheck },
+  ]
+  return (
+    <div className="cs-desk">
+      <div className="cs-heading">
+        <h2>问题台账</h2>
+        <button className="primary" onClick={() => edit({})}>
+          <Plus size={17} />
+          登记问题
+        </button>
+      </div>
+      <div className="cs-stats">
+        {metrics.map(({ label, count, icon: Icon }, i) => (
+          <div key={label} className={'card cs-stat-' + i}>
+            <span>
+              <Icon size={19} />
+            </span>
+            <div>
+              <small>{label}</small>
+              <strong>{count.toLocaleString('zh-CN')}</strong>
+            </div>
+          </div>
+        ))}
+      </div>
+      <section className="card cs-list" aria-label="项目问题列表">
+        <div className="cs-toolbar">
+          <label className="cs-query">
+            <Search size={16} />
+            <input
+              type="search"
+              aria-label="搜索问题"
+              placeholder="搜索问题、责任人或证据"
+              value={filters.q}
+              maxLength={100}
+              onChange={(e) => filter({ q: e.target.value })}
+            />
+          </label>
+          <select
+            aria-label="问题分类"
+            value={filters.category}
+            onChange={(e) => filter({ category: e.target.value })}
+          >
+            <option value="">全部分类</option>
+            <Options items={categories} />
+          </select>
+          <select
+            aria-label="处理状态"
+            value={filters.status}
+            onChange={(e) => filter({ status: e.target.value })}
+          >
+            <option value="">全部状态</option>
+            <Options items={statuses} />
+          </select>
+          <select
+            aria-label="来源任务"
+            className="cs-task"
+            value={filters.task}
+            onChange={(e) => filter({ task: e.target.value })}
+          >
+            <option value="">全部来源任务</option>
+            <TaskOptions state={state} value={filters.task} />
+          </select>
+          {active && (
+            <button className="link" onClick={() => filter(blankFilters)}>
+              <X size={14} />
+              重置
+            </button>
+          )}
+          <button
+            className="icon-btn"
+            aria-label="刷新问题"
+            disabled={loading}
+            onClick={() => setReload((n) => n + 1)}
+          >
+            {loading ? <Spinner /> : <RefreshCw size={16} />}
+          </button>
+        </div>
+        {error ? (
+          <div className="cs-empty" role="alert">
+            {error}
+            <button className="link" onClick={() => setReload((n) => n + 1)}>
+              重新加载
+            </button>
+          </div>
+        ) : (
+          <div className="cs-scroll" aria-busy={loading}>
+            <table>
+              <thead>
+                <tr>
+                  <th>问题 / 来源任务</th>
+                  <th>分类</th>
+                  <th>优先级</th>
+                  <th>处理状态</th>
+                  <th>责任人</th>
+                  <th>截止日期</th>
+                  <th>操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.items.map((item) => {
+                  const show = expanded === item.id
+                  const due = item.due && item.due < date && item.status !== '已关闭'
+                  return (
+                    <Fragment key={item.id}>
+                      <tr className={show ? 'cs-active' : ''}>
+                        <td className="cs-title">
+                          <button
+                            className="cs-expand"
+                            title={item.title}
+                            aria-expanded={show}
+                            onClick={() => setExpanded(show ? '' : item.id)}
+                          >
+                            {show ? <ChevronDown size={15} /> : <ChevronRight size={15} />}
+                            <span>{item.title}</span>
+                          </button>
+                          {item.task ? (
+                            <button
+                              className="cs-source"
+                              title={taskNames.get(item.task) || item.task}
+                              onClick={() => open(item.task)}
+                            >
+                              <Link2 size={12} />
+                              <span>{taskNames.get(item.task) || item.task}</span>
+                            </button>
+                          ) : (
+                            <span className="cs-source">手工登记 · {formatTime(item.created)}</span>
+                          )}
+                        </td>
+                        <td>{item.category}</td>
+                        <td>
+                          <span className={'cs-rank cs-level-' + priorities.indexOf(item.priority)}>
+                            <Flag size={13} />
+                            {item.priority}
+                          </span>
+                        </td>
+                        <td>
+                          <Progress value={item.status} />
+                        </td>
+                        <td title={item.owner}>{item.owner}</td>
+                        <td className={due ? 'cs-late' : ''}>
+                          {item.due || '—'}
+                          {due && <small>已逾期</small>}
+                        </td>
+                        <td className="cs-row-tools">
+                          <button className="link" onClick={() => edit(item)}>
+                            处理
+                          </button>
+                          {item.task && (
+                            <button className="link" onClick={() => reuse(item.task)}>
+                              复测
+                            </button>
+                          )}
+                          <button
+                            className="icon-btn"
+                            title="转为产品需求"
+                            aria-label={'转为产品需求 ' + item.title}
+                            onClick={() => share(item, '产品需求')}
+                          >
+                            <Lightbulb size={16} />
+                          </button>
+                          <button
+                            className="icon-btn"
+                            title="沉淀知识"
+                            aria-label={'沉淀知识 ' + item.title}
+                            onClick={() => share(item, '解决方案')}
+                          >
+                            <BookOpen size={16} />
+                          </button>
+                        </td>
+                      </tr>
+                      {show && (
+                        <tr className="cs-detail">
+                          <td colSpan={7}>
+                            <div className="cs-content">
+                              <div>
+                                <h4>原始证据</h4>
+                                <p>{item.evidence || '未附证据'}</p>
+                              </div>
+                              <div>
+                                <h4>
+                                  最新进展 · {item.actor} · {formatTime(item.updated)}
+                                </h4>
+                                <p>{item.note || '暂无处理说明'}</p>
+                                {item.retest && (
+                                  <button className="link" onClick={() => open(item.retest)}>
+                                    查看复测结果
+                                    <ArrowUpRight size={14} />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                            <div className="cs-links">
+                              <button className="link" onClick={() => edit(item)}>
+                                <History size={14} />
+                                处理记录 ({item.history?.length || 0})
+                              </button>
+                              <button className="link" onClick={() => share(item, '产品需求')}>
+                                <Lightbulb size={14} />
+                                转为产品需求
+                              </button>
+                              <button className="link" onClick={() => share(item, '解决方案')}>
+                                <BookOpen size={14} />
+                                沉淀知识
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  )
+                })}
+              </tbody>
+            </table>
+            {!data.items.length && (
+              <div className="cs-empty">
+                {loading ? <Spinner /> : active ? '没有符合条件的问题' : '项目暂无问题记录'}
+              </div>
+            )}
+          </div>
+        )}
+        {!error && (
+          <div className="cs-pages">
+            <span>
+              共 {data.total} 条 · 每页 {pageSize} 条
+            </span>
+            <button
+              disabled={loading || page <= 1}
+              className="icon-btn"
+              aria-label="上一页"
+              onClick={() => setPage(page - 1)}
+            >
+              <ChevronLeft size={15} />
+            </button>
+            {page} / {pages}
+            <button
+              disabled={loading || page >= pages}
+              className="icon-btn"
+              aria-label="下一页"
+              onClick={() => setPage(page + 1)}
+            >
+              <ChevronRight size={15} />
+            </button>
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}
+
+type FormProps = {
+  state: State
+  item: Partial<Ticket>
+  actor: string
+  close: () => void
+  saved: (item: Ticket) => void
+  open: (taskId: string) => void
+}
+
+export function CaseForm({ state, item, actor, close, saved, open }: FormProps) {
+  const existing = !!item.id
+  const [fields, setFields] = useState({
+    title: item.title || '',
+    category: item.category || categories[0],
+    actor: actor || item.actor || '',
+    owner: item.owner || actor || '',
+    priority: item.priority || '中',
+    status: item.status || '待处理',
+    due: item.due || '',
+    note: item.note || '',
+    task: item.task || '',
+    retest: item.retest || '',
+    evidence: item.evidence || '',
+  })
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const closed = fields.status === '已关闭'
+  const history = [...(item.history || [])].reverse()
+  function field(key: keyof typeof fields) {
+    return {
+      value: fields[key],
+      onChange: (event: { target: { value: string } }) => setFields({ ...fields, [key]: event.target.value }),
+    }
+  }
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    if (busy) return
+    if (!fields.owner.trim() || !fields.title.trim() || !fields.actor.trim()) {
+      setError('请填写标题、责任人和经办人')
+      return
+    }
+    if (closed && !fields.note.trim()) {
+      setError('请填写复测结论后再关闭问题')
+      return
+    }
+    setBusy(true)
+    setError('')
+    try {
+      const ticket = await api<Ticket>('cases', {
+        project: state.project,
+        id: item.id,
+        version: item.version,
+        ...fields,
+      })
+      saved(ticket)
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Overlay
+      title={
+        <>
+          <ClipboardList size={21} />
+          {existing ? '处理问题' : '登记问题'}
+        </>
+      }
+      size="wide cs-form"
+      onClose={() => {
+        if (!busy) close()
+      }}
+      footer={
+        <>
+          {error && (
+            <span role="alert" className="form-error">
+              {error}
+            </span>
+          )}
+          <button type="button" disabled={busy} className="secondary" onClick={close}>
+            取消
+          </button>
+          <button form="case-editor" disabled={busy} type="submit" className="primary">
+            {busy ? <Spinner /> : <Check size={16} />}
+            {existing ? '保存处理记录' : '确认登记'}
+          </button>
+        </>
+      }
+    >
+      <form id="case-editor" onSubmit={submit}>
+        <label className="cs-full">
+          问题标题
+          <input {...field('title')} required maxLength={140} placeholder="简述涉及的报表、字段和异常现象" />
+        </label>
+        <label>
+          问题分类
+          <select {...field('category')}>
+            <Options items={categories} />
+          </select>
+        </label>
+        <label>
+          优先级
+          <select {...field('priority')}>
+            <Options items={priorities} />
+          </select>
+        </label>
+        <label>
+          责任人
+          <input {...field('owner')} required maxLength={40} />
+        </label>
+        <label>
+          经办人
+          <input {...field('actor')} required maxLength={40} />
+        </label>
+        <label>
+          处理状态
+          <select {...field('status')}>
+            <Options items={statuses} />
+          </select>
+        </label>
+        <label>
+          截止日期
+          <input type="date" {...field('due')} />
+        </label>
+        <div className="cs-full cs-task-label">
+          <label>
+            来源任务{existing ? '（已锁定）' : ''}
+            <select {...field('task')} disabled={existing}>
+              <option value="">手工登记</option>
+              <TaskOptions state={state} value={fields.task} />
+            </select>
+          </label>
+          {fields.task && (
+            <button type="button" className="link" onClick={() => open(fields.task)}>
+              查看结果
+              <ArrowUpRight size={14} />
+            </button>
+          )}
+        </div>
+        <label className="cs-full">
+          原始证据{existing ? '（已锁定）' : ''}
+          <textarea
+            {...field('evidence')}
+            readOnly={existing}
+            rows={3}
+            maxLength={4000}
+            placeholder="记录异常行号、期望值和实际值"
+          />
+        </label>
+        {item.id && (
+          <CaseReferences
+            key={state.project + item.id}
+            project={state.project}
+            ticket={item.id}
+            title={item.title || ''}
+            evidence={fields.evidence}
+            note={fields.note}
+            append={(note) => setFields({ ...fields, note })}
+          />
+        )}
+        <div className="cs-full cs-task-label">
+          <label>
+            关联复测任务
+            <select {...field('retest')}>
+              <option value="">未关联</option>
+              <TaskOptions state={state} value={fields.retest} retest />
+            </select>
+          </label>
+          {fields.retest && (
+            <button type="button" className="link" onClick={() => open(fields.retest)}>
+              查看复测
+              <ArrowUpRight size={14} />
+            </button>
+          )}
+        </div>
+        <label className="cs-full">
+          {closed ? '复测结论（关闭必填）' : '处理说明'}
+          <textarea
+            {...field('note')}
+            rows={3}
+            required={closed}
+            maxLength={2000}
+            placeholder={closed ? '记录复测依据、结论和关闭原因' : '记录原因、修复动作及后续计划'}
+          />
+        </label>
+      </form>
+      {!!history.length && (
+        <section className="cs-history">
+          <h3>
+            <History size={16} />
+            处理记录 · {history.length}
+          </h3>
+          {history.map((step, i) => {
+            const snap: Partial<Ticket> = step
+            return (
+              <div key={i}>
+                <div className="cs-step">
+                  <Progress value={step.status} />
+                  <strong>{step.actor}</strong>
+                  <time>{formatTime(step.time)}</time>
+                </div>
+                {snap.title && <p>{snap.title}</p>}
+                <small>
+                  {step.category || '分类未记录'}　责任人 {step.owner}
+                  {snap.priority && '　优先级 ' + snap.priority}
+                  {snap.due && '　截止 ' + snap.due}
+                </small>
+                {step.note && <p>{step.note}</p>}
+                {step.retest && (
+                  <button type="button" className="link" onClick={() => open(step.retest)}>
+                    <RotateCcw size={13} />
+                    查看当次复测
+                  </button>
+                )}
+              </div>
+            )
+          })}
+        </section>
+      )}
+    </Overlay>
+  )
+}
+
+type Reference = {
+  id: string
+  ticket?: string
+  kind: '解决方案' | '产品需求' | '测试规则'
+  title: string
+  area: string
+  context: string
+  solution: string
+  acceptance: string
+  version: number
+  adopted: number | null
+  status: string
+  release?: string
+}
+
+// Match Chinese character pairs and field identifiers locally. Issue evidence is never sent to the knowledge API.
+function terms(text: string) {
+  const result = new Set<string>()
+  for (const word of text.toLowerCase().match(/[a-z0-9_]+|[\p{Script=Han}]+/gu) || []) {
+    if (/^[a-z0-9_]+$/.test(word)) {
+      if (/[a-z]/.test(word)) result.add(word)
+    } else for (let i = 0; i < word.length - 1; i++) result.add(word.slice(i, i + 2))
+  }
+  return result
+}
+
+function CaseReferences({
+  project,
+  ticket,
+  title,
+  evidence,
+  note,
+  append,
+}: {
+  project: string
+  ticket: string
+  title: string
+  evidence: string
+  note: string
+  append: (note: string) => void
+}) {
+  const [items, setItems] = useState<Reference[]>()
+  const [error, setError] = useState('')
+  const [retry, setRetry] = useState(0)
+  const [query, setQuery] = useState('')
+  const [limit, setLimit] = useState(3)
+  useEffect(() => {
+    let active = true
+    setError('')
+    api<Reference[]>('knowledge', { project, op: 'list' })
+      .then((list) => {
+        if (active) setItems(list)
+      })
+      .catch((e) => {
+        if (active) setError(e.message)
+      })
+    return () => {
+      active = false
+    }
+  }, [project, retry])
+  const related = items?.filter((x) => x.kind === '产品需求' && x.ticket === ticket)
+  const ranked = useMemo(() => {
+    const subject = terms(title)
+    const clues = terms(evidence)
+    return (items || [])
+      .filter((x) => x.kind === '解决方案')
+      .map((item) => {
+        const text = [item.title, item.area, item.context, item.solution, item.acceptance]
+          .join(' ')
+          .toLowerCase()
+        let score = (item.ticket === ticket ? 100 : 0) + (item.adopted ? 2 : 0)
+        for (const word of terms(text)) {
+          if (subject.has(word)) score += 3
+          else if (clues.has(word)) score++
+        }
+        return { item, text, score }
+      })
+      .sort((a, b) => b.score - a.score)
+  }, [items, ticket, title, evidence])
+  const keywords = query.trim().toLowerCase().split(/\s+/).filter(Boolean)
+  const options = ranked.filter((x) =>
+    keywords.length ? keywords.every((k) => x.text.includes(k)) : x.score > 0,
+  )
+  return (
+    <section className="cs-full cs-references">
+      {related?.map((x) => (
+        <article key={x.id}>
+          <h4>
+            <Lightbulb size={15} />
+            关联产品需求 <span>{x.status}</span>
+          </h4>
+          <strong>
+            {x.title} · V{x.version}
+            {x.release && ' · ' + x.release}
+          </strong>
+          <p>{x.solution}</p>
+          <small>验收标准　{x.acceptance}</small>
+        </article>
+      ))}
+      <h4>
+        <BookOpen size={15} />
+        相关解决方案
+        <input
+          type="search"
+          aria-label="搜索解决方案"
+          value={query}
+          placeholder="搜索标题、模块或关键词"
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') e.preventDefault()
+          }}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setLimit(3)
+          }}
+        />
+      </h4>
+      {error ? (
+        <div role="alert">
+          {error}{' '}
+          <button type="button" className="link" onClick={() => setRetry(retry + 1)}>
+            重新加载
+          </button>
+        </div>
+      ) : !items ? (
+        <Spinner />
+      ) : options.length ? (
+        <>
+          {options.slice(0, limit).map(({ item: x }) => {
+            const ref = '《' + x.title + '》 V' + x.version
+            const prefix = (note ? '\n' : '') + ref + ' · '
+            const acceptance = '\n验收标准　'
+            const room = 2000 - note.length - prefix.length - acceptance.length
+            const partial = room < x.solution.length + x.acceptance.length
+            const unavailable = partial && room < 60
+            const solutionSize = Math.min(
+              x.solution.length,
+              Math.max(Math.floor(room * 0.7), room - x.acceptance.length),
+            )
+            const excerpt = (s: string, n: number) =>
+              s.length <= n ? s : s.slice(0, n - 1).replace(/[\ud800-\udbff]$/, '') + '…'
+            const added = note.includes(ref)
+            return (
+              <details key={x.id}>
+                <summary>
+                  {x.title} · V{x.version}
+                  {x.adopted && <span>项目已引用 V{x.adopted}</span>}
+                </summary>
+                <small>
+                  {x.area} · {x.context}
+                </small>
+                <p>{x.solution}</p>
+                <small>验收标准　{x.acceptance}</small>
+                <div>
+                  <button
+                    type="button"
+                    className="link"
+                    disabled={added || unavailable}
+                    onClick={() =>
+                      append(
+                        note +
+                          prefix +
+                          excerpt(x.solution, solutionSize) +
+                          acceptance +
+                          excerpt(x.acceptance, room - solutionSize),
+                      )
+                    }
+                  >
+                    {added ? <Check size={14} /> : <Plus size={14} />}
+                    {added ? '已写入说明' : partial ? '引用方案摘录' : '引用到处理说明'}
+                  </button>
+                  {!added && (
+                    <small>
+                      {unavailable
+                        ? '说明剩余空间不足，请先精简。'
+                        : partial
+                          ? '将截取部分方案和验收标准，保留原说明。'
+                          : '保存问题时保留此版本内容'}
+                    </small>
+                  )}
+                </div>
+              </details>
+            )
+          })}
+          {limit < options.length && (
+            <button type="button" className="link" onClick={() => setLimit(limit + 5)}>
+              查看更多方案
+            </button>
+          )}
+        </>
+      ) : (
+        <small>{keywords.length ? '没有匹配的方案' : '暂无相似方案，可输入关键词查找。'}</small>
+      )}
+    </section>
+  )
+}

@@ -124,6 +124,79 @@ class ReportTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             _run([_task(4, status="unknown")])
 
+    def test_historical_issue_snapshot_and_forward_plan(self):
+        def when(day):
+            return int(datetime.datetime.fromisoformat(f"2026-12-{day:02}T12:00:00+08:00").timestamp())
+
+        issue = dict(
+            id="I-1",
+            title="待核对余额",
+            task="T-1",
+            owner="小组甲",
+            priority="高",
+            status="待复测",
+            due="2026-12-06",
+            note="核实单位",
+            created=when(4),
+            evidence="私有明细",
+        )
+        issue["history"] = [
+            dict(issue, time=when(4)),
+            dict(issue, time=when(12), status="已关闭", note="后续复测结论"),
+        ]
+        cases = [
+            issue,
+            dict(issue, id="I-2", history=[], created=when(12), title="未来问题"),
+            dict(issue, id="I-3", history=[], created=when(4), status="已关闭", title="以前已关闭"),
+            dict(issue, id="I-4", history=[], created=when(8), status="已关闭", title="本期已关闭"),
+        ]
+        result = report.run(
+            "weekly",
+            dict(start="2026-12-07", end="2026-12-10"),
+            dict(project="测试", tasks=[_task(1)], cases=cases),
+        )
+        stats = result["reportStats"]
+        self.assertEqual(
+            [
+                stats[key]
+                for key in ("openCases", "pendingRetest", "carried", "highPriority", "closedCases")
+            ],
+            [1, 1, 1, 1, 1],
+        )
+        self.assertEqual(result["followUps"][0]["owner"], "小组甲")
+        self.assertEqual(result["followUps"][0]["due"], "2026-12-06")
+        self.assertIn("核实单位", result["content"])
+        self.assertIn("本期已关闭", result["content"])
+        for absent in ("后续复测结论", "私有明细", "未来问题", "以前已关闭"):
+            self.assertNotIn(absent, str(result))
+        sections = {s["title"]: s for s in result["sections"]}
+        self.assertEqual(sections["问题台账"]["total"], 2)
+        self.assertEqual(sections["未结事项安排"]["total"], 1)
+
+    def test_stage_summary_and_signoff_do_not_assume_completion(self):
+        result = _run(
+            [_task(1, kind="etl", generated=True), _task(2, kind="deploy", status="failed", filename="")],
+            "delivery",
+        )
+        self.assertEqual(result["reportStats"]["completionRate"], 50.0)
+        self.assertEqual(result["reportStats"]["samples"], 1)
+        self.assertEqual(result["reportStats"]["artifacts"], 1)
+        self.assertEqual(result["reportStats"]["stages"][-1]["failed"], 1)
+        self.assertIn("待签认", result["content"])
+        self.assertIn("本期无记录，请确认范围", result["content"])
+        with zipfile.ZipFile(io.BytesIO(base64.b64decode(result["docxBase64"]))) as archive:
+            self.assertIn("测试项目 A", archive.read("word/header.xml").decode())
+            self.assertIn("NUMPAGES", archive.read("word/footer.xml").decode())
+            self.assertIn("核对映射版本", archive.read("word/document.xml").decode())
+
+    def test_prior_period_comparison_excludes_document_jobs(self):
+        result = _run(
+            [_task(1, "2026-12-01T12:00:00+08:00"), _task(2), _task(3), _task(4, kind="delivery")]
+        )
+        self.assertIn("本期新建任务数变化 +1 项", result["content"])
+        self.assertNotIn("T-1", result["content"])
+        self.assertEqual(result["reportStats"]["total"], 2)
+
 
 if __name__ == "__main__":
     unittest.main()

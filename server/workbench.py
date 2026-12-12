@@ -29,9 +29,7 @@ NAMES = dict(
     ssh="SSH 远程部署",
 )
 TOOLS = {kind: module for module in (analysis_tools, report, deploy) for kind in module.templates()}
-HEAD = (
-    "id,project,batch,kind,title,created,status,issues,summary,filename,model,reviewed,generated,has_word"
-)
+HEAD = "id,project,batch,kind,title,created,status,issues,summary,filename,model,reviewed,generated,has_word"
 
 
 def templates():
@@ -81,6 +79,8 @@ def plan(body):
 
 class Workbench:
     def __init__(self, directory):
+        from . import knowledge, catalog, operations
+
         self.root = Path(directory).resolve()
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.workers = ThreadPoolExecutor(max_workers=3)
@@ -93,11 +93,23 @@ class Workbench:
                     filename TEXT DEFAULT '', model TEXT DEFAULT '', reviewed INTEGER DEFAULT 0,
                     generated INTEGER DEFAULT 0, has_word INTEGER DEFAULT 0,
                     prompt TEXT, payload TEXT, result TEXT DEFAULT '{}');
+                CREATE TABLE IF NOT EXISTS indexed_tasks(id TEXT PRIMARY KEY);
+                CREATE TABLE IF NOT EXISTS cases (
+                    id TEXT PRIMARY KEY, project TEXT REFERENCES projects(id), version INTEGER,
+                    created INTEGER, updated INTEGER, content TEXT);
+                CREATE INDEX IF NOT EXISTS cases_project ON cases(project,updated);
+                CREATE TABLE IF NOT EXISTS mapping_books (
+                    project TEXT REFERENCES projects(id), version INTEGER, created INTEGER, name TEXT, note TEXT,
+                    data BLOB NOT NULL, PRIMARY KEY (project,version));
                 CREATE INDEX IF NOT EXISTS tasks_project ON tasks(project,created);
             """)
             db.execute(
                 "UPDATE tasks SET status='failed',summary='服务重启，任务中断，请核实执行状态',filename='',result='{}' WHERE status='running'"
             )
+            db.executescript(knowledge.SCHEMA)
+            db.executescript(catalog.SCHEMA)
+            catalog.backfill(db)
+            operations.backfill(db)
             seed = db.execute(
                 "INSERT OR IGNORE INTO projects VALUES ('huadong','华东银行监管报送项目')"
             ).rowcount
@@ -190,7 +202,15 @@ class Workbench:
                     raise ValueError("部署任务须单独执行")
                 seen.add(kind)
                 fields = {f["key"]: f["value"] for f in schema[kind]}
-                if set(params) - fields.keys() or (seed_time is None and set(params) != fields.keys()):
+                optional = {
+                    "policy": {"dictionary", "mapping"},
+                    "metadata": {"document"},
+                    "compare": {"amount", "tolerance"},
+                    "cross": {"amount", "tolerance"},
+                }.get(kind, set())
+                if set(params) - fields.keys() or (
+                    seed_time is None and fields.keys() - set(params) - optional
+                ):
                     raise ValueError("请检查任务输入是否完整")
                 for k, v in params.items():
                     checked(v, 600000)
@@ -271,11 +291,19 @@ class Workbench:
                     preview_id=preview_id,
                 )
                 if kind in ("weekly", "delivery"):
+                    from .operations import cases
+
                     ctx["tasks"] = self.tasks(project)
+                    ctx["cases"] = cases(self, project)
                 inherited = generated and kind in ("test", "compliance")
                 if inherited:
                     payload["data"] = generated
-                result = TOOLS[kind].run(kind, payload, ctx)
+                if kind == "etl" and payload["mapping"].lstrip().startswith("{"):
+                    from .mapping_store import execute
+
+                    result = execute(payload)
+                else:
+                    result = TOOLS[kind].run(kind, payload, ctx)
                 if inherited:
                     result["steps"].insert(0, "使用前序 ETL 输出的造数明细")
                 if kind == "etl":
@@ -301,7 +329,11 @@ class Workbench:
                 status = "waiting" if result["issues"] or result.get("canConfirm") else "done"
                 if kind == "ssh" and result["issues"]:
                     status = "failed"
+                from . import catalog, operations
+
                 with self.db() as db:
+                    operations.capture(db, project, key, kind, result, task["created"])
+                    catalog.register(db, project, key, kind, payload)
                     db.execute(
                         """UPDATE tasks SET status=?,issues=?,summary=?,filename=?,model=?,payload=?,result=?,
                        generated=?,has_word=? WHERE id=?""",

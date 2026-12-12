@@ -1,4 +1,11 @@
 import { useEffect, useRef, useState } from 'react'
+import { Mapping, mappingTests } from './Mapping'
+import { Overview, ModuleDesk } from './Project'
+import { CaseDesk, CaseForm } from './Cases'
+import { PublishForm, Library, type Publish } from './Knowledge'
+import { Assets } from './Assets'
+import type { Ticket, Values, Job } from './domain'
+import { CircleAlert, LibraryBig, ListTodo } from 'lucide-react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight,
@@ -12,7 +19,6 @@ import {
   CircleCheck,
   ClipboardList,
   CodeXml,
-  Download,
   FileText,
   FlaskConical,
   Folder,
@@ -35,7 +41,6 @@ import {
   api,
   download,
   filename,
-  formatTime,
   getTask,
   groups,
   initialJob,
@@ -52,10 +57,11 @@ import {
   type State,
   type Task,
 } from './domain'
-import { Empty, Filter, Grid, GroupList, Icon, Overlay, Spinner, Status, TaskTable } from './common'
+import { Empty, Filter, Grid, GroupList, Overlay, Spinner, Status, TaskTable } from './common'
 import { bindInputs, Run } from './Run'
 import { Result } from './Result'
 import './style.css'
+import './studio.css'
 
 const navIcons = [
   House,
@@ -69,20 +75,26 @@ const navIcons = [
   Box,
   Rocket,
 ]
-const pages = ['工作台', '任务中心', '项目文件', ...Object.keys(groups)]
-const intro: Record<string, string> = {
-  法规与需求: '从发文原文定位要求，结合数据字典确认来源字段和转换口径。',
-  'ETL 开发': '根据 IT-Mapping 生成 SQL，在独立数据库中造数、执行并验证。',
-  数据测试: '检查必填、唯一性、金额与日期等规则，定位异常记录。',
-  数据比对: '从报表汇总下钻到逐笔明细，追踪源字段和映射差异。',
-  合规校验: '核对合规清单，按报告日、机构与币种检查跨制度一致性。',
-  项目交付: '汇总实施记录和待处理问题，生成可编辑的交付文档与项目周报。',
-  应用部署: '在本地沙箱验证演示应用，或对已登记的 SSH 环境进行发布预检。',
-}
+const pages = [
+  '工作台',
+  '任务中心',
+  '项目资产',
+  ...Object.keys(groups),
+  '问题台账',
+  '公司知识库',
+  '产品需求池',
+]
+navIcons.push(CircleAlert, LibraryBig, ListTodo)
 const includes = (q: string, ...fields: string[]) =>
   fields.join(' ').toLowerCase().includes(q.trim().toLowerCase())
 function App() {
   const [state, setState] = useState<State>()
+  const [ticket, setTicket] = useState<Partial<Ticket>>({})
+  const [publication, publish] = useState<Publish>({})
+  const [libraryRevision, bump] = useState(0)
+  const [mappingMounted, mount] = useState(false)
+  const [dirty, setDirty] = useState(false)
+  const [request, sendMapping] = useState<{ files?: File[]; version?: number }>()
   const [page, setPage] = useState('工作台')
   const [collapsed, setCollapsed] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
@@ -140,8 +152,9 @@ function App() {
       setPlanning(false)
     }
     close()
-    setPage(key)
-    setStatus('')
+    if (key === 'ETL 开发') mount(true)
+    setPage(key === '待处理任务' ? '任务中心' : key)
+    setStatus(key === '待处理任务' ? 'open' : '')
     setQuery('')
     window.scrollTo(0, 0)
   }
@@ -158,8 +171,11 @@ function App() {
     }
   }
   async function refresh() {
-    const tasks = await api<Task[]>('tasks?project=' + encodeURIComponent(project))
-    setState((s) => (s && s.project === project ? { ...s, tasks } : s))
+    const [tasks, issueState] = await Promise.all([
+      api<Task[]>('tasks?project=' + encodeURIComponent(project)),
+      api<Pick<State, 'cases' | 'caseStats'>>('cases?project=' + encodeURIComponent(project)),
+    ])
+    setState((s) => (s && s.project === project ? { ...s, tasks, ...issueState } : s))
   }
   useEffect(() => {
     void load(project)
@@ -202,6 +218,10 @@ function App() {
     setAgent(undefined)
   }
   async function switchProject(id: string) {
+    if (dirty && !window.confirm('切换项目会丢弃尚未保存的工作簿修改。')) return
+    setDirty(false)
+    mount(false)
+    sendMapping(undefined)
     resetPrompt()
     setDraft(undefined)
     setProjectName('')
@@ -212,12 +232,46 @@ function App() {
     setSelected(id)
     show('详情')
   }
+  function edit(item: Partial<Ticket>) {
+    setTicket(item)
+    show('问题详情')
+  }
+  function share(item: Publish) {
+    publish(item)
+    show('发布知识')
+  }
+  function flow(ks: Kind[], title: string, values: Values = {}) {
+    if (!state) return
+    const jobs = ks.map((k) => initialJob(state.templates, k, values))
+    setDraft({ jobs, mode: '项目工作流', title, prompt: '', files: [] })
+    show('执行')
+  }
+  async function launch(jobs: Job[], title: string) {
+    try {
+      const data = await api<{ ids: string[] }>('run', {
+        jobs,
+        project,
+        title,
+        model,
+        prompt: '按当前工作簿字段映射生成并在隔离沙箱内验证',
+      })
+      await refresh()
+      open(data.ids[0])
+    } catch (e) {
+      message((e as Error).message)
+    }
+  }
   function choose(kind: Kind) {
+    if (kind === 'etl') return goto('ETL 开发')
     prepare({ kinds: [kind], mode: '指定智能体', values: {} }, false)
   }
   function prepare(plan: Plan, fromPrompt: boolean) {
     if (!state) return
     const materials = fromPrompt ? files : []
+    if (plan.kinds.length === 1 && plan.kinds[0] === 'etl' && !materials.length && !plan.values.count) {
+      goto('ETL 开发')
+      return
+    }
     const jobs = plan.kinds.map((k) => {
       const job = initialJob(state.templates, k, plan.values)
       if ('owner' in job.payload) job.payload.owner = name
@@ -243,7 +297,28 @@ function App() {
   }
   function reuse(d: Details, k: Kind) {
     if (!state) return
+    if (k === 'etl' && d.payload.mapping?.startsWith('{')) {
+      const prev = JSON.parse(d.payload.mapping)
+      if (prev.format === 'mapping-v1') {
+        setDraft({
+          jobs: [{ kind: k, payload: d.payload }],
+          title: d.title,
+          prompt: d.prompt,
+          mode: '复用工作簿快照',
+          files: [],
+        })
+        show('执行')
+        return
+      }
+    }
     const job = initialJob(state.templates, k, d.payload)
+    if (k === 'test' && d.payload.mapping?.startsWith('{')) {
+      try {
+        job.payload.rules = mappingTests(d.payload.mapping)
+      } catch {
+        message('无法读取映射快照，请检查输入')
+      }
+    }
     if ((d.kind === 'test' && k === 'compliance') || k === 'delivery')
       Object.assign(
         job.payload,
@@ -314,7 +389,7 @@ function App() {
   const rows = state.tasks.filter(
     (t) =>
       scoped.includes(t.kind) &&
-      (!status || t.status === status) &&
+      (!status || t.status === status || (status === 'open' && ['failed', 'waiting'].includes(t.status))) &&
       includes(query, t.title, t.agent, t.filename),
   )
   const filterTasks = (
@@ -322,6 +397,7 @@ function App() {
       <Filter value={query} change={setQuery} />
       <select aria-label="筛选任务状态" value={status} onChange={(e) => setStatus(e.target.value)}>
         <option value="">全部状态</option>
+        <option value="open">待处理</option>
         {Object.entries(statuses).map(([v, l]) => (
           <option key={v} value={v}>
             {l}
@@ -349,8 +425,16 @@ function App() {
       >
         <Glyph size={19} />
         <span>{key}</span>
+        {key === '问题台账' && state.caseStats.total > state.caseStats.closed && (
+          <span className="rp-count">{state.caseStats.total - state.caseStats.closed}</span>
+        )}
       </button>
     )
+  }
+  const projectProps = { state, goto, open, choose, flow }
+  const repeat = (id: string) => {
+    const t = state.tasks.find((t) => t.id === id)
+    if (t) void more(t, '复用参数')
   }
   const toggle = (key: string) => setPopup(popup === key ? '' : key)
   const outputs = state.tasks
@@ -381,11 +465,18 @@ function App() {
         </button>
         <nav>
           {pages.slice(0, 3).map(nav)}
+          {nav('问题台账', 10)}
           <div className="nav-divider">
             <span>实施空间</span>
             <i />
           </div>
-          {pages.slice(3).map((p, i) => nav(p, i + 3))}
+          {pages.slice(3, 10).map((p, i) => nav(p, i + 3))}
+          <div className="nav-divider">
+            <span>组织协作</span>
+            <i />
+          </div>
+          {nav('公司知识库', 11)}
+          {nav('产品需求池', 12)}
         </nav>
         <div className="bottom-nav">
           <button
@@ -452,7 +543,7 @@ function App() {
             <strong>{name}</strong>
           </button>
         </header>
-        <main>
+        <main key={project}>
           {error && !modal && (
             <div className="form-error">
               {error}
@@ -461,13 +552,31 @@ function App() {
               </button>
             </div>
           )}
+          {mappingMounted && (
+            <div hidden={page !== 'ETL 开发'}>
+              <Mapping
+                analyze={(mapping, dictionary) =>
+                  flow(['metadata'], '工作簿字段影响分析', { mapping, dictionary })
+                }
+                state={state}
+                model={model}
+                message={message}
+                submit={launch}
+                changed={setDirty}
+                request={request}
+                consumed={() => sendMapping(undefined)}
+              />
+            </div>
+          )}
           {page === '工作台' ? (
-            <>
+            <Overview {...projectProps} edit={edit} outputs={outputs.length}>
               <section className="hero">
                 <div className="art" />
                 <div className="hero-inner">
-                  <h1>监管报送实施工作台</h1>
-                  <p>从监管解读到应用部署，AI 智能体协同完成项目实施。</p>
+                  <h2>
+                    <Sparkles size={19} /> AI 实施助手
+                  </h2>
+                  <p>{model ? '本地模型 · ' + state.model.model : '内置调度 · 13 个智能体'}</p>
                   <div className="prompt">
                     {files.length > 0 && (
                       <div className="chips">
@@ -520,6 +629,17 @@ function App() {
                           accept={inputTypes}
                           onChange={async (e) => {
                             const added = Array.from(e.target.files || [])
+                            if (
+                              added.length &&
+                              (agent === 'etl' ||
+                                added.some((f) => /mapping|字段映射|映射设计/i.test(f.name))) &&
+                              added.every((f) => /\.(xlsx|csv)$/i.test(f.name))
+                            ) {
+                              e.target.value = ''
+                              sendMapping({ files: added })
+                              goto('ETL 开发')
+                              return
+                            }
                             e.target.value = ''
                             if (added.length + files.length > 4) return message('最多可添加 4 份材料')
                             const turn = planRequest.current
@@ -553,90 +673,95 @@ function App() {
                   </div>
                 </div>
               </section>
-              <div className="section-title agent-heading">
-                <h2>场景智能体</h2>
-                <button className="link" onClick={() => goto('全部智能体')}>
-                  全部智能体 <ArrowRight size={16} />
+            </Overview>
+          ) : page === 'ETL 开发' ? null : page === '项目资产' ? (
+            <Assets
+              state={state}
+              open={open}
+              workbook={(version) => {
+                sendMapping({ version })
+                goto('ETL 开发')
+              }}
+              reuse={repeat}
+              share={(task) => share({ task })}
+            />
+          ) : page === '问题台账' ? (
+            <CaseDesk
+              state={state}
+              open={open}
+              edit={edit}
+              reuse={repeat}
+              share={(t, kind) => share({ ticket: t.id, task: t.task, kind })}
+            />
+          ) : ['公司知识库', '产品需求池'].includes(page) ? (
+            <Library
+              key={page + libraryRevision}
+              state={state}
+              product={page === '产品需求池'}
+              message={message}
+              edit={share}
+              open={open}
+              source={edit}
+              apply={(rules) => flow(['test'], '复用公司测试规则', { rules })}
+            />
+          ) : page === '全部智能体' ? (
+            <>
+              <div className="rp-title">
+                <h1>全部智能体</h1>
+              </div>
+              {Object.entries(groups).map(([group, list]) => (
+                <section className="agent-section" key={group}>
+                  <h3>{group}</h3>
+                  <Grid list={list} choose={choose} />
+                </section>
+              ))}
+            </>
+          ) : page === '任务中心' ? (
+            <>
+              <div className="rp-title">
+                <h1>任务中心</h1>
+                <button className="primary" onClick={() => show('新建任务')}>
+                  <Plus size={16} />
+                  新建任务
                 </button>
               </div>
-              <Grid list={kinds.slice(0, 8)} choose={choose} />
-              {table(true)}
+              <div className="rp-bar">
+                {filterTasks}
+                <small>共 {rows.length} 项任务</small>
+              </div>
+              {table(false)}
             </>
           ) : (
-            <>
-              <div className="page-title">
-                <h1>{page}</h1>
-                {page === '任务中心' && (
-                  <button className="primary" onClick={() => show('新建任务')}>
-                    <Plus size={18} />
-                    新建任务
-                  </button>
-                )}
-              </div>
-              {page === '项目文件' ? (
-                <>
-                  <div className="section-title">
-                    <p className="sub">共 {outputs.length} 份成果文件</p>
-                    <Filter value={query} change={setQuery} placeholder="搜索文件或任务名称" />
-                  </div>
-                  <section className="card files">
-                    {outputs.length ? (
-                      outputs.map(({ t, ext, file }) => (
-                        <div className="file-row" key={t.id + ext}>
-                          <button onClick={() => open(t.id)}>
-                            <Icon kind={t.kind} />
-                            <div>
-                              <strong>{file}</strong>
-                              <small>{t.title}</small>
-                            </div>
-                          </button>
-                          <time>{formatTime(t.created)}</time>
-                          <button
-                            className="link"
-                            onClick={() =>
-                              getTask(t)
-                                .then((d) => download(d, ext))
-                                .catch((e) => message(e.message))
-                            }
-                          >
-                            <Download size={17} />
-                            下载
-                          </button>
-                        </div>
-                      ))
-                    ) : (
-                      <Empty>未找到项目成果</Empty>
-                    )}
-                  </section>
-                </>
-              ) : page === '全部智能体' ? (
-                <>
-                  {Object.entries(groups).map(([group, list]) => (
-                    <section className="agent-section" key={group}>
-                      <h3>{group}</h3>
-                      <Grid list={list} choose={choose} />
-                    </section>
-                  ))}
-                </>
-              ) : (
-                <>
-                  {page !== '任务中心' && (
-                    <>
-                      <p className="sub">{intro[page]}</p>
-                      <Grid list={scoped} choose={choose} />
-                    </>
-                  )}
-                  <div className="section-title task-heading">
-                    {page !== '任务中心' && <h2>执行记录</h2>}
-                    {filterTasks}
-                  </div>
-                  {table(false)}
-                </>
-              )}
-            </>
+            <ModuleDesk key={page} {...projectProps} page={page} more={more} />
           )}
         </main>
       </div>
+      {modal === '问题详情' && (
+        <CaseForm
+          state={state}
+          item={ticket}
+          actor={name}
+          close={close}
+          open={open}
+          saved={() => {
+            close()
+            void refresh()
+            message('问题已保存')
+          }}
+        />
+      )}
+      {modal === '发布知识' && (
+        <PublishForm
+          state={state}
+          item={publication}
+          close={close}
+          saved={() => {
+            bump((x) => x + 1)
+            goto(publication.kind === '产品需求' ? '产品需求池' : '公司知识库')
+            message('已发布至内部知识库')
+          }}
+        />
+      )}
       {modal === '执行' && draft && (
         <Run
           key={draft.jobs.map((j) => j.kind).join()}
@@ -664,6 +789,9 @@ function App() {
           close={close}
           refresh={refresh}
           reuse={reuse}
+          createCase={(d, evidence) =>
+            edit({ task: d.id, title: d.title.slice(0, 120), evidence: evidence.slice(0, 4000) })
+          }
         />
       )}
       {['新建任务', '选择智能体', '搜索', '通知中心'].includes(modal) && (

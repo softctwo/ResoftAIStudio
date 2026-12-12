@@ -11,11 +11,12 @@ import datetime
 import io
 import re
 import sqlite3
-from collections import Counter, defaultdict
 from contextlib import closing
 from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
+
+from . import data_enhanced as enhanced
 
 
 @lru_cache(maxsize=None)
@@ -45,7 +46,7 @@ def templates() -> dict:
         "history",
         "历史报送明细",
         _sample("history.csv"),
-        "CSV · 选用同一报告日的已报版本作为基准，字段名与初始化数据一致。",
+        "CSV · 选用同一报告日的已报版本作为基准。明细比对与归因须使用同名字段。",
     )
     keys = field(
         "keys",
@@ -55,26 +56,38 @@ def templates() -> dict:
     )
     rule_help = (
         "CSV · 编号、字段、检查、参数、说明。支持 required、unique、money、nonnegative、date、"
-        "enum（选项用 | 分隔）、is（固定值）、equal（另一字段名）。"
+        "date8、enum（选项用 | 分隔）、is（固定值）、equal（另一字段名）、not_after（日期上限字段）、"
+        "length（最大长度）、range（下限|上限）、required_if（字段=值）、unique_with（附加主键用 | 分隔）、"
+        "sum（分项字段用 | 分隔）。可加 severity、reference 两列记录级别和依据。"
     )
+    amount = field(
+        "amount",
+        "金额字段与单位",
+        "balance",
+        "同名字段默认以元计。两侧字段或单位不同可用 balance:元=amt:分，也支持万元。",
+    )
+    tolerance = field(
+        "tolerance", "每组容差（元）", "0.00", "绝对差额不超过容差视为通过。单侧缺失始终计入差异。"
+    )
+    document = field(
+        "document",
+        "监管发文原文",
+        _sample("policy.txt"),
+        "按条粘贴原文，保留行号。演练稿不会与自定义字典和映射自动关联。",
+    )
+    dictionary = field(
+        "dictionary",
+        "源系统数据字典",
+        _sample("dictionary.csv"),
+        "CSV · field、type、label、nullable（是或否）。可补充 table 和 aliases（别名用 | 分隔）。",
+    )
+    analysis_mapping = {
+        **mapping,
+        "help": "CSV · source、target、transform、type，可补充 sourceTable 和 targetTable。也可使用工作簿映射快照。",
+    }
     return {
-        "policy": [
-            field(
-                "document",
-                "监管发文原文",
-                _sample("policy.txt"),
-                "粘贴纯文本，建议每条单独一行。默认文本为虚构演练稿。",
-            )
-        ],
-        "metadata": [
-            field(
-                "dictionary",
-                "源系统数据字典",
-                _sample("dictionary.csv"),
-                "CSV · 源字段、源类型、业务含义、是否可空（是或否）。",
-            ),
-            mapping.copy(),
-        ],
+        "policy": [document.copy(), dictionary.copy(), analysis_mapping.copy()],
+        "metadata": [dictionary.copy(), analysis_mapping.copy(), document.copy()],
         "etl": [
             mapping.copy(),
             field("count", "造数行数", "24", "输入 1 到 500 的整数。使用独立的内存数据库。"),
@@ -87,11 +100,13 @@ def templates() -> dict:
                 "dimensions",
                 "报表汇总维度",
                 "org_code,item_code,currency",
-                "按这些字段分组汇总 balance。不同币种应分组核对。",
+                "维度以英文逗号分隔。两侧列名不同可用 org_code=bank_id,currency=ccy。建议保留报告日、币种。",
             ),
+            amount.copy(),
+            tolerance.copy(),
         ],
         "detail": [data.copy(), history.copy(), keys.copy()],
-        "cause": [data.copy(), history.copy(), keys.copy(), mapping.copy()],
+        "cause": [data.copy(), history.copy(), keys.copy(), analysis_mapping.copy()],
         "compliance": [
             data.copy(),
             field("rules", "合规检查清单", _sample("compliance.csv"), rule_help),
@@ -102,14 +117,16 @@ def templates() -> dict:
                 "east",
                 "EAST · 口径对齐明细",
                 _sample("east.csv"),
-                "CSV · 按相同代码和单位提供 EAST 数据，balance 单位为元。",
+                "CSV · 提供 EAST 明细。请在下方对齐维度、金额字段和单位。",
             ),
             field(
                 "dimensions",
                 "跨制度关联维度",
                 "as_of,org_code,item_code,currency",
-                "按维度分组汇总 balance。请保留报告日与币种，防止跨期或跨币种抵销。",
+                "建议保留报告日与币种。两侧维度列名不同时用 左侧字段=右侧字段。",
             ),
+            amount.copy(),
+            tolerance.copy(),
         ],
     }
 
@@ -119,8 +136,8 @@ def _table(text, name, required=(), max_rows=1500):
     reader = csv.reader(io.StringIO(text.lstrip("\ufeff"), newline=""), strict=True)
     try:
         fields = [s.strip() for s in next(reader, [])]
-        if not fields or len(fields) > 32 or any(not k or len(k) > 64 for k in fields):
-            raise ValueError(f"{name} 需要 1 到 32 个非空列名，每列名不超过 64 个字符")
+        if not fields or len(fields) > 512 or any(not k or len(k) > 64 for k in fields):
+            raise ValueError(f"{name} 需要 1 到 512 个非空列名，每列名不超过 64 个字符")
         if len(set(fields)) != len(fields):
             raise ValueError(f"{name} 包含重复列名")
         missing = [k for k in required if k not in fields]
@@ -195,62 +212,10 @@ def _report(kind, title, summary, metrics, columns, rows, steps, issues=0, note=
     )
 
 
-# Signals for extracting implementation work from source passages. A match is
-# intentionally presented as a suggestion, never as an authoritative ruling.
-_SIGNALS = [
-    ("适用范围", r"适用|覆盖|范围|生效|施行", "核对适用机构、起始批次和存量数据范围"),
-    ("字段约束", r"标识|字段|唯一|必填|非空|不得为空", "更新字段字典，增加非空和唯一性测试"),
-    ("金额口径", r"金额|余额|小数|币种|单位|折算|汇率", "核实币种、换算单位及小数精度"),
-    ("制度勾稽", r"核对|勾稽|一致|跨制度|比对", "按同一报告日和关联维度核对汇总值"),
-    ("时限与交付", r"截止|日前|提交|完成|报送时间|时限", "落实交付物、负责人和复核日期"),
-    ("变更影响", r"修订|调整|新增|废止|取消|变更", "定位受影响报表、数据映射和回归用例"),
-]
-_DATE = re.compile(r"[0-9]{4}\s*[-年/]\s*[0-9]{1,2}\s*[-月/]\s*[0-9]{1,2}\s*日?")
-
-
 def _policy(params):
-    document = params["document"]
-    if len(document) > 50000:
-        raise ValueError("请分批解读，每批最多 50000 个字符")
-    rows = []
-    dates = set()
-    topics = set()
-    for num, line in enumerate(document.splitlines(), 1):
-        for block in re.split(r"(?<=[。！？；])", line):
-            text = block.strip()
-            if not text:
-                continue
-            matches = [
-                (topic, suggestion) for topic, pattern, suggestion in _SIGNALS if re.search(pattern, text)
-            ]
-            topics.update(t for t, _ in matches)
-            found = [re.sub(r"\s+", "", d) for d in _DATE.findall(text)]
-            dates.update(found)
-            rows.append(
-                [
-                    f"第 {num} 行",
-                    "、".join(t for t, _ in matches) or "待研判",
-                    text,
-                    "、".join(found) or "—",
-                    "。".join(s for _, s in matches) or "人工确认业务范围和实施要求",
-                ]
-            )
-            if len(rows) > 500:
-                raise ValueError("每批最多解析 500 个条款片段，请分批处理")
-    if not rows:
-        raise ValueError("发文正文不能为空")
-    review = sum(r[1] == "待研判" for r in rows)
-    return _report(
-        "policy",
-        "监管发文实施解读",
-        f"按原文定位 {len(rows)} 个片段，识别 {len(topics)} 类实施主题。日期及建议需结合正式文件复核。",
-        [("条款片段", len(rows)), ("实施主题", len(topics)), ("日期线索", len(dates))],
-        ["原文位置", "主题", "条款原文", "日期线索", "实施建议"],
-        rows,
-        ["按行和句号定位原文", "提取规则关键词与日期", "生成带原文位置的实施建议"],
-        review,
-        "主题来自关键词匹配，同一条可命中多类主题。待研判项须人工补充。",
-    )
+    from .policy_enhanced import run
+
+    return run("policy", params)
 
 
 _TRANSFORMS = {
@@ -290,53 +255,9 @@ def _mapping(text):
 
 
 def _metadata(params):
-    source = _table(params["dictionary"], "数据字典", ("field", "type", "label", "nullable"))
-    dictionary = {}
-    for item in source:
-        name = item["field"]
-        if not name or name in dictionary:
-            raise ValueError("字典字段名不能为空或重复")
-        if item["nullable"] not in ("是", "否"):
-            raise ValueError(f"{name} 的 nullable 请填写是或否")
-        dictionary[name] = item
-    mapping = _mapping(params["mapping"])
-    rows = []
-    matches = 0
-    issues = 0
-    for m in mapping:
-        record = dictionary.get(m["source"], {})
-        risks = []
-        if record:
-            matches += 1
-            if record["type"].upper() != m["type"]:
-                risks.append(f"类型不符，应核实 {m['type']}")
-            if record["nullable"] == "是":
-                risks.append("源字段可空，需确认缺省处理")
-            if not record["label"].strip():
-                risks.append("缺少业务定义")
-        else:
-            risks.append("字典缺失，需补录")
-        issues += bool(risks)
-        rows.append(
-            [
-                m["target"],
-                m["source"],
-                record.get("label", "—"),
-                record.get("type", "—"),
-                _TRANSFORMS[m["transform"]],
-                "，".join(risks) or "匹配",
-            ]
-        )
-    return _report(
-        "metadata",
-        "元数据业务分析",
-        f"{len(mapping)} 个目标字段中有 {matches} 个可追溯至数据字典，{issues} 个需要业务确认。",
-        [("目标字段", len(mapping)), ("字典命中", matches), ("待确认", issues)],
-        ["目标字段", "源字段", "业务含义", "源类型", "转换口径", "核查意见"],
-        rows,
-        ["读取源字段及业务含义", "建立源到目标的字段血缘", "核对类型、可空性及定义"],
-        issues,
-    )
+    from .policy_enhanced import run
+
+    return run("metadata", params)
 
 
 def _synthetic(field, index):
@@ -455,91 +376,37 @@ def _etl(params):
     return result
 
 
-_MONEY = re.compile(r"-?[0-9]{1,16}(?:\.[0-9]{1,2})?")
-
-
-def _violates(record, rule, counts):
-    check = rule["check"]
-    value = record[rule["field"]]
-    arg = rule["arg"]
-    if check == "required":
-        return not value.strip()
-    if check == "unique":
-        return counts[value] != 1
-    if check == "money":
-        return not _MONEY.fullmatch(value)
-    if check == "nonnegative":
-        return not _MONEY.fullmatch(value) or Decimal(value) < 0
-    if check == "date":
-        try:
-            return datetime.date.fromisoformat(value).isoformat() != value
-        except ValueError:
-            return True
-    if check == "enum":
-        return value not in arg.split("|")
-    if check == "is":
-        return value != arg
-    if check == "equal":
-        return value != record[arg]
-    raise ValueError(f"不支持的检查项 {check}")
+_MONEY = enhanced.MONEY
 
 
 def _check(params, compliance):
     data = _table(params["data"], "待检查数据")
     rules = _table(params["rules"], "规则表", ("id", "field", "check", "arg", "message"), 48)
-    if len({r["id"] for r in rules}) != len(rules):
-        raise ValueError("规则编号重复")
-    results = []
-    failures = set()
-    failed_rules = 0
-    details = []
-    for rule in rules:
-        field, check, arg = rule["field"], rule["check"], rule["arg"]
-        if not rule["id"].strip() or not rule["message"].strip():
-            raise ValueError("规则编号和说明不能为空")
-        if field not in data[0] or (check == "equal" and arg not in data[0]):
-            raise ValueError(f"规则 {rule['id']} 引用的字段不存在")
-        if check in ("enum", "is", "equal"):
-            if not arg or (check == "enum" and "" in arg.split("|")):
-                raise ValueError(f"规则 {rule['id']} 缺少有效的检查参数")
-        elif arg:
-            raise ValueError(f"规则 {rule['id']} 不应填写参数")
-        counts = Counter(r[field] for r in data) if check == "unique" else None
-        bad = [i for i, row in enumerate(data) if _violates(row, rule, counts)]
-        failed_rules += bool(bad)
-        failures.update(bad)
-        if bad:
-            details.append(f"- {_md(rule['id'])} 异常记录序号　" + ", ".join(str(i + 1) for i in bad))
-        examples = [data[i].get("account_id") or f"记录 {i + 1}" for i in bad[:3]]
-        results.append(
-            [
-                rule["id"],
-                field,
-                rule["message"],
-                "异常" if bad else "通过",
-                len(bad),
-                "、".join(examples) or "—",
-            ]
-        )
+    results, details, failed_rules, affected, sections, finding_data = enhanced.audit(data, rules)
     title = "监管数据合规分析" if compliance else "监管数据测试"
-    note = "## 异常定位\n\n记录序号从第一条数据开始，不计表头。\n\n" + "\n".join(details) if details else ""
+    note = ""
+    if details:
+        lines = [f"- {_md(key)} 异常记录序号　{entries}" for key, entries in details]
+        note = "## 异常定位\n\n记录序号从第一条数据开始，不计表头。\n\n" + "\n".join(lines)
     if compliance:
         note += "\n\n仅校验输入的检查清单，无法据此认定满足全部监管要求。"
-    return _report(
+    report = _report(
         "compliance" if compliance else "test",
         title,
-        f"核验 {len(data)} 条明细，{len(rules)} 条规则中 {failed_rules} 条未通过，涉及 {len(failures)} 条明细。",
+        f"核验 {len(data)} 条明细，{len(rules)} 条规则中 {failed_rules} 条未通过，涉及 {affected} 条明细。",
         [
             ("检查明细", len(data)),
             ("规则通过", f"{len(rules) - failed_rules}/{len(rules)}"),
-            ("异常明细", len(failures)),
+            ("异常明细", affected),
         ],
         ["规则编号", "字段", "检查内容", "结论", "异常数", "样例定位"],
         results,
         ["核对检查清单及字段引用", "逐条执行校验", "按记录去重并输出异常定位"],
-        len(failures),
+        affected,
         note,
     )
+    report["_findingData"] = finding_data
+    return enhanced.attach(report, _md, sections)
 
 
 def _keys(text):
@@ -558,57 +425,31 @@ def _key(row, fields, name, i):
     return parts
 
 
-def _aggregate(text, dimensions, name):
-    data = _table(text, name, [*dimensions, "balance"])
-    totals = defaultdict(Decimal)
-    for i, row in enumerate(data, 1):
-        key = _key(row, dimensions, name, i)
-        amount = row["balance"]
-        if not _MONEY.fullmatch(amount):
-            raise ValueError(f"{name} 第 {i} 条记录的 balance 不是有效元金额，最多 16 位整数和 2 位小数")
-        totals[key] += Decimal(amount)
-    return totals
-
-
 def _compare(params, cross):
-    dimensions = _keys(params["dimensions"])
-    if "balance" in dimensions:
-        raise ValueError("balance 是汇总指标，不能作为分组维度")
+    pairs, measures, tolerance = enhanced.reconciliation_config(params)
     left, right = ("1104", "EAST") if cross else ("初始化", "历史报送")
-    a = _aggregate(params["data"], dimensions, left)
-    b = _aggregate(params["east" if cross else "history"], dimensions, right)
-    rows = []
-    issues = 0
-    for key in sorted(set(a) | set(b)):
-        delta = a.get(key, Decimal(0)) - b.get(key, Decimal(0))
-        if key not in b:
-            status = f"仅{left}"
-        elif key not in a:
-            status = f"仅{right}"
-        else:
-            status = "金额差异" if delta else "一致"
-        issues += status != "一致"
-        rows.append(
-            [
-                " / ".join(key),
-                f"{a[key]:,.2f}" if key in a else "—",
-                f"{b[key]:,.2f}" if key in b else "—",
-                f"{delta:,.2f}",
-                status,
-            ]
-        )
-    rows.sort(key=lambda r: r[-1] == "一致")
-    return _report(
+    a = enhanced.ledger(_table(params["data"], left), [x for x, y in pairs], measures[0], left, _key)
+    b = enhanced.ledger(
+        _table(params["east" if cross else "history"], right),
+        [y for x, y in pairs],
+        measures[1],
+        right,
+        _key,
+    )
+    summary, rows, issues, sections = enhanced.reconcile(a, b, tolerance)
+    report = _report(
         "cross" if cross else "compare",
         "跨监管制度校验" if cross else "报表初始化与历史报送比对",
-        f"{left}与{right}按 {len(dimensions)} 个维度核对，共 {len(rows)} 组，发现 {issues} 组差异。",
-        [("汇总分组", len(rows)), ("一致分组", len(rows) - issues), ("差异分组", issues)],
-        [" / ".join(dimensions), f"{left}余额", f"{right}余额", "差额（元）", "结论"],
+        summary,
+        [("汇总分组", len(rows)), ("通过分组", len(rows) - issues), ("差异分组", issues)],
+        [" / ".join(a.dimensions), f"{left}金额（元）", f"{right}金额（元）", "差额（元）", "结论"],
         rows,
-        ["核对分组字段和余额精度", "按维度分别汇总两侧金额", "全量关联并标注单边缺失与差额"],
+        ["核对两侧字段、单位和金额精度", "按维度分别汇总两侧金额", "按容差核验差额并追溯原始明细"],
         issues,
-        f"差额按{left}减{right}计算。单边缺失时仅在计算差额时将其视为零，仍列为差异。",
+        f"差额按{left}减{right}计算，按组使用绝对容差 {tolerance:.2f} 元。单边缺失仅在计算差额时视为零，仍列为差异。"
+        "来源明细按数据记录编号，不计表头。",
     )
+    return enhanced.attach(report, _md, sections)
 
 
 def _index(data, fields, name):
@@ -660,7 +501,8 @@ def _details(params, cause):
         raise ValueError("两份明细的列名不一致，请先对齐字段")
     a = _index(data, fields, "初始化")
     b = _index(history, fields, "历史报送")
-    mappings = {m["target"]: m for m in _mapping(params["mapping"])} if cause else {}
+    mappings = enhanced.lineage(params["mapping"]) if cause else {}
+    trace = enhanced.Differences(a, b)
     rows = []
     affected = set()
     for key in sorted(set(a) | set(b)):
@@ -677,21 +519,21 @@ def _details(params, cause):
                 raise ValueError("明细差异超过 2000 条，请按机构或批次分开核查")
             affected.add(key)
             position = " / ".join(key)
+            mapping = mappings.get(field.casefold()) if field else None
+            link = f"{mapping[0]} → {field} ({mapping[1]})" if mapping else field or "整条记录"
+            location = mapping[2] if mapping else "未匹配" if field and cause else "—"
+            signal, advice = _diagnosis(field.casefold() if field else None, new, old)
+            if mapping and mapping[1].upper() in ("DICT", "字典转换"):
+                advice += "，检查码表版本及未命中时的默认值"
+            trace.add(key, field, new, old, signal, advice, link, location)
             if cause:
-                mapping = mappings.get(field)
-                link = (
-                    f"{mapping['source']} → {field} ({mapping['transform']})"
-                    if mapping
-                    else field or "整条记录"
-                )
-                signal, advice = _diagnosis(field, new, old)
                 rows.append([position, link, f"{old or '∅'} → {new or '∅'}", signal, advice])
             else:
                 status = "字段变更" if field else ("新增" if new else "缺失")
                 rows.append([position, field or "整条记录", new or "∅", old or "∅", status])
     total = len(set(a) | set(b))
     key_title = " / ".join(fields)
-    return _report(
+    report = _report(
         "cause" if cause else "detail",
         "数据问题归因分析" if cause else "明细数据比对",
         f"核对 {total} 个主键，{len(affected)} 个有变化，共 {len(rows)} 处差异。"
@@ -707,8 +549,10 @@ def _details(params, cause):
             "结合映射及差异特征提出核查建议" if cause else "区分新增、缺失与字段变更",
         ],
         len(rows),
-        "∅ 表示空值或记录不存在。balance 按金额比对，其他字段逐字符比对。",
+        "∅ 表示空值或记录不存在。balance 按金额比对，其他字段逐字符比对。单边记录的余额差额按缺失一方为零计算。"
+        "序号为数据记录位置，不计表头，差异特征仅供复核。",
     )
+    return enhanced.attach(report, _md, trace.sections())
 
 
 _TOOLS = {
@@ -730,6 +574,10 @@ def run(kind: str, payload: dict, context: dict | None = None) -> dict:
         raise ValueError("不支持的分析任务")
     if not isinstance(payload, dict):
         raise ValueError("任务参数须为对象")
+    if kind in ("detail", "cause") and ("amount" in payload or "tolerance" in payload):
+        raise ValueError(
+            "明细比对和归因使用同名字段，balance 以元精确核对。请在报表比对中配置金额字段和容差"
+        )
     params = {}
     for field in templates()[kind]:
         value = payload.get(field["key"], field["value"])

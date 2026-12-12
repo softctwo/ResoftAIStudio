@@ -51,17 +51,25 @@ class Handler(BaseHTTPRequestHandler):
     def api(self, path, query):
         from .workbench import templates, local_model, plan
 
+        from . import operations
+
         service = self.server.workbench
         if self.command == "GET":
             project = query.get("project", ["huadong"])[0]
             if path == "/api/health":
                 return dict(ok=True)
             if path == "/api/preview":
-                if len(query.get("project", [])) != 1 or project not in {
-                    p["id"] for p in service.projects()
-                }:
+                if len(query.get("project", [])) != 1 or project not in {p["id"] for p in service.projects()}:
                     raise ValueError("请指定有效的实施项目")
                 return deploy.preview(service.root / project)
+            if path == "/api/catalog":
+                from . import catalog
+
+                return catalog.handle(service, project)
+            if path == "/api/inventory":
+                return operations.inventory(service, project)
+            if path == "/api/cases":
+                return operations.overview(service, project)
             if path == "/api/state":
                 projects = service.projects()
                 if project not in {p["id"] for p in projects}:
@@ -70,6 +78,7 @@ class Handler(BaseHTTPRequestHandler):
                     project=project,
                     projects=projects,
                     tasks=service.tasks(project),
+                    **operations.overview(service, project),
                     templates=templates(),
                     model=local_model.status(),
                 )
@@ -79,15 +88,43 @@ class Handler(BaseHTTPRequestHandler):
                 return service.tasks(project)
         elif self.command == "POST":
             size = int(self.headers.get("Content-Length", 0))
-            if not 0 < size <= MAX_BODY or self.headers.get_content_type() != "application/json":
-                raise ValueError("请提交 6 MB 以内的 JSON 请求")
+            limit = (
+                32_000_000
+                if path in {"/api/mapping/read", "/api/mapping/save", "/api/mapping/export"}
+                else MAX_BODY
+            )
+            if not 0 < size <= limit or self.headers.get_content_type() != "application/json":
+                raise ValueError(f"请提交 {limit // 1_000_000} MB 以内的 JSON 请求")
             body = json.loads(self.rfile.read(size))
             if not isinstance(body, dict):
                 raise ValueError("无效的任务请求")
+            if path.startswith("/api/mapping/"):
+                from .mapping_store import handle
+
+                return handle(service, path.removeprefix("/api/mapping/"), body)
             if path == "/api/convert":
                 from .office import convert
 
                 return dict(text=convert(body.get("name"), body.get("encoded")))
+            if path == "/api/cases":
+                return operations.record(service, body)
+            if path == "/api/case-detail":
+                from .workbench import checked
+
+                with service.db() as db:
+                    ticket = db.execute(
+                        "SELECT * FROM cases WHERE project=? AND id=?",
+                        (checked(body.get("project"), 50), checked(body.get("id"), 50)),
+                    ).fetchone()
+                    if not ticket:
+                        raise ValueError("来源问题不存在")
+                    return operations._ticket(ticket)
+            if path == "/api/case-list":
+                return operations.case_list(service, body)
+            if path == "/api/knowledge":
+                from . import knowledge
+
+                return knowledge.handle(service, body)
             if path == "/api/projects":
                 return service.new_project(body.get("name"))
             if path == "/api/plan":

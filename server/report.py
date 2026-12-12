@@ -107,11 +107,12 @@ def _paragraph(style, text):
     }[style]
     bold = "<w:b/>" if style in {"title", "section", "header"} else ""
     keep = "<w:keepNext/>" if style in {"title", "section", "header"} else ""
+    outline = '<w:outlineLvl w:val="0"/>' if style == "section" else ""
     if style == "item":
         text = "•  " + text
     return (
         f'<w:p><w:pPr>{keep}<w:spacing w:before="{before}" w:after="{after}" w:line="300" w:lineRule="auto"/>'
-        f'</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="{CJK_FONT}"/>'
+        f'{outline}</w:pPr><w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:eastAsia="{CJK_FONT}"/>'
         f'{bold}<w:color w:val="{color}"/><w:sz w:val="{size}"/><w:lang w:eastAsia="zh-CN"/></w:rPr>'
         f'<w:t xml:space="preserve">{escape(text)}</w:t></w:r></w:p>'
     )
@@ -141,7 +142,7 @@ def _word_table(header, records, widths):
     return "".join(table) + "</w:tbl>"
 
 
-def _docx(blocks):
+def _docx(blocks, running_title):
     body = "".join(
         _word_table(*value) if style == "table" else _paragraph(style, value) for style, value in blocks
     )
@@ -155,6 +156,7 @@ def _docx(blocks):
             '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
             '<Default Extension="xml" ContentType="application/xml"/>'
             f'<Override PartName="/word/document.xml" ContentType="{mime}.document.main+xml"/>'
+            f'<Override PartName="/word/header.xml" ContentType="{mime}.header+xml"/>'
             f'<Override PartName="/word/footer.xml" ContentType="{mime}.footer+xml"/></Types>'
         ),
         "_rels/.rels": (
@@ -163,15 +165,27 @@ def _docx(blocks):
         ),
         "word/_rels/document.xml.rels": (
             f'<Relationships xmlns="{package}/relationships">'
+            f'<Relationship Id="header" Type="{relations}/header" Target="header.xml"/>'
             f'<Relationship Id="footer" Type="{relations}/footer" Target="footer.xml"/></Relationships>'
+        ),
+        "word/header.xml": (
+            f'<w:hdr xmlns:w="{namespace}"><w:p><w:pPr><w:pBdr>'
+            '<w:bottom w:val="single" w:sz="8" w:space="5" w:color="6BA5CB"/></w:pBdr>'
+            '</w:pPr><w:r><w:rPr><w:color w:val="3B668F"/><w:sz w:val="17"/></w:rPr>'
+            f"<w:t>{escape(running_title)}</w:t></w:r></w:p></w:hdr>"
         ),
         "word/footer.xml": (
             f'<w:ftr xmlns:w="{namespace}"><w:p><w:pPr><w:jc w:val="right"/></w:pPr>'
-            '<w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple></w:p></w:ftr>'
+            '<w:r><w:rPr><w:color w:val="536A84"/><w:sz w:val="17"/></w:rPr><w:t>第 </w:t></w:r>'
+            '<w:fldSimple w:instr="PAGE"><w:r><w:t>1</w:t></w:r></w:fldSimple>'
+            '<w:r><w:t xml:space="preserve"> 页 / 共 </w:t></w:r>'
+            '<w:fldSimple w:instr="NUMPAGES"><w:r><w:t>1</w:t></w:r></w:fldSimple>'
+            "<w:r><w:t> 页</w:t></w:r></w:p></w:ftr>"
         ),
         "word/document.xml": (
             f'<w:document xmlns:w="{namespace}" xmlns:r="{relations}"><w:body>{body}'
-            '<w:sectPr><w:footerReference w:type="default" r:id="footer"/><w:pgSz w:w="11906" w:h="16838"/>'
+            '<w:sectPr><w:headerReference w:type="default" r:id="header"/>'
+            '<w:footerReference w:type="default" r:id="footer"/><w:pgSz w:w="11906" w:h="16838"/>'
             '<w:pgMar w:top="1150" w:right="1100" w:bottom="1150" w:left="1100" '
             'w:header="540" w:footer="540" w:gutter="0"/></w:sectPr></w:body></w:document>'
         ),
@@ -205,6 +219,7 @@ def _filter(tasks, start, end):
                 "issues": int(task.get("issues") or 0),
                 "summary": _text(task.get("summary")),
                 "filename": _text(task.get("filename")),
+                "generated": bool(task.get("generated")),
             }
         )
     return sorted(selected, key=lambda t: (t["created"], t["id"]), reverse=True)
@@ -235,6 +250,214 @@ def _review(task):
     return "确认待办条件与负责人" if task["status"] == "waiting" else ""
 
 
+_CASE_STEPS = {
+    "待处理": "核实范围并确定修复方案",
+    "修复中": "提交修复版本、变更说明和自测记录",
+    "待复测": "使用相同报告期和样本复测，登记复测结论",
+    "已关闭": "归档复测结论",
+}
+_ACCEPTANCE = {
+    "发文与业务分析": "核对原文条号、适用时间、字典定义与受影响字段",
+    "ETL 与造数": "核对映射版本、SQL 和造数记录，复跑关键转换",
+    "测试与数据比对": "复核报告期、主键、汇总口径和差异复测记录",
+    "归因与合规校验": "确认命中规则、处理意见和跨制度勾稽依据",
+    "部署验证": "核对环境、版本、发布回执和回退验证记录",
+}
+
+
+def _case_snapshot(items, start, end, cutoff):
+    """Include in-period cases and unresolved earlier work; no source evidence rows."""
+    selected = []
+    for case in items:
+        created = dt.datetime.fromtimestamp(case["created"], CST).date()
+        if created > end:
+            continue
+        # New issues carry versioned events. Reconstruct the last state on the
+        # requested date instead of treating later closures as already resolved.
+        history = case.get("history") or []
+        latest = case
+        changed = created
+        if history:
+            events = [e for e in history if dt.datetime.fromtimestamp(e["time"], CST).date() <= end]
+            if not events:
+                continue
+            latest = max(enumerate(events), key=lambda x: (x[1]["time"], x[0]))[1]
+            changed = dt.datetime.fromtimestamp(latest["time"], CST).date()
+        status = latest["status"]
+        if status not in _CASE_STEPS:
+            raise ValueError("问题台账含未识别的状态")
+        closed = status == "已关闭"
+        if closed and changed < start:
+            continue
+        due = _text(latest.get("due"))
+        overdue = not closed and bool(due) and _date(due, "问题截止日期") < cutoff
+        selected.append(
+            dict(
+                id=_text(case.get("id")),
+                task=_text(case.get("task")),
+                title=_text(latest.get("title")),
+                category=_text(latest.get("category")) or "未分类",
+                owner=_text(latest.get("owner")) or "待分派",
+                priority=_text(latest.get("priority")) or "未分级",
+                status=status,
+                due=due,
+                overdue=overdue,
+                carried=created < start,
+                closed=closed,
+                retest=_text(latest.get("retest")),
+                note=_text(latest.get("note")),
+                action=_CASE_STEPS[status],
+            )
+        )
+    return sorted(
+        selected,
+        key=lambda c: (
+            c["closed"],
+            not c["overdue"],
+            {"高": 0, "中": 1, "低": 2}.get(c["priority"], 3),
+            c["due"] or "9999",
+            c["title"],
+        ),
+    )
+
+
+def _phase_stats(tasks):
+    phases = []
+    for label, kinds in STAGES.items():
+        group = [t for t in tasks if t["kind"] in kinds]
+        if not group:
+            continue
+        counts = Counter(t["status"] for t in group)
+        phases.append(
+            dict(
+                label=label,
+                total=len(group),
+                done=counts["done"],
+                waiting=counts["waiting"],
+                running=counts["running"],
+                failed=counts["failed"],
+                alerts=sum(t["issues"] for t in group),
+                followUp=sum(bool(_review(t)) for t in group),
+                outputs=sum(bool(t["filename"]) for t in group),
+            )
+        )
+    return phases
+
+
+def _stats(tasks, reviews, cases, counts):
+    open_cases = [case for case in cases if not case["closed"]]
+    return dict(
+        total=len(tasks),
+        done=counts["done"],
+        running=counts["running"],
+        failed=counts["failed"],
+        waiting=counts["waiting"],
+        followUp=len(reviews),
+        alerts=sum(t["issues"] for t in tasks),
+        reviewed=sum(t["reviewed"] and t["status"] == "done" for t in tasks),
+        completionRate=round(100 * counts["done"] / len(tasks), 1) if tasks else None,
+        artifacts=sum(bool(t["filename"]) for t in tasks),
+        samples=sum(t["generated"] for t in tasks),
+        openCases=len(open_cases),
+        highPriority=sum(c["priority"] == "高" for c in open_cases),
+        overdue=sum(c["overdue"] for c in open_cases),
+        closedCases=len(cases) - len(open_cases),
+        pendingRetest=sum(c["status"] == "待复测" for c in open_cases),
+        carried=sum(c["carried"] for c in open_cases),
+        unscheduled=sum(not c["due"] for c in open_cases),
+        stages=_phase_stats(tasks),
+    )
+
+
+def _table_block(blocks, sections, title, columns, rows, widths):
+    if not rows:
+        return
+    text_rows = [[str(value) for value in row] for row in rows]
+    sections.append(dict(title=title, columns=columns, rows=text_rows[:100], total=len(rows)))
+    blocks.append(("table", (columns, text_rows, widths)))
+
+
+def _case_block(cases, stats, cutoff, blocks, sections):
+    if not cases:
+        return
+    blocks.append(
+        (
+            "p",
+            f"问题台账有 {stats['openCases']} 项未关闭，其中高优先级 {stats['highPriority']} 项、"
+            f"待复测 {stats['pendingRetest']} 项、以前期间转入 {stats['carried']} 项。"
+            f"截至 {cutoff} 逾期 {stats['overdue']} 项，未定期限 {stats['unscheduled']} 项。"
+            f"本次列示的已关闭问题共 {stats['closedCases']} 项。",
+        )
+    )
+    blocks.append(
+        (
+            "meta",
+            "按问题编号独立列示，不与任务提示数相加。保留期前未结事项，按截止时可用的台账记录还原进展。",
+        )
+    )
+    rows = []
+    breakdown = Counter(c["category"] for c in cases)
+    blocks.append(("p", "分类统计　" + "　".join(f"{k} {v} 项" for k, v in breakdown.items())))
+    if len(cases) > 100:
+        blocks.append(("meta", "以下明细与复测安排按优先顺序各列示前 100 项，完整记录见项目问题台账。"))
+    for item in cases[:100]:
+        title = item["title"]
+        if item["task"]:
+            title += f" · 任务 {item['task']}"
+        if item["retest"]:
+            title += f" · 复测 {item['retest']}"
+        deadline = item["due"] or "待排期"
+        if item["overdue"]:
+            deadline += " · 已逾期"
+        note = item["note"] or "暂无说明"
+        if len(note) > 160:
+            note = note[:160] + "…（详见问题台账）"
+        rows.append([title, f"{item['priority']} · {item['status']}", item["owner"], deadline, note])
+    _table_block(
+        blocks,
+        sections,
+        "问题台账",
+        ["问题与关联任务", "优先级与状态", "责任人", "截止日期", "进展或结论"],
+        rows,
+        [2500, 1500, 1050, 1500, 3150],
+    )
+
+
+def _next_steps(reviews, cases):
+    actions = []
+    for c in cases:
+        if c["closed"]:
+            continue
+        actions.append(
+            dict(
+                kind="case",
+                id=c["id"],
+                title=c["title"],
+                owner=c["owner"],
+                due=c["due"],
+                priority=c["priority"],
+                status=c["status"],
+                action=c["action"],
+                task=c["task"],
+            )
+        )
+    for t, advice in reviews:
+        actions.append(
+            dict(
+                kind="task",
+                id=t["id"],
+                title=t["title"],
+                owner="",
+                due="",
+                priority="",
+                status=STATUS[t["status"]],
+                action=advice,
+                task=t["id"],
+            )
+        )
+    return actions
+
+
 def run(kind, payload, context):
     if kind not in TITLES:
         raise ValueError("未知文档类型")
@@ -257,7 +480,12 @@ def run(kind, payload, context):
     counts = Counter(t["status"] for t in tasks)
     reviews = [(t, followup) for t in tasks if (followup := _review(t))]
     period = f"{fields['start'] or '项目开始'} 至 {end}"
-    total_issues = sum(t["issues"] for t in tasks)
+    cutoff = min(end, dt.datetime.now(CST).date())
+    cases = _case_snapshot(context.get("cases", []), start, end, cutoff)
+    stats = _stats(tasks, reviews, cases, counts)
+    total_issues = stats["alerts"]
+    actions = _next_steps(reviews, cases[:100])
+    sections = []
     summary = (
         f"共纳入 {len(tasks)} 项任务，已完成 {counts['done']} 项，执行中 {counts['running']} 项，"
         f"待处理 {counts['waiting']} 项，失败 {counts['failed']} 项。"
@@ -277,22 +505,50 @@ def run(kind, payload, context):
     if context.get("project_id") == "huadong":
         blocks.append(("meta", "演示项目含合成样例，交付前请核对入选记录的数据来源。"))
     if tasks:
-        phases = []
-        for label, kinds in STAGES.items():
-            group = [t for t in tasks if t["kind"] in kinds]
-            if group:
-                phases.append(
-                    [
-                        label,
-                        str(len(group)),
-                        str(sum(t["status"] == "done" for t in group)),
-                        str(sum(bool(_review(t)) for t in group)),
-                    ]
-                )
-        if phases:
-            blocks.append(
-                ("table", (["工作阶段", "任务数", "已完成", "需跟进"], phases, [4000, 1900, 1900, 1900]))
+        blocks.append(
+            (
+                "p",
+                f"任务完成率 {stats['completionRate']:.1f}%，有复核记录 {stats['reviewed']} 项。"
+                f"已生成主成果 {stats['artifacts']} 份，附带造数明细 {stats['samples']} 份。",
             )
+        )
+        phases = [
+            [
+                g["label"],
+                g["total"],
+                g["done"],
+                g["running"],
+                g["waiting"],
+                g["failed"],
+                g["alerts"],
+                g["followUp"],
+            ]
+            for g in stats["stages"]
+        ]
+        _table_block(
+            blocks,
+            sections,
+            "阶段进展",
+            ["工作阶段", "总数", "完成", "执行中", "待处理", "失败", "提示", "需跟进"],
+            phases,
+            [2750, 900, 900, 1050, 1050, 900, 1000, 1150],
+        )
+        if weekly:
+            span = (end - start).days + 1
+            if start.toordinal() > span:
+                prior_start = start - dt.timedelta(days=span)
+                prior_end = start - dt.timedelta(days=1)
+                previous = _filter(context["tasks"], prior_start, prior_end)
+                if previous:
+                    prior_done = sum(t["status"] == "done" for t in previous)
+                    blocks.append(
+                        (
+                            "meta",
+                            f"上一等长区间（{prior_start} 至 {prior_end}）创建 {len(previous)} 项，"
+                            f"当前完成 {prior_done} 项。本期新建任务数变化 {len(tasks) - len(previous):+d} 项。"
+                            "两期均按生成报告时的任务状态汇总。",
+                        )
+                    )
     else:
         blocks.append(("p", "本期未找到实施任务记录，请核对项目和统计区间。"))
     blocks.append(("section", "二、执行记录与成果" if weekly else "二、交付物与执行记录"))
@@ -318,6 +574,8 @@ def run(kind, payload, context):
         evidence = t["summary"] or "暂无执行摘要"
         if t["filename"]:
             evidence += "　文件 " + t["filename"]
+        if t["generated"]:
+            evidence += "　附造数明细"
         ledger.append(
             [
                 str(t["created"].date()),
@@ -348,36 +606,84 @@ def run(kind, payload, context):
             ),
         ]
     )
-    for task, action in reviews:
-        blocks.append(("item", f"{task['title']}（{task['id']}）　{action}。"))
+    _case_block(cases, stats, cutoff, blocks, sections)
+    if not cases and "cases" in context:
+        blocks.append(("meta", "本期未检索到关联台账事项。任务提示仍需分别复核。"))
+    if reviews:
+        _table_block(
+            blocks,
+            sections,
+            "任务跟进",
+            ["任务与编号", "状态", "提示", "建议动作"],
+            [
+                [f"{t['title']} · {t['id']}", STATUS[t["status"]], t["issues"], action]
+                for t, action in reviews
+            ],
+            [3700, 1150, 750, 4100],
+        )
     blocks.append(("section", "四、下周计划" if weekly else "四、交接与验收"))
     notes = [_text(line) for line in fields["notes"].splitlines() if _text(line)]
-    if notes:
-        blocks.extend(("item", line) for line in notes)
-    elif weekly:
-        blocks.append(
-            (
-                "p",
-                "建议优先安排第三节所列任务，逐项确认责任人和复测时间。"
-                if reviews
-                else "请项目负责人补充下周任务、责任人和计划完成日期。",
-            )
+    if any(not c["closed"] for c in cases):
+        _table_block(
+            blocks,
+            sections,
+            "未结事项安排",
+            ["责任人", "事项", "截止日期", "建议下一步"],
+            [
+                [a["owner"], a["title"], a["due"] or "待排期", a["action"]]
+                for a in actions
+                if a["kind"] == "case"
+            ],
+            [1350, 3100, 1450, 3800],
         )
-    else:
-        blocks.append(("p", "交接说明待补充。请逐项核对文件、适用版本、测试证据和遗留问题。"))
+    if weekly and reviews:
+        failed = stats["failed"]
+        waiting = stats["waiting"]
+        if failed:
+            blocks.append(("item", f"优先排查 {failed} 项执行失败任务，修复后按原输入重跑并保留结果。"))
+        if waiting:
+            blocks.append(("item", f"安排 {waiting} 项待处理任务的复核或确认，逐项记录结论。"))
+        for label, count in Counter(action for _, action in reviews).most_common(3):
+            blocks.append(("item", f"{label}（涉及 {count} 项任务）。"))
+    if notes:
+        blocks.append(("meta", "编制人补充"))
+        blocks.extend(("item", line) for line in notes)
+    elif weekly and not actions:
+        blocks.append(("p", "请项目负责人补充下周任务、责任人和计划完成日期。"))
     if not weekly:
+        evidence = {stage["label"]: stage for stage in stats["stages"]}
+        scope = []
+        for stage, check in _ACCEPTANCE.items():
+            group = evidence.get(stage)
+            if not group:
+                state = "本期无记录，请确认范围"
+            else:
+                state = f"{group['outputs']} 份成果，{group['followUp']} 项需跟进"
+            scope.append([stage, state, check, "待签认"])
+        _table_block(
+            blocks,
+            sections,
+            "验收清单",
+            ["交接范围", "记录情况", "核对依据", "验收意见"],
+            scope,
+            [2150, 2360, 3970, 1220],
+        )
         blocks.append(("p", "交接人 __________　接收人 __________　验收意见 __________　日期 __________"))
     return {
-        "summary": f"{TITLES[kind]}已生成。{summary}",
+        "summary": f"{TITLES[kind]}已生成。{summary}"
+        + (f"台账未关闭 {stats['openCases']} 项，逾期 {stats['overdue']} 项。" if cases else ""),
         "metrics": [{"label": label, "value": str(value)} for label, value in metrics],
         "columns": columns,
         "rows": rows,
         "content": _markdown(blocks),
         "filename": f"{kind}-{end.isoformat()}.md",
-        "docxBase64": _docx(blocks),
+        "docxBase64": _docx(blocks, f"{project}　·　{TITLES[kind]}"),
+        "sections": sections,
+        "reportStats": stats,
+        "followUps": actions,
         "steps": [
             f"筛选 {period} 的项目记录",
-            f"汇总 {len(tasks)} 项实施任务",
+            f"汇总 {len(tasks)} 项实施任务，追溯 {len(cases)} 项台账记录",
             "生成 Markdown 和 Word 文档",
         ],
         "issues": 0,

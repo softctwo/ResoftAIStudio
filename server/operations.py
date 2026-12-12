@@ -1,0 +1,247 @@
+"""Deployment inventory, project issue ledger and append-only activity log."""
+
+import datetime
+import json
+import os
+import time
+from uuid import uuid4
+from . import deploy
+from .workbench import checked
+
+
+def _ticket(row):
+    return {k: row[k] for k in ("id", "version", "created", "updated")} | json.loads(row["content"])
+
+
+def capture(db, project, task, kind, result, now):
+    from .findings import collect
+
+    findings = collect(kind, result)
+    result.pop("_findingData", None)
+
+    def rows():
+        for idx, f in enumerate(findings):
+            d = (
+                dict(
+                    actor="检测智能体",
+                    owner="待分派",
+                    task=task,
+                    status="待处理",
+                    due="",
+                    note="",
+                    retest="",
+                    history=[],
+                )
+                | f
+            )
+            d["title"] = d["title"].strip()[:140]
+            d["evidence"] = d["evidence"].strip()[:4000]
+            d["history"] = [
+                {
+                    k: d[k]
+                    for k in (
+                        "actor",
+                        "owner",
+                        "status",
+                        "note",
+                        "priority",
+                        "due",
+                        "retest",
+                        "title",
+                        "category",
+                    )
+                }
+                | {"time": now}
+            ]
+            yield f"{task}-{idx}", project, now, now, json.dumps(d, ensure_ascii=False)
+
+    db.executemany("INSERT OR IGNORE INTO cases VALUES (?,?,1,?,?,?)", rows())
+    db.execute("INSERT OR IGNORE INTO indexed_tasks VALUES (?)", (task,))
+
+
+def backfill(db):
+    for row in db.execute(
+        "SELECT project,id,kind,result,created FROM tasks WHERE status in ('waiting','done') AND id NOT IN (SELECT id FROM indexed_tasks)"
+    ):
+        capture(db, row["project"], row["id"], row["kind"], json.loads(row["result"]), row["created"])
+
+
+def _require_project(db, project):
+    if not db.execute("SELECT 1 FROM projects WHERE id=?", (project,)).fetchone():
+        raise ValueError("项目不存在")
+
+
+def case_list(service, body):
+    cond = ["project=?"]
+    params = [checked(body.get("project"), 50)]
+    for k in ["status", "category", "task"]:
+        value = checked(body.get(k, ""), 60)
+        if value:
+            cond.append(f"json_extract(content,'$.{k}')=?")
+            params.append(value)
+    q = checked(body.get("q", ""), 200)
+    if q:
+        cond.append("instr(lower(content),lower(?))>0")
+        params.append(q)
+    page = body.get("page", 1)
+    if type(page) is not int or not 1 <= page <= 10000000:
+        raise ValueError("页数无效")
+    query = " FROM cases WHERE " + " AND ".join(cond)
+    with service.db() as db:
+        _require_project(db, params[0])
+        total = db.execute("SELECT count(*)" + query, params).fetchone()[0]
+        rows = db.execute(
+            "SELECT *" + query + " ORDER BY updated DESC,rowid DESC LIMIT 25 OFFSET ?",
+            params + [(page - 1) * 25],
+        )
+        return dict(items=[_ticket(r) for r in rows], total=total)
+
+
+def overview(service, project):
+    with service.db() as db:
+        _require_project(db, project)
+        row = db.execute(
+            """SELECT COUNT(*) total,
+            count(*) FILTER (WHERE json_extract(content,'$.status')='已关闭') closed,
+            count(*) FILTER (WHERE json_extract(content,'$.status')!='已关闭' AND json_extract(content,'$.priority')='高') high,
+            count(*) FILTER (WHERE json_extract(content,'$.category')='产品问题') product
+            FROM cases WHERE project=?""",
+            (project,),
+        ).fetchone()
+        recent = db.execute(
+            "SELECT * FROM cases WHERE project=? ORDER BY updated DESC,rowid DESC LIMIT 50", (project,)
+        )
+        return dict(caseStats=dict(row), cases=[_ticket(r) for r in recent])
+
+
+def cases(service, project):
+    with service.db() as db:
+        _require_project(db, project)
+        rows = db.execute(
+            "SELECT id,version,created,updated,content FROM cases WHERE project=? ORDER BY updated DESC,rowid DESC",
+            (project,),
+        )
+        return [{k: r[k] for k in r.keys() if k != "content"} | json.loads(r["content"]) for r in rows]
+
+
+def record(service, body):
+    project = checked(body.get("project"), 50)
+    key = checked(body.get("id", ""), 40)
+    data = {
+        k: checked(body.get(k, ""), limit)
+        for k, limit in {
+            "title": 140,
+            "category": 15,
+            "task": 50,
+            "owner": 40,
+            "priority": 10,
+            "status": 10,
+            "due": 10,
+            "note": 2000,
+            "evidence": 4000,
+            "retest": 50,
+            "actor": 40,
+        }.items()
+    }
+    if data["category"] not in ["数据问题", "产品问题", "实施问题", "口径问题"]:
+        raise ValueError("请选择问题分类")
+    if not data["owner"] or not data["title"] or not data["actor"]:
+        raise ValueError("请填写标题、经办人与责任人")
+    if data["priority"] not in ["高", "中", "低"] or data["status"] not in [
+        "待处理",
+        "修复中",
+        "待复测",
+        "已关闭",
+    ]:
+        raise ValueError("优先级或进展状态无效")
+    if data["due"]:
+        try:
+            datetime.date.fromisoformat(data["due"])
+        except ValueError:
+            raise ValueError("请填写有效的截止日期") from None
+    if data["status"] == "已关闭" and not data["note"]:
+        raise ValueError("关闭问题前请填写复测结论")
+    now = int(time.time())
+    with service.db() as db:
+        db.execute("BEGIN IMMEDIATE")
+        _require_project(db, project)
+        for k in ["task", "retest"]:
+            if data[k]:
+                t = db.execute(
+                    "SELECT status FROM tasks WHERE id=? AND project=?", (data[k], project)
+                ).fetchone()
+                if not t or (k == "retest" and t["status"] not in ("done", "waiting")):
+                    raise ValueError("请选择本项目已生成结果的任务")
+        log = []
+        if key:
+            old = db.execute("SELECT * FROM cases WHERE id=? AND project=?", (key, project)).fetchone()
+            if not old or type(body.get("version")) is not int or body["version"] != old["version"]:
+                raise ValueError("此问题已更新，请刷新后重试")
+            before = json.loads(old["content"])
+            if before["task"] != data["task"] or before["evidence"] != data["evidence"]:
+                raise ValueError("原始任务证据不可修改")
+            log = before["history"]
+        log.append(
+            {
+                k: data[k]
+                for k in (
+                    "category",
+                    "actor",
+                    "status",
+                    "owner",
+                    "note",
+                    "retest",
+                    "due",
+                    "priority",
+                    "title",
+                )
+            }
+            | {"time": now}
+        )
+        content = json.dumps(data | dict(history=log), ensure_ascii=False)
+        if key:
+            db.execute(
+                "UPDATE cases SET version=version+1,updated=?,content=? WHERE id=?", (now, content, key)
+            )
+        else:
+            key = uuid4().hex
+            db.execute("INSERT INTO cases VALUES(?,?,1,?,?,?)", (key, project, now, now, content))
+        return _ticket(db.execute("SELECT * FROM cases WHERE id=?", (key,)).fetchone())
+
+
+def inventory(service, project):
+    if project not in {p["id"] for p in service.projects()}:
+        raise ValueError("项目不存在")
+    root = service.root / project
+    local = dict(current="", previous="", error="")
+    if (root / "sandbox-app" / "active.json").exists():
+        try:
+            local["current"] = deploy.preview(root)["version"]
+            state = json.loads((root / "sandbox-app" / "active.json").read_text("utf-8"))
+            if state.get("previous"):
+                deploy._verify_sample(
+                    root / "sandbox-app", deploy._checked(state["previous"], deploy.VERSION, "回滚版本号")
+                )
+                local["previous"] = state["previous"]
+        except (ValueError, OSError):
+            local["error"] = "本地记录或制品校验失败"
+    # Inventory deliberately excludes usernames, hosts, private key and artifact paths.
+    remote = []
+    error = ""
+    config = os.environ.get("RESOFT_DEPLOY_CONFIG")
+    if config:
+        try:
+            targets = json.loads(deploy._trusted_file(config).read_text("utf-8"))["targets"]
+            for alias, value in targets.items():
+                if value["project"] == project:
+                    remote.append(
+                        dict(
+                            alias=deploy._checked(alias, deploy.ALIAS, "环境名"),
+                            versions=[
+                                deploy._checked(v, deploy.VERSION, "版本号") for v in value["artifacts"]
+                            ],
+                        )
+                    )
+        except (OSError, KeyError, TypeError, ValueError, AttributeError):
+            error = "目标清单不可用，请检查服务端配置"
+    return dict(local=local, remote=remote, error=error)
