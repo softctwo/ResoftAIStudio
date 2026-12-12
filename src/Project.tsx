@@ -1,3 +1,4 @@
+import type { DeskProps as DossierProps } from './dossier'
 import type { QualityProps } from './quality'
 import type { TraceProps } from './trace'
 import { lazy, useState, useEffect, type ReactNode } from 'react'
@@ -317,10 +318,12 @@ const guidance: Record<Kind, [string, string, string]> = {
   deploy: ['应用版本', '切换本地应用并复核制品', '可交互应用预览'],
   ssh: ['登记的 SSH 目标与制品', '预检后人工核准，远程健康检查', '发布日志与回退记录'],
 }
+const DossierDesk = lazy(() => import('./DossierDesk'))
 const CrossDesk = lazy(() => import('./CrossDesk'))
 const QualityDesk = lazy(() => import('./QualityDesk'))
 const TraceDesk = lazy(() => import('./TraceDesk'))
 export function ModuleDesk({
+  dossierProps,
   traceProps,
   qualityProps,
   state,
@@ -331,6 +334,7 @@ export function ModuleDesk({
   page,
   more,
 }: {
+  dossierProps?: DossierProps
   qualityProps?: QualityProps
   traceProps?: TraceProps
   page: string
@@ -338,7 +342,7 @@ export function ModuleDesk({
 } & Actions) {
   const ks = groups[page]
   const [matrix, showMatrix] = useState(!!qualityProps?.focus?.matrix)
-  const [tracking, track] = useState(!!traceProps || !!qualityProps)
+  const [tracking, track] = useState(!!traceProps || !!qualityProps || !!dossierProps)
   const [kind, setKind] = useState(ks[0])
   const list = state.tasks.filter((t) => t.kind === kind)
   const last = list.find((t) => t.filename)
@@ -367,6 +371,17 @@ export function ModuleDesk({
       </div>
       <section className="card rp-module">
         <div className="rp-tabs">
+          {dossierProps && (
+            <button
+              className={tracking ? 'active' : ''}
+              onClick={() => {
+                track(true)
+                setKind(ks[0])
+              }}
+            >
+              交接清单
+            </button>
+          )}
           {qualityProps && (
             <button
               className={tracking && !matrix ? 'active' : ''}
@@ -415,7 +430,9 @@ export function ModuleDesk({
             </button>
           ))}
         </div>
-        {tracking && qualityProps ? (
+        {tracking && dossierProps ? (
+          <DossierDesk {...dossierProps} />
+        ) : tracking && qualityProps ? (
           matrix ? (
             <CrossDesk
               {...qualityProps}

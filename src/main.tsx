@@ -515,6 +515,12 @@ function App() {
       bump((n) => n + 1)
       return
     }
+    if (item.kind === 'dossier') {
+      goto('项目交付')
+      bumpQuality((v) => v + 1)
+      locate(item)
+      return
+    }
     if (item.kind === 'interview') {
       sendMapping({ interviewId: item.id })
       return goto('ETL 开发')
@@ -967,6 +973,51 @@ function App() {
               ) : (
                 <ModuleDesk
                   key={project + page + (focus?.kind === 'requirement' ? libraryRevision : qualityKey)}
+                  dossierProps={
+                    page === '项目交付'
+                      ? {
+                          project,
+                          actor: name,
+                          model,
+                          goto,
+                          message,
+                          focus: focus?.kind === 'dossier' ? focus.id : undefined,
+                          visit: ({ kind, id }) => {
+                            switch (kind) {
+                              case 'release':
+                                goto('应用部署')
+                                beginRelease(id)
+                                break
+                              case 'extract':
+                                sendMapping({ extractId: id })
+                                goto('ETL 开发')
+                                break
+                              case 'mapping':
+                                goto('ETL 开发')
+                                break
+                              case 'test':
+                              case 'cross':
+                              case 'compliance':
+                                goto(kind === 'test' ? '数据测试' : '合规校验')
+                                sendQuality({ id, matrix: kind === 'cross' })
+                                bumpQuality((v) => v + 1)
+                                break
+                              case 'policy':
+                                void locateTarget({ kind: 'requirement', id: '', term: id })
+                                break
+                              case 'dictionary':
+                                void locateTarget({ kind: 'customer', id })
+                                break
+                              case 'report':
+                                void open(id)
+                                break
+                              default:
+                                locateTarget({ kind, id }).catch((e) => message(e.message))
+                            }
+                          },
+                        }
+                      : undefined
+                  }
                   qualityProps={
                     page === '数据测试' || page === '合规校验'
                       ? {

@@ -1,0 +1,171 @@
+"""Time-bounded interview and handover activity. Exclude answer content and approval comments."""
+
+from __future__ import annotations
+import datetime as dt
+from .report import CST, _table_block
+
+
+def events(service, project):
+    with service.db() as db:
+        db.execute("BEGIN")
+        return dict(
+            interviews=[
+                dict(r)
+                for r in db.execute(
+                    """SELECT i.id,i.owner,i.title,i.base,i.due,s.created,s.ended
+            FROM interviews i JOIN interview_status s ON s.form=i.id WHERE i.project=? ORDER BY s.created,s.rowid""",
+                    (project,),
+                )
+            ],
+            accepted=[
+                dict(r)
+                for r in db.execute(
+                    """SELECT id,created,version,form,json_extract(summary,'$.rows') AS edits,
+                json_extract(summary,'$.scenes') AS scenes FROM interview_changes WHERE project=? ORDER BY version""",
+                    (project,),
+                )
+            ],
+            receipts=[
+                dict(r)
+                for r in db.execute(
+                    """SELECT recorded AS created,decision,received FROM dossier_receipts WHERE project=?""",
+                    (project,),
+                )
+            ],
+            handovers=[
+                dict(r)
+                for r in db.execute(
+                    """SELECT d.number,d.stage,d.amount,d.sample,d.scope,e.created,e.state
+            FROM dossier_records d JOIN dossier_events e ON e.record=d.id WHERE d.project=? ORDER BY e.created,e.seq""",
+                    (project,),
+                )
+            ],
+        )
+
+
+def _day(event):
+    return dt.datetime.fromtimestamp(event["created"], CST).date()
+
+
+def _at(events, key, start, end):
+    latest = {}
+    seen = set()
+    for row in events:
+        if _day(row) > end:
+            continue
+        latest[row[key]] = row
+        if _day(row) >= start:
+            seen.add(row[key])
+    return latest, seen
+
+
+def append(records, start, end, blocks, sections, stats):
+    forms, active = _at(records.get("interviews", []), "id", start, end)
+    edits = [r for r in records.get("accepted", []) if start <= _day(r) <= end]
+    active.update(r["form"] for r in edits if r["form"])
+    active.update(k for k, r in forms.items() if not r["ended"])
+    open_forms = [r for r in forms.values() if not r["ended"]]
+    boundary = min(end, dt.datetime.now(CST).date()).isoformat()
+    if active or edits:
+        stats.update(
+            interviewsOpen=len(open_forms),
+            interviewsOverdue=sum(bool(r["due"] and r["due"] < boundary) for r in open_forms),
+            mappingAdoptions=len(edits),
+            adoptedRows=sum(x["edits"] for x in edits),
+        )
+        blocks.append(
+            (
+                "p",
+                f"期末 {len(open_forms)} 批访谈待结，逾期 {stats['interviewsOverdue']} 批。本期采纳 {len(edits)} 次、共修改 {stats['adoptedRows']} 行，按每次归档计数。",
+            )
+        )
+        selected = sorted(
+            (v for k, v in forms.items() if k in active),
+            key=lambda r: (r["ended"], r["due"] or "9999", r["id"]),
+        )
+        _table_block(
+            blocks,
+            sections,
+            "业务访谈与待确认事项",
+            ["主题", "基线", "责任人", "计划日期", "截至期末"],
+            [
+                [
+                    r["title"],
+                    "V" + str(r["base"]),
+                    r["owner"],
+                    r["due"] or "待定",
+                    "已结束" if r["ended"] else "逾期" if r["due"] and r["due"] < boundary else "待结",
+                ]
+                for r in selected
+            ],
+            [3270, 1080, 1900, 1880, 1570],
+        )
+        _table_block(
+            blocks,
+            sections,
+            "工作簿采纳记录",
+            ["归档日期", "来源", "版本", "变更行", "涉及场景"],
+            [
+                [
+                    _day(r),
+                    "访谈答复" if r["form"] else "字典匹配",
+                    "V" + str(r["version"]),
+                    r["edits"],
+                    r["scenes"],
+                ]
+                for r in edits
+            ],
+            [2130, 2350, 1250, 1900, 2070],
+        )
+    receipts = [r for r in records.get("receipts", []) if start <= _day(r) <= end]
+    if receipts:
+        stats.update(
+            handoverSigned=sum(r["decision"] == "已签收" for r in receipts),
+            handoverConditional=sum(r["decision"] == "附条件签收" for r in receipts),
+            handoverReturned=sum(r["decision"] == "退回整改" for r in receipts),
+        )
+        blocks.append(
+            (
+                "p",
+                f"按登记日期统计，本期收到 {len(receipts)} 份客户回执。签收 {stats['handoverSigned']} 份，附条件签收 {stats['handoverConditional']} 份，退回整改 {stats['handoverReturned']} 份。",
+            )
+        )
+    timeline = [x for x in records.get("handovers", []) if x["state"] != "登记回执"]
+    states, changed = _at(
+        [x for x in timeline if x["state"] not in ("导出底稿", "导出摘要")], "number", start, end
+    )
+    exports = [x for x in timeline if start <= _day(x) <= end and x["state"] in ("导出底稿", "导出摘要")]
+    pending = {k for k, v in states.items() if v["state"] == "待复核"}
+    if not (changed or exports or pending):
+        return
+    members = changed | pending | {r["number"] for r in exports}
+    stats.update(
+        handoversPending=len(pending),
+        handoverExports=len(exports),
+        handoversReviewed=sum(states[k]["state"] == "已复核" for k in changed),
+    )
+    blocks.append(
+        (
+            "p",
+            f"本期有 {len(changed)} 份交接单发生进度变化，期末其中 {stats['handoversReviewed']} 份已复核。项目累计待复核 {len(pending)} 份。本期生成交接包 {len(exports)} 次，下载记录不代表客户签收。",
+        )
+    )
+    _table_block(
+        blocks,
+        sections,
+        "项目交接进度",
+        ["交接单", "阶段", "范围", "成果数", "截至期末", "状态日期"],
+        [
+            [
+                "#" + str(n),
+                v["stage"] + (" · 演练" if v["sample"] else ""),
+                "客户摘要" if v["scope"] == "client" else "内部移交",
+                v["amount"],
+                v["state"],
+                _day(v),
+            ]
+            for n, v in sorted(states.items(), reverse=True)
+            if n in members
+        ],
+        [1100, 2400, 1700, 1150, 1500, 1850],
+    )

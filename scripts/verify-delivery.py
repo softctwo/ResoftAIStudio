@@ -14,15 +14,21 @@ def verify(path):
         names = bundle.namelist()
         if (
             len(names) != len(set(names))
-            or len(names) > 100
+            or len(names) > 220
             or "manifest.json" not in names
             or bundle.getinfo("manifest.json").file_size > 1000000
         ):
             raise ValueError("文件列表或校验清单异常")
         manifest = json.loads(bundle.read("manifest.json"))
-        if manifest["format"] != "regpilot.handover.v1" or manifest["scope"] not in ("client", "internal"):
+        if manifest["format"] not in ("regpilot.handover.v1", "regpilot.dossier.v1") or manifest[
+            "scope"
+        ] not in ("client", "internal"):
             raise ValueError("不支持的交付包格式")
         required = {"01_核对报告.docx", "02_验收清单.xlsx", "manifest.json"}
+        if manifest["format"] == "regpilot.dossier.v1":
+            required = {"01_项目交接单.docx", "02_交接范围.xlsx", "manifest.json"}
+            if manifest["scope"] == "internal":
+                required.update({"底稿/清单快照.json", "底稿/复核日志.json"})
         if not required.issubset(names) or (manifest["scope"] == "client" and set(names) != required):
             raise ValueError("文件范围与交付类型不符")
         if len(manifest["files"]) != len(names) - 1:

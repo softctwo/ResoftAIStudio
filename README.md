@@ -1,12 +1,14 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.15 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
+RegPilot 0.16 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
 
-[Excel 访谈与回填](docs/interviews.md) · [离线知识交换](docs/exchange.md) · [多表勾稽](docs/cross.md) · [问题归因与复用](docs/diagnosis.md) · [导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
+[项目交接与回执](docs/dossier.md) · [Excel 访谈与回填](docs/interviews.md) · [离线知识交换](docs/exchange.md) · [多表勾稽](docs/cross.md) · [问题归因与复用](docs/diagnosis.md) · [导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
 
 ![RegPilot 项目总览](docs/overview.png)
 
 ## 本版工作流
+
+在「项目交付 → 交接清单」按阶段整理成果、检查期限和问题、独立复核、生成客户摘要或内部底稿。登记客户回执后，整改意见可自动创建工单，进度进入周报。详见[交接清单手册](docs/dossier.md)。
 
 在「ETL 开发 → 访谈协同」按取数场景发放六页 Excel，接收多次答复或按客户字典匹配。逐行对照发出版本、项目现值、答复，预检影响范围后另存新版本。见[访谈与字典回填手册](docs/interviews.md)。
 
@@ -99,6 +101,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 | 请求 | 用途 |
 | --- | --- |
 | GET /api/health、GET /api/state?project=huadong | 探测服务，读取项目、任务、模型状态和输入模板 |
+| POST /api/dossiers、POST /api/interviews | 项目交接、范围预检、回执登记、Excel 访谈及字典回填 |
 | POST /api/session、POST /api/team、POST /api/worklist | 团队登录、成员授权、操作记录与项目待办 |
 | POST /api/knowledge、POST /api/collaboration | 版本引用、共享复核、研发排期、回访与导出 |
 | POST /api/projects、POST /api/convert | 新建项目，将 Office 材料转为文本 |
@@ -148,6 +151,7 @@ npm run test:trace
 npm run test:intake
 npm run test:customer
 npm run test:dictionary-volume
+npm run test:dossier
 npm run test:interview
 npm run test:extract
 npm run test:batch

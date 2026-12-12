@@ -1,0 +1,250 @@
+.ds-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr));
+  gap: 12px;
+}
+.qa-suggest summary {
+  cursor: pointer;
+  color: var(--blue);
+}
+.ds-top {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  border: 1px solid #e0e7f0;
+  border-radius: 11px;
+  background: linear-gradient(105deg, #f5f9ff, #fff 55%, #f7fbff);
+}
+.ds-top > button,
+.ds-top > div {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 17px;
+  text-align: left;
+  line-height: 1.5;
+}
+.ds-top > button {
+  border-left: 1px solid var(--edge);
+  border-radius: 0;
+}
+.ds-top > button:hover {
+  background: #e7f1ff77;
+}
+.ds-top strong {
+  font-size: 24px;
+  font-weight: 670;
+  color: #203957;
+}
+.ds-icon {
+  display: grid;
+  place-items: center;
+  color: #2c69c5;
+  border-radius: 10px;
+  background: #e3eeff;
+  width: 38px;
+  height: 38px;
+  flex-shrink: 0;
+}
+.ds-icon.warm {
+  color: #a56a1f;
+  background: #fff4e2;
+}
+.ds-icon.green {
+  color: #12765e;
+  background: #e0f6ef;
+}
+.ds .ds-filters {
+  flex: 1 1 475px;
+}
+.ds .ds-filters input:not([type='checkbox']) {
+  width: 240px;
+  max-width: 100%;
+}
+.ds .ds-stage select,
+.ds .ds-filters select {
+  width: auto;
+  max-width: 100%;
+}
+.ds .ds-stage select {
+  min-width: 142px;
+}
+.ds-stage .secondary svg {
+  color: var(--blue);
+}
+.ds-needs {
+  margin-top: -9px;
+}
+.ds-needs .qa-tag {
+  margin-right: 10px;
+}
+.ds .qa-blank {
+  justify-items: center;
+}
+.ds .qa-scroll td:last-child,
+.ds-dialog .qa-scroll td:last-child {
+  min-width: 90px;
+}
+.ds .ds-table td:first-child {
+  min-width: 36px;
+  width: 40px;
+}
+.ds-table td:nth-child(2),
+.ds-table td:nth-child(5) {
+  min-width: 91px;
+}
+.ds-table td:nth-child(3),
+.ds-table td:nth-child(4) {
+  min-width: 186px;
+}
+.ds .qa-scroll td small {
+  display: block;
+  line-height: 1.45;
+  margin-top: 4px;
+}
+.ds .qa-scroll td .ds-why {
+  color: #975a17;
+}
+.ds .qa-scroll .ds-break {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.ds-table .qa-tag {
+  white-space: nowrap;
+}
+.ds-advice,
+.ds-public,
+.ds-operation,
+.ds-internal {
+  border-radius: 10px;
+  padding: 14px 16px;
+  border: 1px solid #dce8fa;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.ds-advice {
+  background: #f2f7ff;
+  gap: 10px;
+}
+.ds-advice h3,
+.ds-public h3,
+.ds-internal b {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #2654a0;
+  margin: 0 0 4px;
+}
+.ds-advice ol {
+  padding-left: 20px;
+  font-size: 13px;
+  margin: 0;
+}
+.ds-advice li + li {
+  margin-top: 5px;
+}
+.ds-notes {
+  max-height: 170px;
+  overflow: auto;
+}
+.ds-notes p {
+  color: inherit;
+  font-size: 13px;
+}
+.ds-public {
+  background: #f3fbf8;
+  border-color: #cde9e1;
+}
+.ds-public h3 {
+  color: #167661;
+}
+.ds-public b {
+  color: #2f655e;
+  background: #e3f5f0;
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+.ds-public .qa-line {
+  margin: 7px 0;
+}
+.ds-public p,
+.ds-internal p {
+  white-space: pre-wrap;
+}
+.ds-internal b {
+  font-size: 13px;
+  color: #475e7e;
+}
+.ds-operation {
+  background: #f8faff;
+}
+.ds-dialog .modal-footer {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ds-dialog .modal-footer button {
+  white-space: nowrap;
+  font-size: 13px;
+}
+.qa .ds-small {
+  max-height: min(300px, 32vh);
+}
+.ds-small td:nth-child(2) {
+  min-width: 138px;
+}
+.ds-small td:nth-child(3) {
+  min-width: 175px;
+}
+.ds-small td:last-child {
+  min-width: 110px;
+}
+@media (max-width: 975px) {
+  .ds-top > button,
+  .ds-top > div {
+    padding: 10px 12px;
+    gap: 7px;
+  }
+  .ds-icon {
+    display: none;
+  }
+}
+@media (max-width: 610px) {
+  .ds-top {
+    grid-template-columns: 1fr;
+  }
+  .ds-top > button {
+    border-left: 0;
+    border-top: 1px solid var(--edge);
+  }
+  .ds-top > button div,
+  .ds-top > div div {
+    display: flex;
+    flex: 1;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+  }
+  .ds-top strong {
+    font-size: 18px;
+  }
+  .ds .ds-filters input:not([type='checkbox']) {
+    width: 100%;
+  }
+  .ds .qa-tabs > div {
+    gap: 10px;
+  }
+  .ds-dialog .dialog-body {
+    padding: 14px;
+  }
+  .ds-dialog .modal-footer {
+    padding: 9px 12px;
+    max-height: 30vh;
+    overflow: auto;
+  }
+  .ds-dialog .modal-footer button {
+    height: 32px;
+    padding: 4px 9px;
+  }
+}

@@ -1024,6 +1024,9 @@ def run(kind, payload, context):
     _batch_block(context.get("batches", []), start, end, blocks, sections, stats)
     _dictionary_block(context.get("dictionaries", []), start, end, blocks, sections, stats)
     _trace_block(context.get("requirements", []), start, end, blocks, sections, stats)
+    from . import progress_report
+
+    progress_report.append(context.get("activity", {}), start, end, blocks, sections, stats)
     blocks.extend(
         [
             ("section", "三、风险与跟进建议"),

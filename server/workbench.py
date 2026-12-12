@@ -107,6 +107,7 @@ class Workbench:
             knowledge,
             library_exchange,
             interviews,
+            dossiers,
             catalog,
             operations,
             team,
@@ -156,6 +157,7 @@ class Workbench:
             quality.init(db)
             db.executescript(customer.SCHEMA)
             db.executescript(interviews.SCHEMA)
+            db.executescript(dossiers.SCHEMA)
             db.executescript(issues.SCHEMA)
             db.executescript(diagnosis.SCHEMA)
             db.executescript(intake.SCHEMA)
@@ -399,8 +401,17 @@ class Workbench:
                 if kind in ("weekly", "delivery"):
                     from .batches import report_rows
                     from .operations import cases
-                    from . import product, customer, requirements, quality, releases, diagnosis_links
+                    from . import (
+                        product,
+                        customer,
+                        requirements,
+                        quality,
+                        releases,
+                        diagnosis_links,
+                        progress_report,
+                    )
 
+                    ctx["activity"] = progress_report.events(self, project)
                     ctx["tasks"] = self.tasks(project)
                     ctx["cases"] = cases(self, project)
                     ctx["batches"] = report_rows(self, project)

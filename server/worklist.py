@@ -23,6 +23,24 @@ def _find(db, project, q, person, inbox):
     # Only explicit responsibility, a rejection or a pending review should add inbox work.
     if inbox or q:
         for r in db.execute(
+            """SELECT * FROM (
+             SELECT d.id,d.title,d.actor,d.number,d.stage,d.created,(SELECT state FROM dossier_events e
+             WHERE record=d.id AND state NOT IN ('导出底稿','导出摘要','登记回执') ORDER BY seq DESC LIMIT 1) AS state
+             FROM dossier_records d WHERE project=?)
+             WHERE (NOT ? OR state='待复核') AND (?='' OR instr(lower(title||' '||actor||' '||stage||' '||id),?)>0)
+             ORDER BY created DESC,number DESC LIMIT ?""",
+            (project, inbox, q, q, limit),
+        ):
+            append(
+                "dossier",
+                r["id"],
+                r["title"],
+                f"交接单 {r['number']} · {r['stage']} · {r['actor']}",
+                r["state"],
+                r["created"],
+                1 if r["state"] == "待复核" else 4,
+            )
+        for r in db.execute(
             """SELECT * FROM interviews WHERE project=? AND (NOT ? OR ended=0)
               AND (?='' OR instr(lower(id||' '||title||' '||owner||' '||scenes),?)>0)
               ORDER BY (ended=0 AND due!='' AND due<?) DESC, created DESC LIMIT ?""",

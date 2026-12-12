@@ -1,0 +1,410 @@
+"""Build a project-scoped release list. Keys follow a series, fingerprints follow its exact revision."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+
+from . import (
+    batches,
+    diagnosis,
+    extracts,
+    materials,
+    quality_evidence,
+    requirements,
+    trace_proof,
+    releases,
+    interview_form,
+    release_proof,
+)
+
+TYPES = {
+    "policy": "监管要求",
+    "dictionary": "客户字典",
+    "interview": "业务访谈",
+    "mapping": "取数设计",
+    "extract": "源表联调",
+    "test": "数据测试",
+    "compliance": "合规校验",
+    "cross": "跨表勾稽",
+    "batch": "报送比对",
+    "diagnosis": "归因复盘",
+    "release": "部署回执",
+    "report": "项目文档",
+}
+HEADS = {"batch": "batch_runs", "quality": "quality_runs", "extract": "extract_runs"}
+
+
+def signature(data):
+    return hashlib.sha256(
+        json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode()
+    ).hexdigest()
+
+
+def _entry(kind, series, key, title, version, summary, stamp, *, raw, blocks=(), warnings=(), sample=False):
+    return dict(
+        kind=kind,
+        key=kind + ":" + str(series),
+        id=str(key),
+        title=title,
+        revision=str(version),
+        summary=summary,
+        updated=stamp,
+        blocks=list(blocks),
+        warnings=list(warnings),
+        sample=bool(sample),
+        digest=signature(raw),
+    )
+
+
+def ledger(db, project):
+    """Even a partial delivery must disclose residual counts. No ticket narrative in the customer view."""
+    total = 0
+    opened = []
+    high = 0
+    h = hashlib.sha256()
+    for r in db.execute(
+        """SELECT id,version,updated,content FROM cases WHERE project=? ORDER BY id""", (project,)
+    ):
+        total += 1
+        h.update(signature(list(r)).encode("ascii"))
+        data = json.loads(r["content"])
+        if data["status"] == "已关闭":
+            continue
+        high += int(data.get("priority") == "高")
+        opened.append(
+            dict(
+                id=r["id"],
+                version=r["version"],
+                **{k: data.get(k, "") for k in ("category", "priority", "title", "owner", "due", "status")},
+            )
+        )
+    opened.sort(key=lambda r: (r["priority"] != "高", not r["due"], r["due"], r["id"]))
+    return dict(
+        total=total,
+        open=len(opened),
+        high=high,
+        unassigned=sum(not x["owner"] for x in opened),
+        digest=h.hexdigest(),
+    ), opened
+
+
+def _requirements(db, project, proof):
+    for doc in db.execute(
+        """SELECT id,title,version,digest,created FROM catalog_assets WHERE project=? AND kind='policy'
+                  ORDER BY version DESC""",
+        (project,),
+    ):
+        matrix = requirements.matrix(db, project, doc["id"], proof)
+        c = matrix["summary"]
+        pending = c["total"] - c["accepted"] - c["excluded"]
+        blocks = []
+        if not c["total"]:
+            blocks.append("没有已登记的监管要求")
+        if pending:
+            blocks.append(f"{pending} 项未完成，其中 {c['stale']} 项待重验")
+        frozen = [(v["id"], v["version"], v["state"], v["blocked"]) for v in matrix["items"]]
+        yield _entry(
+            "policy",
+            doc["id"],
+            doc["id"],
+            doc["title"],
+            "V" + str(doc["version"]),
+            f"{c['total']} 项 · 已验收 {c['accepted']} · 不适用 {c['excluded']}",
+            max([i["updated"] for i in matrix["items"]] + [doc["created"]]),
+            raw=[doc["digest"], frozen],
+            blocks=blocks,
+        )
+
+
+def _design(db, project, proof):
+    for r in db.execute(
+        """SELECT * FROM customer_versions v WHERE project=? AND
+      version=(SELECT max(version) FROM customer_versions x WHERE x.project=v.project AND x.system_key=v.system_key)
+      ORDER BY created DESC,system_key""",
+        (project,),
+    ):
+        s = json.loads(r["summary"])
+        yield _entry(
+            "dictionary",
+            signature(r["system_key"])[:24],
+            r["id"],
+            r["system"],
+            "V" + str(r["version"]),
+            f"{s['tables']:,} 张表 · {s['fields']:,} 个字段",
+            r["created"],
+            raw=[r["id"], r["digest"], s],
+        )
+    for r in db.execute(
+        """SELECT i.*, (SELECT count(*) FROM interview_changes WHERE form=i.id) adopted,
+                   (SELECT max(created) FROM interview_status WHERE form=i.id) latest
+                   FROM interviews i WHERE project=? ORDER BY created DESC,id""",
+        (project,),
+    ):
+        events = [
+            list(x)
+            for x in db.execute("SELECT * FROM interview_status WHERE form=? ORDER BY rowid", (r["id"],))
+        ]
+        yield _entry(
+            "interview",
+            r["id"],
+            r["id"],
+            r["title"],
+            "V" + str(r["base"]),
+            f"{r['owner']} · {r['amount']} 行 · 采纳 {r['adopted']} 次",
+            max(r["created"], r["latest"] or 0),
+            raw=[dict(r), events],
+            blocks=[] if r["ended"] else ["访谈尚未结束"],
+        )
+    if not proof.version:
+        return
+    r = db.execute(
+        "SELECT created,name,data FROM mapping_books WHERE project=? AND version=?", (project, proof.version)
+    ).fetchone()
+    b = proof.book
+    blocks = []
+    warnings = []
+    if b:
+        scenes = interview_form.overview(b)
+        usable = 0
+        for i in scenes:
+            try:
+                usable += int(b.scene(i["id"]).info["ready"])
+            except ValueError:
+                pass
+        summary = f"{len(b.tables)} 张表 · 可联调 {usable}/{len(scenes)} 个场景 · {sum(x['links'] for x in scenes)} 条取数"
+        if not scenes or usable < len(scenes) or b.issues:
+            blocks.append("存在取数缺口或结构错误，请检查联调预检")
+        if b.pending:
+            warnings.append(f"工作簿仍有 {b.pending} 个访谈问题未结")
+    else:
+        summary = "非标准工作簿"
+        blocks.append("请确认工作簿版本及前六个工作表")
+    yield _entry(
+        "mapping",
+        "head",
+        proof.version,
+        r["name"],
+        "V" + str(proof.version),
+        summary,
+        r["created"],
+        raw=hashlib.sha256(r["data"]).hexdigest(),
+        blocks=blocks,
+        warnings=warnings,
+    )
+
+
+def _runs(db, project, source, proof):
+    expr = "json_extract(config,'$.family')" if source == "extract" else "family"
+    table = HEADS[source]
+    for r in db.execute(
+        f"""SELECT * FROM (SELECT *,row_number() OVER(PARTITION BY {expr} ORDER BY rowid DESC) AS position
+      FROM {table} WHERE project=? AND state NOT IN ('cancelled','failed'))
+      WHERE position=1 ORDER BY created DESC,id""",
+        (project,),
+    ):
+        cfg = json.loads(r["config"])
+        result = json.loads(r["summary"])
+        key = r["id"]
+        verified = r["state"] == "ready"
+        notes = [] if verified else [r["step"] or "尚未取得有效结果"]
+        warnings = []
+        sample = cfg.get("demo", False)
+        date = ""
+        if source == "extract":
+            group = cfg["family"]
+            version = cfg["round"]
+            name = cfg["name"]
+            kind = "extract"
+            date = cfg["date"]
+            summary = f"{cfg['scene']} · 工作簿 V{cfg['version']} · {result.get('rows', 0):,} 行 · {result.get('issues', 0):,} 项异常"
+            if cfg["version"] != proof.version:
+                notes.append("工作簿已更新，请重新联调")
+            if result.get("issues") or not r["output"]:
+                notes.append("没有通过联调的结果文件")
+            if verified and not result.get("rows"):
+                notes.append("没有有效输出行")
+            if result.get("comparison", {}).get("covered") is False:
+                notes.append("联调复测覆盖不足")
+            if db.execute(
+                """SELECT 1 FROM extract_hits h JOIN cases c ON c.id=h.ticket WHERE h.run=? AND c.project=?
+                      AND json_extract(c.content,'$.status')!='已关闭' LIMIT 1""",
+                (key, project),
+            ).fetchone():
+                notes.append("关联的联调问题尚未关闭")
+        elif source == "batch":
+            group = r["family"]
+            version = r["revision"]
+            name = cfg["name"]
+            kind = "batch"
+            date = cfg["date"]
+            sample = r["demo"]
+            decision = json.loads(r["review"]).get("decision", "待签收")
+            summary = f"{result.get('total', 0):,} 项 · {result.get('diff', 0):,} 项差异 · {decision}"
+            if decision == "附说明签收":
+                warnings.append("有签收例外，须确认剩余风险")
+            if result.get("failures"):
+                notes.append("附加规则仍有违规")
+            if cfg.get("sameSource"):
+                warnings.append("两侧材料内容相同，须说明独立取数依据")
+            if db.execute(
+                """SELECT 1 FROM batch_hits h JOIN cases c ON c.id=h.ticket WHERE h.run=? AND c.project=?
+                      AND json_extract(c.content,'$.status')!='已关闭' LIMIT 1""",
+                (key, project),
+            ).fetchone():
+                notes.append("关联的批次问题尚未关闭")
+        else:
+            group = r["family"]
+            version = r["revision"]
+            name = cfg["plan"]["name"]
+            kind = cfg["plan"]["kind"]
+            date = cfg["plan"].get("date", "")
+            checks = result.get("checks", result.get("evaluated", 0))
+            summary = (
+                f"{result.get('rows', 0):,} 行 · {checks:,} 次检查 · 异常 {result.get('issues', 0):,} 项"
+            )
+            if result.get("issues") or result.get("unchecked"):
+                notes.append("规则存在异常或未执行")
+            if verified and not checks:
+                notes.append("无有效检查")
+        if verified:
+            try:
+                notes.extend(proof.one("batch" if kind == "batch" else "task", key)["issues"])
+            except ValueError as exc:
+                notes.append(str(exc))
+        raw = [key, r["sha"], r["state"], r["config"], r["summary"], r["review"] if kind == "batch" else ""]
+        yield _entry(
+            kind,
+            group,
+            key,
+            name,
+            "第 " + str(version) + " 轮",
+            (date + " · " if date else "") + summary,
+            r["completed"] or r["created"],
+            raw=raw,
+            blocks=dict.fromkeys(notes),
+            warnings=warnings,
+            sample=sample,
+        )
+
+
+def _closing(db, project):
+    for r in db.execute(
+        """SELECT * FROM (SELECT *,row_number() over(partition by target,mode order by rowid desc) AS n
+           FROM release_jobs WHERE project=?) WHERE n=1 ORDER BY created DESC,id""",
+        (project,),
+    ):
+        success = r["mode"] == "ssh" and r["state"] == "released"
+        label = releases.LABELS.get(r["state"], r["state"])
+        blocks = []
+        if not success:
+            blocks.append("缺少远程健康回执")
+        else:
+            try:
+                if not release_proof.verify(db, r):
+                    blocks.append("发布未绑定可复核的验证成果")
+            except ValueError:
+                blocks.append("发布依据已变化，需重新核实")
+        yield _entry(
+            "release",
+            signature([r["mode"], r["target"]])[:24],
+            r["id"],
+            r["target"],
+            r["version"],
+            r["action"] + " · " + label,
+            r["updated"],
+            raw=dict(r),
+            blocks=blocks,
+            sample=r["mode"] != "ssh",
+        )
+    db.create_function("report_fingerprint", 1, lambda s: hashlib.sha256(s.encode()).hexdigest())
+    for r in db.execute(
+        """SELECT id,kind,title,created,status,reviewed,filename,report_fingerprint(result) FROM tasks
+                      WHERE project=? AND kind IN ('delivery','weekly') AND status='done' AND has_word=1
+                      ORDER BY created DESC,id""",
+        (project,),
+    ):
+        yield _entry(
+            "report",
+            r["id"],
+            r["id"],
+            r["title"],
+            "Word",
+            "项目周报" if r["kind"] == "weekly" else "实施交付文档",
+            r["created"],
+            raw=list(r),
+        )
+
+
+def inventory(db, project, selected=None):
+    p = trace_proof.Proof(db, project)
+    groups = {k.split(":", 1)[0] for k in selected} if selected is not None else set(TYPES)
+
+    def members():
+        if "policy" in groups:
+            yield from _requirements(db, project, p)
+        if groups & {"dictionary", "interview", "mapping"}:
+            yield from _design(db, project, p)
+        for kind in ["extract", "quality", "batch"]:
+            if kind in groups or kind == "quality" and groups & {"test", "compliance", "cross"}:
+                yield from _runs(db, project, kind, p)
+        if "diagnosis" in groups:
+            for row in diagnosis._all(db, project):
+                h = diagnosis._head(row)
+                ok = h["stage"] == "已复核" and not h["stale"]
+                yield _entry(
+                    "diagnosis",
+                    h["id"],
+                    h["id"],
+                    h["title"],
+                    "V" + str(h["version"]),
+                    f"{h['count']} 项关联问题 · {h['stage']}",
+                    h["created"],
+                    raw=dict(row),
+                    blocks=[] if ok else ["归因待复核或问题记录已有变化"],
+                )
+        if groups & {"release", "report"}:
+            yield from _closing(db, project)
+
+    return {x["key"]: x for x in members() if selected is None or x["key"] in selected}
+
+
+def check_files(service, db, project, items):
+    """Hash complete inputs and evidence on submission, signature and customer export."""
+    checked = set()
+    for item in items:
+        kind = item["kind"]
+        key = item["id"]
+        if kind not in {"batch", "test", "cross", "compliance", "extract", "dictionary", "release"}:
+            continue
+        if kind == "release":
+            if not item["blocks"]:
+                release_proof.verify(db, releases._get(db, project, key), service)
+            continue
+        if kind != "dictionary":
+            group = kind if kind in HEADS else "quality"
+            row = db.execute(
+                f"SELECT * FROM {HEADS[group]} WHERE project=? AND id=?", (project, key)
+            ).fetchone()
+            if row["state"] in ("ready", "blocked"):
+                if kind == "batch":
+                    batches.verify_result(service, project, row)
+                elif kind == "extract":
+                    with extracts.evidence(service, project, row):
+                        pass
+                else:
+                    quality_evidence.path_for(service, row)
+        inputs = list(
+            db.execute(
+                """SELECT m.id FROM material_uses u JOIN materials m ON m.id=u.material
+                            WHERE u.run=? AND m.project=?""",
+                (key, project),
+            )
+        )
+        if not inputs:
+            raise ValueError("缺少所选成果的材料索引")
+        for src in inputs:
+            if src[0] not in checked:
+                materials.verify(service, project, materials.get(db, project, src[0]))
+                checked.add(src[0])
+    return len(checked)

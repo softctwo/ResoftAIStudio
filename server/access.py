@@ -39,6 +39,20 @@ BATCHES = {
     "close": ("issue", "确认复测结论"),
     "review": ("accept", "签收批次"),
 }
+DOSSIERS = {
+    "receipt": ("handover", "登记客户回执"),
+    "advise": ("analysis", "研判交接范围"),
+    "index": ("read", ""),
+    "detail": ("read", ""),
+    "prepare": ("analysis", ""),
+    "submit": ("analysis", "提交交接清单"),
+    "withdraw": ("analysis", "撤回交接清单"),
+    "sign": ("accept", "复核交接清单"),
+    "return": ("accept", "退回交接清单"),
+    "revoke": ("accept", "作废交接清单"),
+    "internal": ("internal", "下载项目交接底稿"),
+    "client": ("handover", "下载项目交接摘要"),
+}
 INTERVIEWS = {
     **{name: ("read", "") for name in ("index", "history", "change")},
     "create": ("mapping", "创建访谈批次"),
@@ -206,6 +220,8 @@ def action(path, body):
         return CUSTOMER.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/releases":
         return RELEASES.get(checked(body.get("op"), 20), ("", ""))
+    if path == "/api/dossiers":
+        return DOSSIERS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/interviews":
         return INTERVIEWS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/library":
@@ -255,6 +271,7 @@ def guard(service, person, path, body):
             "/api/knowledge",
             "/api/library",
             "/api/interviews",
+            "/api/dossiers",
             "/api/collaboration",
             "/api/requirements",
             "/api/diagnosis",
