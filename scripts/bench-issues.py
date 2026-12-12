@@ -9,7 +9,7 @@ import time
 import zipfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from server import issues, materials, operations, workbench  # noqa: E402
+from server import diagnosis, issues, materials, operations, workbench  # noqa: E402
 
 
 def run():
@@ -63,6 +63,10 @@ def run():
                 ]
                 == 5000
             )
+            board = measure(
+                "group signals", lambda: diagnosis.handle(service, dict(project=project, op="index"))
+            )
+            assert board["groups"][0]["all"] == 5000
             with closing(measure("export", lambda: request("export", format="zip")).stream) as file:
                 with zipfile.ZipFile(file) as archive:
                     assert archive.testzip() is None

@@ -111,7 +111,7 @@ export function Propose({
       set('')
     }
   }
-  const suggest = !!draft.ticket && !draft.id && draft.kind !== '测试规则'
+  const suggest = !!draft.ticket && !draft.id && !draft.diagnosisId && draft.kind !== '测试规则'
   return (
     <>
       {suggest && (
@@ -137,7 +137,7 @@ export function Propose({
               {selected?.id === c.id && (
                 <div>
                   <p>{c.context}</p>
-                  {draft.kind === '产品需求' && access.can('share') && !draft.id && (
+                  {draft.kind === '产品需求' && access.can('share') && !draft.id && !draft.diagnosisId && (
                     <button className="secondary" disabled={!!pending} onClick={() => merge(c)}>
                       <Link2 size={14} />
                       {draft.ticket ? '将本问题并入此需求' : '登记本项目影响'}
@@ -332,6 +332,12 @@ export function ReviewQueue({ state, edit, reload, initial }: Actions) {
                     {target.draft.area} · {target.author} 提报
                   </small>
                   <h3>适用场景</h3>
+                  {target.draft.diagnosisId && (
+                    <p>
+                      来源复盘 V{target.draft.diagnosisVersion} · 关联 {target.draft.diagnosisCount}{' '}
+                      条问题，发布前将重新检查来源版本。
+                    </p>
+                  )}
                   <p>{target.draft.context}</p>
                   <h3>{target.draft.kind === '产品需求' ? '研发需求' : '处理方案'}</h3>
                   <p>{target.draft.solution}</p>

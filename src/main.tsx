@@ -502,6 +502,12 @@ function App() {
   const foundAgents = kinds.filter((k) => includes(search, agents[k][0], agents[k][1]))
   async function locateTarget(item: Target) {
     if (item.kind === 'task') return open(item.id)
+    if (item.kind === 'diagnosis') {
+      goto('问题台账')
+      locate(item)
+      bump((n) => n + 1)
+      return
+    }
     if (item.kind === 'requirement') {
       goto('法规与需求')
       bump((v) => v + 1)
@@ -849,7 +855,12 @@ function App() {
                 />
               ) : page === '问题台账' ? (
                 <CaseDesk
+                  key={focus?.kind === 'diagnosis' ? focus.id + libraryRevision : project}
+                  focus={focus?.kind === 'diagnosis' ? focus.id : undefined}
                   actor={name}
+                  publish={share}
+                  message={message}
+                  model={model}
                   revision={caseRefresh}
                   changed={(s) => {
                     message(s)

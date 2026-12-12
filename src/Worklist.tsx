@@ -20,6 +20,7 @@ import './worklist.css'
 
 const types = {
   case: '问题',
+  diagnosis: '归因复盘',
   requirement: '监管要求',
   task: '任务',
   batch: '批次',
@@ -32,6 +33,7 @@ const types = {
 }
 const icons = {
   case: TicketCheck,
+  diagnosis: GitPullRequest,
   requirement: FileText,
   task: FileText,
   batch: GitCompareArrows,

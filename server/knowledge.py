@@ -123,6 +123,10 @@ def validate(db, project, body):
         ):
             raise ValueError("来源不在当前项目内")
         sources[key] = ref
+    if "diagnosisId" in body:
+        from . import diagnosis_links
+
+        diagnosis_links.validate(db, project, body, sources, data, old)
     return old, data, sources
 
 
@@ -182,6 +186,10 @@ def publish(db, project, body):
         from . import product
 
         product.initialize(db, key, project, sources["ticket"], now)
+    if sources.get("diagnosisId"):
+        from . import diagnosis_links
+
+        diagnosis_links.attach(db, project, sources, key, data["kind"] == "产品需求")
     return key
 
 

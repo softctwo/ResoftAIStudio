@@ -17,6 +17,7 @@ from . import (
     access,
     blueprint,
     customer,
+    diagnosis,
     knowledge,
     mapping_store,
     materials,
@@ -234,6 +235,10 @@ class Quality(unittest.TestCase):
         self.assertEqual(parsed["rules"], demo["plan"]["rules"])
         a = self.start(source, demo["plan"])
         self.assertEqual((a["summary"]["bad"], a["summary"]["issues"], len(a["tickets"])), (9, 10, 4))
+        grouped = diagnosis.handle(self.service, dict(project=self.project, op="index"))
+        self.assertEqual(
+            {g["theme"] for g in grouped["groups"]}, {"关键值缺失", "码值与字典", "日期与时点", "金额与加总"}
+        )
         b = self.start(self.call("demo", stage=3)["preview"]["source"], parent=a["id"])
         self.close(b)
         with self.service.db() as db:

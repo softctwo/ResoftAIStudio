@@ -185,8 +185,10 @@ def _links(db, project):
            FROM issue_focus f JOIN (
              SELECT ticket, item FROM product_signals WHERE project=?
              UNION SELECT ticket,id FROM knowledge WHERE project=?
+             UNION SELECT a.ticket,p.item FROM diagnosis_cases a JOIN diagnosis_publications p
+               ON p.record=a.record AND p.version=a.version JOIN investigations i ON i.id=p.record WHERE i.project=?
            ) x ON x.ticket=f.id JOIN knowledge k ON k.id=x.item LEFT JOIN product_plans p ON p.item=k.id""",
-        (project, project, project),
+        (project, project, project, project),
     ):
         d = json.loads(r["content"])
         yield [

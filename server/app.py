@@ -178,6 +178,10 @@ class Handler(BaseHTTPRequestHandler):
                 from . import intake
 
                 return intake.handle(service, body)
+            if path == "/api/diagnosis":
+                from . import diagnosis
+
+                return diagnosis.handle(service, body, self.person)
             if path == "/api/issues":
                 from . import issues
 

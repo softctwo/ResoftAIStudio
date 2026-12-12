@@ -44,6 +44,33 @@ def _find(db, project, q, person, inbox):
                 0 if late else 2,
                 term=row["asset"],
             )
+    if q or inbox:
+        from .diagnosis import _all, _head
+
+        found = 0
+        for source in _all(db, project):
+            current = _head(source)
+            state = "待更新" if current["stale"] else current["stage"]
+            if inbox and state not in ("待复核", "已退回", "待更新"):
+                continue
+            if (
+                q
+                and q not in " ".join(current[k] for k in ("title", "id", "owner", "theme", "layer")).lower()
+            ):
+                continue
+            late = state != "已复核" and current["due"] and current["due"] < today
+            append(
+                "diagnosis",
+                current["id"],
+                current["title"],
+                f"{current['theme']} · {current['owner']} · {current['count']} 条问题 · V{current['version']}",
+                state,
+                current["created"],
+                0 if late or state == "待更新" else 2,
+            )
+            found += 1
+            if found == limit:
+                break
     # Keep operational queries independent of full text hidden in evidence and task payloads.
     for row in db.execute(
         """WITH scoped AS (

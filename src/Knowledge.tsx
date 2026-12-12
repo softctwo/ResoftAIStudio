@@ -28,6 +28,9 @@ type Entry = {
   rules: string
   ticket?: string
   task?: string
+  diagnosisId?: string
+  diagnosisVersion?: number
+  diagnosisCount?: number
   own: boolean
   version: number
   adopted: number
@@ -68,6 +71,9 @@ export function PublishForm({
           'version',
           'ticket',
           'task',
+          'diagnosisId',
+          'diagnosisVersion',
+          'diagnosisCount',
           'kind',
           'title',
           'context',
@@ -100,13 +106,19 @@ export function PublishForm({
           rows={rows}
           value={draft[key]}
           placeholder={placeholder}
-          onChange={(e) => set({ ...draft, [key]: e.target.value })}
+          onChange={(e) => {
+            set({ ...draft, [key]: e.target.value })
+            confirm(false)
+          }}
         />
       ) : (
         <input
           value={draft[key]}
           placeholder={placeholder}
-          onChange={(e) => set({ ...draft, [key]: e.target.value })}
+          onChange={(e) => {
+            set({ ...draft, [key]: e.target.value })
+            confirm(false)
+          }}
         />
       )}
     </label>
@@ -150,6 +162,13 @@ export function PublishForm({
         <ShieldCheck size={16} />
         在同一服务端的项目组之间共享下列内容。原任务和问题证据仅在来源项目内关联，请移除客户名称、真实字段样值和环境信息。
       </div>
+      {draft.diagnosisId && (
+        <div className="hint">
+          <ShieldCheck size={16} />
+          复盘 V{draft.diagnosisVersion} · 关联 {draft.diagnosisCount}{' '}
+          条问题。本稿仅使用通用指引生成，请补充可复用的脱敏步骤与复测依据。
+        </div>
+      )}
       <Propose
         state={state}
         draft={draft}
@@ -163,7 +182,7 @@ export function PublishForm({
         <label className="field">
           <b>条目类型</b>
           <select
-            disabled={!!draft.id}
+            disabled={!!draft.id || !!draft.diagnosisId}
             value={draft.kind}
             onChange={(e) =>
               set({

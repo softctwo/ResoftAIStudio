@@ -135,6 +135,64 @@ class TeamTests(unittest.TestCase):
         self.http("tasks?project=huadong", token=token)
         self.http("team", dict(project=self.p, op="grants", id=key, version=1, grants={}), self.admin, 400)
 
+    def test_diagnosis_separates_authors_and_cross_project_outputs(self):
+        _, writer = self.member("归因提报人", "reviewer", self.p)
+        _, peer = self.member("项目复核员", "reviewer", self.p)
+        _, read = self.member("项目查看人", "reader", self.p)
+        _, another = self.member("其他项目成员", "engineer", "huadong")
+        case = self.http(
+            "cases",
+            dict(
+                project=self.p,
+                title="重复键",
+                category="产品问题",
+                owner="内部负责人",
+                priority="高",
+                status="待处理",
+                evidence="私有内容",
+            ),
+            writer,
+        )
+
+        def call(op, token, status=200, **kw):
+            return self.http(
+                "diagnosis",
+                dict(project=self.p, op=op, actor="冒签", confirmed=True, comment="已核实") | kw,
+                token,
+                status,
+            )
+
+        data = dict(
+            title="内部汇总重复",
+            theme="重复与粒度",
+            layer="报送产品",
+            owner="甲",
+            reason="一对多",
+            impact="两张表",
+            solution="按版本匹配",
+            proof="回核业务键",
+            prevention="检查维度唯一性",
+        )
+        call("submit", read, 403, items=[case], data=data)
+        key = call("submit", writer, items=[case], data=data)["id"]
+        call("detail", another, 403, id=key)
+        call("approve", writer, 400, id=key, version=1)
+        call("withdraw", peer, 400, id=key, version=1)
+        call("approve", peer, id=key, version=1)
+        self.assertEqual(call("detail", read, id=key)["actor"], "项目复核员")
+        call("export", read, 403, id=key, version=2)
+        draft = call("proposal", writer, id=key, version=2, kind="产品需求")
+        inbox = self.http("collaboration", draft | dict(op="submit", project=self.p, confirmed=True), writer)
+        decision = dict(
+            project=self.p, op="resolve", decision="发布", id=inbox["id"], confirmed=True, comment="已审核"
+        )
+        self.http("collaboration", decision, writer, 400)
+        self.http("collaboration", decision, peer)
+        desk = self.http("collaboration", dict(project="huadong", op="products"), another)
+        self.assertEqual(desk["items"][0]["evidence"], 1)
+        for secret in ("内部负责人", "内部汇总重复", "私有内容", case["id"], key):
+            self.assertNotIn(secret, str(desk))
+
     def test_issue_import_and_bulk_team_boundaries(self):
         _, writer = self.member("台账负责人", "tester", self.p)
         _, reader = self.member("查阅人", "reader", self.p)

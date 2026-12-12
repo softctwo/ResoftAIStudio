@@ -1,7 +1,8 @@
 import { useAccess } from './Access'
-import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { lazy, Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   ArrowUpRight,
+  Workflow,
   Download,
   FileSpreadsheet,
   ListChecks,
@@ -27,9 +28,12 @@ import {
 import { api, formatTime, today, type State, type Ticket } from './domain'
 import { Overlay, Spinner } from './common'
 import { IssueActions, SourceHistory } from './IssueActions'
+import type { Publish } from './Knowledge'
+import { dx, shortId, type Suggestion } from './diagnosis'
 import type { Action, Filters } from './issues'
 import './cases.css'
 
+const DiagnosisDesk = lazy(() => import('./DiagnosisDesk'))
 const categories = ['数据问题', '产品问题', '口径问题', '实施问题']
 const statuses = ['待处理', '修复中', '待复测', '已关闭']
 const priorities = ['高', '中', '低']
@@ -46,8 +50,12 @@ const blankFilters: Filters = {
 }
 type ListResult = { items: Ticket[]; total: number; owners?: string[] }
 type CaseProps = {
+  focus?: string
   actor: string
   revision: number
+  model: boolean
+  publish: (p: Publish) => void
+  message: (s: string) => void
   changed: (s: string) => void
   customer: (ref: NonNullable<Ticket['customerRef']>) => void
   batch: (id: string) => void
@@ -96,12 +104,29 @@ export function CaseDesk(props: CaseProps) {
   return <Register key={props.state.project} {...props} />
 }
 
-function Register({ state, open, edit, share, reuse, batch, customer, actor, revision, changed }: CaseProps) {
+function Register({
+  focus,
+  state,
+  open,
+  edit,
+  share,
+  reuse,
+  batch,
+  customer,
+  actor,
+  revision,
+  changed,
+  model,
+  publish,
+  message,
+}: CaseProps) {
   const access = useAccess()
   const [filters, setFilters] = useState(blankFilters)
   const [panel, expand] = useState(false)
   const [picked, select] = useState<Ticket[]>([])
   const [action, showAction] = useState<Action>()
+  const [diagnosis, investigate] = useState<Ticket[] | undefined>(focus ? [] : undefined)
+  const [target, setTarget] = useState(focus)
   const writable = access.can('issue')
   const [page, setPage] = useState(1)
   const [reload, setReload] = useState(0)
@@ -154,6 +179,25 @@ function Register({ state, open, edit, share, reuse, batch, customer, actor, rev
     setFilters({ ...filters, ...update })
   }
 
+  if (diagnosis)
+    return (
+      <DiagnosisDesk
+        target={target}
+        project={state.project}
+        actor={actor}
+        revision={revision}
+        initial={diagnosis}
+        model={model}
+        back={() => {
+          investigate(undefined)
+          setTarget(undefined)
+          setReload((n) => n + 1)
+        }}
+        edit={edit}
+        publish={publish}
+        message={message}
+      />
+    )
   const metrics = [
     { label: '全部问题', count: stats.total, icon: ClipboardList },
     { label: '高优先级未关闭', count: stats.high, icon: Flag },
@@ -165,6 +209,10 @@ function Register({ state, open, edit, share, reuse, batch, customer, actor, rev
       <div className="cs-heading">
         <h2>问题台账</h2>
         <div className="ix-tools">
+          <button className="secondary" onClick={() => investigate(picked)}>
+            <Workflow size={15} />
+            归因复盘
+          </button>
           <button
             className="secondary"
             disabled={!data.total || !!error || loading || !access.can('internal')}
@@ -300,6 +348,9 @@ function Register({ state, open, edit, share, reuse, batch, customer, actor, rev
         {!!picked.length && (
           <div className="ix-selection">
             <strong>已选择 {picked.length} 条</strong>
+            <button className="link" disabled={loading} onClick={() => investigate(picked)}>
+              一同归因
+            </button>
             <button className="link" onClick={() => select([])}>
               取消选择
             </button>
@@ -485,6 +536,10 @@ function Register({ state, open, edit, share, reuse, batch, customer, actor, rev
                               </div>
                             </div>
                             <div className="cs-links">
+                              <button className="link" onClick={() => investigate([item])}>
+                                <Workflow size={15} />
+                                查看归因线索
+                              </button>
                               <button className="link" onClick={() => edit(item)}>
                                 <History size={14} />
                                 处理记录 ({item.history?.length || 0})
@@ -742,6 +797,7 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
             key={state.project + item.id}
             project={state.project}
             ticket={item.id}
+            version={item.version}
             title={item.title || ''}
             evidence={fields.evidence}
             note={fields.note}
@@ -841,6 +897,7 @@ function terms(text: string) {
 function CaseReferences({
   project,
   ticket,
+  version,
   title,
   evidence,
   note,
@@ -848,12 +905,27 @@ function CaseReferences({
 }: {
   project: string
   ticket: string
+  version?: number
   title: string
   evidence: string
   note: string
   append: (note: string) => void
 }) {
   const [items, setItems] = useState<Reference[]>()
+  const [privateMatches, matches] = useState<{ theme: string; matches: Suggestion[] }>()
+  const [matching, wait] = useState(false)
+  const access = useAccess()
+  async function localSuggestions() {
+    if (!version || matching) return
+    wait(true)
+    try {
+      matches(await dx(project, 'related', { id: ticket, version }))
+    } catch (e) {
+      setError((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
   const [error, setError] = useState('')
   const [retry, setRetry] = useState(0)
   const [query, setQuery] = useState('')
@@ -899,6 +971,42 @@ function CaseReferences({
   )
   return (
     <section className="cs-full cs-references">
+      {version && (
+        <button type="button" className="link" disabled={matching} onClick={localSuggestions}>
+          {matching ? <Spinner /> : <Workflow size={15} />}查找本项目已复核方案
+        </button>
+      )}
+      {privateMatches && (
+        <p>
+          {privateMatches.theme} · 找到 {privateMatches.matches.length} 项有效复盘
+        </p>
+      )}
+      {privateMatches?.matches.map((r) => {
+        const ref = '参考归因复盘 ' + shortId(r)
+        const candidate = [note, ref, r.solution, r.prevention].filter(Boolean).join('\n')
+        const included = note.includes(ref)
+        return (
+          <details key={r.id}>
+            <summary>
+              {r.title} · V{r.version}
+            </summary>
+            <p>{r.solution}</p>
+            <p>{r.prevention}</p>
+            <button
+              type="button"
+              disabled={!access.can('issue') || candidate.length > 2000 || included}
+              className="link"
+              onClick={() => append(candidate)}
+            >
+              {included
+                ? '已引用'
+                : candidate.length > 2000
+                  ? '超过说明长度，需精简后引用'
+                  : '引用项目处理方案'}
+            </button>
+          </details>
+        )
+      })}
       {related?.map((x) => (
         <article key={x.id}>
           <h4>

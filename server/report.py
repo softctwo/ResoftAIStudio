@@ -615,6 +615,48 @@ def _dictionary_block(records, start, end, blocks, sections, stats):
     )
 
 
+def _diagnosis_block(records, start, end, blocks, sections, stats):
+    def day(value):
+        return dt.datetime.fromtimestamp(value, CST).date()
+
+    last = {}
+    for r in records:
+        if day(r["created"]) <= end:
+            last[r["record"]] = r
+    rows = []
+    for r in sorted(last.values(), key=lambda x: x["created"], reverse=True):
+        stale = r["changed"] and day(r["changed"]) <= end
+        if not stale and r["stage"] == "已复核" and day(r["created"]) < start:
+            continue
+        rows.append(
+            [
+                r["record"][:8].upper(),
+                r["version"],
+                r["theme"],
+                r["layer"],
+                r["total"],
+                "待更新" if stale else r["stage"],
+            ]
+        )
+    if not rows:
+        return
+    stats.update(diagnoses=len(rows), diagnosesReviewed=sum(r[-1] == "已复核" for r in rows))
+    blocks.append(
+        (
+            "p",
+            "复盘只汇总排查方向和处置进度。来源问题变化后需重新复核，同一问题可参与不同复盘，关联数不可相加。",
+        )
+    )
+    _table_block(
+        blocks,
+        sections,
+        "问题归因与防复发",
+        ["编号", "版本", "信号", "根因环节", "关联问题", "复盘状态"],
+        rows,
+        [1600, 850, 2250, 2150, 1450, 1500],
+    )
+
+
 def _quality_block(records, start, end, blocks, sections, stats):
     latest = {}
     runs = 0
@@ -938,6 +980,7 @@ def run(kind, payload, context):
         ]
     )
     _case_block(cases, stats, cutoff, blocks, sections)
+    _diagnosis_block(context.get("diagnoses", []), start, end, blocks, sections, stats)
     _product_block(context.get("products", []), start, end, blocks, sections, stats)
     if not cases and "cases" in context:
         blocks.append(("meta", "本期未检索到关联台账事项。任务提示仍需分别复核。"))
