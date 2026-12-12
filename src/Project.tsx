@@ -77,6 +77,10 @@ export function Overview({
           {state.project === 'huadong' && <span>演练项目</span>}
         </div>
         <div className="rp-buttons">
+          <button className="secondary" onClick={() => goto('交付批次')}>
+            <GitCompareArrows size={16} />
+            交付批次{state.batchStats?.total ? ' · ' + state.batchStats.total : ''}
+          </button>
           <button className="secondary" onClick={() => choose('weekly')}>
             <FileStack size={16} />
             生成周报
@@ -303,6 +307,11 @@ export function ModuleDesk({
       <div className="rp-title">
         <h1>{page}</h1>
         <div className="rp-buttons">
+          {['数据测试', '数据比对', '合规校验', '项目交付'].includes(page) && (
+            <button className="secondary" onClick={() => goto('交付批次')}>
+              <GitCompareArrows size={16} /> 交付批次
+            </button>
+          )}
           {pair && (
             <button className="secondary" onClick={() => flow(...pair)}>
               <Workflow size={16} />

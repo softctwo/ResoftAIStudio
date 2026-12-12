@@ -79,7 +79,7 @@ def plan(body):
 
 class Workbench:
     def __init__(self, directory):
-        from . import knowledge, catalog, operations
+        from . import batches, knowledge, catalog, operations
 
         self.root = Path(directory).resolve()
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -108,6 +108,7 @@ class Workbench:
             )
             db.executescript(knowledge.SCHEMA)
             db.executescript(catalog.SCHEMA)
+            batches.init(db)
             catalog.backfill(db)
             operations.backfill(db)
             seed = db.execute(
@@ -291,10 +292,12 @@ class Workbench:
                     preview_id=preview_id,
                 )
                 if kind in ("weekly", "delivery"):
+                    from .batches import report_rows
                     from .operations import cases
 
                     ctx["tasks"] = self.tasks(project)
                     ctx["cases"] = cases(self, project)
+                    ctx["batches"] = report_rows(self, project)
                 inherited = generated and kind in ("test", "compliance")
                 if inherited:
                     payload["data"] = generated

@@ -69,6 +69,7 @@ export type State = {
   projects: { id: string; name: string }[]
   tasks: Task[]
   cases: Ticket[]
+  batchStats: { total: number; running: number; signed: number }
   caseStats: { total: number; closed: number; high: number; product: number }
   templates: Record<Kind, Field[]>
   model: { available: boolean; model: string; reason: string }
@@ -150,6 +151,7 @@ export const inputTypes = '.txt,.csv,.md,.xlsx,.docx'
 
 export type Ticket = {
   id: string
+  batchRun?: { id: string; revision: number }
   category: string
   title: string
   status: string

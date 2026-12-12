@@ -1,13 +1,18 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.2 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
+RegPilot 0.3 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
 
-[实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
+[交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
 
 ![RegPilot 项目总览](docs/overview.png)
 
 ## 本版工作流
 
+在「交付批次」运行合成演练。从初检的 23 项差异下钻到两侧原始行，复测时保留同一口径，验证整改和复发，批量登记复测结论并签收。可下载分开的客户摘要和内部底稿。
+
+![交付批次与复测证据](docs/batch.png)
+
+- **交付批次**　CSV / TSV / TXT 支持每侧最多 100 万条、128 MiB。支持异名表头、不同金额单位、组合键、按组汇总及附加质量规则，详情见[交付手册](docs/batch-delivery.md)。
 - **项目资产**　从发文追到字段影响、元数据、取数口径和映射版本。原始任务输入与成果可以反查和复用。
 - **ETL 开发**　标准工作簿采用八个页签，支持批量访谈 CSV、多取数场景、字段配置、SQL 预览、隔离造数和逐字段验证。
 - **数据验证**　按规则定位到异常记录。报表可配置不同的维度名、金额单位和容差。支持明细归因、合规及跨制度核对。
@@ -63,6 +68,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 | --- | --- |
 | GET /api/health、GET /api/state?project=huadong | 探测服务，读取项目、任务、模型状态和输入模板 |
 | POST /api/projects、POST /api/convert | 新建项目，将 Office 材料转为文本 |
+| POST /api/batches/upload、POST /api/batches、POST /api/batches/export | 项目材料、批次执行与查询、复测、复核及分级交付包 |
 | POST /api/plan、POST /api/run | 提议执行计划，提交已检查的智能体和参数 |
 | GET /api/tasks?project=huadong、GET /api/task?project=huadong&id=任务ID | 读取项目任务列表、单项输入和输出证据 |
 | POST /api/review、POST /api/confirm | 记录业务复核，或单独提交 SSH 发布确认 |
@@ -90,6 +96,8 @@ npm run server
 
 ```sh
 npm test
+npm run test:batch
+npm run test:volume
 npm run desktop:smoke
 npm run desktop:restart
 npm run desktop:pack

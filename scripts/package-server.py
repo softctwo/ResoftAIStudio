@@ -43,6 +43,8 @@ with TemporaryDirectory(dir=release) as temp:
             "README.md",
             "desktop/README.md",
             "scripts/fetch-model.py",
+            "scripts/verify-delivery.py",
+            "scripts/bench-batch.py",
         ):
             for path in sorted(root.glob(pattern)):
                 if path.is_symlink() or not path.is_file():

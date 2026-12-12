@@ -30,6 +30,7 @@ const pageSize = 25
 const blankFilters = { q: '', status: '', category: '', task: '' }
 type ListResult = { items: Ticket[]; total: number }
 type CaseProps = {
+  batch: (id: string) => void
   state: State
   open: (taskId: string) => void
   edit: (item: Partial<Ticket>) => void
@@ -75,7 +76,7 @@ export function CaseDesk(props: CaseProps) {
   return <Register key={props.state.project} {...props} />
 }
 
-function Register({ state, open, edit, share, reuse }: CaseProps) {
+function Register({ state, open, edit, share, reuse, batch }: CaseProps) {
   const [filters, setFilters] = useState(blankFilters)
   const [page, setPage] = useState(1)
   const [reload, setReload] = useState(0)
@@ -250,6 +251,11 @@ function Register({ state, open, edit, share, reuse }: CaseProps) {
                             >
                               <Link2 size={12} />
                               <span>{taskNames.get(item.task) || item.task}</span>
+                            </button>
+                          ) : item.batchRun ? (
+                            <button className="cs-source" onClick={() => batch(item.batchRun!.id)}>
+                              <Link2 size={12} />
+                              <span>交付批次 · V{item.batchRun.revision}</span>
                             </button>
                           ) : (
                             <span className="cs-source">手工登记 · {formatTime(item.created)}</span>

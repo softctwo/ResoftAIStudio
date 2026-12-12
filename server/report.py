@@ -458,6 +458,58 @@ def _next_steps(reviews, cases):
     return actions
 
 
+def _batch_block(records, start, end, blocks, sections, stats):
+    def day(timestamp):
+        return dt.datetime.fromtimestamp(timestamp, CST).date()
+
+    latest = {}
+    versions = 0
+    for b in sorted(records, key=lambda r: r["revision"], reverse=True):
+        tested = start <= day(b["completed"]) <= end
+        signed = b["signed"] and start <= day(b["signed"]) <= end
+        if tested:
+            versions += 1
+        if tested or signed:
+            latest.setdefault(b["family"], b)
+    if not latest:
+        return
+    signed = sum(bool(r["signed"] and day(r["signed"]) <= end) for r in latest.values())
+    stats.update(batchCount=len(latest), batchVersions=versions, batchSigned=signed)
+    blocks.append(
+        (
+            "p",
+            f"交付批次 {len(latest)} 个，本期完成 {versions} 次核对，期末已有 {signed} 个批次签收。每批仅列本期完成核对或签收的最新版本。",
+        )
+    )
+    rows = []
+    for b in sorted(latest.values(), key=lambda r: r["completed"], reverse=True):
+        decision = b["decision"] if b["signed"] and day(b["signed"]) <= end else "待复核"
+        rows.append(
+            [
+                ("演练 · " if b["demo"] else "")
+                + _text(b["name"])
+                + f" · V{b['revision']} · {b['family'][:8].upper()}",
+                b["date"],
+                b["total"],
+                b["diff"],
+                b["groups"],
+                f"{b['cleared'] or 0} / {b['added'] or 0} / {b['recurring'] or 0}",
+                decision,
+            ]
+        )
+    _table_block(
+        blocks,
+        sections,
+        "交付批次进度",
+        ["批次与版本", "报送日", "核对项", "差异", "异常组", "消除 / 新增 / 复发", "复核"],
+        rows,
+        [2550, 1300, 950, 850, 900, 1800, 1350],
+    )
+    blocks.append(
+        ("meta", "消除指相较上次复测未再检出的差异，移除记录单列复核。分组与明细可能重叠，不能直接加总。")
+    )
+
+
 def run(kind, payload, context):
     if kind not in TITLES:
         raise ValueError("未知文档类型")
@@ -595,8 +647,9 @@ def run(kind, payload, context):
                 ),
             )
         )
-    else:
+    elif not context.get("batches"):
         blocks.append(("p", "暂无可列示的成果文件。"))
+    _batch_block(context.get("batches", []), start, end, blocks, sections, stats)
     blocks.extend(
         [
             ("section", "三、风险与跟进建议"),

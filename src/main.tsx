@@ -4,6 +4,7 @@ import { Overview, ModuleDesk } from './Project'
 import { CaseDesk, CaseForm } from './Cases'
 import { PublishForm, Library, type Publish } from './Knowledge'
 import { Assets } from './Assets'
+import { Batches } from './Batches'
 import type { Ticket, Values, Job } from './domain'
 import { CircleAlert, LibraryBig, ListTodo } from 'lucide-react'
 import { createRoot } from 'react-dom/client'
@@ -23,6 +24,7 @@ import {
   FlaskConical,
   Folder,
   FolderClosed,
+  GitCompareArrows,
   House,
   Layers3,
   Menu,
@@ -84,7 +86,7 @@ const pages = [
   '公司知识库',
   '产品需求池',
 ]
-navIcons.push(CircleAlert, LibraryBig, ListTodo)
+navIcons.push(CircleAlert, LibraryBig, ListTodo, GitCompareArrows)
 const includes = (q: string, ...fields: string[]) =>
   fields.join(' ').toLowerCase().includes(q.trim().toLowerCase())
 function App() {
@@ -94,6 +96,8 @@ function App() {
   const [libraryRevision, bump] = useState(0)
   const [mappingMounted, mount] = useState(false)
   const [dirty, setDirty] = useState(false)
+  const [batchRequest, sendBatch] = useState<{ id?: string; files?: File[] }>()
+  const [caseRefresh, updatedIssue] = useState(0)
   const [request, sendMapping] = useState<{ files?: File[]; version?: number }>()
   const [page, setPage] = useState('工作台')
   const [collapsed, setCollapsed] = useState(false)
@@ -123,7 +127,7 @@ function App() {
   const planRequest = useRef(0)
   const project = state?.project || localStorage.getItem('project') || 'huadong'
   const model = !!(modelOn && state?.model.available)
-  const running = state?.tasks.some((t) => t.status === 'running')
+  const running = state?.tasks.some((t) => t.status === 'running') || !!state?.batchStats?.running
   function message(s: string) {
     setNotice(s)
     window.clearTimeout(msgTimer.current)
@@ -173,7 +177,7 @@ function App() {
   async function refresh() {
     const [tasks, issueState] = await Promise.all([
       api<Task[]>('tasks?project=' + encodeURIComponent(project)),
-      api<Pick<State, 'cases' | 'caseStats'>>('cases?project=' + encodeURIComponent(project)),
+      api<Pick<State, 'cases' | 'caseStats' | 'batchStats'>>('cases?project=' + encodeURIComponent(project)),
     ])
     setState((s) => (s && s.project === project ? { ...s, tasks, ...issueState } : s))
   }
@@ -222,6 +226,7 @@ function App() {
     setDirty(false)
     mount(false)
     sendMapping(undefined)
+    sendBatch(undefined)
     resetPrompt()
     setDraft(undefined)
     setProjectName('')
@@ -464,7 +469,10 @@ function App() {
           <span>新建任务</span>
         </button>
         <nav>
-          {pages.slice(0, 3).map(nav)}
+          {nav('工作台', 0)}
+          {nav('交付批次', 13)}
+          {nav('任务中心', 1)}
+          {nav('项目资产', 2)}
           {nav('问题台账', 10)}
           <div className="nav-divider">
             <span>实施空间</span>
@@ -640,6 +648,18 @@ function App() {
                               goto('ETL 开发')
                               return
                             }
+                            if (
+                              added.length > 0 &&
+                              added.length <= 2 &&
+                              added.every((f) => /\.(xlsx|csv|tsv|txt)$/i.test(f.name)) &&
+                              (added.some((f) => f.size > (/\.xlsx$/i.test(f.name) ? 2097152 : 600000)) ||
+                                (added.length === 2 && /交付批次|复测|历史报送核对/.test(prompt)))
+                            ) {
+                              e.target.value = ''
+                              sendBatch({ files: added })
+                              goto('交付批次')
+                              return
+                            }
                             e.target.value = ''
                             if (added.length + files.length > 4) return message('最多可添加 4 份材料')
                             const turn = planRequest.current
@@ -674,6 +694,18 @@ function App() {
                 </div>
               </section>
             </Overview>
+          ) : page === '交付批次' ? (
+            <Batches
+              project={project}
+              actor={name}
+              message={message}
+              edit={edit}
+              refresh={refresh}
+              model={model}
+              request={batchRequest}
+              consumed={() => sendBatch(undefined)}
+              caseRefresh={caseRefresh}
+            />
           ) : page === 'ETL 开发' ? null : page === '项目资产' ? (
             <Assets
               state={state}
@@ -687,6 +719,10 @@ function App() {
             />
           ) : page === '问题台账' ? (
             <CaseDesk
+              batch={(id) => {
+                sendBatch({ id })
+                goto('交付批次')
+              }}
               state={state}
               open={open}
               edit={edit}
@@ -746,6 +782,7 @@ function App() {
           saved={() => {
             close()
             void refresh()
+            updatedIssue((n) => n + 1)
             message('问题已保存')
           }}
         />

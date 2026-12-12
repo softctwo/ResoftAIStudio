@@ -1,0 +1,282 @@
+"""Project-scoped, immutable reconciliation inputs. Never accept paths from the client."""
+
+from __future__ import annotations
+
+import base64
+import codecs
+import csv
+import hashlib
+import io
+import json
+import os
+import re
+import tempfile
+import time
+from contextlib import contextmanager
+from itertools import islice
+from uuid import uuid4
+
+from . import mapping_excel
+from .operations import _require_project
+from .workbench import checked
+
+MIB = 1024 * 1024
+MAX_INPUT = 128 * MIB
+MAX_RECORDS = 1_000_000
+DELIMITERS = (",", "\t", "|", ";")
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS materials (
+ id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
+ name TEXT NOT NULL, sha TEXT NOT NULL, size INTEGER NOT NULL, created INTEGER NOT NULL,
+ meta TEXT NOT NULL, UNIQUE(project,name,sha)
+);
+CREATE INDEX IF NOT EXISTS materials_project ON materials(project,created);
+CREATE TABLE IF NOT EXISTS material_uses (
+ material TEXT NOT NULL REFERENCES materials(id) ON DELETE RESTRICT,
+ run TEXT NOT NULL, role TEXT NOT NULL, PRIMARY KEY(run, role)
+);
+CREATE INDEX IF NOT EXISTS material_uses_ref ON material_uses(material);
+"""
+_BAD = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
+
+
+def row_info(row):
+    return {k: row[k] for k in ("id", "name", "size", "created", "sha")} | json.loads(row["meta"])
+
+
+def get(db, project, key):
+    row = db.execute(
+        "SELECT * FROM materials WHERE project=? AND id=?", (project, checked(key, 40))
+    ).fetchone()
+    if not row:
+        raise ValueError("当前项目中找不到该材料，请重新选择文件")
+    return row_info(row)
+
+
+def list_files(service, project):
+    with service.db() as db:
+        _require_project(db, project)
+        rows = db.execute(
+            """SELECT m.*, (SELECT count(*) FROM material_uses WHERE material=m.id) AS uses
+               FROM materials m WHERE project=? ORDER BY created DESC,rowid DESC""",
+            (project,),
+        )
+        return [row_info(r) | dict(uses=r["uses"]) for r in rows]
+
+
+def drop(service, project, key):
+    with service.db() as db:
+        db.execute("BEGIN IMMEDIATE")
+        doc = get(db, project, key)
+        if db.execute("SELECT 1 FROM material_uses WHERE material=?", (key,)).fetchone():
+            raise ValueError("材料已用于核对，请保留原始证据")
+        db.execute("DELETE FROM materials WHERE id=?", (key,))
+        if not db.execute(
+            "SELECT 1 FROM materials WHERE project=? AND sha=?", (project, doc["sha"])
+        ).fetchone():
+            _path(service, project, doc).unlink(missing_ok=True)
+    return dict(ok=True)
+
+
+def _path(service, project, doc):
+    return service.root / project / "inputs" / doc["sha"]
+
+
+def _excel(path):
+    book = mapping_excel.read_workbook("material.xlsx", base64.b64encode(path.read_bytes()).decode())
+    if mapping_excel._WARNING_FORMULAS in book["warnings"]:
+        raise ValueError("工作簿含公式。请复制为值后再上传，以免使用过期计算结果")
+    return book
+
+
+def _detect(path, name):
+    if name.lower().endswith(".xlsx"):
+        book = _excel(path)
+        sheets = [
+            dict(name=s["name"], header=s.get("headerRow", 1), rows=len(s["rows"]))
+            for s in book["sheets"]
+            if not s.get("hidden") and s["rows"]
+        ]
+        if not sheets:
+            raise ValueError("请选择有可见数据的工作簿")
+        return dict(format="xlsx", sheets=sheets, warnings=book["warnings"], encoding="", delimiter="")
+    with path.open("rb") as stream:
+        first = stream.read(4)
+        encoding = "utf-16" if first.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)) else "utf-8-sig"
+        if not encoding.startswith("utf-16") and (
+            first.startswith((b"PK\x03\x04", b"\xd0\xcf\x11\xe0")) or b"\x00" in first
+        ):
+            raise ValueError("请使用真实的 CSV、TSV 或 XLSX 文件")
+        stream.seek(0)
+        for choice in dict.fromkeys([encoding, "gb18030"]):
+            try:
+                decoder = codecs.getincrementaldecoder(choice)()
+                while part := stream.read(MIB):
+                    if _BAD.search(decoder.decode(part)):
+                        raise ValueError("文本表格包含控制字符，请检查文件格式")
+                decoder.decode(b"", final=True)
+                encoding = choice
+                break
+            except UnicodeError:
+                stream.seek(0)
+        else:
+            raise ValueError("无法识别文本编码，请使用 UTF-8 或 GB18030")
+    with path.open("r", encoding=encoding, newline="") as source:
+        sample = source.read(16384).strip()
+    if not sample:
+        raise ValueError("表格内容为空")
+    if name.lower().endswith(".tsv"):
+        sep = "\t"
+    else:
+        try:
+            sep = csv.Sniffer().sniff(sample, delimiters="".join(DELIMITERS)).delimiter
+        except csv.Error:
+            sep = max(DELIMITERS, key=lambda x: sum(x in line for line in sample.splitlines()[:12]))
+    return dict(format="csv", encoding=encoding, delimiter=sep, warnings=[], sheets=[])
+
+
+def store(service, project, name, size, stream):
+    project = checked(project, 50)
+    name = checked(name, 180)
+    if not re.fullmatch(r"[^\x00-\x1f/\\]+\.(?:csv|tsv|txt|xlsx)", name, re.I):
+        raise ValueError("支持 CSV、TSV、TXT 和 XLSX，文件名不可包含路径")
+    max_size = 16 * MIB if name.lower().endswith(".xlsx") else MAX_INPUT
+    if not 0 < size <= max_size:
+        raise ValueError(f"请选择非空文件，当前格式单份上限为 {max_size // MIB} MB")
+    with service.db() as db:
+        _require_project(db, checked(project, 50))
+    folder = service.root / project / "inputs"
+    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+    digest, remaining = hashlib.sha256(), size
+    fd, tmp = tempfile.mkstemp(dir=folder, prefix=".receiving-")
+    from pathlib import Path
+
+    path = Path(tmp)
+    try:
+        with os.fdopen(fd, "wb") as output:
+            while remaining:
+                chunk = stream.read(min(MIB, remaining))
+                if not chunk:
+                    raise ValueError("文件传输不完整，请重新选择")
+                digest.update(chunk)
+                output.write(chunk)
+                remaining -= len(chunk)
+            output.flush()
+            os.fsync(output.fileno())
+        sha = digest.hexdigest()
+        meta = _detect(path, name)
+        with service.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            key = uuid4().hex
+            db.execute(
+                "INSERT OR IGNORE INTO materials VALUES(?,?,?,?,?,?,?)",
+                (key, project, name, sha, size, int(time.time()), json.dumps(meta, ensure_ascii=False)),
+            )
+            saved = db.execute(
+                "SELECT * FROM materials WHERE project=? AND sha=? AND name=?", (project, sha, name)
+            ).fetchone()
+            # Identical content is safe to re-upload, including after a local file was lost.
+            os.replace(path, folder / sha)
+            return row_info(saved)
+    finally:
+        path.unlink(missing_ok=True)
+
+
+def select(doc, item):
+    if not isinstance(item, dict):
+        raise ValueError("请指定材料和表头")
+    header = item.get("header", 1)
+    if type(header) is not int or not 1 <= header <= 100:
+        raise ValueError("表头行范围为 1 至 100")
+    sheet = checked(item.get("sheet", ""), 64)
+    delimiter = item.get("delimiter", doc["delimiter"])
+    if doc["format"] == "xlsx":
+        if sheet not in [s["name"] for s in doc["sheets"]]:
+            raise ValueError("请重新选择可见的 Excel 工作表")
+        delimiter = ""
+    elif delimiter not in DELIMITERS or sheet:
+        raise ValueError("文本表格的分隔符或工作表参数有误")
+    return dict(id=doc["id"], header=header, sheet=sheet, delimiter=delimiter)
+
+
+def verify(service, project, doc):
+    path = _path(service, project, doc)
+    if path.is_file() and path.stat().st_size == doc["size"]:
+        with path.open("rb") as f:
+            digest = hashlib.sha256()
+            while chunk := f.read(MIB):
+                digest.update(chunk)
+            if digest.hexdigest() == doc["sha"]:
+                return path
+    raise ValueError("材料缺失或校验值已变化，请重新上传相同文件")
+
+
+def _csv_records(f, delimiter):
+    reader = csv.reader(f, delimiter=delimiter, strict=True)
+    try:
+        while True:
+            first = reader.line_num + 1
+            values = next(reader, None)
+            if values is None:
+                return
+            yield first, values
+    except csv.Error:
+        raise ValueError(f"第 {reader.line_num} 行引号格式错误或单元格过长") from None
+
+
+def _normalize(headers, items, excel):
+    count = 0
+    for line, values in items:
+        if not any(v.strip() for v in values):
+            continue
+        count += 1
+        if count > MAX_RECORDS:
+            raise ValueError("单表上限为 100 万条，请按机构或日期拆分后分别核对")
+        if excel and len(values) > len(headers) and not any(values[len(headers) :]):
+            values = values[: len(headers)]
+        if len(values) != len(headers):
+            raise ValueError(f"第 {line} 行有 {len(values)} 列，表头有 {len(headers)} 列。请核对分隔符和空列")
+        if any(len(v) > 32767 for v in values):
+            raise ValueError(f"第 {line} 行单元格超过 32767 字，请缩短或移除无关字段")
+        yield line, values
+    if not count:
+        raise ValueError("表头之后没有有效数据，不能作为核对依据")
+
+
+@contextmanager
+def table(service, project, doc, selection):
+    spec = select(doc, selection)
+    path = verify(service, project, doc)
+    excel = doc["format"] == "xlsx"
+    with path.open("rb") as handle:
+        if excel:
+            rows = next(s for s in _excel(path)["sheets"] if s["name"] == spec["sheet"])["rows"]
+            iterator = enumerate(rows, 1)
+        else:
+            reader = io.TextIOWrapper(handle, encoding=doc["encoding"], newline="")
+            iterator = _csv_records(reader, spec["delimiter"])
+        row = next(islice(iterator, spec["header"] - 1, None), None)
+        if not row:
+            raise ValueError("指定的表头行不存在")
+        headers = [v.strip() for v in row[1]]
+        if excel:
+            while headers and not headers[-1]:
+                headers.pop()
+        if not 2 <= len(headers) <= 512 or any(
+            not h or len(h) > 128 or "\n" in h or "\r" in h for h in headers
+        ):
+            raise ValueError("请指定含 2 至 512 个非空列名的表头行，单列名不超过 128 字")
+        if len({v.casefold() for v in headers}) != len(headers):
+            raise ValueError("表头包含重名列，请调整列名后重试")
+        yield headers, _normalize(headers, iterator, excel)
+
+
+def preview(service, project, selection):
+    if not isinstance(selection, dict):
+        raise ValueError("请指定材料")
+    with service.db() as db:
+        doc = get(db, project, selection.get("id"))
+    spec = select(doc, selection)
+    with table(service, project, doc, spec) as (headers, data):
+        cells = [dict(line=i, values=[v[:120] for v in values]) for i, values in islice(data, 5)]
+    return dict(headers=headers, rows=cells, source=spec)

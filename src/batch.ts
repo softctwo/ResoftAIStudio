@@ -1,0 +1,356 @@
+import { api, type Ticket, today } from './domain'
+
+export type Side = 'left' | 'right'
+export const sides: Side[] = ['left', 'right']
+export type Pair = Record<Side, string>
+export type Source = { id: string; sheet: string; delimiter: string; header: number }
+export type Material = {
+  id: string
+  name: string
+  sha: string
+  format: 'csv' | 'xlsx'
+  encoding: string
+  delimiter: string
+  size: number
+  created: number
+  warnings: string[]
+  sheets: { name: string; header: number; rows: number }[]
+  uses?: number
+}
+export type Sample = { headers: string[]; rows: { line: number; values: string[] }[]; source: Source }
+export type Rule = {
+  id: string
+  field: string
+  check: string
+  arg: string
+  message: string
+  reference: string
+  severity: string
+}
+export type Config = Record<Side, Source> & {
+  name: string
+  date: string
+  mode: 'detail' | 'total'
+  scheme: string
+  value: Pair
+  units: Pair
+  dates: Pair
+  keys: Pair[]
+  groups: Pair[]
+  fields: Pair[]
+  rules: Rule[]
+  tolerance: string
+  groupTolerance: string
+}
+export type Count = Record<string, number>
+export type BatchHead = {
+  id: string
+  family: string
+  parent: string
+  revision: number
+  actor: string
+  created: number
+  completed: number
+  state: string
+  step: string
+  processed: number
+  name: string
+  scheme: string
+  mode: string
+  date: string
+  reviewed: string
+  diff: number | null
+  total: number | null
+  demo: number
+}
+export type Summary = {
+  profiles: Record<Side, { rows: number; missing: number; invalid: number; columns: number }>
+  reasons: Count
+  groups: Count
+  changes: Count
+  ruleCounts: Count
+  total: number
+  matched: number
+  diff: number
+  groupCount: number
+  groupDiff: number
+  failures: number
+}
+export type Link = { ticket: Ticket; reason: string; count: number }
+export type Batch = BatchHead & {
+  config: Config
+  docs: Record<Side, Material>
+  sha: string
+  summary: Summary
+  review: { decision?: string; actor?: string; created?: number; note?: string; exception?: string }
+  checks: { label: string; status: 'ok' | 'explain' | 'block'; note: string }[]
+  links: Link[]
+  events: { created: number; actor: string; action: string; note: string }[]
+}
+export type ResultRow = {
+  k: string
+  key: string[]
+  group: string[]
+  reason: string
+  flag: number
+  lc: number
+  rc: number
+  lv: string | null
+  rv: string | null
+  delta: string | null
+  ll: number | null
+  rl: number | null
+  tags: string[]
+  change: string
+  prior: string
+  failures: number
+  rule?: string
+  actual?: string
+  expected?: string
+  line?: number
+}
+export type RawLine = {
+  line: number
+  key: string[]
+  group: string[]
+  raw: string
+  amount: string | null
+  fields: string[]
+}
+export type Evidence = {
+  record: ResultRow
+  sources: Record<Side, RawLine[]>
+  checks: { line: number; rule: string; actual: string; expected: string }[]
+  suggestion: string
+  prior: ResultRow | null
+}
+export type BatchesProps = {
+  project: string
+  actor: string
+  message: (s: string) => void
+  edit: (i: Ticket) => void
+  refresh: () => Promise<void>
+  model: boolean
+}
+export const batchApi = <T>(project: string, op: string, body: object = {}) =>
+  api<T>('batches', { ...body, op, project })
+export const sizes = (bytes: number) =>
+  bytes < 1024
+    ? bytes + ' B'
+    : bytes < 1024 * 1024
+      ? (bytes / 1024).toFixed(1) + ' KB'
+      : (bytes / 1024 / 1024).toFixed(1) + ' MB'
+export const count = (v: number | undefined) => v?.toLocaleString('zh-CN') || '0'
+export const amount = (value: string | null) => {
+  if (value === null || value === undefined) return '—'
+  const [integer, fraction = ''] = value.split('.')
+  return integer.replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '.' + fraction.padEnd(2, '0')
+}
+export const keyLabel = (values: string[]) =>
+  values.length ? values.map((v) => v || '∅').join(' / ') : '全部记录'
+export const label = (side: Side) => (side === 'left' ? '本次' : '基准')
+export const running = (r: BatchHead) => ['running', 'queued', 'stopping'].includes(r.state)
+export const statusText = (r: BatchHead) =>
+  r.reviewed ||
+  (
+    {
+      running: '核对中',
+      queued: '排队中',
+      stopping: '停止中',
+      failed: '执行失败',
+      cancelled: '已停止',
+      ready: '待复核',
+    } as Record<string, string>
+  )[r.state]
+export const blankSource = (): Source => ({ id: '', header: 1, sheet: '', delimiter: ',' })
+export const blankPair = (v = ''): Pair => ({ left: v, right: v })
+export const blankConfig = (): Config => ({
+  name: '',
+  date: today(),
+  mode: 'detail',
+  scheme: '历史报送',
+  left: blankSource(),
+  right: blankSource(),
+  dates: blankPair(),
+  value: blankPair(),
+  keys: [blankPair()],
+  groups: [],
+  fields: [],
+  rules: [],
+  units: blankPair('元'),
+  tolerance: '0',
+  groupTolerance: '0',
+})
+export const sourceFor = (file: Material): Source => ({
+  id: file.id,
+  header: file.sheets[0]?.header || 1,
+  sheet: file.sheets[0]?.name || '',
+  delimiter: file.delimiter,
+})
+export const versions = (run: Batch) =>
+  Object.fromEntries(run.links.map((x) => [x.ticket.id, x.ticket.version]))
+export const uploadFile = async (
+  project: string,
+  file: File,
+  progress: (n: number) => void,
+): Promise<Material> => {
+  const excel = /\.xlsx$/i.test(file.name)
+  if (!/\.(csv|tsv|txt|xlsx)$/i.test(file.name)) throw Error('请选择 CSV、TSV、TXT 或 XLSX 表格')
+  if (!file.size || file.size > (excel ? 16 : 128) * 1024 * 1024)
+    throw Error('请选择非空文件。Excel 上限 16 MB，文本上限 128 MB')
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('POST', '/api/batches/upload?' + new URLSearchParams({ project, name: file.name }))
+    xhr.setRequestHeader('Content-Type', 'application/octet-stream')
+    xhr.responseType = 'json'
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) progress(Math.round((e.loaded * 100) / e.total))
+    }
+    xhr.onerror = () => reject(Error('上传中断，请检查沙箱连接后重新选择文件'))
+    xhr.onload = () =>
+      xhr.status === 200 && xhr.response?.id
+        ? resolve(xhr.response)
+        : reject(Error(xhr.response?.error || '材料未上传，请检查格式与大小'))
+    xhr.send(file)
+  })
+}
+const aliases = {
+  id: [
+    '业务编号',
+    '业务主键',
+    '记录号',
+    '流水号',
+    '明细编号',
+    '合同编号',
+    '账号',
+    '账户号',
+    '借据号',
+    '贷款账号',
+    '账号编号',
+    'id',
+    'recordid',
+    'accountid',
+    'acctno',
+    'accountno',
+    'loanno',
+    'loanid',
+    'contractid',
+    'htbh',
+    'zh',
+  ],
+  amount: [
+    '余额',
+    '报送余额',
+    '历史余额',
+    '金额',
+    '报送金额',
+    '发生额',
+    '贷款余额',
+    '账面余额',
+    '期末余额',
+    '数值',
+    '本次值',
+    '基准值',
+    '金额元',
+    'amount',
+    'amt',
+    'balance',
+    'bal',
+    'value',
+    'endbalance',
+    'ye',
+    'je',
+  ],
+  org: [
+    '机构号',
+    '报送机构',
+    '机构代码',
+    '机构编码',
+    '机构',
+    '机构编号',
+    '机构码',
+    'org',
+    'orgid',
+    'orgno',
+    'orgcode',
+    'branchid',
+    'branch',
+    'brno',
+    'jgdm',
+    'jgh',
+  ],
+  item: [
+    '科目',
+    '科目号',
+    '科目编号',
+    '科目代码',
+    '科目码',
+    '科目编码',
+    '指标',
+    '指标编号',
+    '项目编码',
+    'item',
+    'subject',
+    'subjectcode',
+    'itemcode',
+    'subjectid',
+    'kmh',
+    'code',
+    'kmbh',
+    'indicator',
+  ],
+  ccy: [
+    '币种',
+    '币种代码',
+    '币种编码',
+    '货币代码',
+    '货币种类',
+    'ccy',
+    'currency',
+    'currencycode',
+    'currencytype',
+    'ccycode',
+    'ccycd',
+    'bz',
+  ],
+  date: [
+    '报送日期',
+    '数据日期',
+    '报表日期',
+    '业务日期',
+    '统计日期',
+    'reportdate',
+    'reportingdate',
+    'datadate',
+    'statdate',
+    'rptdate',
+    'asofdate',
+    'sjrq',
+  ],
+}
+const norm = (v: string) => v.replace(/[_\s()（）/.\-]/g, '').toLowerCase()
+function match(headers: string[], list: string[]) {
+  for (const a of list) {
+    const x = headers.find((h) => norm(h) === a)
+    if (x) return x
+  }
+  return ''
+}
+export function infer(left: Sample, right: Sample, mode: Config['mode']) {
+  const field = (v: keyof typeof aliases) => ({
+    left: match(left.headers, aliases[v]),
+    right: match(right.headers, aliases[v]),
+  })
+  const paired = (p: Pair) => p.left && p.right
+  const dates = field('date')
+  const value = field('amount')
+  const groups = [field('org'), field('item'), field('ccy')].filter(paired)
+  const id = field('id')
+  const keys =
+    mode === 'total' ? [] : paired(id) ? [id] : groups.length ? groups.map((p) => ({ ...p })) : [blankPair()]
+  const date = left.rows[0]?.values[left.headers.indexOf(dates.left)]
+    ?.trim()
+    .match(/^(\d{4})[-/]?(\d{2})[-/]?(\d{2})(?: 00:00:00)?$/)
+  return { dates, value, groups, keys, fields: [], ...(date ? { date: date.slice(1).join('-') } : {}) }
+}
+export const sameCol = (value: string, cols: string[]) => cols.find((v) => norm(v) === norm(value)) || ''

@@ -6,6 +6,7 @@ import hmac
 import json
 import mimetypes
 import os
+import shutil
 import signal
 import subprocess
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -19,6 +20,19 @@ MAX_BODY = 6_000_000
 
 class Handler(BaseHTTPRequestHandler):
     def send(self, body, code=200, mime="application/json; charset=utf-8"):
+        from .handover import Download
+
+        if isinstance(body, Download):
+            with body.stream:
+                self.send_response(code)
+                self.send_header("Content-Type", body.mime)
+                self.send_header("Content-Length", str(body.size))
+                self.send_header("Content-Disposition", f'attachment; filename="{body.filename}"')
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Content-Type-Options", "nosniff")
+                self.end_headers()
+                shutil.copyfileobj(body.stream, self.wfile, 256 * 1024)
+                return
         if not isinstance(body, bytes):
             body = json.dumps(body, ensure_ascii=False).encode()
         self.send_response(code)
@@ -88,6 +102,14 @@ class Handler(BaseHTTPRequestHandler):
                 return service.tasks(project)
         elif self.command == "POST":
             size = int(self.headers.get("Content-Length", 0))
+            if path == "/api/batches/upload":
+                from . import materials
+
+                if self.headers.get_content_type() != "application/octet-stream":
+                    raise ValueError("请通过文件上传入口提交材料")
+                return materials.store(
+                    service, query.get("project", [""])[0], query.get("name", [""])[0], size, self.rfile
+                )
             limit = (
                 32_000_000
                 if path in {"/api/mapping/read", "/api/mapping/save", "/api/mapping/export"}
@@ -98,6 +120,14 @@ class Handler(BaseHTTPRequestHandler):
             body = json.loads(self.rfile.read(size))
             if not isinstance(body, dict):
                 raise ValueError("无效的任务请求")
+            if path == "/api/batches":
+                from . import batches
+
+                return batches.handle(service, body)
+            if path == "/api/batches/export":
+                from . import handover
+
+                return handover.build(service, body)
             if path.startswith("/api/mapping/"):
                 from .mapping_store import handle
 

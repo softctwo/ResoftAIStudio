@@ -13,6 +13,21 @@ def _ticket(row):
     return {k: row[k] for k in ("id", "version", "created", "updated")} | json.loads(row["content"])
 
 
+def _items(db, rows):
+    items = [_ticket(r) for r in rows]
+    for item in items:
+        if item["task"]:
+            continue
+        batch = db.execute(
+            """SELECT b.id, b.revision FROM batch_hits h JOIN batch_runs b ON h.run=b.id
+               WHERE h.ticket=? ORDER BY b.revision DESC LIMIT 1""",
+            (item["id"],),
+        ).fetchone()
+        if batch:
+            item["batchRun"] = dict(batch)
+    return items
+
+
 def capture(db, project, task, kind, result, now):
     from .findings import collect
 
@@ -94,7 +109,7 @@ def case_list(service, body):
             "SELECT *" + query + " ORDER BY updated DESC,rowid DESC LIMIT 25 OFFSET ?",
             params + [(page - 1) * 25],
         )
-        return dict(items=[_ticket(r) for r in rows], total=total)
+        return dict(items=_items(db, rows), total=total)
 
 
 def overview(service, project):
@@ -111,7 +126,14 @@ def overview(service, project):
         recent = db.execute(
             "SELECT * FROM cases WHERE project=? ORDER BY updated DESC,rowid DESC LIMIT 50", (project,)
         )
-        return dict(caseStats=dict(row), cases=[_ticket(r) for r in recent])
+        batch = db.execute(
+            """SELECT count(DISTINCT family) total,
+                count(*) FILTER(WHERE state IN ('queued','running','stopping')) running,
+                count(DISTINCT CASE WHEN review<>'{}' THEN family END) signed
+                FROM batch_runs WHERE project=?""",
+            (project,),
+        ).fetchone()
+        return dict(caseStats=dict(row), cases=_items(db, recent), batchStats=dict(batch))
 
 
 def cases(service, project):
