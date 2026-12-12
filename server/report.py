@@ -458,6 +458,61 @@ def _next_steps(reviews, cases):
     return actions
 
 
+def _trace_block(records, start, end, blocks, sections, stats):
+    now = dt.datetime.now(CST).date()
+    cutoff = min(end, now)
+    latest = {}
+    changed = set()
+    for r in records:
+        day = dt.datetime.fromtimestamp(r["created"], CST).date()
+        if day > cutoff:
+            continue
+        latest[r["id"]] = r
+        if day >= start:
+            changed.add(r["id"])
+    if not latest:
+        return
+    counts = {}
+    for key, r in latest.items():
+        c = counts.setdefault(r["source"], Counter())
+        status = "待重验" if cutoff == now and r["stale"] else r["state"]
+        c["total"] += 1
+        c["changed"] += key in changed
+        c[status] += 1
+        c["late"] += bool(r["due"] and r["due"] < cutoff.isoformat() and status not in ("已验收", "不适用"))
+    stats["requirements"] = len(latest)
+    stats["acceptedRequirements"] = sum(c["已验收"] for c in counts.values())
+    blocks.append(
+        (
+            "p",
+            f"监管要求追踪截至 {cutoff}，已识别 {len(latest)} 个发文片段，本期新增或更新 {len(changed)} 个。"
+            "不适用单独列示。历史区间按当时的评审记录统计，当前区间另核查引用是否有效。",
+        )
+    )
+    _table_block(
+        blocks,
+        sections,
+        "监管要求追踪",
+        ["发文", "总数", "本期变动", "待研判", "实施中", "待验收", "通过", "不适用", "待重验", "逾期"],
+        [
+            [
+                f"V{v}",
+                c["total"],
+                c["changed"],
+                c["待研判"],
+                c["实施中"] + c["已退回"],
+                c["待验收"],
+                c["已验收"],
+                c["不适用"],
+                c["待重验"],
+                c["late"],
+            ]
+            for v, c in sorted(counts.items(), reverse=True)
+        ],
+        [900, 800, 1250, 1050, 1050, 1050, 800, 1050, 1050, 820],
+    )
+
+
 def _dictionary_block(records, start, end, blocks, sections, stats):
     scope = [
         item for item in records if start <= dt.datetime.fromtimestamp(item["created"], CST).date() <= end
@@ -752,6 +807,7 @@ def run(kind, payload, context):
         blocks.append(("p", "暂无可列示的成果文件。"))
     _batch_block(context.get("batches", []), start, end, blocks, sections, stats)
     _dictionary_block(context.get("dictionaries", []), start, end, blocks, sections, stats)
+    _trace_block(context.get("requirements", []), start, end, blocks, sections, stats)
     blocks.extend(
         [
             ("section", "三、风险与跟进建议"),

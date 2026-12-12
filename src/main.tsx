@@ -483,6 +483,12 @@ function App() {
   const foundAgents = kinds.filter((k) => includes(search, agents[k][0], agents[k][1]))
   async function locateTarget(item: Target) {
     if (item.kind === 'task') return open(item.id)
+    if (item.kind === 'requirement') {
+      goto('法规与需求')
+      bump((v) => v + 1)
+      locate(item)
+      return
+    }
     if (item.kind === 'agent') return choose(item.id as Kind)
     if (item.kind === 'case') {
       const data = await api<Ticket>('case-detail', { project, id: item.id })
@@ -892,7 +898,39 @@ function App() {
                   {table(false)}
                 </>
               ) : (
-                <ModuleDesk key={page} {...projectProps} page={page} more={more} />
+                <ModuleDesk
+                  key={page + (focus?.kind === 'requirement' ? libraryRevision : '')}
+                  {...projectProps}
+                  page={page}
+                  more={more}
+                  traceProps={
+                    page === '法规与需求'
+                      ? {
+                          project,
+                          actor: name,
+                          tasks: state.tasks,
+                          open,
+                          focus: focus?.kind === 'requirement' ? focus : undefined,
+                          changed: () => {
+                            refresh().catch((e) => message(e.message))
+                          },
+                          visit: (version, row) => {
+                            if (dirty) {
+                              message('请先保存工作簿修改')
+                              return
+                            }
+                            sendMapping({ version, location: { sheet: '字段映射', row } })
+                            goto('ETL 开发')
+                          },
+                          follow: async (kind, id) =>
+                            locateTarget({
+                              kind: kind === 'case' ? 'case' : kind === 'batch' ? 'batch' : 'task',
+                              id,
+                            }),
+                        }
+                      : undefined
+                  }
+                />
               )}
             </Suspense>
           </main>
@@ -951,6 +989,7 @@ function App() {
             close={close}
             refresh={refresh}
             reuse={reuse}
+            trace={(id) => void locateTarget({ kind: 'requirement', id: '', task: id })}
             createCase={(d, evidence) =>
               edit({ task: d.id, title: d.title.slice(0, 120), evidence: evidence.slice(0, 4000) })
             }

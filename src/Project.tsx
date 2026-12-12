@@ -1,4 +1,5 @@
-import { useState, useEffect, type ReactNode } from 'react'
+import type { TraceProps } from './trace'
+import { lazy, useState, useEffect, type ReactNode } from 'react'
 import {
   ArrowRight,
   ArrowUpRight,
@@ -323,7 +324,9 @@ type Env = {
   remote: { alias: string; versions: string[] }[]
   error: string
 }
+const TraceDesk = lazy(() => import('./TraceDesk'))
 export function ModuleDesk({
+  traceProps,
   state,
   goto,
   open,
@@ -331,8 +334,9 @@ export function ModuleDesk({
   flow,
   page,
   more,
-}: { page: string; more: (t: Task, action: string) => void } & Actions) {
+}: { traceProps?: TraceProps; page: string; more: (t: Task, action: string) => void } & Actions) {
   const ks = groups[page]
+  const [tracking, track] = useState(!!traceProps)
   const [kind, setKind] = useState(ks[0])
   const [env, setEnv] = useState<Env>()
   const [error, fail] = useState('')
@@ -370,157 +374,185 @@ export function ModuleDesk({
       </div>
       <section className="card rp-module">
         <div className="rp-tabs">
+          {traceProps && (
+            <button
+              className={tracking ? 'active' : ''}
+              onClick={() => {
+                track(true)
+                setKind(ks[0])
+              }}
+            >
+              要求追踪
+            </button>
+          )}
           {ks.map((k) => (
-            <button key={k} className={kind === k ? 'active' : ''} onClick={() => setKind(k)}>
+            <button
+              key={k}
+              className={!tracking && kind === k ? 'active' : ''}
+              onClick={() => {
+                track(false)
+                setKind(k)
+              }}
+            >
               {agents[k][0]} <small>{state.tasks.filter((t) => t.kind === k).length}</small>
             </button>
           ))}
         </div>
-        <div className="rp-stage-flow">
-          {guidance[kind].map((x, i) => {
-            const I = [Database, Zap, BookOpenCheck][i]
-            return (
-              <div key={x}>
-                <I size={19} />
-                <div>
-                  <small>{['输入材料', '智能体处理', '输出成果'][i]}</small>
-                  <strong>{x}</strong>
-                </div>
-                {i !== 2 && <ArrowRight size={17} />}
-              </div>
-            )
-          })}
-        </div>
-        {deploy && env && (
-          <div className="rp-env">
-            {kind === 'deploy' ? (
-              <>
-                <Monitor size={23} />
-                <div>
-                  <strong>本地沙箱　G01 核对应用</strong>
-                  <small>
-                    {env.local.error ||
-                      '当前版本 ' +
-                        (env.local.current || '未发布') +
-                        '　·　回滚版本 ' +
-                        (env.local.previous || '无')}
-                  </small>
-                </div>
-                {env.local.previous && (
-                  <button
-                    className="secondary"
-                    onClick={() =>
-                      flow(['deploy'], '回滚至 ' + env.local.previous, {
-                        version: env.local.previous,
-                        action: '回滚',
-                      })
-                    }
-                  >
-                    回滚设置
-                  </button>
-                )}
-              </>
-            ) : (
-              <>
-                <Server size={23} />
-                <div>
-                  <strong>SSH 受信任环境</strong>
-                  <small>
-                    {env.error ||
-                      (!env.remote.length
-                        ? '尚未登记目标，在服务端配置 RESOFT_DEPLOY_CONFIG 后可选择已授权环境。'
-                        : '选择已登记版本进入预检。预检通过并确认后才会连接远程服务器。')}
-                  </small>
-                </div>
-                {env.remote.map((r) => (
-                  <div key={r.alias}>
-                    {r.versions.map((v) => (
+        {tracking && traceProps ? (
+          <TraceDesk {...traceProps} />
+        ) : (
+          <>
+            <div className="rp-stage-flow">
+              {guidance[kind].map((x, i) => {
+                const I = [Database, Zap, BookOpenCheck][i]
+                return (
+                  <div key={x}>
+                    <I size={19} />
+                    <div>
+                      <small>{['输入材料', '智能体处理', '输出成果'][i]}</small>
+                      <strong>{x}</strong>
+                    </div>
+                    {i !== 2 && <ArrowRight size={17} />}
+                  </div>
+                )
+              })}
+            </div>
+            {deploy && env && (
+              <div className="rp-env">
+                {kind === 'deploy' ? (
+                  <>
+                    <Monitor size={23} />
+                    <div>
+                      <strong>本地沙箱　G01 核对应用</strong>
+                      <small>
+                        {env.local.error ||
+                          '当前版本 ' +
+                            (env.local.current || '未发布') +
+                            '　·　回滚版本 ' +
+                            (env.local.previous || '无')}
+                      </small>
+                    </div>
+                    {env.local.previous && (
                       <button
                         className="secondary"
-                        key={v}
                         onClick={() =>
-                          flow(['ssh'], '预检 ' + r.alias + ' ' + v, { target: r.alias, version: v })
+                          flow(['deploy'], '回滚至 ' + env.local.previous, {
+                            version: env.local.previous,
+                            action: '回滚',
+                          })
                         }
                       >
-                        {r.alias} · {v}
+                        回滚设置
                       </button>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    <Server size={23} />
+                    <div>
+                      <strong>SSH 受信任环境</strong>
+                      <small>
+                        {env.error ||
+                          (!env.remote.length
+                            ? '尚未登记目标，在服务端配置 RESOFT_DEPLOY_CONFIG 后可选择已授权环境。'
+                            : '选择已登记版本进入预检。预检通过并确认后才会连接远程服务器。')}
+                      </small>
+                    </div>
+                    {env.remote.map((r) => (
+                      <div key={r.alias}>
+                        {r.versions.map((v) => (
+                          <button
+                            className="secondary"
+                            key={v}
+                            onClick={() =>
+                              flow(['ssh'], '预检 ' + r.alias + ' ' + v, { target: r.alias, version: v })
+                            }
+                          >
+                            {r.alias} · {v}
+                          </button>
+                        ))}
+                      </div>
                     ))}
-                  </div>
-                ))}
-              </>
+                  </>
+                )}
+              </div>
             )}
-          </div>
-        )}
-        {error && <div className="form-error">{error}</div>}
-        <div className="rp-module-results">
-          <div>
-            <div className="rp-box-title">
-              <h2>最近成果</h2>
-              {last && (
-                <button className="link" onClick={() => open(last.id)}>
-                  查看详情 <ArrowUpRight size={15} />
-                </button>
-              )}
-            </div>
-            {last ? (
-              <>
-                <h3>{last.title}</h3>
-                <p>{last.summary}</p>
-                <div className="rp-buttons">
-                  <button className="secondary" onClick={() => more(last, '复用参数')}>
-                    复用参数
-                  </button>
-                  <button className="secondary" onClick={() => more(last, '下载成果')}>
-                    <Download size={15} />
-                    下载{last.has_word ? ' Word' : '成果'}
-                  </button>
+            {error && <div className="form-error">{error}</div>}
+            <div className="rp-module-results">
+              <div>
+                <div className="rp-box-title">
+                  <h2>最近成果</h2>
+                  {last && (
+                    <button className="link" onClick={() => open(last.id)}>
+                      查看详情 <ArrowUpRight size={15} />
+                    </button>
+                  )}
                 </div>
-              </>
-            ) : (
-              <Empty>完成首次任务后，成果会归档至项目资产。</Empty>
-            )}
-          </div>
-          <div>
-            <div className="rp-box-title">
-              <h2>后续工作</h2>
+                {last ? (
+                  <>
+                    <h3>{last.title}</h3>
+                    <p>{last.summary}</p>
+                    <div className="rp-buttons">
+                      <button className="secondary" onClick={() => more(last, '复用参数')}>
+                        复用参数
+                      </button>
+                      <button className="secondary" onClick={() => more(last, '下载成果')}>
+                        <Download size={15} />
+                        下载{last.has_word ? ' Word' : '成果'}
+                      </button>
+                    </div>
+                  </>
+                ) : (
+                  <Empty>完成首次任务后，成果会归档至项目资产。</Empty>
+                )}
+              </div>
+              <div>
+                <div className="rp-box-title">
+                  <h2>后续工作</h2>
+                </div>
+                {(kind === 'metadata' || kind === 'policy') && (
+                  <button className="rp-jump" onClick={() => goto('ETL 开发')}>
+                    打开 Mapping 工作簿 <ArrowRight size={15} />
+                  </button>
+                )}
+                {kind === 'test' && (
+                  <button className="rp-jump" onClick={() => goto('公司知识库')}>
+                    引用公司测试规则 <ArrowRight size={15} />
+                  </button>
+                )}
+                <button className="rp-jump" onClick={() => goto('问题台账')}>
+                  问题台账 · {state.caseStats.total - state.caseStats.closed} 项未关闭
+                  <ChevronRight size={15} />
+                </button>
+                <button className="rp-jump" onClick={() => goto('项目资产')}>
+                  查看项目资产与版本 <ChevronRight size={15} />
+                </button>
+              </div>
             </div>
-            {(kind === 'metadata' || kind === 'policy') && (
-              <button className="rp-jump" onClick={() => goto('ETL 开发')}>
-                打开 Mapping 工作簿 <ArrowRight size={15} />
-              </button>
-            )}
-            {kind === 'test' && (
-              <button className="rp-jump" onClick={() => goto('公司知识库')}>
-                引用公司测试规则 <ArrowRight size={15} />
-              </button>
-            )}
-            <button className="rp-jump" onClick={() => goto('问题台账')}>
-              问题台账 · {state.caseStats.total - state.caseStats.closed} 项未关闭
-              <ChevronRight size={15} />
-            </button>
-            <button className="rp-jump" onClick={() => goto('项目资产')}>
-              查看项目资产与版本 <ChevronRight size={15} />
-            </button>
-          </div>
-        </div>
+          </>
+        )}
       </section>
-      {last && <RecentEvidence key={last.id} task={last} open={open} />}
-      <div className="rp-box-title">
-        <h2>执行记录</h2>
-        <span>共 {list.length} 项</span>
-      </div>
-      <div className="card rp-runs">
-        {!list.length && <Empty>暂无记录</Empty>}
-        {list.map((t) => (
-          <button key={t.id} onClick={() => open(t.id)}>
-            <strong>{t.title}</strong>
-            <span>{t.summary || '执行中'}</span>
-            <Status value={t.status} />
-            <small>{formatTime(t.created)}</small>
-            <ChevronRight size={15} />
-          </button>
-        ))}
-      </div>
+      {!tracking && (
+        <>
+          {last && <RecentEvidence key={last.id} task={last} open={open} />}
+          <div className="rp-box-title">
+            <h2>执行记录</h2>
+            <span>共 {list.length} 项</span>
+          </div>
+          <div className="card rp-runs">
+            {!list.length && <Empty>暂无记录</Empty>}
+            {list.map((t) => (
+              <button key={t.id} onClick={() => open(t.id)}>
+                <strong>{t.title}</strong>
+                <span>{t.summary || '执行中'}</span>
+                <Status value={t.status} />
+                <small>{formatTime(t.created)}</small>
+                <ChevronRight size={15} />
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </>
   )
 }

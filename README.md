@@ -1,12 +1,16 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.7 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
+RegPilot 0.8 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
 
-[空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
+[监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
 
 ![RegPilot 项目总览](docs/overview.png)
 
 ## 本版工作流
+
+在「法规与需求」把原文片段分派给项目组，关联具体取数行、验证成果和问题，逐项提交验收。依据变化后回查生效范围。发文修订可按原文和条号沿用方案，验收结论需重新确认。见[监管要求手册](docs/requirements.md)。
+
+![监管要求追踪矩阵](docs/requirements.png)
 
 实际实施请先从顶栏创建空白项目。先单独解读发文，后续复用原文，把已归档的工作簿和客户字典按取数场景带入同一份执行计划。在「输入参数」核对材料来源和摘要。见[空白项目手册](docs/intake.md)。
 
@@ -82,6 +86,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 | POST /api/session、POST /api/team、POST /api/worklist | 团队登录、成员授权、操作记录与项目待办 |
 | POST /api/knowledge、POST /api/collaboration | 版本引用、共享复核、研发排期、回访与导出 |
 | POST /api/projects、POST /api/convert | 新建项目，将 Office 材料转为文本 |
+| POST /api/requirements | 要求分派、取数与证据、验收、复核留痕、沿用方案、Excel 导出 |
 | POST /api/intake | 在当前项目按版本解析工作簿、字典、材料和任务输入快照 |
 | POST /api/customer | 系统字典预检归档、版本对比、影响分析、问题、工作簿引用与内部导出 |
 | POST /api/extract | 归档版本检查、联调与复测、证据、整改清单和离线工程 |
@@ -113,6 +118,7 @@ npm run server
 
 ```sh
 npm test
+npm run test:trace
 npm run test:intake
 npm run test:customer
 npm run test:dictionary-volume

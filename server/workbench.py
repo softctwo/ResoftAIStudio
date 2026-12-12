@@ -102,7 +102,18 @@ def plan(body):
 
 class Workbench:
     def __init__(self, directory):
-        from . import batches, knowledge, catalog, operations, team, product, extracts, customer, intake
+        from . import (
+            batches,
+            knowledge,
+            catalog,
+            operations,
+            team,
+            product,
+            extracts,
+            customer,
+            intake,
+            requirements,
+        )
 
         self.root = Path(directory).resolve()
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -140,6 +151,7 @@ class Workbench:
             db.executescript(team.SCHEMA)
             self.team_enabled = team.enabled(db)
             catalog.backfill(db)
+            requirements.init(db)
             operations.backfill(db)
             initial = db.execute("SELECT value FROM team_settings WHERE key='initial_project'").fetchone()
             if self.team_enabled and initial:
@@ -348,13 +360,14 @@ class Workbench:
                 if kind in ("weekly", "delivery"):
                     from .batches import report_rows
                     from .operations import cases
-                    from . import product, customer
+                    from . import product, customer, requirements
 
                     ctx["tasks"] = self.tasks(project)
                     ctx["cases"] = cases(self, project)
                     ctx["batches"] = report_rows(self, project)
                     ctx["products"] = product.report_rows(self, project)
                     ctx["dictionaries"] = customer.report_rows(self, project)
+                    ctx["requirements"] = requirements.report_rows(self, project)
                 inherited = generated and kind in ("test", "compliance")
                 if inherited:
                     payload["data"] = generated
@@ -389,11 +402,12 @@ class Workbench:
                 status = "waiting" if result["issues"] or result.get("canConfirm") else "done"
                 if kind == "ssh" and result["issues"]:
                     status = "failed"
-                from . import catalog, operations
+                from . import catalog, operations, requirements
 
                 with self.db() as db:
                     operations.capture(db, project, key, kind, result, task["created"])
                     catalog.register(db, project, key, kind, payload)
+                    requirements.register(db, project, key, kind, payload, result, task["created"])
                     db.execute(
                         """UPDATE tasks SET status=?,issues=?,summary=?,filename=?,model=?,payload=?,result=?,
                        generated=?,has_word=? WHERE id=?""",

@@ -44,6 +44,19 @@ KNOWLEDGE = {
     "publish": ("publish", "发布知识或需求"),
     "adopt": ("share", "引用知识版本"),
 }
+REQUIREMENTS = {
+    **{op: ("read", "") for op in ("index", "matrix", "detail", "snapshot", "mappings", "options")},
+    "check": ("analysis", ""),
+    "suggest": ("analysis", ""),
+    "reuse": ("analysis", "沿用监管要求方案"),
+    "assign": ("analysis", "分派监管要求"),
+    "save": ("analysis", "保存实施方案"),
+    "submit": ("analysis", "提交监管要求验收"),
+    "review": ("accept", "验收监管要求"),
+    "return": ("accept", "退回监管要求"),
+    "reopen": ("analysis", "重开监管要求"),
+    "export": ("internal", "导出监管要求追踪矩阵"),
+}
 CUSTOMER = {
     "versions": ("read", ""),
     "fields": ("read", ""),
@@ -116,6 +129,8 @@ def action(path, body):
     if path in ("/api/batches", "/api/knowledge"):
         op = checked(body.get("op", "list"), 30)
         return (BATCHES if path == "/api/batches" else KNOWLEDGE).get(op, ("", ""))
+    if path == "/api/requirements":
+        return REQUIREMENTS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/customer":
         return CUSTOMER.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/extract":
@@ -158,6 +173,7 @@ def guard(service, person, path, body):
             "/api/batches/export",
             "/api/knowledge",
             "/api/collaboration",
+            "/api/requirements",
             "/api/customer",
             "/api/extract",
         ):

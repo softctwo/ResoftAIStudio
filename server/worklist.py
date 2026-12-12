@@ -20,6 +20,30 @@ def _find(db, project, q, person, inbox):
             )
         )
 
+    # Only explicit responsibility, a rejection or a pending review should add inbox work.
+    if inbox or q:
+        for row in db.execute(
+            """WITH scoped AS (
+         SELECT i.id,i.updated,i.state,i.asset,a.version,json_extract(i.data,'$.title') title,
+         json_extract(i.data,'$.owner') owner,json_extract(i.data,'$.due') due,json_extract(i.clause,'$.id') number
+         FROM trace_items i JOIN catalog_assets a ON a.id=i.asset WHERE i.project=?
+        ) SELECT * FROM scoped WHERE (NOT ? OR state IN ('待验收','已退回') OR
+         (state IN ('实施中','待研判') AND owner!='')) AND
+         (?='' OR instr(lower(number||' '||title||' '||owner||' '||id),?)>0)
+         ORDER BY (due!='' AND due<?) DESC,updated DESC LIMIT ?""",
+            (project, inbox, q, q, today, limit),
+        ):
+            late = bool(row["state"] not in ("已验收", "不适用") and row["due"] and row["due"] < today)
+            append(
+                "requirement",
+                row["id"],
+                row["number"] + " · " + row["title"],
+                "发文 V" + str(row["version"]) + " · " + row["state"] + " · " + (row["owner"] or "待分派"),
+                "已逾期" if late else "追踪要求",
+                row["updated"],
+                0 if late else 2,
+                term=row["asset"],
+            )
     # Keep operational queries independent of full text hidden in evidence and task payloads.
     for row in db.execute(
         """WITH scoped AS (

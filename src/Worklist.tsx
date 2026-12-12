@@ -20,6 +20,7 @@ import './worklist.css'
 
 const types = {
   case: '问题',
+  requirement: '监管要求',
   task: '任务',
   batch: '批次',
   product: '产品需求',
@@ -31,6 +32,7 @@ const types = {
 }
 const icons = {
   case: TicketCheck,
+  requirement: FileText,
   task: FileText,
   batch: GitCompareArrows,
   product: Lightbulb,
@@ -41,7 +43,7 @@ const icons = {
   agent: Sparkles,
 }
 type Type = keyof typeof types
-export type Target = { kind: Type; id: string; term?: string; removed?: boolean }
+export type Target = { kind: Type; id: string; term?: string; task?: string; removed?: boolean }
 type Item = Target & { title: string; meta: string; action: string; updated: number; rank: number }
 type Result = { items: Item[]; limit: number }
 type Props = { state: State; inbox: boolean; close: () => void; onSelect: (item: Target) => Promise<void> }

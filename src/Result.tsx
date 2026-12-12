@@ -45,6 +45,7 @@ export function Result({
   select,
   reuse,
   createCase,
+  trace,
 }: {
   selected: string
   tasks: Task[]
@@ -52,6 +53,7 @@ export function Result({
   refresh: () => Promise<void>
   select: (id: string) => void
   reuse: (d: Details, k: Kind) => void
+  trace: (id: string) => void
   createCase?: (task: Details, evidence: string) => void
 }) {
   const access = useAccess()
@@ -226,6 +228,11 @@ export function Result({
       ) : (
         <>
           <div className={'res-summary' + (status === 'failed' ? ' failure' : '')}>{task?.summary}</div>
+          {detail?.kind === 'policy' && detail.filename && (
+            <button className="link" onClick={() => trace(detail.id)}>
+              追踪监管要求 →
+            </button>
+          )}
           {!!r.metrics?.length && (
             <div className="res-metrics">
               {r.metrics.map((m) => (

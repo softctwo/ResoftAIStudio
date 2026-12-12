@@ -134,11 +134,43 @@ class TeamTests(unittest.TestCase):
         self.http("tasks?project=huadong", token=token)
         self.http("team", dict(project=self.p, op="grants", id=key, version=1, grants={}), self.admin, 400)
 
+    def test_requirements_authors_cannot_sign_their_own_work(self):
+        _, writer = self.member("条款提报人", "reviewer")
+        _, peer = self.member("验收人", "reviewer")
+        _, other = self.member("其他机构", "engineer", self.p)
+
+        def call(op, user, status=200, **body):
+            return self.http(
+                "requirements",
+                dict(project="huadong", op=op, actor="冒名", confirmed=True, **body),
+                user,
+                status,
+            )
+
+        doc = call("index", writer)["items"][0]
+        item = call("matrix", writer, asset=doc["id"])["items"][0]
+        self.http("requirements", dict(project=self.p, op="detail", id=item["id"]), other, 400)
+        data = call("detail", writer, id=item["id"])["details"]
+        data.update(category="不适用", due="2027-01-10", owner="业务负责人", conclusion="仅为标题")
+        call("submit", writer, id=item["id"], version=1, details=data)
+        current = call("detail", writer, id=item["id"])
+        self.assertEqual(current["actor"], "条款提报人")
+        self.assertFalse(current["canReview"])
+        body = dict(id=item["id"], version=current["version"], note="已复核原文")
+        call("review", writer, 400, **body)
+        self.assertEqual(call("review", peer, **body)["state"], "不适用")
+        self.assertEqual(call("detail", peer, id=item["id"])["actor"], "验收人")
+
     def test_readonly_cannot_mutate_project_data(self):
         _, user = self.member("只读人员", "reader")
         for route, body in (
             ("cases", {}),
             ("mapping/save", {}),
+            ("intake", dict(op="books")),
+            *(
+                ("requirements", dict(op=op))
+                for op in ("save", "submit", "assign", "review", "return", "reopen", "reuse", "export")
+            ),
             ("mapping/export", {}),
             ("knowledge", {"op": "publish"}),
             *(("extract", dict(op=op)) for op in ("demo", "submit", "stop", "close", "package", "download")),

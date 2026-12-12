@@ -168,6 +168,10 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise ValueError("无效的任务请求")
             self.event = access.guard(service, self.person, path, body)
+            if path == "/api/requirements":
+                from . import requirements
+
+                return requirements.handle(service, body, self.person)
             if path == "/api/intake":
                 from . import intake
 
