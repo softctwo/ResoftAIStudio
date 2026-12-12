@@ -40,7 +40,6 @@ import {
 import { BatchWizard } from './BatchWizard'
 import { Badge, BatchRecords, Analyze, type Focus, type View } from './BatchRecords'
 import { Acceptance, Basis, ExportBundle } from './BatchReview'
-import './batches.css'
 
 function HistoryList({
   items,

@@ -137,7 +137,7 @@ class Handler(BaseHTTPRequestHandler):
                     session=self.person.public(project) if self.person else dict(team=False),
                     tasks=service.tasks(project),
                     **operations.overview(service, project),
-                    templates=templates(),
+                    templates=templates(project),
                     model=local_model.status(),
                 )
             if path == "/api/task":
@@ -168,6 +168,10 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise ValueError("无效的任务请求")
             self.event = access.guard(service, self.person, path, body)
+            if path == "/api/intake":
+                from . import intake
+
+                return intake.handle(service, body)
             if path == "/api/customer":
                 from . import customer
 

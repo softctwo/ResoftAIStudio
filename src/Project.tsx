@@ -58,9 +58,15 @@ export function Overview({
   choose,
   flow,
   edit,
+  customer,
   children,
   outputs,
-}: { edit: (t: Partial<Ticket>) => void; children: ReactNode; outputs: number } & Actions) {
+}: {
+  customer: () => void
+  edit: (t: Partial<Ticket>) => void
+  children: ReactNode
+  outputs: number
+} & Actions) {
   const { tasks, cases, caseStats: stats } = state
   const waiting = tasks.filter((t) => t.status === 'waiting' || t.status === 'failed')
   const stages = Object.entries(groups)
@@ -91,49 +97,87 @@ export function Overview({
           </button>
         </div>
       </div>
-      <div className="rp-kpis">
-        {[
-          {
-            title: '实施任务',
-            n: tasks.length,
-            s: '运行中 ' + tasks.filter((t) => t.status === 'running').length + ' 项',
-            icon: Layers,
-            go: '任务中心',
-          },
-          {
-            title: '待处理任务',
-            n: waiting.length,
-            s: '待确认 ' + waiting.filter((t) => t.status === 'waiting').length + ' 项',
-            icon: Clock3,
-            go: '待处理任务',
-          },
-          {
-            title: '未关闭问题',
-            n: stats.total - stats.closed,
-            s: '高优先级 ' + stats.high + ' 项',
-            icon: CircleAlert,
-            go: '问题台账',
-          },
-          {
-            title: '交付成果',
-            n: outputs,
-            s: '含 ' + tasks.filter((t) => t.has_word).length + ' 份 Word',
-            icon: FileStack,
-            go: '项目资产',
-          },
-        ].map(({ title, n, s, icon: I, go }, index) => (
-          <button key={title} className={'rp-kpi kp' + index} onClick={() => goto(go)}>
-            <div>
-              <label>{title}</label>
-              <strong>{n}</strong>
-              <small>{s}</small>
-            </div>
-            <span>
-              <I size={23} />
-            </span>
-          </button>
-        ))}
-      </div>
+      {state.project !== 'huadong' && !tasks.length && !stats.total && !state.batchStats?.total ? (
+        <div className="rp-kpis rp-start" aria-label="项目起步">
+          {[
+            {
+              title: '解读发文',
+              label: '从原文提取条款和时限',
+              Icon: FileSearch,
+              action: () => choose('policy'),
+            },
+            { title: '客户元数据', label: '归档字典并核对变更', Icon: Database, action: customer },
+            {
+              title: '设计取数映射',
+              label: '新建或导入 Excel 工作簿',
+              Icon: Workflow,
+              action: () => goto('ETL 开发'),
+            },
+            {
+              title: '核对历史报送',
+              label: '比对明细和汇总口径',
+              Icon: GitCompareArrows,
+              action: () => goto('交付批次'),
+            },
+          ].map(({ title, label, Icon, action }, index) => (
+            <button key={title} className={'rp-kpi kp' + index} onClick={action}>
+              <span>
+                <Icon size={22} />
+              </span>
+              <div>
+                <label>
+                  {title} <ArrowUpRight size={14} />
+                </label>
+                <small>{label}</small>
+              </div>
+            </button>
+          ))}
+        </div>
+      ) : (
+        <div className="rp-kpis">
+          {[
+            {
+              title: '实施任务',
+              n: tasks.length,
+              s: '运行中 ' + tasks.filter((t) => t.status === 'running').length + ' 项',
+              icon: Layers,
+              go: '任务中心',
+            },
+            {
+              title: '待处理任务',
+              n: waiting.length,
+              s: '待确认 ' + waiting.filter((t) => t.status === 'waiting').length + ' 项',
+              icon: Clock3,
+              go: '待处理任务',
+            },
+            {
+              title: '未关闭问题',
+              n: stats.total - stats.closed,
+              s: '高优先级 ' + stats.high + ' 项',
+              icon: CircleAlert,
+              go: '问题台账',
+            },
+            {
+              title: '交付成果',
+              n: outputs,
+              s: '含 ' + tasks.filter((t) => t.has_word).length + ' 份 Word',
+              icon: FileStack,
+              go: '项目资产',
+            },
+          ].map(({ title, n, s, icon: I, go }, index) => (
+            <button key={title} className={'rp-kpi kp' + index} onClick={() => goto(go)}>
+              <div>
+                <label>{title}</label>
+                <strong>{n}</strong>
+                <small>{s}</small>
+              </div>
+              <span>
+                <I size={23} />
+              </span>
+            </button>
+          ))}
+        </div>
+      )}
       <div className="rp-home-grid">
         <section className="card rp-road">
           <div className="rp-box-title">

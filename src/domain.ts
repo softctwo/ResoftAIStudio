@@ -44,7 +44,8 @@ export type Task = {
   has_word: number
 }
 export type Values = Record<string, string>
-export type Job = { kind: Kind; payload: Values }
+export type InputOrigin = { field: string; request: Record<string, unknown>; label: string; sha: string }
+export type Job = { kind: Kind; payload: Values; origins?: InputOrigin[] }
 export type Details = Task &
   Job & {
     prompt: string

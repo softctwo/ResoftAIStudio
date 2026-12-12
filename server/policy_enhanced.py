@@ -493,14 +493,23 @@ def run(kind, params):
         "dictionary.csv"
     )
     notices = []
-    if policy and not sample_doc and sample_inputs:
+    if policy and not dictionary.strip() and not mapping.strip():
+        notices.append(
+            _warning("document_only", "仅解读原文，未关联源字段", "核对需求时选择本项目的字典和取数场景")
+        )
+        fields = []
+    elif policy and not (dictionary.strip() and mapping.strip()):
+        raise ValueError("请一起提供字典和映射，或同时留空仅解读原文")
+    elif policy and not sample_doc and sample_inputs:
         notices.append(
             _warning("sample_fields", "字典与映射仍为演练样例，已跳过关联", "导入项目字典和映射后重新解读")
         )
         fields = []
     else:
         fields = _lineage(_dictionary(dictionary), _mapping(mapping))
-    if not policy and sample_doc and not sample_inputs:
+    if not policy and not document.strip():
+        clauses = []
+    elif not policy and sample_doc and not sample_inputs:
         notices.append(_warning("sample_policy", "发文仍为演练稿，已跳过条款关联", "导入项目发文后重新分析"))
         clauses = []
     else:

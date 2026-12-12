@@ -895,3 +895,54 @@ nav {
   color: #cd6423;
   font-weight: 550;
 }
+.rp-start button.rp-kpi {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 13px;
+  padding: 19px 15px;
+  text-align: left;
+}
+.rp-start .rp-kpi > span {
+  flex-shrink: 0;
+}
+.rp-start .rp-kpi label {
+  font-size: 15px;
+  font-weight: 650;
+  color: #182d52;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.rp-start .rp-kpi label svg {
+  color: #7993b4;
+}
+.rp-start .rp-kpi small {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: normal;
+}
+@media (max-width: 1290px) {
+  .rp-kpis.rp-start {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 610px) {
+  .rp-kpis.rp-start {
+    gap: 8px;
+  }
+  .rp-start button.rp-kpi {
+    padding: 12px;
+    align-items: flex-start;
+    gap: 7px;
+    flex-direction: column;
+  }
+  .rp-start .rp-kpi label {
+    font-size: 14px;
+  }
+  .rp-start .rp-kpi small {
+    font-size: 11px;
+  }
+}

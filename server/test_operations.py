@@ -38,6 +38,8 @@ class ProjectTests(unittest.TestCase):
     def worker(self, kind, project=None, **payload):
         # Synchronous execution through the same worker transaction as a queued run.
         project = project or self.project
+        # These tests explicitly exercise the synthetic case set, even in a new project.
+        payload = {f["key"]: f["value"] for f in workbench.templates()[kind]} | payload
         keys = self.service.submit(
             dict(project=project, jobs=[dict(kind=kind, payload=payload)]), seed_time=1797000000
         )
@@ -258,9 +260,7 @@ class OperationsTests(ProjectTests):
         local = operations.inventory(self.service, self.project)["local"]
         self.assertEqual(local, dict(current="1.0.1", previous="1.0.0", error=""))
         self.assertEqual(operations.inventory(self.service, self.other)["local"]["current"], "")
-        (self.root / "state" / self.project / "sandbox-app" / "active.json").write_text(
-            "{", encoding="utf-8"
-        )
+        (self.root / "state" / self.project / "sandbox-app" / "active.json").write_text("{", encoding="utf-8")
         self.assertTrue(operations.inventory(self.service, self.project)["local"]["error"])
 
 

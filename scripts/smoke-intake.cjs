@@ -1,0 +1,93 @@
+const run = require('./scenario.cjs')
+run('intake', async ({ p, hit, text, dialog, close, go, check, shot, fit, assert }) => {
+  await p.locator('.project-switch').click()
+  await hit('新建项目')
+  await p.getByPlaceholder('输入银行与项目名称').fill('合成验收 · 二期')
+  await hit('创建项目')
+  await p.locator('.project-switch').filter({ hasText: '合成验收 · 二期' }).waitFor()
+  await shot('intake-start')
+  await fit()
+  await p.locator('.rp-start button').filter({ hasText: '客户元数据' }).click()
+  await text('导入客户字典')
+  await go('工作台')
+  await go('法规与需求')
+  await hit('发起监管发文解读')
+  assert.equal(await p.locator('#param-document').inputValue(), '')
+  assert.deepEqual(await dialog.locator('.dg-raw').evaluateAll((areas) => areas.map((a) => a.value)), [
+    '',
+    '',
+  ])
+  const content = '第一条 按月核对历史数据。\n第二条 账户标识不可为空，余额保留两位小数。'
+  await p.locator('#param-document').fill(content)
+  await shot('intake-empty')
+  await hit('开始执行')
+  await hit('输入参数')
+  await text('未提供')
+  assert.equal(await dialog.locator('.res-inputs').getByText('未提供', { exact: true }).count(), 2)
+  await close()
+  await go('ETL 开发')
+  await p.locator('input[accept=".xlsx,.csv"]').setInputFiles('docs/IT-Mapping-Example.xlsx')
+  await p.locator('.toast').filter({ hasText: '已导入' }).waitFor()
+  await hit('保存版本')
+  await hit('确认保存')
+  await dialog.waitFor({ state: 'detached' })
+  await go('项目资产')
+  await hit('导入客户字典')
+  await dialog.getByLabel('源系统名称').fill('核心')
+  await dialog
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: '核心字典.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(
+        'table,field,type,name,nullable\nT_LEDGER,acct_no,VARCHAR(32),账户标识,N\nT_LEDGER,balance_fen,INTEGER,余额分,N\nT_LEDGER,biz_date,CHAR(8),业务日期,N\nT_LEDGER,gl_item,VARCHAR(20),科目代码,N\nT_LEDGER,branch_no,CHAR(6),机构编码,N\nT_LEDGER,ccy,CHAR(3),币种,Y\n',
+      ),
+    })
+  await dialog.locator('.md-bindings').waitFor()
+  await hit('预检字典')
+  await dialog.locator('.md-preview').waitFor()
+  await check()
+  await hit('确认归档 V1')
+  await dialog.waitFor({ state: 'detached' })
+  await go('法规与需求')
+  await hit('发文解读与字段影响分析')
+  await dialog.locator('.rp-inherit').first().selectOption({ index: 1 })
+  await dialog.locator('.in-source').first().waitFor()
+  assert.equal(await p.locator('#param-document').inputValue(), content)
+  await hit('引用项目资产')
+  await dialog.getByLabel('取数场景').selectOption('S03')
+  await hit('核对引用范围')
+  await dialog.locator('.in-review').waitFor()
+  await shot('intake-book')
+  await fit()
+  await hit('确认引用')
+  await p.locator('dialog.in-picker').waitFor({ state: 'detached' })
+  assert.equal(await dialog.locator('.in-source').count(), 3)
+  await hit('查看下一步参数')
+  assert.equal(await dialog.locator('.in-source').count(), 3)
+  await hit('执行全部步骤')
+  await hit('输入参数')
+  await dialog.locator('.res-inputs').waitFor()
+  assert.equal(await dialog.locator('.in-source').count(), 3)
+  await shot('intake-result')
+  await close()
+  await go('数据测试')
+  await hit('发起监管数据测试')
+  await hit('引用项目资产')
+  await dialog
+    .locator('input[type=file]')
+    .setInputFiles({
+      name: '业务明细.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from('code,name\n0001,演练甲\n0002,演练乙\n'),
+    })
+  await hit('核对引用范围')
+  await dialog.locator('.in-review').waitFor()
+  await shot('intake-material')
+  await hit('确认引用')
+  await text('解除引用')
+  await p.locator('#param-rules').fill('id,field,check,arg,message\nR1,code,required,,编号非空')
+  await hit('开始执行')
+  await hit('输入参数')
+  await dialog.locator('.in-source').filter({ hasText: '业务明细.csv' }).waitFor()
+})

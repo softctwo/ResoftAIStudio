@@ -1,12 +1,14 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.6 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
+RegPilot 0.7 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
 
-[客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
+[空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
 
 ![RegPilot 项目总览](docs/overview.png)
 
 ## 本版工作流
+
+实际实施请先从顶栏创建空白项目。先单独解读发文，后续复用原文，把已归档的工作簿和客户字典按取数场景带入同一份执行计划。在「输入参数」核对材料来源和摘要。见[空白项目手册](docs/intake.md)。
 
 在「项目资产 → 客户元数据」从 CSV 或 Excel 建立系统字典。与上版对照后，定位受影响的映射、登记问题或将确认的定义写入新版工作簿。ETL 联调会记录使用的字典版本。详见[客户字典手册](docs/customer.md)。
 
@@ -80,6 +82,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 | POST /api/session、POST /api/team、POST /api/worklist | 团队登录、成员授权、操作记录与项目待办 |
 | POST /api/knowledge、POST /api/collaboration | 版本引用、共享复核、研发排期、回访与导出 |
 | POST /api/projects、POST /api/convert | 新建项目，将 Office 材料转为文本 |
+| POST /api/intake | 在当前项目按版本解析工作簿、字典、材料和任务输入快照 |
 | POST /api/customer | 系统字典预检归档、版本对比、影响分析、问题、工作簿引用与内部导出 |
 | POST /api/extract | 归档版本检查、联调与复测、证据、整改清单和离线工程 |
 | POST /api/batches/upload、POST /api/batches、POST /api/batches/export | 项目材料、批次执行与查询、复测、复核及分级交付包 |
@@ -110,6 +113,7 @@ npm run server
 
 ```sh
 npm test
+npm run test:intake
 npm run test:customer
 npm run test:dictionary-volume
 npm run test:extract

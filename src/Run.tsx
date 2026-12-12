@@ -1,6 +1,8 @@
 import { useAccess } from './Access'
 import { DataGrid, toCSV } from './DataGrid'
-import { isSheetField, getTask } from './domain'
+import { isSheetField, type InputOrigin } from './domain'
+import Intake, { InputSource, available, reference, fromJob, type Resolved } from './Intake'
+import { Link2 } from 'lucide-react'
 import { useState } from 'react'
 import { ArrowRight, ChevronRight, FileUp, RotateCcw, Play, Sparkles, ShieldCheck } from 'lucide-react'
 import {
@@ -58,12 +60,14 @@ export function Run({
   const [index, setIndex] = useState(0)
   const [title, setTitle] = useState(draft.title)
   const [error, setError] = useState('')
+  const [picking, pick] = useState('')
+  const exercise = state.project === 'huadong'
   const [sending, setSending] = useState(false)
   const [reading, setReading] = useState(false)
   const [saved, setSaved] = useState<Partial<Record<Kind, Job>>>({})
   const { kind, payload } = jobs[index]
   const linked = jobs.slice(0, index).some((j) => j.kind === 'etl') && ['test', 'compliance'].includes(kind)
-  const setField = (key: string, value: string) => {
+  const setField = (key: string, value: string, origin?: InputOrigin) => {
     setError('')
     setJobs((old) =>
       old.map((job, i) => {
@@ -78,18 +82,31 @@ export function Run({
           'amount',
           'tolerance',
         ].includes(key)
-        if ((i === index || shared) && key in job.payload)
-          return { ...job, payload: { ...job.payload, [key]: value } }
+        if ((i === index || shared) && key in job.payload && !inherited(old, i, key)) {
+          const origins = job.origins?.filter((r) => r.field !== key) || []
+          if (origin) origins.push(origin)
+          return { ...job, origins, payload: { ...job.payload, [key]: value } }
+        }
         return job
       }),
     )
   }
+  function applyAsset(result: Resolved) {
+    for (const [key, v] of Object.entries(result.values)) setField(key, v, reference(result, key))
+    pick('')
+  }
   const reconfigure = (next: Kind) => {
     if (next === kind) return
     const job = saved[next] || initialJob(state.templates, next)
-    const nextJob = { kind: next, payload: { ...job.payload } }
+    const nextJob: Job = { kind: next, payload: { ...job.payload }, origins: [...(job.origins || [])] }
     for (const key of ['data', 'history', 'keys', 'version', 'owner']) {
-      if (key in payload && key in nextJob.payload) nextJob.payload[key] = payload[key]
+      if (key in payload && key in nextJob.payload) {
+        nextJob.payload[key] = payload[key]
+        nextJob.origins = [
+          ...nextJob.origins!.filter((t) => t.field !== key),
+          ...(jobs[index].origins?.filter((t) => t.field === key) || []),
+        ]
+      }
     }
     setSaved({ ...saved, [kind]: jobs[index] })
     setJobs([nextJob])
@@ -112,10 +129,13 @@ export function Run({
     setError('')
     if (!title.trim()) return setError('请填写任务名称')
     for (const [i, j] of jobs.entries()) {
+      if (j.kind === 'policy' && Boolean(j.payload.dictionary.trim()) !== Boolean(j.payload.mapping.trim())) {
+        setIndex(i)
+        return setError('请一起提供字典和映射，或同时留空仅解读原文')
+      }
       if (
         Object.entries(j.payload).some(
-          ([name, v]) =>
-            !v.trim() && !['notes', 'owner'].includes(name) && !(name === 'start' && j.kind === 'delivery'),
+          ([name, v]) => !v.trim() && !optional(j.kind, name) && !inherited(jobs, i, name),
         )
       ) {
         setIndex(i)
@@ -136,7 +156,11 @@ export function Run({
     setSending(true)
     try {
       const data = await api<{ ids: string[] }>('run', {
-        jobs,
+        jobs: jobs.map(({ kind, payload, origins }) => ({
+          kind,
+          payload,
+          assets: Object.fromEntries((origins || []).map((s) => [s.field, s.request])),
+        })),
         project: state.project,
         title,
         prompt: draft.prompt,
@@ -227,7 +251,11 @@ export function Run({
               ? '发布或回滚本项目的 G01 核对演示应用，只影响本地沙箱。'
               : kind === 'weekly' || kind === 'delivery'
                 ? '根据本项目任务记录生成 Word 及 Markdown，日期按北京时间统计。'
-                : '默认材料为虚构演练样例。请确认或替换每项输入，结果需由业务人员复核。'}
+                : exercise
+                  ? '默认材料为虚构演练样例。请确认或替换每项输入，结果需由业务人员复核。'
+                  : kind === 'policy'
+                    ? '可单独解读原文，或引用项目工作簿与字典分析字段影响。'
+                    : '请使用本项目获准的材料。编辑已引用内容会解除该项引用，原始归档保持不变。'}
         </div>
       </div>
       <label className="field">
@@ -241,6 +269,7 @@ export function Run({
       )}
       {state.templates[kind].map((f) => {
         const long = textFields.includes(f.key)
+        const origin = jobs[index].origins?.find((r) => r.field === f.key)
         const workbook = f.key === 'mapping' ? snapshot(payload[f.key]) : undefined
         if (linked && f.key === 'data')
           return (
@@ -254,12 +283,19 @@ export function Run({
             <div className="field-title">
               <label htmlFor={'param-' + f.key}>
                 <strong>{f.label}</strong>
+                {optional(kind, f.key) && <span className="in-opt">选填</span>}
               </label>
               {long && (
                 <div className="field-actions">
+                  {available(f.key) && access.can('analysis') && (
+                    <button className="in-link" onClick={() => pick(f.key)}>
+                      <Link2 size={14} />
+                      引用项目资产
+                    </button>
+                  )}
                   <button onClick={() => setField(f.key, f.value)}>
                     <RotateCcw size={14} />
-                    恢复默认
+                    {exercise ? '恢复默认' : '清空'}
                   </button>
                   <label
                     className="link upload"
@@ -289,6 +325,7 @@ export function Run({
                 </div>
               )}
             </div>
+            {origin && <InputSource origin={origin} remove={() => setField(f.key, payload[f.key])} />}
             {long && draft.files.length > 0 && (
               <div className="chips">
                 {draft.files.map((a, i) => (
@@ -303,7 +340,9 @@ export function Run({
               </div>
             )}
             {long &&
-              !linked &&
+              f.key !== 'notes' &&
+              !(linked && f.key === 'data') &&
+              access.can('analysis') &&
               state.tasks.some(
                 (t) =>
                   t.status !== 'failed' &&
@@ -320,12 +359,7 @@ export function Run({
                     if (!id) return
                     setReading(true)
                     try {
-                      const d = await getTask({ id, project: state.project })
-                      const v =
-                        f.key === 'data' && d.result.generatedData ? d.result.generatedData : d.payload[f.key]
-                      if (!v) throw Error('没有可复用的数据')
-
-                      setField(f.key, v)
+                      applyAsset(await fromJob(state.project, id, f.key))
                     } catch (e) {
                       setError((e as Error).message)
                     } finally {
@@ -364,6 +398,7 @@ export function Run({
             ) : long ? (
               <textarea
                 id={'param-' + f.key}
+                placeholder={f.key === 'document' ? '粘贴原文，保留条号、原文换行和适用日期' : undefined}
                 spellCheck={false}
                 rows={kind === 'policy' ? 9 : f.key === 'notes' ? 3 : 5}
                 value={payload[f.key]}
@@ -396,12 +431,30 @@ export function Run({
           </div>
         )
       })}
+      {picking && (
+        <Intake
+          project={state.project}
+          field={picking}
+          job={jobs[index]}
+          fields={state.templates[kind]}
+          close={() => pick('')}
+          apply={applyAsset}
+        />
+      )}
       {multi && index < jobs.length - 1 && (
         <button className="link" onClick={() => setIndex(index + 1)}>
           查看下一步参数 <ArrowRight size={15} />
         </button>
       )}
     </Overlay>
+  )
+}
+function optional(kind: Kind, key: string) {
+  return (
+    ['notes', 'owner'].includes(key) ||
+    (key === 'start' && kind === 'delivery') ||
+    (kind === 'policy' && ['dictionary', 'mapping'].includes(key)) ||
+    (kind === 'metadata' && key === 'document')
   )
 }
 function inherited(jobs: Job[], i: number, key: string) {

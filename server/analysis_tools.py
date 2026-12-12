@@ -575,13 +575,12 @@ def run(kind: str, payload: dict, context: dict | None = None) -> dict:
     if not isinstance(payload, dict):
         raise ValueError("任务参数须为对象")
     if kind in ("detail", "cause") and ("amount" in payload or "tolerance" in payload):
-        raise ValueError(
-            "明细比对和归因使用同名字段，balance 以元精确核对。请在报表比对中配置金额字段和容差"
-        )
+        raise ValueError("明细比对和归因使用同名字段，balance 以元精确核对。请在报表比对中配置金额字段和容差")
+    optional = {"policy": {"mapping", "dictionary"}, "metadata": {"document"}}.get(kind, set())
     params = {}
     for field in templates()[kind]:
         value = payload.get(field["key"], field["value"])
-        if not isinstance(value, str) or not value.strip():
+        if not isinstance(value, str) or (not value.strip() and field["key"] not in optional):
             raise ValueError(f"请填写{field['label']}")
         if len(value) > 200000 or "\x00" in value or re.search(r"[\ud800-\udfff]", value):
             raise ValueError(f"{field['label']} 含无效字符或超过 200000 个字符")

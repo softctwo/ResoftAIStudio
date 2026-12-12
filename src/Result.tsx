@@ -1,3 +1,4 @@
+import { InputSource } from './Intake'
 import { useAccess } from './Access'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import {
@@ -548,6 +549,7 @@ function Inputs({ detail, snapshot }: { detail: Details; snapshot?: Snapshot }) 
       {detail.prompt && <div className="res-summary">{detail.prompt}</div>}
       {Object.entries(detail.payload).map(([key, value]) => {
         const label = inputLabels[key] || key
+        const origin = detail.origins?.find((t) => t.field === key)
         const mapping = key === 'mapping' && snapshot
         const csv =
           ['data', 'history', 'east', 'rules', 'dictionary', 'mapping'].includes(key) &&
@@ -555,7 +557,10 @@ function Inputs({ detail, snapshot }: { detail: Details; snapshot?: Snapshot }) 
         return (
           <section key={key}>
             <h3>{label}</h3>
-            {mapping ? (
+            {origin && <InputSource origin={origin} />}
+            {!value.trim() ? (
+              <p>未提供</p>
+            ) : mapping ? (
               <>
                 {mapping.scope && <p>{mapping.scope}</p>}
                 <DataGrid

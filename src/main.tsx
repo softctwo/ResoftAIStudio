@@ -1,15 +1,12 @@
-import { useEffect, useRef, useState } from 'react'
-import { Mapping, mappingTests } from './Mapping'
+import { useEffect, useRef, useState, lazy, Suspense } from 'react'
+import { mappingTests } from './mappingTests'
 import { Overview, ModuleDesk } from './Project'
 import { CaseDesk, CaseForm } from './Cases'
 import { PublishForm, Library, type Publish } from './Knowledge'
-import { Assets } from './Assets'
 import type { BatchPreset } from './batch'
-import { Batches } from './Batches'
 import { Worklist, useBadge, type Target } from './Worklist'
 import { Team, TeamLogin, logout } from './Team'
 import { AccessContext } from './Access'
-import { ProductDesk } from './ProductDesk'
 import type { Ticket, Values, Job } from './domain'
 import { CircleAlert, LibraryBig, ListTodo } from 'lucide-react'
 import { createRoot } from 'react-dom/client'
@@ -67,8 +64,14 @@ import {
 import { Empty, Filter, Grid, GroupList, Overlay, Spinner, TaskTable } from './common'
 import { bindInputs, Run } from './Run'
 import { Result } from './Result'
+import './batches.css'
 import './style.css'
 import './studio.css'
+
+const Assets = lazy(async () => ({ default: (await import('./Assets')).Assets }))
+const ProductDesk = lazy(async () => ({ default: (await import('./ProductDesk')).ProductDesk }))
+const Batches = lazy(async () => ({ default: (await import('./Batches')).Batches }))
+const Mapping = lazy(async () => ({ default: (await import('./Mapping')).Mapping }))
 
 const navIcons = [
   House,
@@ -357,6 +360,9 @@ function App() {
       )
     if (k === 'test' && d.result.generatedData) job.payload.data = d.result.generatedData
     const same = k === d.kind
+    job.origins = d.origins?.filter(
+      (t) => job.payload[t.field] && job.payload[t.field] === d.payload[t.field],
+    )
     setDraft({
       jobs: [job],
       mode: '关联任务 · ' + d.agent,
@@ -599,282 +605,296 @@ function App() {
             </button>
           </header>
           <main key={project}>
-            {error && !modal && (
-              <div className="form-error">
-                {error}
-                <button className="link" onClick={() => load(project)}>
-                  重新连接
-                </button>
-              </div>
-            )}
-            {mappingMounted && (
-              <div hidden={page !== 'ETL 开发'}>
-                <Mapping
-                  actor={name}
-                  caseRefresh={caseRefresh}
-                  edit={edit}
-                  refresh={refresh}
-                  compare={(preset) => {
-                    sendBatch({ preset })
-                    goto('交付批次')
-                  }}
-                  analyze={(mapping, dictionary) =>
-                    flow(['metadata'], '工作簿字段影响分析', { mapping, dictionary })
-                  }
-                  state={state}
-                  model={model}
-                  message={message}
-                  submit={launch}
-                  changed={setDirty}
-                  request={request}
-                  consumed={() => sendMapping(undefined)}
-                />
-              </div>
-            )}
-            {page === '工作台' ? (
-              <Overview {...projectProps} edit={edit} outputs={outputs.length}>
-                <section className="hero">
-                  <div className="art" />
-                  <div className="hero-inner">
-                    <h2>
-                      <Sparkles size={19} /> AI 实施助手
-                    </h2>
-                    <p>{model ? '本地模型 · ' + state.model.model : '内置调度 · 13 个智能体'}</p>
-                    <div className="prompt">
-                      {files.length > 0 && (
-                        <div className="chips">
-                          {files.map((f, i) => (
-                            <button
-                              key={i}
-                              disabled={planning || reading}
-                              onClick={() => setFiles(files.filter((_, y) => y !== i))}
-                            >
-                              {f.name}
-                              <X size={13} />
-                            </button>
-                          ))}
-                        </div>
-                      )}
-                      <textarea
-                        ref={promptRef}
-                        maxLength={1800}
-                        disabled={planning || reading}
-                        placeholder={
-                          reading
-                            ? '正在读取附件…'
-                            : planning
-                              ? '正在分析任务，编排智能体…'
-                              : '描述任务，或输入 / 选择智能体…'
-                        }
-                        value={prompt}
-                        onChange={(e) => {
-                          if (e.target.value === '/') show('选择智能体')
-                          else setPrompt(e.target.value)
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                            e.preventDefault()
-                            void send()
-                          }
-                        }}
-                      />
-                      <div className="prompt-actions">
-                        <label
-                          className="upload"
-                          title="支持 DOCX、XLSX、CSV、TXT 和 Markdown，办公文件将交由服务端沙箱解析"
-                        >
-                          <Paperclip size={18} />
-                          添加附件
-                          <input
-                            type="file"
-                            multiple
-                            disabled={planning || reading}
-                            accept={inputTypes}
-                            onChange={async (e) => {
-                              const added = Array.from(e.target.files || [])
-                              if (
-                                added.length &&
-                                (agent === 'etl' ||
-                                  added.some((f) => /mapping|字段映射|映射设计/i.test(f.name))) &&
-                                added.every((f) => /\.(xlsx|csv)$/i.test(f.name))
-                              ) {
-                                e.target.value = ''
-                                sendMapping({ files: added })
-                                goto('ETL 开发')
-                                return
-                              }
-                              if (
-                                added.length > 0 &&
-                                added.length <= 2 &&
-                                added.every((f) => /\.(xlsx|csv|tsv|txt)$/i.test(f.name)) &&
-                                (added.some((f) => f.size > (/\.xlsx$/i.test(f.name) ? 2097152 : 600000)) ||
-                                  (added.length === 2 && /交付批次|复测|历史报送核对/.test(prompt)))
-                              ) {
-                                e.target.value = ''
-                                sendBatch({ files: added })
-                                goto('交付批次')
-                                return
-                              }
-                              e.target.value = ''
-                              if (added.length + files.length > 4) return message('最多可添加 4 份材料')
-                              const turn = planRequest.current
-                              setReading(true)
-                              try {
-                                const loaded = await Promise.all(added.map(readFile))
-                                if (turn === planRequest.current) setFiles([...files, ...loaded])
-                              } catch (err) {
-                                message((err as Error).message)
-                              } finally {
-                                setReading(false)
-                              }
-                            }}
-                          />
-                        </label>
-                        <i className="sep" />
-                        <button disabled={planning || reading} onClick={() => show('选择智能体')}>
-                          <Sparkles size={19} />
-                          {agent ? agents[agent][0] : '智能调度'}
-                          <ChevronDown size={15} />
-                        </button>
-                        <button
-                          className="primary send"
-                          aria-label="发送任务"
-                          disabled={planning || reading}
-                          onClick={send}
-                        >
-                          {planning ? <Spinner /> : <ArrowUp size={23} />}
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                </section>
-              </Overview>
-            ) : page === '团队与审计' ? (
-              <Team state={state} message={message} />
-            ) : page === '交付批次' ? (
-              <Batches
-                openExtract={(extractId) => {
-                  sendMapping({ extractId })
-                  goto('ETL 开发')
-                }}
-                project={project}
-                actor={name}
-                message={message}
-                edit={edit}
-                refresh={refresh}
-                model={model}
-                request={batchRequest}
-                consumed={() => sendBatch(undefined)}
-                caseRefresh={caseRefresh}
-              />
-            ) : page === 'ETL 开发' ? null : page === '项目资产' ? (
-              <Assets
-                key={libraryRevision}
-                focus={focus?.kind === 'field' ? focus : undefined}
-                customerProps={{
-                  project,
-                  actor: name,
-                  dirty,
-                  edit,
-                  refresh,
-                  caseRefresh,
-                  message,
-                  focus: focus?.kind === 'customer' ? focus : undefined,
-                  visit: (version, sheet, row) => {
-                    if (dirty) {
-                      message('请先保存工作簿修改')
-                      return
-                    }
-                    sendMapping({ version, location: { sheet, row } })
-                    goto('ETL 开发')
-                  },
-                }}
-                state={state}
-                open={open}
-                workbook={(version) => {
-                  sendMapping({ version })
-                  goto('ETL 开发')
-                }}
-                reuse={repeat}
-                share={(task) => share({ task })}
-              />
-            ) : page === '问题台账' ? (
-              <CaseDesk
-                customer={(ref) =>
-                  void locateTarget({
-                    kind: 'customer',
-                    id: ref.id,
-                    term: ref.term,
-                    removed: ref.status === '移除',
-                  })
-                }
-                batch={(id) => {
-                  sendBatch({ id })
-                  goto('交付批次')
-                }}
-                state={state}
-                open={open}
-                edit={edit}
-                reuse={repeat}
-                share={(t, kind) => share({ ticket: t.id, task: t.task, kind })}
-              />
-            ) : page === '产品需求池' ? (
-              <ProductDesk
-                key={page + libraryRevision}
-                initial={focus?.kind === 'product' ? focus.id : ''}
-                state={state}
-                message={message}
-                edit={share}
-                source={edit}
-                open={open}
-                cases={() => goto('问题台账')}
-                batch={(id) => {
-                  sendBatch({ id })
-                  goto('交付批次')
-                }}
-              />
-            ) : page === '公司知识库' ? (
-              <Library
-                initial={focus?.kind === 'knowledge' ? focus.id : ''}
-                review={focus?.kind === 'review' ? focus.id : ''}
-                key={page + libraryRevision}
-                state={state}
-                message={message}
-                edit={share}
-                open={open}
-                source={edit}
-                apply={(rules) => flow(['test'], '复用公司测试规则', { rules })}
-              />
-            ) : page === '全部智能体' ? (
-              <>
-                <div className="rp-title">
-                  <h1>全部智能体</h1>
+            <Suspense
+              fallback={
+                <div role="status" className="hint">
+                  <Spinner />
+                  正在加载工作区
                 </div>
-                {Object.entries(groups).map(([group, list]) => (
-                  <section className="agent-section" key={group}>
-                    <h3>{group}</h3>
-                    <Grid list={list} choose={choose} />
-                  </section>
-                ))}
-              </>
-            ) : page === '任务中心' ? (
-              <>
-                <div className="rp-title">
-                  <h1>任务中心</h1>
-                  <button className="primary" onClick={() => show('新建任务')}>
-                    <Plus size={16} />
-                    新建任务
+              }
+            >
+              {error && !modal && (
+                <div className="form-error">
+                  {error}
+                  <button className="link" onClick={() => load(project)}>
+                    重新连接
                   </button>
                 </div>
-                <div className="rp-bar">
-                  {filterTasks}
-                  <small>共 {rows.length} 项任务</small>
+              )}
+              {mappingMounted && (
+                <div hidden={page !== 'ETL 开发'}>
+                  <Mapping
+                    actor={name}
+                    caseRefresh={caseRefresh}
+                    edit={edit}
+                    refresh={refresh}
+                    compare={(preset) => {
+                      sendBatch({ preset })
+                      goto('交付批次')
+                    }}
+                    analyze={(mapping, dictionary) =>
+                      flow(['metadata'], '工作簿字段影响分析', { mapping, dictionary })
+                    }
+                    state={state}
+                    model={model}
+                    message={message}
+                    submit={launch}
+                    changed={setDirty}
+                    request={request}
+                    consumed={() => sendMapping(undefined)}
+                  />
                 </div>
-                {table(false)}
-              </>
-            ) : (
-              <ModuleDesk key={page} {...projectProps} page={page} more={more} />
-            )}
+              )}
+              {page === '工作台' ? (
+                <Overview
+                  {...projectProps}
+                  customer={() => void locateTarget({ kind: 'customer', id: '' })}
+                  edit={edit}
+                  outputs={outputs.length}
+                >
+                  <section className="hero">
+                    <div className="art" />
+                    <div className="hero-inner">
+                      <h2>
+                        <Sparkles size={19} /> AI 实施助手
+                      </h2>
+                      <p>{model ? '本地模型 · ' + state.model.model : '内置调度 · 13 个智能体'}</p>
+                      <div className="prompt">
+                        {files.length > 0 && (
+                          <div className="chips">
+                            {files.map((f, i) => (
+                              <button
+                                key={i}
+                                disabled={planning || reading}
+                                onClick={() => setFiles(files.filter((_, y) => y !== i))}
+                              >
+                                {f.name}
+                                <X size={13} />
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                        <textarea
+                          ref={promptRef}
+                          maxLength={1800}
+                          disabled={planning || reading}
+                          placeholder={
+                            reading
+                              ? '正在读取附件…'
+                              : planning
+                                ? '正在分析任务，编排智能体…'
+                                : '描述任务，或输入 / 选择智能体…'
+                          }
+                          value={prompt}
+                          onChange={(e) => {
+                            if (e.target.value === '/') show('选择智能体')
+                            else setPrompt(e.target.value)
+                          }}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+                              e.preventDefault()
+                              void send()
+                            }
+                          }}
+                        />
+                        <div className="prompt-actions">
+                          <label
+                            className="upload"
+                            title="支持 DOCX、XLSX、CSV、TXT 和 Markdown，办公文件将交由服务端沙箱解析"
+                          >
+                            <Paperclip size={18} />
+                            添加附件
+                            <input
+                              type="file"
+                              multiple
+                              disabled={planning || reading}
+                              accept={inputTypes}
+                              onChange={async (e) => {
+                                const added = Array.from(e.target.files || [])
+                                if (
+                                  added.length &&
+                                  (agent === 'etl' ||
+                                    added.some((f) => /mapping|字段映射|映射设计/i.test(f.name))) &&
+                                  added.every((f) => /\.(xlsx|csv)$/i.test(f.name))
+                                ) {
+                                  e.target.value = ''
+                                  sendMapping({ files: added })
+                                  goto('ETL 开发')
+                                  return
+                                }
+                                if (
+                                  added.length > 0 &&
+                                  added.length <= 2 &&
+                                  added.every((f) => /\.(xlsx|csv|tsv|txt)$/i.test(f.name)) &&
+                                  (added.some((f) => f.size > (/\.xlsx$/i.test(f.name) ? 2097152 : 600000)) ||
+                                    (added.length === 2 && /交付批次|复测|历史报送核对/.test(prompt)))
+                                ) {
+                                  e.target.value = ''
+                                  sendBatch({ files: added })
+                                  goto('交付批次')
+                                  return
+                                }
+                                e.target.value = ''
+                                if (added.length + files.length > 4) return message('最多可添加 4 份材料')
+                                const turn = planRequest.current
+                                setReading(true)
+                                try {
+                                  const loaded = await Promise.all(added.map(readFile))
+                                  if (turn === planRequest.current) setFiles([...files, ...loaded])
+                                } catch (err) {
+                                  message((err as Error).message)
+                                } finally {
+                                  setReading(false)
+                                }
+                              }}
+                            />
+                          </label>
+                          <i className="sep" />
+                          <button disabled={planning || reading} onClick={() => show('选择智能体')}>
+                            <Sparkles size={19} />
+                            {agent ? agents[agent][0] : '智能调度'}
+                            <ChevronDown size={15} />
+                          </button>
+                          <button
+                            className="primary send"
+                            aria-label="发送任务"
+                            disabled={planning || reading}
+                            onClick={send}
+                          >
+                            {planning ? <Spinner /> : <ArrowUp size={23} />}
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </section>
+                </Overview>
+              ) : page === '团队与审计' ? (
+                <Team state={state} message={message} />
+              ) : page === '交付批次' ? (
+                <Batches
+                  openExtract={(extractId) => {
+                    sendMapping({ extractId })
+                    goto('ETL 开发')
+                  }}
+                  project={project}
+                  actor={name}
+                  message={message}
+                  edit={edit}
+                  refresh={refresh}
+                  model={model}
+                  request={batchRequest}
+                  consumed={() => sendBatch(undefined)}
+                  caseRefresh={caseRefresh}
+                />
+              ) : page === 'ETL 开发' ? null : page === '项目资产' ? (
+                <Assets
+                  key={libraryRevision}
+                  focus={focus?.kind === 'field' ? focus : undefined}
+                  customerProps={{
+                    project,
+                    actor: name,
+                    dirty,
+                    edit,
+                    refresh,
+                    caseRefresh,
+                    message,
+                    focus: focus?.kind === 'customer' ? focus : undefined,
+                    visit: (version, sheet, row) => {
+                      if (dirty) {
+                        message('请先保存工作簿修改')
+                        return
+                      }
+                      sendMapping({ version, location: { sheet, row } })
+                      goto('ETL 开发')
+                    },
+                  }}
+                  state={state}
+                  open={open}
+                  workbook={(version) => {
+                    sendMapping({ version })
+                    goto('ETL 开发')
+                  }}
+                  reuse={repeat}
+                  share={(task) => share({ task })}
+                />
+              ) : page === '问题台账' ? (
+                <CaseDesk
+                  customer={(ref) =>
+                    void locateTarget({
+                      kind: 'customer',
+                      id: ref.id,
+                      term: ref.term,
+                      removed: ref.status === '移除',
+                    })
+                  }
+                  batch={(id) => {
+                    sendBatch({ id })
+                    goto('交付批次')
+                  }}
+                  state={state}
+                  open={open}
+                  edit={edit}
+                  reuse={repeat}
+                  share={(t, kind) => share({ ticket: t.id, task: t.task, kind })}
+                />
+              ) : page === '产品需求池' ? (
+                <ProductDesk
+                  key={page + libraryRevision}
+                  initial={focus?.kind === 'product' ? focus.id : ''}
+                  state={state}
+                  message={message}
+                  edit={share}
+                  source={edit}
+                  open={open}
+                  cases={() => goto('问题台账')}
+                  batch={(id) => {
+                    sendBatch({ id })
+                    goto('交付批次')
+                  }}
+                />
+              ) : page === '公司知识库' ? (
+                <Library
+                  initial={focus?.kind === 'knowledge' ? focus.id : ''}
+                  review={focus?.kind === 'review' ? focus.id : ''}
+                  key={page + libraryRevision}
+                  state={state}
+                  message={message}
+                  edit={share}
+                  open={open}
+                  source={edit}
+                  apply={(rules) => flow(['test'], '复用公司测试规则', { rules })}
+                />
+              ) : page === '全部智能体' ? (
+                <>
+                  <div className="rp-title">
+                    <h1>全部智能体</h1>
+                  </div>
+                  {Object.entries(groups).map(([group, list]) => (
+                    <section className="agent-section" key={group}>
+                      <h3>{group}</h3>
+                      <Grid list={list} choose={choose} />
+                    </section>
+                  ))}
+                </>
+              ) : page === '任务中心' ? (
+                <>
+                  <div className="rp-title">
+                    <h1>任务中心</h1>
+                    <button className="primary" onClick={() => show('新建任务')}>
+                      <Plus size={16} />
+                      新建任务
+                    </button>
+                  </div>
+                  <div className="rp-bar">
+                    {filterTasks}
+                    <small>共 {rows.length} 项任务</small>
+                  </div>
+                  {table(false)}
+                </>
+              ) : (
+                <ModuleDesk key={page} {...projectProps} page={page} more={more} />
+              )}
+            </Suspense>
           </main>
         </div>
         {modal === '问题详情' && (
@@ -1015,7 +1035,7 @@ function App() {
                   maxLength={50}
                 />
               </label>
-              <p className="sub">项目分别保存任务、成果文件和沙箱应用版本。</p>
+              <p className="sub">新项目从空白材料开始。导入时请核对项目名称、数据权限与留存范围。</p>
               {error && <div className="form-error">{error}</div>}
             </form>
           </Overlay>

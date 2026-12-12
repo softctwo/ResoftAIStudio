@@ -14,6 +14,7 @@ POSTS = {
     "/api/cases": ("issue", "保存问题"),
     "/api/mapping/load": ("read", ""),
     "/api/mapping/sample": ("read", ""),
+    "/api/intake": ("analysis", ""),
     "/api/mapping/check": ("read", ""),
     "/api/mapping/read": ("mapping", "读取映射材料"),
     "/api/mapping/suggest": ("mapping", "映射复核"),

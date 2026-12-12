@@ -253,7 +253,7 @@ export function DataGrid({ value, label, onChange, id }: DataGridProps) {
           </div>
         )}
       </div>
-      {(error || notice) && (
+      {((value.trim() && error) || notice) && (
         <div className="dg-alert" role="alert">
           <AlertCircle size={14} />
           {notice || error}
@@ -262,6 +262,7 @@ export function DataGrid({ value, label, onChange, id }: DataGridProps) {
       {showRaw ? (
         <textarea
           className="dg-raw"
+          placeholder="在此粘贴包含表头的 Excel 数据或 CSV，编号请保留前导零"
           id={id}
           rows={6}
           spellCheck={false}

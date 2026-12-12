@@ -32,8 +32,31 @@ TOOLS = {kind: module for module in (analysis_tools, report, deploy) for kind in
 HEAD = "id,project,batch,kind,title,created,status,issues,summary,filename,model,reviewed,generated,has_word"
 
 
-def templates():
-    return analysis_tools.templates() | deploy.templates() | report.templates()
+def templates(project="huadong"):
+    schema = analysis_tools.templates() | deploy.templates() | report.templates()
+    if project != "huadong":
+        for kind, items in schema.items():
+            for item in items:
+                if (
+                    item["key"]
+                    in {
+                        "data",
+                        "history",
+                        "east",
+                        "rules",
+                        "document",
+                        "dictionary",
+                        "mapping",
+                        "keys",
+                        "amount",
+                        "dimensions",
+                    }
+                    or kind == "ssh"
+                ):
+                    item["value"] = ""
+                if kind != "cross" and item["label"].startswith("G01 "):
+                    item["label"] = item["label"].removeprefix("G01 ")
+    return schema
 
 
 def checked(value, limit):
@@ -79,7 +102,7 @@ def plan(body):
 
 class Workbench:
     def __init__(self, directory):
-        from . import batches, knowledge, catalog, operations, team, product, extracts, customer
+        from . import batches, knowledge, catalog, operations, team, product, extracts, customer, intake
 
         self.root = Path(directory).resolve()
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -113,6 +136,7 @@ class Workbench:
             batches.init(db)
             extracts.init(db)
             db.executescript(customer.SCHEMA)
+            db.executescript(intake.SCHEMA)
             db.executescript(team.SCHEMA)
             self.team_enabled = team.enabled(db)
             catalog.backfill(db)
@@ -180,12 +204,15 @@ class Workbench:
             return [dict(row) | dict(agent=NAMES[row["kind"]]) for row in rows]
 
     def task(self, key, project):
+        from . import intake
+
         with self.db() as db:
             row = db.execute("SELECT * FROM tasks WHERE id=? AND project=?", (key, project)).fetchone()
             if not row:
                 raise ValueError("项目中找不到该任务")
             return dict(row) | dict(
                 agent=NAMES[row["kind"]],
+                origins=intake.origins(db, key),
                 result=json.loads(row["result"]),
                 payload=json.loads(row["payload"]),
             )
@@ -199,7 +226,10 @@ class Workbench:
             raise ValueError("一次可编排 1 到 4 个智能体")
         if project not in {p["id"] for p in self.projects()}:
             raise ValueError("项目不存在")
-        schema, batch, ids, seen = templates(), uuid4().hex, [], set()
+        from . import intake
+
+        cache = {}
+        schema, batch, ids, seen = templates(project), uuid4().hex, [], set()
         with self.db() as db:
             db.execute("BEGIN IMMEDIATE")
             pending = db.execute("SELECT count(*) FROM tasks WHERE status='running'").fetchone()[0]
@@ -250,6 +280,16 @@ class Workbench:
                         prompt,
                         json.dumps(fields, ensure_ascii=False),
                     ),
+                )
+                intake.attach(
+                    self,
+                    db,
+                    project,
+                    key,
+                    job,
+                    fields,
+                    cache,
+                    "etl" in seen and kind in ("test", "compliance"),
                 )
                 if member:
                     db.execute("INSERT INTO team_submission VALUES(?,?,?)", (key, member, project))
