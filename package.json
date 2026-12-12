@@ -1,0 +1,33 @@
+{
+  "name": "regpilot",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm run build && python3 -m server.app",
+    "web": "vite --host 127.0.0.1",
+    "server": "python3 -m server.app",
+    "build": "tsc --noEmit && vite build",
+    "test": "python3 -m unittest discover -s server -t . && npm run desktop:test",
+    "desktop": "npm run build && electron desktop/main.cjs",
+    "desktop:pack": "npm run build && node desktop/package-mac.cjs",
+    "desktop:smoke": "npm run build && electron desktop/smoke.cjs",
+    "desktop:test": "node --test desktop/*.test.cjs",
+    "server:pack": "npm run build && python3 scripts/package-server.py",
+    "desktop:restart": "npm run build && node desktop/restart-smoke.cjs",
+    "model:install": "python3 scripts/fetch-model.py"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "lucide-react": "^0.562.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "electron": "44.10.2",
+    "typescript": "~5.9.3",
+    "vite": "^7.3.8",
+    "playwright": "1.61.0"
+  }
+}

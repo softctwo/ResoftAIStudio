@@ -1,0 +1,328 @@
+"""Durable jobs and a closed registry of data, report and deployment tools."""
+
+from __future__ import annotations
+
+import json
+import re
+import sqlite3
+import time
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
+from pathlib import Path
+from uuid import uuid4
+
+from . import analysis_tools, deploy, local_model, planner, report
+
+NAMES = dict(
+    policy="监管发文解读",
+    metadata="元数据分析",
+    etl="ETL 开发",
+    test="监管数据测试",
+    compare="报表比对",
+    detail="明细比对",
+    cause="问题归因",
+    compliance="合规分析",
+    cross="跨制度校验",
+    delivery="交付文档",
+    weekly="项目周报",
+    deploy="应用部署",
+    ssh="SSH 远程部署",
+)
+TOOLS = {kind: module for module in (analysis_tools, report, deploy) for kind in module.templates()}
+HEAD = (
+    "id,project,batch,kind,title,created,status,issues,summary,filename,model,reviewed,generated,has_word"
+)
+
+
+def templates():
+    return analysis_tools.templates() | deploy.templates() | report.templates()
+
+
+def checked(value, limit):
+    if (
+        not isinstance(value, str)
+        or len(value) > limit
+        or "\x00" in value
+        or re.search(r"[\ud800-\udfff]", value)
+    ):
+        raise ValueError(f"请使用 {limit} 字以内的文本")
+    return value.strip()
+
+
+def plan(body):
+    prompt = checked(body.get("prompt"), 2000)
+    kinds = planner.suggest(prompt)
+    mode = "本地意图识别"
+    if body.get("model") is True and not set(kinds).intersection({"ssh", "deploy"}):
+        try:
+            picked = local_model.plan(prompt, NAMES, kinds)
+            if picked and not set(picked).intersection({"ssh", "deploy"}):
+                # An LLM may refine an ambiguous request, never silently drop explicit stages.
+                if not kinds or set(picked) == set(kinds):
+                    kinds = kinds or picked
+                    mode = local_model.status()["model"] + " · 本地规划"
+        except ValueError:
+            mode += " · 采用内置方案"
+    if not kinds:
+        raise ValueError("未识别出实施场景，请补充任务内容或直接选择智能体")
+    values = {}
+    if "etl" in kinds:
+        match = re.search(r"(\d+)\s*(?:行|条|笔)", prompt)
+        if match:
+            values["count"] = match[1]
+    if "deploy" in kinds or "ssh" in kinds:
+        if "deploy" in kinds and "回滚" in prompt:
+            values["action"] = "回滚"
+        match = re.search(r"(?<![0-9.])[vV]?(\d+\.\d+\.\d+)(?![0-9.])", prompt)
+        if match:
+            values["version"] = match[1]
+    return dict(kinds=kinds, mode=mode, values=values)
+
+
+class Workbench:
+    def __init__(self, directory):
+        self.root = Path(directory).resolve()
+        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
+        self.workers = ThreadPoolExecutor(max_workers=3)
+        with self.db() as db:
+            db.executescript("""
+                CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL);
+                CREATE TABLE IF NOT EXISTS tasks (
+                    id TEXT PRIMARY KEY, project TEXT REFERENCES projects(id), batch TEXT, kind TEXT, title TEXT,
+                    created INTEGER, status TEXT, issues INTEGER DEFAULT 0, summary TEXT DEFAULT '',
+                    filename TEXT DEFAULT '', model TEXT DEFAULT '', reviewed INTEGER DEFAULT 0,
+                    generated INTEGER DEFAULT 0, has_word INTEGER DEFAULT 0,
+                    prompt TEXT, payload TEXT, result TEXT DEFAULT '{}');
+                CREATE INDEX IF NOT EXISTS tasks_project ON tasks(project,created);
+            """)
+            db.execute(
+                "UPDATE tasks SET status='failed',summary='服务重启，任务中断，请核实执行状态',filename='',result='{}' WHERE status='running'"
+            )
+            seed = db.execute(
+                "INSERT OR IGNORE INTO projects VALUES ('huadong','华东银行监管报送项目')"
+            ).rowcount
+        if seed:
+            for n, (kind, title) in enumerate(
+                [
+                    ("compare", "G01 资产负债项目统计表数据比对"),
+                    ("policy", "G01 报送口径调整通知解读"),
+                    ("metadata", "监管数据口径梳理与元数据分析"),
+                    ("etl", "报送应用 ETL 开发与造数验证"),
+                    ("test", "1104 监管报送数据质量测试"),
+                    ("cross", "EAST 与 1104 余额一致性校验"),
+                ]
+            ):
+                self.submit(
+                    dict(
+                        project="huadong",
+                        title=title,
+                        prompt="合成样例演练",
+                        jobs=[dict(kind=kind, payload={})],
+                    ),
+                    seed_time=int(time.time()) - 600 - 3600 * n,
+                )
+
+    @contextmanager
+    def db(self):
+        db = sqlite3.connect(self.root / "workbench.sqlite3", timeout=10)
+        db.row_factory = sqlite3.Row
+        try:
+            with db:
+                db.execute("PRAGMA foreign_keys=ON")
+                yield db
+        finally:
+            db.close()
+
+    def projects(self):
+        with self.db() as db:
+            return [dict(r) for r in db.execute("SELECT * FROM projects ORDER BY rowid")]
+
+    def new_project(self, name):
+        name = checked(name, 50)
+        if not name or "\n" in name:
+            raise ValueError("请填写项目名称")
+        key = uuid4().hex
+        with self.db() as db:
+            if not db.execute("INSERT OR IGNORE INTO projects VALUES (?,?)", (key, name)).rowcount:
+                raise ValueError("项目名称已存在")
+        return {"id": key}
+
+    def tasks(self, project):
+        with self.db() as db:
+            rows = db.execute(
+                f"SELECT {HEAD} FROM tasks WHERE project=? ORDER BY created DESC,rowid DESC", (project,)
+            )
+            return [dict(row) | dict(agent=NAMES[row["kind"]]) for row in rows]
+
+    def task(self, key, project):
+        with self.db() as db:
+            row = db.execute("SELECT * FROM tasks WHERE id=? AND project=?", (key, project)).fetchone()
+            if not row:
+                raise ValueError("项目中找不到该任务")
+            return dict(row) | dict(
+                agent=NAMES[row["kind"]],
+                result=json.loads(row["result"]),
+                payload=json.loads(row["payload"]),
+            )
+
+    def submit(self, body, seed_time=None):
+        project = checked(body.get("project"), 50)
+        title = checked(body.get("title", ""), 100)
+        prompt = checked(body.get("prompt", ""), 2000)
+        jobs = body.get("jobs")
+        if not isinstance(jobs, list) or not 1 <= len(jobs) <= 4:
+            raise ValueError("一次可编排 1 到 4 个智能体")
+        if project not in {p["id"] for p in self.projects()}:
+            raise ValueError("项目不存在")
+        schema, batch, ids, seen = templates(), uuid4().hex, [], set()
+        with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            pending = db.execute("SELECT count(*) FROM tasks WHERE status='running'").fetchone()[0]
+            if pending + len(jobs) > 24:
+                raise ValueError("执行队列已满，请稍后再试")
+            for job in jobs:
+                if not isinstance(job, dict) or not isinstance(job.get("kind"), str):
+                    raise ValueError("智能体参数无效")
+                kind, params = job["kind"], job.get("payload")
+                if kind not in TOOLS or kind in seen or not isinstance(params, dict):
+                    raise ValueError("智能体或输入参数无效")
+                if kind in ("ssh", "deploy") and len(jobs) > 1:
+                    raise ValueError("部署任务须单独执行")
+                seen.add(kind)
+                fields = {f["key"]: f["value"] for f in schema[kind]}
+                if set(params) - fields.keys() or (seed_time is None and set(params) != fields.keys()):
+                    raise ValueError("请检查任务输入是否完整")
+                for k, v in params.items():
+                    checked(v, 600000)
+                    fields[k] = (
+                        v
+                        if k in ("mapping", "history", "data", "east", "rules", "dictionary", "document")
+                        else v.strip()
+                    )
+                key = uuid4().hex
+                ids.append(key)
+                name = title or prompt[:55] or NAMES[kind]
+                if len(jobs) > 1:
+                    name += " · " + NAMES[kind]
+                db.execute(
+                    """INSERT INTO tasks(id, project,batch,kind,title,created,status,prompt,payload)
+                              VALUES(?,?,?,?,?,?,'running',?,?)""",
+                    (
+                        key,
+                        project,
+                        batch,
+                        kind,
+                        name,
+                        seed_time or int(time.time()),
+                        prompt,
+                        json.dumps(fields, ensure_ascii=False),
+                    ),
+                )
+        if seed_time is None:
+            self.workers.submit(self.execute, project, ids, body.get("model") is True)
+        else:
+            self.execute(project, ids, False)
+        return ids
+
+    def review(self, key, project):
+        with self.db() as db:
+            if not db.execute(
+                """UPDATE tasks SET status='done',reviewed=?
+                WHERE id=? AND project=? AND status='waiting' AND kind!='ssh'""",
+                (int(time.time()), key, project),
+            ).rowcount:
+                raise ValueError("任务无需复核")
+
+    def confirm(self, key, project, digest):
+        task = self.task(key, project)
+        result = task["result"]
+        if (
+            task["kind"] != "ssh"
+            or not result.get("canConfirm")
+            or not digest
+            or digest != result.get("previewId")
+        ):
+            raise ValueError("部署预检无效，请重新预检")
+        with self.db() as db:
+            if not db.execute(
+                """UPDATE tasks SET status='running',reviewed=?,summary='已确认，正在执行 SSH 发布'
+              WHERE id=? AND project=? AND status='waiting'""",
+                (int(time.time()), key, project),
+            ).rowcount:
+                raise ValueError("该预检已失效")
+        self.workers.submit(self.execute, project, [key], False, digest)
+
+    def execute(self, project, ids, use_model, preview_id=""):
+        name = next(p["name"] for p in self.projects() if p["id"] == project)
+        blocked = False
+        generated = None
+        for key in ids:
+            task = self.task(key, project)
+            kind = task["kind"]
+            payload = task["payload"]
+            try:
+                if blocked:
+                    raise ValueError("前序步骤失败，未执行本步骤")
+                ctx = dict(
+                    project=name,
+                    project_id=project,
+                    workdir=str(self.root / project),
+                    confirmed=bool(preview_id),
+                    preview_id=preview_id,
+                )
+                if kind in ("weekly", "delivery"):
+                    ctx["tasks"] = self.tasks(project)
+                inherited = generated and kind in ("test", "compliance")
+                if inherited:
+                    payload["data"] = generated
+                result = TOOLS[kind].run(kind, payload, ctx)
+                if inherited:
+                    result["steps"].insert(0, "使用前序 ETL 输出的造数明细")
+                if kind == "etl":
+                    generated = result["generatedData"]
+                mode = "内置工具"
+                if use_model and not preview_id:
+                    evidence = {k: result[k] for k in ["summary", "metrics", "issues", "columns"]}
+                    rows = result["rows"]
+                    if kind in ("test", "compliance"):
+                        rows = sorted(rows, key=lambda row: row[3] != "异常")
+                    if kind == "metadata":
+                        rows = sorted(rows, key=lambda row: row[-1] == "匹配")
+                    evidence["rows"] = rows[:4] if kind != "ssh" else []
+                    while evidence["rows"] and len(json.dumps(evidence, ensure_ascii=False)) > 3400:
+                        evidence["rows"].pop()
+                    try:
+                        result["advice"] = local_model.review(
+                            task["prompt"] or task["title"], NAMES[kind], evidence
+                        )
+                        mode = local_model.status()["model"]
+                    except ValueError:
+                        result["modelError"] = "本地模型暂不可用，已保留工具执行结果。"
+                status = "waiting" if result["issues"] or result.get("canConfirm") else "done"
+                if kind == "ssh" and result["issues"]:
+                    status = "failed"
+                with self.db() as db:
+                    db.execute(
+                        """UPDATE tasks SET status=?,issues=?,summary=?,filename=?,model=?,payload=?,result=?,
+                       generated=?,has_word=? WHERE id=?""",
+                        (
+                            status,
+                            result["issues"],
+                            result["summary"],
+                            result["filename"],
+                            mode,
+                            json.dumps(payload, ensure_ascii=False),
+                            json.dumps(result, ensure_ascii=False),
+                            int("generatedData" in result),
+                            int("docxBase64" in result),
+                            key,
+                        ),
+                    )
+            except Exception as exc:
+                blocked = True
+                reason = str(exc) if isinstance(exc, ValueError) else "沙箱执行失败，请检查输入和服务环境"
+                with self.db() as db:
+                    db.execute(
+                        "UPDATE tasks SET status='failed',summary=?,filename='',result='{}' WHERE id=?",
+                        (reason[:800], key),
+                    )

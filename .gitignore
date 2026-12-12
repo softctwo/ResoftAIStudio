@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env*
+__pycache__/
+*.pyc
+.DS_Store
+.data/
+.venv/
+.ruff_cache/
+
+/release/

@@ -1,0 +1,7 @@
+field,type,label,nullable
+acct_no,TEXT,账户标识,否
+branch_no,TEXT,归属机构代码,否
+gl_item,TEXT,G01 项目代码,否
+ccy,TEXT,原币币种代码,是
+balance_fen,INTEGER,期末账面余额（分）,否
+biz_date,TEXT,业务日期 YYYYMMDD,否

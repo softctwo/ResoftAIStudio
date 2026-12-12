@@ -1,0 +1,68 @@
+"""Build a relocatable service with compiled UI, samples and verified model files."""
+
+from pathlib import Path
+import hashlib
+import json
+import zipfile
+from tempfile import TemporaryDirectory
+
+root = Path(__file__).resolve().parents[1]
+model = Path(".data/models")
+manifest = model / "manifests/registry.ollama.ai/library/qwen3/0.6b"
+release = root / "release"
+release.mkdir(exist_ok=True)
+output = release / "RegPilot-Server.zip"
+prefix = "RegPilot-Server/"
+
+
+def check(path, expected):
+    digest = hashlib.sha256()
+    with (root / path).open("rb") as stream:
+        for block in iter(lambda: stream.read(1024 * 1024), b""):
+            digest.update(block)
+    if digest.hexdigest() != expected:
+        raise ValueError(f"文件校验失败 {path}")
+
+
+with TemporaryDirectory(dir=release) as temp:
+    staged = Path(temp) / "server.zip"
+    with zipfile.ZipFile(staged, "w", compression=zipfile.ZIP_DEFLATED) as out:
+        for pattern in (
+            "server/*.py",
+            "server/samples/*.csv",
+            "server/samples/*.md",
+            "server/samples/*.txt",
+            "dist/index.html",
+            "dist/*.png",
+            "dist/*.svg",
+            "dist/assets/*.css",
+            "dist/assets/*.js",
+            "docs/*.md",
+            "README.md",
+            "desktop/README.md",
+            "scripts/fetch-model.py",
+        ):
+            for path in sorted(root.glob(pattern)):
+                if path.is_symlink() or not path.is_file():
+                    raise ValueError(f"无效文件 {path.name}")
+                out.write(path, prefix + str(path.relative_to(root)))
+        if prefix + "dist/index.html" not in out.namelist():
+            raise ValueError("请先运行 npm run build")
+        if (root / manifest).is_file():
+            check(
+                manifest,
+                "7df6b6e09427a769808717c0a93cadc4ae99ed4eb8bf5ca557c90846becea435",
+            )
+            meta = json.loads((root / manifest).read_text())
+            for item in [meta["config"], *meta["layers"]]:
+                digest = item["digest"].removeprefix("sha256:")
+                part = model / "blobs" / ("sha256-" + digest)
+                check(part, digest)
+                out.write(
+                    root / part, prefix + str(part), compress_type=zipfile.ZIP_STORED
+                )
+                if item["mediaType"].endswith(".license"):
+                    out.write(root / part, prefix + "Qwen3-LICENSE.txt")
+            out.write(root / manifest, prefix + str(manifest))
+    staged.replace(output)
+print(output)

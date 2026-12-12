@@ -1,0 +1,173 @@
+"""RegPilot HTTP service. One single-tenant sandbox per trusted implementation team."""
+
+from __future__ import annotations
+import argparse
+import hmac
+import json
+import mimetypes
+import os
+import signal
+import subprocess
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlsplit
+
+from . import deploy, runtime
+
+DIST = runtime.ROOT / "dist"
+MAX_BODY = 6_000_000
+
+
+class Handler(BaseHTTPRequestHandler):
+    def send(self, body, code=200, mime="application/json; charset=utf-8"):
+        if not isinstance(body, bytes):
+            body = json.dumps(body, ensure_ascii=False).encode()
+        self.send_response(code)
+        self.send_header("Content-Type", mime)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header(
+            "Content-Security-Policy",
+            "default-src 'self'; frame-ancestors 'none'; frame-src 'self' blob:; "
+            f"script-src 'self' '{deploy.PREVIEW_HASH}'; "
+            "style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'",
+        )
+        self.end_headers()
+        self.wfile.write(body)
+
+    def allowed(self):
+        host = self.headers.get("Host", "")
+        token = self.server.token
+        if token:
+            return hmac.compare_digest(
+                self.headers.get("Authorization", "").encode(), b"Bearer " + token.encode()
+            )
+        if host.split(":")[0] not in ("localhost", "127.0.0.1"):
+            return False
+        origin = self.headers.get("Origin")
+        return not origin or origin == "http://" + host
+
+    def api(self, path, query):
+        from .workbench import templates, local_model, plan
+
+        service = self.server.workbench
+        if self.command == "GET":
+            project = query.get("project", ["huadong"])[0]
+            if path == "/api/health":
+                return dict(ok=True)
+            if path == "/api/preview":
+                if len(query.get("project", [])) != 1 or project not in {
+                    p["id"] for p in service.projects()
+                }:
+                    raise ValueError("请指定有效的实施项目")
+                return deploy.preview(service.root / project)
+            if path == "/api/state":
+                projects = service.projects()
+                if project not in {p["id"] for p in projects}:
+                    project = projects[0]["id"]
+                return dict(
+                    project=project,
+                    projects=projects,
+                    tasks=service.tasks(project),
+                    templates=templates(),
+                    model=local_model.status(),
+                )
+            if path == "/api/task":
+                return service.task(query.get("id", [""])[0], project)
+            if path == "/api/tasks":
+                return service.tasks(project)
+        elif self.command == "POST":
+            size = int(self.headers.get("Content-Length", 0))
+            if not 0 < size <= MAX_BODY or self.headers.get_content_type() != "application/json":
+                raise ValueError("请提交 6 MB 以内的 JSON 请求")
+            body = json.loads(self.rfile.read(size))
+            if not isinstance(body, dict):
+                raise ValueError("无效的任务请求")
+            if path == "/api/convert":
+                from .office import convert
+
+                return dict(text=convert(body.get("name"), body.get("encoded")))
+            if path == "/api/projects":
+                return service.new_project(body.get("name"))
+            if path == "/api/plan":
+                return plan(body)
+            if path == "/api/run":
+                return dict(ids=service.submit(body))
+            if path in ("/api/review", "/api/confirm"):
+                key, project = body.get("id"), body.get("project")
+                if not isinstance(key, str) or not isinstance(project, str):
+                    raise ValueError("请指定项目与任务")
+                if path == "/api/review":
+                    service.review(key, project)
+                else:
+                    service.confirm(key, project, body.get("previewId"))
+                return dict(ok=True)
+        raise ValueError("接口不存在")
+
+    def handle_request(self):
+        try:
+            url = urlsplit(self.path)
+            if url.path.startswith("/api/"):
+                if not self.allowed():
+                    return self.send({"error": "沙箱授权失败，请检查连接配置"}, 403)
+                return self.send(self.api(url.path, parse_qs(url.query)))
+            file = (DIST / (url.path.strip("/") or "index.html")).resolve()
+            if not file.is_relative_to(DIST) or not file.is_file() or self.command != "GET":
+                return self.send({"error": "文件不存在"}, 404)
+            return self.send(
+                file.read_bytes(), mime=mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+            )
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        except (json.JSONDecodeError, UnicodeError, RecursionError):
+            self.send({"error": "输入内容编码或格式错误"}, 400)
+        except ValueError as exc:
+            self.send({"error": str(exc)}, 400)
+        except Exception:
+            self.send({"error": "服务器执行异常，请核对参数并重试"}, 500)
+
+    do_GET = do_POST = handle_request
+
+    def log_message(self, *args):
+        pass
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--host", default="127.0.0.1")
+    args = parser.parse_args()
+    os.umask(0o077)
+    token = os.getenv("RESOFT_TOKEN", "")
+    if args.host not in ("localhost", "127.0.0.1") and len(token) < 24:
+        parser.error("监听外部地址前需配置不少于 24 位的 RESOFT_TOKEN，并通过 HTTPS 网关访问")
+    from .workbench import Workbench
+
+    with ThreadingHTTPServer((args.host, args.port), Handler) as server:
+        server.token = token
+        server.workbench = Workbench(os.getenv("RESOFT_DATA_DIR", runtime.ROOT / ".data/sandbox"))
+        proc = runtime.start()
+
+        def stop(*_):
+            raise KeyboardInterrupt
+
+        signal.signal(signal.SIGTERM, stop)
+        try:
+            print("RESOFT_READY", server.server_port, flush=True)
+            print(f"http://{args.host}:{server.server_port}", flush=True)
+            server.serve_forever()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            if proc is not None and proc.poll() is None:
+                proc.terminate()
+                try:
+                    proc.wait(timeout=3)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+            server.workbench.workers.shutdown(wait=True)
+
+
+if __name__ == "__main__":
+    main()

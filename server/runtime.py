@@ -1,0 +1,55 @@
+"""Start a dedicated local inference service only when its model is installed."""
+
+import os
+import socket
+import subprocess
+import shutil
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+
+
+def start():
+    if os.getenv("RESOFT_MODEL") or os.getenv("RESOFT_OLLAMA_PORT"):
+        return None
+    ollama = shutil.which("ollama") or "/usr/local/bin/ollama"
+    models = Path(os.getenv("RESOFT_MODELS_DIR") or ROOT / ".data/models")
+    if (
+        not (models / "manifests/registry.ollama.ai/library/qwen3/0.6b").is_file()
+        or not Path(ollama).is_file()
+    ):
+        return None
+    with socket.socket() as sock:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+    env = {k: os.environ[k] for k in ["PATH", "HOME", "TMPDIR", "USER", "LANG"] if k in os.environ}
+    env.update(
+        OLLAMA_HOST=f"127.0.0.1:{port}",
+        OLLAMA_NO_CLOUD="1",
+        OLLAMA_NOPRUNE="1",
+        OLLAMA_MODELS=str(models),
+        OLLAMA_KEEP_ALIVE="2m",
+        OLLAMA_NUM_PARALLEL="1",
+    )
+    try:
+        proc = subprocess.Popen(
+            [ollama, "serve"],
+            env=env,
+            stdin=subprocess.DEVNULL,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+        )
+    except OSError:
+        return None
+    os.environ.update(RESOFT_MODEL="qwen3:0.6b", RESOFT_OLLAMA_PORT=str(port))
+    # A process can listen before Ollama finishes reading the model registry.
+    # Wait for the pinned tag, keeping the desktop's 20s startup deadline bounded.
+    from .local_model import status
+
+    deadline = time.monotonic() + 10
+    while proc.poll() is None and time.monotonic() < deadline:
+        if status()["available"]:
+            break
+        time.sleep(0.2)
+    return proc

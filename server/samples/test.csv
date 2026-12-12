@@ -1,0 +1,7 @@
+id,field,check,arg,message
+T01,account_id,required,,账户标识不能为空
+T02,account_id,unique,,账户标识应唯一
+T03,org_code,required,,归属机构不能为空
+T04,balance,money,,余额须为金额且小数不超过两位
+T05,balance,nonnegative,,余额应大于或等于零
+T06,as_of,date,,报送日期须为有效日历日

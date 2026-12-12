@@ -1,0 +1,8 @@
+id,field,check,arg,message
+演练第二条-A,account_id,unique,,同批次账户标识不得重复
+演练第二条-B,account_id,required,,账户标识必填
+演练第二条-C,org_code,required,,机构代码必填
+演练第二条-D,item_code,required,,项目代码必填
+演练第三条-A,currency,enum,CNY|USD,只接受人民币和美元
+演练第三条-B,balance,money,,余额须使用元且小数不超过两位
+演练批次,as_of,is,2026-11-30,明细日期应为本期报告日

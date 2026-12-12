@@ -1,0 +1,7 @@
+source,target,transform,type
+acct_no,account_id,TRIM,TEXT
+branch_no,org_code,COPY,TEXT
+gl_item,item_code,UPPER,TEXT
+ccy,currency,UPPER,TEXT
+balance_fen,balance,CENTS,INTEGER
+biz_date,as_of,DATE8,TEXT
