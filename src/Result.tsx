@@ -18,7 +18,6 @@ import {
   Search,
   Table2,
   RotateCw,
-  ShieldAlert,
   Sparkles,
 } from 'lucide-react'
 import { agents, api, download, formatTime, getTask, type Details, type Kind, type Task } from './domain'
@@ -60,7 +59,6 @@ export function Result({
   const [tab, setTab] = useState('执行结果')
   const [detail, setDetail] = useState<Details>()
   const [error, setError] = useState('')
-  const [confirming, setConfirming] = useState(false)
   const [preview, setPreview] = useState<{ version: string; html: string }>()
   const [busy, setBusy] = useState(false)
   const task = tasks.find((t) => t.id === selected)
@@ -80,17 +78,14 @@ export function Result({
     }
   }, [selected, status, task?.project])
   async function approve() {
-    if (!task || !detail) return
+    if (!task || !detail || task.kind === 'ssh') return
     setError('')
     setBusy(true)
-    const ssh = task.kind === 'ssh'
     try {
-      await api(ssh ? 'confirm' : 'review', {
+      await api('review', {
         id: task.id,
         project: task.project,
-        previewId: detail.result.previewId,
       })
-      setConfirming(false)
       await refresh()
     } catch (err) {
       setError((err as Error).message)
@@ -158,11 +153,15 @@ export function Result({
               )}
               <button className="secondary" onClick={() => reuse(detail, detail.kind)}>
                 <RotateCw size={15} />
-                {detail.payload.qualityId
-                  ? '打开单表测试'
-                  : detail.payload.extractId
-                    ? '打开联调记录'
-                    : '复用参数'}
+                {detail.releaseId
+                  ? waiting
+                    ? '打开预检记录'
+                    : '打开发布记录'
+                  : detail.payload.qualityId
+                    ? '打开单表测试'
+                    : detail.payload.extractId
+                      ? '打开联调记录'
+                      : '复用参数'}
               </button>
               {next && status !== 'failed' && (
                 <button
@@ -181,11 +180,6 @@ export function Result({
                 <button className="primary" disabled={busy} onClick={approve}>
                   <Check size={17} />
                   标记已复核
-                </button>
-              )}
-              {access.can('confirm') && waiting && k === 'ssh' && r?.canConfirm && (
-                <button className="primary" disabled={busy} onClick={() => setConfirming(true)}>
-                  核对发布信息
                 </button>
               )}
               {!waiting && r?.filename && (
@@ -253,7 +247,7 @@ export function Result({
               ))}
             </div>
           )}
-          {k === 'deploy' && status === 'done' && (
+          {k === 'deploy' && !detail.payload.drill && status === 'done' && (
             <div className="preview">
               {preview ? (
                 <>
@@ -433,37 +427,6 @@ export function Result({
             </div>
           )}
           {tab === '输入参数' && <Inputs detail={detail} snapshot={snapshot} />}
-          {confirming && waiting && (
-            <div
-              ref={(e) => {
-                e?.scrollIntoView({ block: 'nearest' })
-              }}
-              className="danger"
-            >
-              <b>
-                <ShieldAlert size={18} />
-                确认远程发布
-              </b>
-              <p>
-                将向 {detail.payload.target} 发送版本 {detail.payload.version} 的 JAR
-                并重启服务。请再次核对目标和摘要。
-              </p>
-              <pre>
-                {r.rows
-                  ?.slice(0, 2)
-                  .map((row) => row[2])
-                  .join('\n')}
-              </pre>
-              <div className="file-buttons">
-                <button className="secondary" onClick={() => setConfirming(false)}>
-                  取消
-                </button>
-                <button disabled={busy} className="primary" onClick={approve}>
-                  确认并连接服务器
-                </button>
-              </div>
-            </div>
-          )}
         </>
       )}
     </Overlay>

@@ -15,7 +15,7 @@ module.exports = async function scenario(id, script) {
       await p.screenshot({ path: join(process.env.REGPILOT_SCREENSHOTS || tmpdir(), 'ui-' + name + '.png') })
   }
   try {
-    server = await startServer(dir)
+    server = await startServer(dir, id === 'release')
     browser = await chromium.launch({
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined,
     })

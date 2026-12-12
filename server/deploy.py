@@ -245,6 +245,7 @@ def _local(payload, context):
             ["运行范围", "本地", "已写入项目沙箱，未启动服务或修改远程环境"],
         ],
         f"sandbox-{version}.md",
+        receipt=dict(version=version, previous=current or "", sha256=digest, status="verified"),
     )
 
 
@@ -297,6 +298,14 @@ def _destination(alias, version, context):
         raise ValueError("SSH 端口无效")
     known = _trusted_file(target["knownHosts"])
     identity = _trusted_file(target["identityFile"]) if "identityFile" in target else None
+    if identity and identity.stat().st_mode & 0o077:
+        raise ValueError("SSH 身份文件只允许所有者访问")
+    if not known.stat().st_size:
+        raise ValueError("目标登记的主机指纹文件为空")
+    if type(target.get("requireProof", False)) is not bool:
+        raise ValueError("请核对目标的验证依据设置")
+    if target.get("requireProof") and context.get("proof_verified") is not True:
+        raise ValueError("该目标要求关联已通过的测试证据，请从发布中心选择")
     artifact = target["artifacts"][version]
     path = _trusted_file(artifact["file"])
     expected = _checked(artifact["sha256"], SHA, "制品 SHA-256")
@@ -331,6 +340,14 @@ def _destination(alias, version, context):
     return cmd, path, expected, f"{user}@{host}:{port}", fingerprint
 
 
+class ReleaseError(ValueError):
+    """The receiver may have already acted. Never infer 'unchanged' just because SSH failed."""
+
+    def __init__(self, outcome, message):
+        super().__init__(message)
+        self.outcome = outcome
+
+
 def _ssh(payload, context):
     alias = _checked(payload.get("target", "uat"), ALIAS, "目标别名")
     version = _checked(payload.get("version", "1.0.0"), VERSION, "版本号")
@@ -339,6 +356,7 @@ def _ssh(payload, context):
     filename = f"ssh-{alias}-{version}.md"
     try:
         cmd, path, digest, address, fingerprint = _destination(alias, version, context)
+        size = path.stat().st_size
     except (KeyError, OSError, TypeError, ValueError) as exc:
         reason = str(exc) if type(exc) is ValueError else "请检查项目授权、目标别名、版本及配置文件"
         if confirmed:
@@ -353,9 +371,7 @@ def _ssh(payload, context):
         )
     rows = [["目标环境", "已登记", address], ["JAR 校验", "通过", "SHA-256 " + digest]]
     if not confirmed:
-        rows.append(
-            ["远程发布", "待确认", "将传输制品、切换版本、重启服务并检查健康状态。失败时尝试回滚。"]
-        )
+        rows.append(["远程发布", "待确认", "将传输制品、切换版本、重启服务并检查健康状态。失败时尝试回滚。"])
         return _report(
             f"SSH 本地预检通过，尚未连接 {alias}。确认后将重启目标应用。",
             metrics + [("执行状态", "待确认")],
@@ -363,11 +379,17 @@ def _ssh(payload, context):
             filename,
             canConfirm=True,
             previewId=fingerprint,
+            artifact=dict(sha256=digest, bytes=size, version=version),
         )
     if context.get("preview_id") != fingerprint:
         raise ValueError("预检记录缺失或已变更，请重新预检并确认")
     try:
-        with path.open("rb") as stream:
+        # Transmit the exact bytes just revalidated, not a path that can be replaced mid-transfer.
+        with tempfile.TemporaryFile() as stream:
+            with path.open("rb") as source:
+                if _hash(source, stream) != digest:
+                    raise ValueError("制品在执行前发生变化，未发起远程变更")
+            stream.seek(0)
             result = subprocess.run(
                 cmd,
                 stdin=stream,
@@ -377,19 +399,21 @@ def _ssh(payload, context):
                 check=False,
             )
     except (subprocess.TimeoutExpired, OSError):
-        raise ValueError("SSH 连接异常或超时，远程状态未知，请先核实服务状态") from None
+        raise ReleaseError("uncertain", "SSH 连接异常或超时，远程状态未知，请先核实服务状态") from None
     if result.returncode == 40:
-        raise ValueError("新版本健康检查失败，已恢复上一版本并复验通过")
+        raise ReleaseError("recovered", "新版本健康检查失败，已恢复上一版本并复验通过")
     if result.returncode == 41:
-        raise ValueError("远程发布失败，未能验证恢复状态，请立即人工检查")
+        raise ReleaseError("uncertain", "远程发布失败，未能验证恢复状态，请立即人工检查")
     if result.returncode:
-        raise ValueError(f"SSH 发布失败（退出码 {result.returncode}），请核实主机指纹、授权和服务状态")
+        raise ReleaseError(
+            "uncertain", f"SSH 发布失败（退出码 {result.returncode}），请核实主机指纹、授权和服务状态"
+        )
     try:
         receipt = json.loads(result.stdout)
     except (ValueError, UnicodeError):
         receipt = None
     if receipt != {"version": version, "sha256": digest, "status": "healthy"}:
-        raise ValueError("未收到匹配的远程回执，请核实服务状态")
+        raise ReleaseError("uncertain", "未收到匹配的远程回执，请核实服务状态")
     rows.append(["远程发布", "完成", "接收端已校验制品，切换版本并通过服务健康检查"])
     return _report(
         f"{alias} 已发布 {version}，健康检查通过。",
@@ -397,6 +421,7 @@ def _ssh(payload, context):
         rows,
         filename,
         canConfirm=False,
+        receipt=receipt,
     )
 
 
@@ -442,7 +467,9 @@ def _restart_and_check(port):
     return False
 
 
-def _receive(root, config, version, digest, stream):
+def _receive(root, config, version, digest, stream, *, restart=None, stop=None):
+    restart = restart or _restart_and_check
+    stop = stop or _systemctl
     _checked(version, VERSION, "版本号")
     _checked(digest, SHA, "制品摘要")
     if config["versions"].get(version) != digest:
@@ -476,14 +503,14 @@ def _receive(root, config, version, digest, stream):
         new = digest + ".jar"
         os.replace(staged, root / new)
         select(new)
-        if _restart_and_check(port):
+        if restart(port):
             return 0
         if previous and previous != new:
             select(previous)
-            if _restart_and_check(port):
+            if restart(port):
                 return 40
         elif not previous:
-            _systemctl("stop")
+            stop("stop")
             current.unlink()
         return 41
 

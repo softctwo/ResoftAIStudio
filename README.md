@@ -1,12 +1,16 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.9 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
+RegPilot 0.10 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
 
 [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
 
 ![RegPilot 项目总览](docs/overview.png)
 
 ## 本版工作流
+
+在「应用部署」检查本地沙箱、登记的 SSH 环境和发布记录。下载接入包后由现场管理员核准配置，也可以直接运行离线演练验证回退路径。真实远程发布需要独立的预检和人工确认。详见[发布与恢复手册](docs/deployment.md)。
+
+![离线发布演练](docs/release-drill.png)
 
 在「数据测试 → 单表批量测试」导入待测文件或复用联调结果。选择项目字典、工作簿或共享规则，预检后执行。按业务键定位复发、缺行和跳过的异常，核实修复后确认关单。见[单表测试手册](docs/quality.md)。
 
@@ -58,7 +62,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 3. 输入「比对 G01 报表初始化与历史报送数据，再做明细比对并分析原因」。对照两份同日报表样例，先看汇总的 5 组差异，再看 7 项明细差异。账户 AC0003 的初始化余额为 8,750.00 元，历史值为 87.50 元。归因会提示回查 `balance_fen` 字段和分转元规则。100 倍差异是线索，最终原因要用源账验证。
 4. 在「合规校验」运行清单检查和跨制度校验。样例分别出现 2 条异常和 4 组差异。选中任务可查看输入、执行记录和明细。人工复核仅表示已看过结果，仍会保留原始问题数。
 5. 在「项目交付」生成报告。周报按北京时间取本周一至周日，日期可改。交付文档默认包含项目开始至当天。两者汇总任务记录、输出文件、问题和后续计划，不重复计入之前生成的报告。支持 Word 和 Markdown。
-6. 在「应用部署」一键发布本地 G01 演示应用并打开预览。发布第二个不同版本即可验证回滚。SSH 页先离线预检目标，只有预检成功且人工再次确认后才能发布。真实目标需登记，详见[部署手册](docs/deployment.md)。
+6. 在「应用部署」一键发布本地 G01 演示应用并打开预览。发布第二个不同版本即可验证回滚。SSH 先离线预检目标，只有预检成功且人工再次确认后才能发布。真实目标需登记，详见[部署手册](docs/deployment.md)。
 
 ## 两端分工
 
@@ -97,6 +101,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 | POST /api/batches/upload、POST /api/batches、POST /api/batches/export | 项目材料、批次执行与查询、复测、复核及分级交付包 |
 | POST /api/plan、POST /api/run | 提议执行计划，提交已检查的智能体和参数 |
 | GET /api/tasks?project=huadong、GET /api/task?project=huadong&id=任务ID | 读取项目任务列表、单项输入和输出证据 |
+| POST /api/releases | 发布台账、离线演练、证据选取、退回、撤回、现场核实与导出 |
 | POST /api/quality | 单表规则建议、预检执行、逐笔核验、复测和内部底稿 |
 | POST /api/review、POST /api/confirm | 记录业务复核，或单独提交 SSH 发布确认 |
 | GET /api/preview?project=huadong | 核验并预览活动的本地演示版本 |
@@ -123,6 +128,7 @@ npm run server
 
 ```sh
 npm test
+npm run test:release
 npm run test:quality
 npm run test:quality-volume
 npm run test:trace

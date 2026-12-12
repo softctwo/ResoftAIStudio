@@ -293,7 +293,9 @@ class TeamTests(unittest.TestCase):
             self.http("confirm", dict(id="test-task", project="huadong"), owner, 403)
             confirm.assert_not_called()
             self.http("confirm", dict(id="test-task", project="huadong", previewId="only-a-stub"), reviewer)
-            confirm.assert_called_once_with("test-task", "huadong", "only-a-stub")
+            confirm.assert_called_once()
+            self.assertEqual(confirm.call_args.args, ("test-task", "huadong", "only-a-stub"))
+            self.assertEqual(confirm.call_args.kwargs["person"].name, "复核乙")
 
     def test_invalid_grant_or_name_is_rejected(self):
         self.member("Research", "reader")

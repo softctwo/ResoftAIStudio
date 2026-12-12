@@ -197,6 +197,68 @@ def _docx(blocks, running_title):
     return base64.b64encode(binary.getvalue()).decode("ascii")
 
 
+def _release_at(events, start, end):
+    latest = {}
+    for row in events:
+        day = dt.datetime.fromtimestamp(row["created"], CST).date()
+        if start <= day <= end:
+            latest[row["id"]] = row
+    return latest
+
+
+def _release_block(latest, blocks, sections, stats):
+    if not latest:
+        return
+    modes = {"ssh": "远程", "drill": "离线演练", "local": "本地沙箱"}
+    rows = []
+    signed = 0
+    for r in sorted(latest.values(), key=lambda e: e["seq"], reverse=True):
+        if r["state"] == "released":
+            signed += 1
+        rows.append(
+            [
+                r["id"][:8].upper(),
+                modes[r["mode"]],
+                r["version"],
+                dt.datetime.fromtimestamp(r["created"], CST).strftime("%m-%d %H:%M"),
+                r["label"],
+            ]
+        )
+    stats.update(releaseChanges=len(rows), releaseHealthy=signed)
+    blocks.append(
+        (
+            "p",
+            f"发布与演练共 {len(rows)} 项，期内收到远程健康回执 {signed} 项。列示本期最后操作，离线预检、回退和演练不计入远程发布成功。",
+        )
+    )
+    _table_block(
+        blocks,
+        sections,
+        "发布与演练",
+        ["记录编号", "类型", "版本", "时间", "最后状态"],
+        rows,
+        [1500, 1550, 1870, 1800, 2980],
+    )
+
+
+def _with_release_state(tasks, events, end):
+    latest = _release_at(events, dt.date.min, end)
+    for task in tasks:
+        item = latest.get(task["id"])
+        if not item or item["mode"] != "ssh":
+            yield task
+            continue
+        status = {
+            "checking": "running",
+            "deploying": "running",
+            "waiting": "waiting",
+            "released": "done",
+        }.get(item["state"], "failed")
+        # Never replace a historic preflight with a later publication or disclose host data.
+        label = "SSH 本地预检通过，尚未连接。" if status == "waiting" else "远程变更 · " + item["label"]
+        yield task | dict(status=status, summary=label, filename="", issues=int(status == "failed"))
+
+
 def _filter(tasks, start, end):
     selected = []
     for task in tasks:
@@ -226,6 +288,8 @@ def _filter(tasks, start, end):
 
 
 def _review(task):
+    if task["status"] == "failed" and task["kind"] == "ssh":
+        return "先核实远端版本和健康回执，确认恢复状态后再安排变更"
     if task["status"] == "failed":
         return "核对失败日志及输入，修复后重新执行"
     if task["status"] == "running":
@@ -734,7 +798,9 @@ def run(kind, payload, context):
     if len(owner) > 80 or len(fields["notes"]) > 4000:
         raise ValueError("编制人最多 80 字，补充说明最多 4000 字")
     project = _text(context["project"])
-    tasks = _filter(context["tasks"], start, end)
+    changes = context.get("releaseEvents", [])
+    release_events = _release_at(changes, start, end)
+    tasks = _filter(_with_release_state(context["tasks"], changes, end), start, end)
     counts = Counter(t["status"] for t in tasks)
     reviews = [(t, followup) for t in tasks if (followup := _review(t))]
     period = f"{fields['start'] or '项目开始'} 至 {end}"
@@ -796,7 +862,9 @@ def run(kind, payload, context):
             if start.toordinal() > span:
                 prior_start = start - dt.timedelta(days=span)
                 prior_end = start - dt.timedelta(days=1)
-                previous = _filter(context["tasks"], prior_start, prior_end)
+                previous = _filter(
+                    _with_release_state(context["tasks"], changes, prior_end), prior_start, prior_end
+                )
                 if previous:
                     prior_done = sum(t["status"] == "done" for t in previous)
                     blocks.append(
@@ -855,6 +923,7 @@ def run(kind, payload, context):
         )
     elif not context.get("batches") and not context.get("quality"):
         blocks.append(("p", "暂无可列示的成果文件。"))
+    _release_block(release_events, blocks, sections, stats)
     _quality_block(context.get("quality", []), start, end, blocks, sections, stats)
     _batch_block(context.get("batches", []), start, end, blocks, sections, stats)
     _dictionary_block(context.get("dictionaries", []), start, end, blocks, sections, stats)
@@ -903,7 +972,7 @@ def run(kind, payload, context):
         failed = stats["failed"]
         waiting = stats["waiting"]
         if failed:
-            blocks.append(("item", f"优先排查 {failed} 项执行失败任务，修复后按原输入重跑并保留结果。"))
+            blocks.append(("item", f"优先排查 {failed} 项未完成或失败任务，核实现场状态并记录处理依据。"))
         if waiting:
             blocks.append(("item", f"安排 {waiting} 项待处理任务的复核或确认，逐项记录结论。"))
         for label, count in Counter(action for _, action in reviews).most_common(3):

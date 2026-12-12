@@ -1,18 +1,22 @@
 const { spawn } = require('node:child_process')
 const { once } = require('node:events')
 
-async function startServer(directory) {
-  const child = spawn('python3', ['-m', 'server.app', '--port', '0'], {
-    env: {
-      ...process.env,
-      RESOFT_DATA_DIR: directory,
-      RESOFT_OLLAMA_PORT: '0',
-      RESOFT_TOKEN: '',
-      RESOFT_DEPLOY_CONFIG: '',
-      RESOFT_MODEL: '',
+async function startServer(directory, releaseFixture = false) {
+  const child = spawn(
+    'python3',
+    releaseFixture ? ['scripts/release-fixture.py'] : ['-m', 'server.app', '--port', '0'],
+    {
+      env: {
+        ...process.env,
+        RESOFT_DATA_DIR: directory,
+        RESOFT_OLLAMA_PORT: '0',
+        RESOFT_TOKEN: '',
+        RESOFT_DEPLOY_CONFIG: '',
+        RESOFT_MODEL: '',
+      },
+      stdio: ['ignore', 'pipe', 'inherit'],
     },
-    stdio: ['ignore', 'pipe', 'inherit'],
-  })
+  )
   return new Promise((resolve, reject) => {
     const timer = setTimeout(() => {
       child.kill()

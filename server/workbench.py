@@ -111,6 +111,7 @@ class Workbench:
             product,
             extracts,
             quality,
+            releases,
             customer,
             intake,
             requirements,
@@ -152,6 +153,7 @@ class Workbench:
             db.executescript(intake.SCHEMA)
             db.executescript(team.SCHEMA)
             self.team_enabled = team.enabled(db)
+            releases.init(db)
             catalog.backfill(db)
             requirements.init(db)
             operations.backfill(db)
@@ -226,6 +228,12 @@ class Workbench:
                 raise ValueError("项目中找不到该任务")
             return dict(row) | dict(
                 agent=NAMES[row["kind"]],
+                releaseId=key
+                if row["kind"] in ("deploy", "ssh")
+                and db.execute(
+                    "SELECT 1 FROM release_jobs WHERE project=? AND id=?", (project, key)
+                ).fetchone()
+                else "",
                 origins=intake.origins(db, key),
                 result=json.loads(row["result"]),
                 payload=json.loads(row["payload"]),
@@ -305,6 +313,19 @@ class Workbench:
                     cache,
                     "etl" in seen and kind in ("test", "compliance"),
                 )
+                if kind in ("deploy", "ssh"):
+                    from . import releases
+
+                    releases.register(
+                        db,
+                        project,
+                        key,
+                        kind,
+                        fields,
+                        body.get("release", {}),
+                        member,
+                        seed_time or int(time.time()),
+                    )
                 if member:
                     db.execute("INSERT INTO team_submission VALUES(?,?,?)", (key, member, project))
         if seed_time is None:
@@ -322,7 +343,7 @@ class Workbench:
             ).rowcount:
                 raise ValueError("任务无需复核")
 
-    def confirm(self, key, project, digest):
+    def confirm(self, key, project, digest, *, person=None, details=None):
         task = self.task(key, project)
         result = task["result"]
         if (
@@ -332,7 +353,11 @@ class Workbench:
             or digest != result.get("previewId")
         ):
             raise ValueError("部署预检无效，请重新预检")
+        from . import releases
+
         with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            releases.approve(db, project, key, digest, person, details)
             if not db.execute(
                 """UPDATE tasks SET status='running',reviewed=?,summary='已确认，正在执行 SSH 发布'
               WHERE id=? AND project=? AND status='waiting'""",
@@ -359,10 +384,14 @@ class Workbench:
                     confirmed=bool(preview_id),
                     preview_id=preview_id,
                 )
+                if kind in ("ssh", "deploy"):
+                    from . import releases
+
+                    ctx["proof_verified"] = releases.dispatch(self, project, key, bool(preview_id))
                 if kind in ("weekly", "delivery"):
                     from .batches import report_rows
                     from .operations import cases
-                    from . import product, customer, requirements, quality
+                    from . import product, customer, requirements, quality, releases
 
                     ctx["tasks"] = self.tasks(project)
                     ctx["cases"] = cases(self, project)
@@ -371,6 +400,7 @@ class Workbench:
                     ctx["dictionaries"] = customer.report_rows(self, project)
                     ctx["requirements"] = requirements.report_rows(self, project)
                     ctx["quality"] = quality.report_rows(self, project)
+                    ctx["releaseEvents"] = releases.report_rows(self, project)
                 inherited = generated and kind in ("test", "compliance")
                 if inherited:
                     payload["data"] = generated
@@ -408,6 +438,9 @@ class Workbench:
                 from . import catalog, operations, requirements
 
                 with self.db() as db:
+                    if kind in ("ssh", "deploy"):
+                        db.execute("BEGIN IMMEDIATE")
+                        releases.finish(db, project, key, result, int(time.time()))
                     operations.capture(db, project, key, kind, result, task["created"])
                     catalog.register(db, project, key, kind, payload)
                     requirements.register(db, project, key, kind, payload, result, task["created"])
@@ -431,6 +464,11 @@ class Workbench:
                 blocked = True
                 reason = str(exc) if isinstance(exc, ValueError) else "沙箱执行失败，请检查输入和服务环境"
                 with self.db() as db:
+                    if kind in ("ssh", "deploy"):
+                        from . import releases
+
+                        db.execute("BEGIN IMMEDIATE")
+                        releases.failed(db, project, key, exc, reason[:800])
                     db.execute(
                         "UPDATE tasks SET status='failed',summary=?,filename='',result='{}' WHERE id=?",
                         (reason[:800], key),

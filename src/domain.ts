@@ -49,6 +49,7 @@ export type Job = { kind: Kind; payload: Values; origins?: InputOrigin[] }
 export type Details = Task &
   Job & {
     prompt: string
+    releaseId?: string
     result: {
       metrics?: { label: string; value: string }[]
       columns?: string[]

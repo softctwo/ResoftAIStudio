@@ -141,7 +141,9 @@ class Handler(BaseHTTPRequestHandler):
                     model=local_model.status(),
                 )
             if path == "/api/task":
-                return service.task(query.get("id", [""])[0], project)
+                from . import releases
+
+                return releases.safe_task(service.task(query.get("id", [""])[0], project), self.person)
             if path == "/api/tasks":
                 return service.tasks(project)
         elif self.command == "POST":
@@ -180,6 +182,10 @@ class Handler(BaseHTTPRequestHandler):
                 from . import customer
 
                 return customer.handle(service, body)
+            if path == "/api/releases":
+                from . import releases
+
+                return releases.handle(service, body, self.person)
             if path == "/api/quality":
                 from . import quality
 
@@ -246,7 +252,7 @@ class Handler(BaseHTTPRequestHandler):
                 if path == "/api/review":
                     service.review(key, project)
                 else:
-                    service.confirm(key, project, body.get("previewId"))
+                    service.confirm(key, project, body.get("previewId"), person=self.person, details=body)
                 return dict(ok=True)
         raise ValueError("接口不存在")
 

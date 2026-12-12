@@ -16,10 +16,8 @@ import {
   FlaskConical,
   GitCompareArrows,
   Layers,
-  Monitor,
   Plus,
   Rocket,
-  Server,
   ShieldCheck,
   Workflow,
   Zap,
@@ -28,7 +26,6 @@ import {
   getTask,
   type Details,
   agents,
-  api,
   formatTime,
   groups,
   type Kind,
@@ -320,11 +317,6 @@ const guidance: Record<Kind, [string, string, string]> = {
   deploy: ['应用版本', '切换本地应用并复核制品', '可交互应用预览'],
   ssh: ['登记的 SSH 目标与制品', '预检后人工核准，远程健康检查', '发布日志与回退记录'],
 }
-type Env = {
-  local: { current: string; previous: string; error: string }
-  remote: { alias: string; versions: string[] }[]
-  error: string
-}
 const QualityDesk = lazy(() => import('./QualityDesk'))
 const TraceDesk = lazy(() => import('./TraceDesk'))
 export function ModuleDesk({
@@ -346,18 +338,9 @@ export function ModuleDesk({
   const ks = groups[page]
   const [tracking, track] = useState(!!traceProps || !!qualityProps)
   const [kind, setKind] = useState(ks[0])
-  const [env, setEnv] = useState<Env>()
-  const [error, fail] = useState('')
-  const deploy = page === '应用部署'
   const list = state.tasks.filter((t) => t.kind === kind)
   const last = list.find((t) => t.filename)
   const pair = pairs[ks[0]]
-  useEffect(() => {
-    if (deploy)
-      api<Env>('inventory?project=' + state.project)
-        .then(setEnv)
-        .catch((e) => fail(e.message))
-  }, [state.project, state.tasks, deploy])
   return (
     <>
       <div className="rp-title">
@@ -438,67 +421,6 @@ export function ModuleDesk({
                 )
               })}
             </div>
-            {deploy && env && (
-              <div className="rp-env">
-                {kind === 'deploy' ? (
-                  <>
-                    <Monitor size={23} />
-                    <div>
-                      <strong>本地沙箱　G01 核对应用</strong>
-                      <small>
-                        {env.local.error ||
-                          '当前版本 ' +
-                            (env.local.current || '未发布') +
-                            '　·　回滚版本 ' +
-                            (env.local.previous || '无')}
-                      </small>
-                    </div>
-                    {env.local.previous && (
-                      <button
-                        className="secondary"
-                        onClick={() =>
-                          flow(['deploy'], '回滚至 ' + env.local.previous, {
-                            version: env.local.previous,
-                            action: '回滚',
-                          })
-                        }
-                      >
-                        回滚设置
-                      </button>
-                    )}
-                  </>
-                ) : (
-                  <>
-                    <Server size={23} />
-                    <div>
-                      <strong>SSH 受信任环境</strong>
-                      <small>
-                        {env.error ||
-                          (!env.remote.length
-                            ? '尚未登记目标，在服务端配置 RESOFT_DEPLOY_CONFIG 后可选择已授权环境。'
-                            : '选择已登记版本进入预检。预检通过并确认后才会连接远程服务器。')}
-                      </small>
-                    </div>
-                    {env.remote.map((r) => (
-                      <div key={r.alias}>
-                        {r.versions.map((v) => (
-                          <button
-                            className="secondary"
-                            key={v}
-                            onClick={() =>
-                              flow(['ssh'], '预检 ' + r.alias + ' ' + v, { target: r.alias, version: v })
-                            }
-                          >
-                            {r.alias} · {v}
-                          </button>
-                        ))}
-                      </div>
-                    ))}
-                  </>
-                )}
-              </div>
-            )}
-            {error && <div className="form-error">{error}</div>}
             <div className="rp-module-results">
               <div>
                 <div className="rp-box-title">

@@ -69,6 +69,7 @@ import './batches.css'
 import './style.css'
 import './studio.css'
 
+const ReleaseDesk = lazy(() => import('./ReleaseDesk'))
 const Assets = lazy(async () => ({ default: (await import('./Assets')).Assets }))
 const ProductDesk = lazy(async () => ({ default: (await import('./ProductDesk')).ProductDesk }))
 const Batches = lazy(async () => ({ default: (await import('./Batches')).Batches }))
@@ -108,6 +109,7 @@ function App() {
   const [mappingMounted, mount] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [batchRequest, sendBatch] = useState<{ id?: string; files?: File[]; preset?: BatchPreset }>()
+  const [releaseFocus, beginRelease] = useState('')
   const [qualityFocus, sendQuality] = useState<QualityRequest>()
   const [qualityKey, bumpQuality] = useState(0)
   const [caseRefresh, updatedIssue] = useState(0)
@@ -173,6 +175,7 @@ function App() {
   function goto(key: string) {
     locate(undefined)
     sendQuality(undefined)
+    beginRelease('')
     if (planning) {
       planRequest.current++
       setPlanning(false)
@@ -328,6 +331,12 @@ function App() {
   }
   function reuse(d: Details, k: Kind) {
     if (!state) return
+    if (d.releaseId) {
+      goto('应用部署')
+      beginRelease(d.id)
+      bumpQuality((v) => v + 1)
+      return
+    }
     if (d.payload.qualityId && (d.kind === 'test' || d.kind === 'compliance')) {
       goto(d.kind === 'test' ? '数据测试' : '合规校验')
       sendQuality({ id: d.id })
@@ -912,6 +921,20 @@ function App() {
                   </div>
                   {table(false)}
                 </>
+              ) : page === '应用部署' ? (
+                <ReleaseDesk
+                  key={project + qualityKey}
+                  actor={name}
+                  project={project}
+                  model={model}
+                  focus={releaseFocus}
+                  changed={() => {
+                    refresh().catch((e) => message(e.message))
+                  }}
+                  visit={(kind, id) => {
+                    locateTarget({ kind, id }).catch((e) => message(e.message))
+                  }}
+                />
               ) : (
                 <ModuleDesk
                   key={project + page + (focus?.kind === 'requirement' ? libraryRevision : qualityKey)}
