@@ -39,6 +39,13 @@ BATCHES = {
     "close": ("issue", "确认复测结论"),
     "review": ("accept", "签收批次"),
 }
+ASSISTANT = {
+    "ask": ("read", ""),
+    "history": ("read", ""),
+    "detail": ("read", ""),
+    "save": ("analysis", "归档项目研判"),
+    "export": ("internal", "导出项目研判"),
+}
 RERUNS = {
     "index": ("read", ""),
     "detail": ("read", ""),
@@ -233,6 +240,8 @@ def action(path, body):
         return CUSTOMER.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/releases":
         return RELEASES.get(checked(body.get("op"), 20), ("", ""))
+    if path == "/api/assistant":
+        return ASSISTANT.get(checked(body.get("op"), 22), ("", ""))
     if path == "/api/reruns":
         return RERUNS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/schedule":
@@ -289,6 +298,7 @@ def guard(service, person, path, body):
             "/api/library",
             "/api/interviews",
             "/api/schedule",
+            "/api/assistant",
             "/api/reruns",
             "/api/dossiers",
             "/api/collaboration",

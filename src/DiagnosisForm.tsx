@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Archive, ArrowLeft, ClipboardCheck, AlertCircle, FileSearch, Plus, Sparkles } from 'lucide-react'
+import { recordCode } from './domain'
 import { useAccess } from './Access'
 import { DiagnosisPicker } from './DiagnosisPicker'
 import { Spinner } from './common'
@@ -28,7 +29,7 @@ export function Observations({ items, record }: { items: Observation[]; record?:
         return (
           <details key={r.id}>
             <summary>
-              {r.external || r.id.slice(0, 8).toUpperCase()}　{r.title}
+              {r.external || recordCode(r.id)}　{r.title}
               <p>
                 {r.status} · {r.owner} · V{r.version}
                 {r.reopenCount > 0 ? ' · 已重开 ' + r.reopenCount + ' 次' : ''}

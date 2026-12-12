@@ -1022,3 +1022,43 @@ nav {
     display: none;
   }
 }
+.rp-rail .as-start {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: space-between;
+  margin: 11px 2px -5px;
+  flex-wrap: wrap;
+}
+.rp-rail .as-start button {
+  font-size: 12px;
+  color: #265392;
+  font-weight: 500;
+  padding: 2px 4px;
+  border-radius: 5px;
+  line-height: 22px;
+}
+.rp-rail .as-start button:hover {
+  color: #114dae;
+  background: #ffffffbb;
+}
+@media (min-width: 901px) and (max-width: 1210px) {
+  .rp-rail .as-start {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 3px;
+  }
+  .rp-rail .as-start button {
+    background: #ffffff60;
+  }
+}
+@media (max-width: 420px) {
+  .rp-rail .as-start {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+  }
+  .rp-rail .as-start button {
+    background: #ffffff66;
+  }
+}

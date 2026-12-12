@@ -147,10 +147,10 @@ def _find(db, project, q, person, inbox):
        FROM cases c LEFT JOIN issue_keys k ON c.id=k.ticket AND c.project=k.project
        LEFT JOIN issue_imports i ON i.id=k.last_import AND i.project=c.project WHERE c.project=?)
        SELECT * FROM scoped
-       WHERE (NOT ? OR status!='已关闭') AND (?='' OR instr(lower(title||' '||id||' '||owner||' '||category||' '||tracker),?)>0)
+       WHERE (NOT ? OR status!='已关闭') AND (?='' OR instr(lower(title||' '||id||' '||owner||' '||category||' '||tracker),?)>0 OR lower(substr(id,1,8)||substr(id,33))=?)
        ORDER BY (status!='已关闭' AND due!='' AND due<=?) DESC,
        (status!='已关闭' AND priority='高') DESC,updated DESC LIMIT ?""",
-        (project, inbox, q, q, today, limit),
+        (project, inbox, q, q, q, today, limit),
     ):
         active = row["status"] != "已关闭"
         urgent = active and row["due"] and row["due"] <= today

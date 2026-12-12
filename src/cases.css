@@ -512,3 +512,10 @@
 .cs-references > button {
   margin-top: 8px;
 }
+.cs-form .cs-code {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  user-select: all;
+}

@@ -138,9 +138,9 @@ def filters(project, body):
     q = checked(body.get("q", ""), 200)
     if q:
         cond.append(
-            """(instr(lower(c.content),lower(?))>0 OR instr(lower(c.id),lower(?))>0 OR instr(lower(i.label||' '||k.base),lower(?))>0)"""
+            """(instr(lower(c.content),lower(?))>0 OR instr(lower(c.id),lower(?))>0 OR lower(substr(c.id,1,8)||substr(c.id,33))=lower(?) OR instr(lower(i.label||' '||k.base),lower(?))>0)"""
         )
-        params.extend([q, q, q])
+        params.extend([q, q, q, q])
     channel = checked(body.get("channel", ""), 30)
     if channel:
         if channel == "external":

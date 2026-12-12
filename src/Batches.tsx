@@ -330,7 +330,7 @@ function Start({
   )
 }
 
-type Request = { id?: string; files?: File[]; preset?: BatchPreset }
+type Request = { id?: string; files?: File[]; preset?: BatchPreset; rerun?: string }
 export function Batches(
   props: BatchesProps & {
     openExtract: (id: string) => void
@@ -345,7 +345,14 @@ export function Batches(
   const [items, index] = useState<BatchHead[]>()
   const [key, pick] = useState(request?.id || '')
   const [run, set] = useState<Batch>()
-  const [modal, open] = useState(access.can('batch') && (request?.files || request?.preset) ? 'new' : '')
+  const [direct, visitGroup] = useState(request?.rerun)
+  const [modal, open] = useState(
+    request?.rerun !== undefined
+      ? 'reruns'
+      : access.can('batch') && (request?.files || request?.preset)
+        ? 'new'
+        : '',
+  )
   const [files, initial] = useState(request?.files)
   const [preset, preload] = useState(request?.preset)
   const [focus, select] = useState<Focus>({ view: 'results' })
@@ -355,6 +362,7 @@ export function Batches(
   const state = useRef('')
   const onClose = () => {
     open('')
+    visitGroup(undefined)
     initial(undefined)
     preload(undefined)
   }
@@ -631,6 +639,7 @@ export function Batches(
       {modal === 'reruns' && (
         <Suspense fallback={<Spinner />}>
           <RerunDesk
+            initial={direct}
             project={project}
             actor={actor}
             close={() => {

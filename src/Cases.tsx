@@ -25,7 +25,7 @@ import {
   Search,
   X,
 } from 'lucide-react'
-import { api, formatTime, today, type State, type Ticket } from './domain'
+import { api, recordCode, formatTime, today, type State, type Ticket } from './domain'
 import { Overlay, Spinner } from './common'
 import { IssueActions, SourceHistory } from './IssueActions'
 import type { Publish } from './Knowledge'
@@ -125,7 +125,7 @@ function Register({
   const [panel, expand] = useState(false)
   const [picked, select] = useState<Ticket[]>([])
   const [action, showAction] = useState<Action>()
-  const [diagnosis, investigate] = useState<Ticket[] | undefined>(focus ? [] : undefined)
+  const [diagnosis, investigate] = useState<Ticket[] | undefined>(focus !== undefined ? [] : undefined)
   const [target, setTarget] = useState(focus)
   const writable = access.can('issue')
   const [page, setPage] = useState(1)
@@ -692,7 +692,12 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
       title={
         <>
           <ClipboardList size={21} />
-          {!access.can('issue') ? '问题详情 · 只读' : existing ? '处理问题' : '登记问题'}
+          <span>{!access.can('issue') ? '问题详情 · 只读' : existing ? '处理问题' : '登记问题'}</span>
+          {existing && item.id && (
+            <small title={item.id} className="cs-code">
+              {recordCode(item.id)}
+            </small>
+          )}
         </>
       }
       size="wide cs-form"

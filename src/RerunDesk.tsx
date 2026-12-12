@@ -199,8 +199,15 @@ function Outcomes({ data, open }: { data: Group; open: Open }) {
   )
 }
 
-type Props = { project: string; actor: string; open: Open; close: () => void; refresh: () => void }
-export default function RerunDesk({ project, actor, open, close, refresh }: Props) {
+type Props = {
+  initial?: string
+  project: string
+  actor: string
+  open: Open
+  close: () => void
+  refresh: () => void
+}
+export default function RerunDesk({ initial, project, actor, open, close, refresh }: Props) {
   const access = useAccess()
   const edit = access.can('batch')
   const [mode, stage] = useState(edit ? 'pick' : 'history')
@@ -278,8 +285,8 @@ export default function RerunDesk({ project, actor, open, close, refresh }: Prop
       .then(async (c) => {
         if (!live) return
         load(c)
-        if (c.history[0] && inProgress(c.history[0].state)) {
-          const g = await post<Group>(project, 'detail', { id: c.history[0].id })
+        if (initial || (c.history[0] && inProgress(c.history[0].state))) {
+          const g = await post<Group>(project, 'detail', { id: initial || c.history[0].id })
           if (live) {
             inspect(g)
             change('detail')

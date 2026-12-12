@@ -1,4 +1,4 @@
-import { api, saveBlob } from './domain'
+import { api, saveBlob, recordCode } from './domain'
 import { requireLogin } from './Access'
 
 export type Ref = { id: string; version: number }
@@ -108,7 +108,7 @@ export type RecordDetail = Head & {
 export const dx = <T>(project: string, op: string, args: object = {}) =>
   api<T>('diagnosis', { project, op, ...args })
 export const reference = ({ id, version }: Ref) => ({ id, version })
-export const shortId = (r: Ref) => r.id.slice(0, 8).toUpperCase() + ' · V' + r.version
+export const shortId = (r: Ref) => recordCode(r.id) + ' · V' + r.version
 export const stateLabel = (r: Head) => (r.stale ? '待更新' : r.stage)
 export const contentNames = {
   impact: '影响范围',

@@ -248,11 +248,11 @@ export function Mapping({
     consumed()
     if (request.files) incoming(request.files)
     else if (request.version) restore(request.version, request.location)
-    else if (request.interviewId) {
-      linkInterview(request.interviewId)
+    else if (request.interviewId !== undefined) {
+      linkInterview(request.interviewId || undefined)
       setTab('访谈协同')
-    } else if (request.extractId) {
-      linkRun(request.extractId)
+    } else if (request.extractId !== undefined) {
+      linkRun(request.extractId || undefined)
       setTab('源表联调')
     }
   }, [request, busy, book])

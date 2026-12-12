@@ -110,6 +110,7 @@ class Workbench:
             dossiers,
             schedule,
             reruns,
+            assistant,
             catalog,
             operations,
             team,
@@ -158,6 +159,7 @@ class Workbench:
             extracts.init(db)
             quality.init(db)
             reruns.init(db)
+            db.executescript(assistant.SCHEMA)
             db.executescript(customer.SCHEMA)
             db.executescript(interviews.SCHEMA)
             db.executescript(dossiers.SCHEMA)

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, lazy, Suspense } from 'react'
 import { mappingTests } from './mappingTests'
+import { queryAssistant, type Answer, type Ask, type Destination } from './assistant'
 import type { Request as QualityRequest } from './quality'
 import { Overview, ModuleDesk } from './Project'
 import { CaseDesk, CaseForm } from './Cases'
@@ -72,6 +73,7 @@ import './studio.css'
 const ReleaseDesk = lazy(() => import('./ReleaseDesk'))
 const Assets = lazy(async () => ({ default: (await import('./Assets')).Assets }))
 const ProductDesk = lazy(async () => ({ default: (await import('./ProductDesk')).ProductDesk }))
+const AssistantDesk = lazy(() => import('./AssistantDesk'))
 const Batches = lazy(async () => ({ default: (await import('./Batches')).Batches }))
 const Mapping = lazy(async () => ({ default: (await import('./Mapping')).Mapping }))
 
@@ -108,7 +110,12 @@ function App() {
   const [libraryRevision, bump] = useState(0)
   const [mappingMounted, mount] = useState(false)
   const [dirty, setDirty] = useState(false)
-  const [batchRequest, sendBatch] = useState<{ id?: string; files?: File[]; preset?: BatchPreset }>()
+  const [batchRequest, sendBatch] = useState<{
+    id?: string
+    files?: File[]
+    preset?: BatchPreset
+    rerun?: string
+  }>()
   const [releaseFocus, beginRelease] = useState('')
   const [qualityFocus, sendQuality] = useState<QualityRequest>()
   const [qualityKey, bumpQuality] = useState(0)
@@ -127,6 +134,7 @@ function App() {
   const [focus, locate] = useState<Target>()
   const badge = useBadge(state, page, modal, login)
   const [popup, setPopup] = useState('')
+  const [assessment, displayAnswer] = useState<{ answer: Answer; request: Ask }>()
   const [prompt, setPrompt] = useState('')
   const [files, setFiles] = useState<Attach[]>([])
   const [agent, setAgent] = useState<Kind>()
@@ -259,6 +267,7 @@ function App() {
     sendBatch(undefined)
     resetPrompt()
     setDraft(undefined)
+    displayAnswer(undefined)
     setProjectName('')
     goto('工作台')
     await load(id)
@@ -398,6 +407,27 @@ function App() {
     })
     show('执行')
   }
+  async function examine(request: Ask, session: number) {
+    const answer = await queryAssistant(project, name, model, request)
+    if (session !== planRequest.current) return true
+    if (!answer) return false
+    displayAnswer({ answer, request })
+    if (request.prompt) setPrompt('')
+    show('项目研判')
+    return true
+  }
+  async function brief(scope: Ask['scope']) {
+    if (planning || reading) return
+    const session = ++planRequest.current
+    setPlanning(true)
+    try {
+      await examine({ scope }, session)
+    } catch (e) {
+      if (session === planRequest.current) message((e as Error).message)
+    } finally {
+      if (session === planRequest.current) setPlanning(false)
+    }
+  }
   async function send() {
     if (planning || reading) return
     if (agent) return prepare({ kinds: [agent], mode: '指定智能体', values: {} }, true)
@@ -408,6 +438,7 @@ function App() {
     setPlanning(true)
     setPopup('')
     try {
+      if (!files.length && (await examine({ prompt }, current))) return
       const plan = await api<Plan>('plan', { prompt, model })
       if (current === planRequest.current) prepare(plan, true)
     } catch (err) {
@@ -507,6 +538,58 @@ function App() {
     })
     .filter(({ t, file }) => includes(query, file, t.title, t.agent))
   const foundAgents = kinds.filter((k) => includes(search, agents[k][0], agents[k][1]))
+  async function followAdvice({ kind, id }: Destination) {
+    switch (kind) {
+      case 'rerun':
+        sendBatch({ rerun: id })
+        return goto('交付批次')
+      case 'portfolio':
+      case 'schedule':
+        return locateTarget({ kind: 'schedule', id: kind === 'portfolio' ? 'portfolio' : id || 'plan' })
+      case 'issues':
+        return goto('问题台账')
+      case 'handover':
+        return goto('项目交付')
+      case 'dictionary':
+        return locateTarget({ kind: 'customer', id })
+      case 'report':
+        return open(id)
+      case 'policy':
+        goto('法规与需求')
+        locate({ kind: 'requirement', id: '', term: id })
+        bump((v) => v + 1)
+        return
+      case 'extract':
+      case 'interview':
+        sendMapping(kind === 'extract' ? { extractId: id } : { interviewId: id })
+        return goto('ETL 开发')
+      case 'mapping':
+        if (id && !dirty) sendMapping({ version: Number(id) })
+        if (dirty) message('当前工作簿有未保存内容，请先核实版本')
+        return goto('ETL 开发')
+      case 'test':
+      case 'compliance':
+      case 'cross':
+        goto(kind === 'test' ? '数据测试' : '合规校验')
+        sendQuality({ id: id || undefined, matrix: kind === 'cross' })
+        bumpQuality((v) => v + 1)
+        return
+      case 'release':
+        goto('应用部署')
+        beginRelease(id)
+        bumpQuality((v) => v + 1)
+        return
+      case 'batch':
+      case 'case':
+      case 'diagnosis':
+      case 'knowledge':
+      case 'product':
+      case 'task':
+        return locateTarget({ kind, id })
+      default:
+        throw Error('请从项目工作台核实当前记录')
+    }
+  }
   async function locateTarget(item: Target) {
     if (item.kind === 'task') return open(item.id)
     if (item.kind === 'diagnosis') {
@@ -748,7 +831,7 @@ function App() {
                               ? '正在读取附件…'
                               : planning
                                 ? '正在分析任务，编排智能体…'
-                                : '描述任务，或输入 / 选择智能体…'
+                                : '描述任务、询问项目风险，或输入 / 选择智能体…'
                           }
                           value={prompt}
                           onChange={(e) => {
@@ -829,6 +912,20 @@ function App() {
                             {planning ? <Spinner /> : <ArrowUp size={23} />}
                           </button>
                         </div>
+                      </div>
+                      <div className="as-start">
+                        <button disabled={planning || reading} onClick={() => brief('overview')}>
+                          项目研判
+                        </button>
+                        <button disabled={planning || reading} onClick={() => brief('delivery')}>
+                          交付缺口
+                        </button>
+                        <button disabled={planning || reading} onClick={() => brief('knowledge')}>
+                          经验检索
+                        </button>
+                        <button disabled={planning || reading} onClick={() => brief('tools')}>
+                          实施工具
+                        </button>
                       </div>
                     </div>
                   </section>
@@ -1090,6 +1187,19 @@ function App() {
             </Suspense>
           </main>
         </div>
+        {modal === '项目研判' && assessment && assessment.answer.project === project && (
+          <Suspense fallback={<Spinner />}>
+            <AssistantDesk
+              initial={assessment.answer}
+              request={assessment.request}
+              project={project}
+              actor={name}
+              model={model}
+              open={followAdvice}
+              close={close}
+            />
+          </Suspense>
+        )}
         {modal === '问题详情' && (
           <CaseForm
             state={state}

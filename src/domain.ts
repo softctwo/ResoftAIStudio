@@ -83,6 +83,8 @@ export type Attach = { name: string; text: string }
 export type Draft = { jobs: Job[]; title: string; prompt: string; mode: string; files: Attach[] }
 export type Ext = 'output' | 'csv' | 'word'
 export const formats = { output: '成果文件', csv: '造数明细', word: 'Word 文档' }
+// Automatic issue IDs share a task prefix and differ by the finding number.
+export const recordCode = (id: string) => id.slice(0, 8).toUpperCase() + id.slice(32)
 export const formatTime = (t: number) => {
   const date = new Date(t * 1000)
   return date.toLocaleString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(0, 16)
