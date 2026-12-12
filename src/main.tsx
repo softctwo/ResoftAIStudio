@@ -837,6 +837,12 @@ function App() {
                 <Team state={state} message={message} />
               ) : page === '交付批次' ? (
                 <Batches
+                  key={project}
+                  openCheck={(kind, id) => {
+                    goto(kind === 'test' ? '数据测试' : '合规校验')
+                    sendQuality({ id, matrix: kind === 'cross' })
+                    bumpQuality((v) => v + 1)
+                  }}
                   openExtract={(extractId) => {
                     sendMapping({ extractId })
                     goto('ETL 开发')

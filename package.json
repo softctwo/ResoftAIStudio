@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -35,6 +35,7 @@
     "test:cross-volume": "python3 scripts/bench-cross.py",
     "test:interview": "npm run build && node scripts/smoke-interview.cjs",
     "test:dossier": "npm run build && node scripts/smoke-dossier.cjs",
+    "test:rerun": "npm run build && node scripts/smoke-rerun.cjs",
     "test:schedule": "npm run build && node scripts/smoke-schedule.cjs"
   },
   "dependencies": {

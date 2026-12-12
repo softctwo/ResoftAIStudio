@@ -224,7 +224,7 @@ def verify_result(service, project, run):
     return path
 
 
-def submit(service, project, body, demo=0):
+def submit(service, project, body, demo=0, *, inline=None):
     actor = required(body.get("actor"), 40, "请填写经办人")
     key = uuid4().hex
     parent = checked(body.get("parent", ""), 40)
@@ -285,7 +285,12 @@ def submit(service, project, body, demo=0):
             "提交复测" if parent else "新建批次",
             "沿用基准与核对口径" if parent else cfg["name"],
         )
-    service.workers.submit(execute, service, project, key)
+        if inline:
+            inline(db, key)
+    if inline:
+        execute(service, project, key)
+    else:
+        service.workers.submit(execute, service, project, key)
     return dict(id=key)
 
 

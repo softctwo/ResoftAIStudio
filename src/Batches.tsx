@@ -1,5 +1,5 @@
 import { useAccess } from './Access'
-import { useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
   ArrowUpRight,
   ChevronDown,
@@ -15,6 +15,7 @@ import {
   GitCompareArrows,
   History,
   Layers3,
+  ListRestart,
   Plus,
   RefreshCw,
   Search,
@@ -40,6 +41,8 @@ import {
 import { BatchWizard } from './BatchWizard'
 import { Badge, BatchRecords, Analyze, type Focus, type View } from './BatchRecords'
 import { Acceptance, Basis, ExportBundle } from './BatchReview'
+
+const RerunDesk = lazy(() => import('./RerunDesk'))
 
 function HistoryList({
   items,
@@ -331,6 +334,7 @@ type Request = { id?: string; files?: File[]; preset?: BatchPreset }
 export function Batches(
   props: BatchesProps & {
     openExtract: (id: string) => void
+    openCheck: (kind: string, id: string) => void
     request?: Request
     consumed: () => void
     caseRefresh: number
@@ -443,6 +447,10 @@ export function Batches(
           {!!run?.demo && <span>合成演练</span>}
         </div>
         <div className="rp-buttons">
+          <button className="secondary" onClick={() => open('reruns')}>
+            <ListRestart size={16} />
+            批量复测
+          </button>
           <button className="secondary" onClick={() => open('materials')}>
             <FolderOpen size={15} />
             项目材料
@@ -619,6 +627,25 @@ export function Batches(
             <Analyze model={props.model} project={project} run={run} close={onClose} navigate={navigate} />
           )}
         </>
+      )}
+      {modal === 'reruns' && (
+        <Suspense fallback={<Spinner />}>
+          <RerunDesk
+            project={project}
+            actor={actor}
+            close={() => {
+              onClose()
+              update()
+            }}
+            refresh={update}
+            open={(kind, id) => {
+              onClose()
+              if (kind === 'batch') choose(id)
+              else if (kind === 'extract') props.openExtract(id)
+              else props.openCheck(kind, id)
+            }}
+          />
+        </Suspense>
       )}
       {modal === 'materials' && <Materials project={project} close={onClose} />}
       {['new', 'copy', 'retest'].includes(modal) && (

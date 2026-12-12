@@ -119,7 +119,7 @@ def _sql(design):
     )
 
 
-def submit(service, project, body, person=None):
+def submit(service, project, body, person=None, *, inline=None):
     if body.get("confirmed") is not True:
         raise ValueError("请确认报送日期、来源、过滤条件与授权范围")
     key = uuid4().hex
@@ -209,7 +209,12 @@ def submit(service, project, body, person=None):
         )
         if history:
             db.execute("INSERT INTO material_uses VALUES(?,?,?)", (history, key, "demo-history"))
-    service.workers.submit(execute, service, project, key)
+        if inline:
+            inline(db, key)
+    if inline:
+        execute(service, project, key)
+    else:
+        service.workers.submit(execute, service, project, key)
     return dict(id=key)
 
 

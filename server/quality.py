@@ -129,7 +129,7 @@ def _review(db, project, body, cfg):
     return hashlib.sha256(dump([parent, cfg]).encode()).hexdigest()
 
 
-def submit(service, project, body, cfg, person):
+def submit(service, project, body, cfg, person, *, inline=None):
     if body.get("confirmed") is not True:
         raise ValueError("请确认授权范围、材料版本和检查口径")
     key = uuid4().hex
@@ -204,7 +204,12 @@ def submit(service, project, body, cfg, person):
             )
         else:
             db.execute("INSERT INTO material_uses VALUES(?,?,?)", (cfg["source"]["id"], key, "quality"))
-    service.workers.submit(execute, service, project, key)
+        if inline:
+            inline(db, key)
+    if inline:
+        execute(service, project, key)
+    else:
+        service.workers.submit(execute, service, project, key)
     return dict(id=key)
 
 
