@@ -481,7 +481,8 @@ export default function TraceDesk(props: TraceProps) {
                             <button className="tr-cell" onClick={() => visit(r.id)}>
                               <strong>{r.number}</strong>
                               <small>
-                                {r.article || '原文'} · L{r.line}
+                                {r.article || '原文'} ·{' '}
+                                {r.pdf ? '第 ' + r.pdf.number + ' 页 · L' + r.pdf.line : 'L' + r.line}
                               </small>
                             </button>
                           </td>

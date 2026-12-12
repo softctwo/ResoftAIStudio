@@ -24,6 +24,7 @@ export type TraceProps = {
   changed: () => void
 }
 export type Row = {
+  pdf?: import('./notice').NoticeMark | null
   id: string
   asset: string
   ordinal: number

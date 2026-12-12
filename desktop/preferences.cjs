@@ -43,7 +43,7 @@ function save(file, values) {
   }
 }
 
-function bindPreferences(contents, origin, directory) {
+function bindPreferences(contents, origin, directory, ocrAvailable = false) {
   if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)) return
   const file = path.join(directory, 'local-preferences.json')
   contents.ipc.on('regpilot:preferences', (event, action, values) => {
@@ -52,7 +52,8 @@ function bindPreferences(contents, origin, directory) {
       event.returnValue = null
       return
     }
-    if (action === 'read') event.returnValue = load(file)
+    if (action === 'ocrAvailable') event.returnValue = ocrAvailable
+    else if (action === 'read') event.returnValue = load(file)
     else if (action === 'save') event.returnValue = save(file, values)
     else event.returnValue = null
   })

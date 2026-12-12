@@ -17,6 +17,10 @@ macOS 默认把工作台数据保存在 `~/Library/Application Support/RegPilot/
 
 若打包时项目已安装锁定版本的 Qwen3 0.6B，构建脚本会校验模型文件并附带许可。首次打开应用时将该模型复制到 `~/Library/Application Support/RegPilot/models/`，模型服务在这个独立目录中运行，签名应用包保持只读。运行本地推理还需要安装 Ollama。没有内置模型时仍可使用实施工具，也可以通过 `RESOFT_MODEL` 和 `RESOFT_OLLAMA_PORT` 指定已运行的本机 Ollama 实例和已安装的模型。连接团队沙箱时客户端不启动模型服务。
 
+## 扫描件
+
+打包时需要带 Swift 编译器的 Xcode Command Line Tools。打包后的本地 Mac 客户端使用系统 Vision 执行中英文识别。可在「法规与需求 → 导入 PDF 发文」逐页比对，识别后请复核数字、条号和单位。原文件与页面图像不发送给服务端。远程模式下不开放本机识别接口，可读取文字层或人工录入。见[原件与页码手册](../docs/pdf.md)。
+
 ## 连接团队沙箱
 
 按[团队试点手册](../docs/team.md)初始化团队服务。由管理端在启动客户端前注入两个环境变量。

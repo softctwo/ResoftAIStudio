@@ -68,7 +68,24 @@ def export(db, project, key, proof):
             "记录标识",
         ]
     ]
-    original = [["编号", "原文行", "条号", "原文片段", "识别主题", "约束", "日期线索", "建议验证"]]
+    original = [
+        [
+            "编号",
+            "原文行",
+            "条号",
+            "原文片段",
+            "识别主题",
+            "约束",
+            "日期线索",
+            "建议验证",
+            "PDF 原页",
+            "页内行",
+            "采集方式",
+            "人工修改",
+            "原文件名",
+            "原件 SHA-256（客户端登记）",
+        ]
+    ]
     mapping = [
         [
             "编号",
@@ -92,6 +109,7 @@ def export(db, project, key, proof):
     for item in data["items"]:
         r = item["details"]
         c = item["clause"]
+        pdf = c.get("pdf") or {}
         k = item["number"]
         matrix.append(
             [
@@ -130,6 +148,12 @@ def export(db, project, key, proof):
                     "、".join(c["constraints"]),
                     "、".join(d["text"] + " · " + d["role"] for d in c["dates"]) if i == 0 else "",
                     "\n".join(c.get("tests", [])),
+                    pdf.get("number", ""),
+                    pdf.get("line", ""),
+                    {"text": "文字层", "ocr": "本机识别", "manual": "人工录入"}.get(pdf.get("method"), ""),
+                    ("是" if pdf.get("edited") else "否") if pdf else "",
+                    pdf.get("name", ""),
+                    pdf.get("sha", ""),
                 ]
             )
         for row in r["fields"]:
@@ -177,7 +201,7 @@ def export(db, project, key, proof):
     for title, rows, widths in [
         ("使用说明", info, [26, 90]),
         ("要求追踪矩阵", matrix, [11, 11, 12, 46, 12, 11, 14, 16, 9, 16, 46, 46, 48, 24, 9, 9, 44]),
-        ("原文定位", original, [11, 11, 12, 74, 22, 18, 34, 42]),
+        ("原文定位", original, [11, 11, 12, 74, 22, 18, 34, 42, 12, 10, 15, 12, 38, 70]),
         ("取数影响", mapping, [11, 10, 14, 24, 14, 32, 22, 18, 30, 24]),
         ("验证依据", evidence, [11, 27, 46, 24, 39, 36]),
         ("评审记录", history, [11, 10, 24, 18, 15, 15, 64]),

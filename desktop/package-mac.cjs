@@ -75,7 +75,14 @@ try {
     run('/usr/bin/plutil', '-replace', key, '-string', value, plist)
   fs.renameSync(path.join(contents, 'MacOS', 'Electron'), path.join(contents, 'MacOS', product))
   fs.mkdirSync(path.join(app, 'desktop'), { recursive: true })
-  for (const name of ['main.cjs', 'connection.cjs', 'bundled-model.cjs', 'preferences.cjs', 'preload.cjs']) {
+  for (const name of [
+    'main.cjs',
+    'connection.cjs',
+    'bundled-model.cjs',
+    'preferences.cjs',
+    'preload.cjs',
+    'ocr.cjs',
+  ]) {
     fs.copyFileSync(path.join(__dirname, name), path.join(app, 'desktop', name))
   }
   fs.writeFileSync(
@@ -105,6 +112,9 @@ try {
     const from = path.join(path.dirname(source), file)
     if (fs.existsSync(from)) fs.copyFileSync(from, path.join(resources, file))
   }
+  const reader = path.join(contents, 'MacOS', 'RegPilotOCR')
+  run('/usr/bin/xcrun', 'swiftc', '-O', path.join(__dirname, 'RegPilotOCR.swift'), '-o', reader)
+  run('/usr/bin/codesign', '--force', '--sign', '-', '--timestamp=none', reader)
   const model = copyModel(path.join(root, '.data/models'), path.join(resources, 'models'))
   if (model) {
     fs.copyFileSync(model.license, path.join(resources, 'Qwen3-LICENSE.txt'))

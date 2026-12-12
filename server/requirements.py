@@ -194,6 +194,7 @@ def _effective(proof, row, *, detail=False):
         blocked=bool(problems),
         number=clause["id"],
         line=clause["line"],
+        pdf=clause.get("pdf"),
         article=clause.get("article", ""),
         text=clause["text"],
         topics=clause["topics"],

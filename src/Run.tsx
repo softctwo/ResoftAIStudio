@@ -1,3 +1,5 @@
+import { ReadNotice, NoticeInfo } from './NoticeLink'
+import { isPdf, type NoticeSource } from './notice'
 import { useAccess } from './Access'
 import { DataGrid, toCSV } from './DataGrid'
 import { isSheetField, type InputOrigin } from './domain'
@@ -64,10 +66,11 @@ export function Run({
   const exercise = state.project === 'huadong'
   const [sending, setSending] = useState(false)
   const [reading, setReading] = useState(false)
+  const [notice, readNotice] = useState<File>()
   const [saved, setSaved] = useState<Partial<Record<Kind, Job>>>({})
   const { kind, payload } = jobs[index]
   const linked = jobs.slice(0, index).some((j) => j.kind === 'etl') && ['test', 'compliance'].includes(kind)
-  const setField = (key: string, value: string, origin?: InputOrigin) => {
+  const setField = (key: string, value: string, origin?: InputOrigin, pdfSource?: NoticeSource) => {
     setError('')
     setJobs((old) =>
       old.map((job, i) => {
@@ -85,7 +88,18 @@ export function Run({
         if ((i === index || shared) && key in job.payload && !inherited(old, i, key)) {
           const origins = job.origins?.filter((r) => r.field !== key) || []
           if (origin) origins.push(origin)
-          return { ...job, origins, payload: { ...job.payload, [key]: value } }
+          const next = { ...job.payload, [key]: value }
+          if (pdfSource && exercise) {
+            for (const f of state.templates[job.kind]) {
+              if (
+                ['dictionary', 'mapping'].includes(f.key) &&
+                next[f.key] === f.value &&
+                !origins.some((o) => o.field === f.key)
+              )
+                next[f.key] = ''
+            }
+          }
+          return { ...job, origins, payload: next, pdfSource: key === 'document' ? pdfSource : job.pdfSource }
         }
         return job
       }),
@@ -156,7 +170,8 @@ export function Run({
     setSending(true)
     try {
       const data = await api<{ ids: string[] }>('run', {
-        jobs: jobs.map(({ kind, payload, origins }) => ({
+        jobs: jobs.map(({ kind, payload, origins, pdfSource }) => ({
+          pdfSource: origins?.some((o) => o.field === 'document') ? undefined : pdfSource || undefined,
           kind,
           payload,
           assets: Object.fromEntries((origins || []).map((s) => [s.field, s.request])),
@@ -302,15 +317,16 @@ export function Run({
                     title="办公文件由沙箱解析。Excel 读取首个可见表，日期和编号请用文本"
                   >
                     <FileUp size={14} />
-                    导入文件
+                    {f.key === 'document' ? '导入 PDF / 文件' : '导入文件'}
                     <input
                       type="file"
-                      accept={inputTypes}
+                      accept={f.key === 'document' ? inputTypes + ',.pdf' : inputTypes}
                       disabled={reading}
                       onChange={async (e) => {
                         const file = e.target.files?.[0]
                         e.target.value = ''
                         if (!file) return
+                        if (f.key === 'document' && isPdf(file)) return readNotice(file)
                         setReading(true)
                         try {
                           setField(f.key, (await readFile(file)).text)
@@ -325,6 +341,13 @@ export function Run({
                 </div>
               )}
             </div>
+            {f.key === 'document' && jobs[index].pdfSource && (
+              <NoticeInfo
+                source={jobs[index].pdfSource!}
+                text={payload[f.key]}
+                remove={() => setField(f.key, payload[f.key])}
+              />
+            )}
             {origin && <InputSource origin={origin} remove={() => setField(f.key, payload[f.key])} />}
             {long && draft.files.length > 0 && (
               <div className="chips">
@@ -399,6 +422,7 @@ export function Run({
               <textarea
                 id={'param-' + f.key}
                 placeholder={f.key === 'document' ? '粘贴原文，保留条号、原文换行和适用日期' : undefined}
+                readOnly={f.key === 'document' && !!jobs[index].pdfSource}
                 spellCheck={false}
                 rows={kind === 'policy' ? 9 : f.key === 'notes' ? 3 : 5}
                 value={payload[f.key]}
@@ -422,6 +446,12 @@ export function Run({
               />
             )}
             {!workbook && <small>{f.help}</small>}
+            {f.key === 'document' && (
+              <small>
+                PDF 发文限 32 MB，先核对文字与页码。原件留在本机。
+                {exercise && '导入新发文后将移除默认示例字典与映射。'}
+              </small>
+            )}
             {long && f.key === state.templates[kind].find((x) => textFields.includes(x.key))?.key && (
               <small>
                 可导入纯值 XLSX、DOCX（≤ 2 MB）或 UTF-8 CSV、TXT、MD（≤ 600 KB）。Excel
@@ -431,6 +461,16 @@ export function Run({
           </div>
         )
       })}
+      {notice && (
+        <ReadNotice
+          file={notice}
+          close={() => readNotice(undefined)}
+          apply={(text, source) => {
+            setField('document', text, undefined, source)
+            readNotice(undefined)
+          }}
+        />
+      )}
       {picking && (
         <Intake
           project={state.project}

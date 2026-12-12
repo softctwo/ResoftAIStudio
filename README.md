@@ -1,8 +1,8 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.19 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
+RegPilot 0.20 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
 
-[项目研判与晨会简报](docs/assistant.md) · [批量复测](docs/reruns.md) · [计划与多项目管理](docs/schedule.md) · [项目交接与回执](docs/dossier.md) · [Excel 访谈与回填](docs/interviews.md) · [离线知识交换](docs/exchange.md) · [多表勾稽](docs/cross.md) · [问题归因与复用](docs/diagnosis.md) · [导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
+[PDF 发文与原页核对](docs/pdf.md) · [项目研判与晨会简报](docs/assistant.md) · [批量复测](docs/reruns.md) · [计划与多项目管理](docs/schedule.md) · [项目交接与回执](docs/dossier.md) · [Excel 访谈与回填](docs/interviews.md) · [离线知识交换](docs/exchange.md) · [多表勾稽](docs/cross.md) · [问题归因与复用](docs/diagnosis.md) · [导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
 
 ![RegPilot 项目总览](docs/overview.png)
 
@@ -31,6 +31,8 @@ RegPilot 0.19 面向已有监管报送产品的实施团队。用一个项目串
 在「数据测试 → 单表批量测试」导入待测文件或复用联调结果。选择项目字典、工作簿或共享规则，预检后执行。按业务键定位复发、缺行和跳过的异常，核实修复后确认关单。见[单表测试手册](docs/quality.md)。
 
 ![单表规则与复测覆盖](docs/quality.png)
+
+「法规与需求 → 导入 PDF 发文」可按页提取、核对并追溯原文。Mac 本地桌面端还可以识别扫描件。原文件留在本机，确认文字和页码进入[要求追踪与底稿](docs/pdf.md)。
 
 在「法规与需求」把原文片段分派给项目组，关联具体取数行、验证成果和问题，逐项提交验收。依据变化后回查生效范围。发文修订可按原文和条号沿用方案，验收结论需重新确认。见[监管要求手册](docs/requirements.md)。
 
@@ -73,7 +75,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 
 ## 用一笔差异走完流程
 
-1. 打开「华东银行监管报送项目」。项目名、操作人、日期、发文和明细均为演练样例。通过顶部项目菜单可新建空白项目。新项目也提供可替换的演练材料，提交前请确认全部输入。
+1. 打开「华东银行监管报送项目」。项目名、操作人、日期、发文和明细均为演练样例。通过顶部项目菜单可新建空白项目。新项目的客户材料默认留空，请从项目实际材料开始。
 2. 在首页输入「分析元数据，按 IT-Mapping 生成 ETL，造数 50 条并执行监管数据测试」。核对各步骤材料及造数行数后执行。元数据和 ETL 共用映射。ETL 在独立 SQLite 内存库内运行，测试步骤使用本批次生成的明细。打开「成果文件」下载可重放的 SQL 和 CSV。
 3. 输入「比对 G01 报表初始化与历史报送数据，再做明细比对并分析原因」。对照两份同日报表样例，先看汇总的 5 组差异，再看 7 项明细差异。账户 AC0003 的初始化余额为 8,750.00 元，历史值为 87.50 元。归因会提示回查 `balance_fen` 字段和分转元规则。100 倍差异是线索，最终原因要用源账验证。
 4. 在「合规校验」运行清单检查和跨制度校验。样例分别出现 2 条异常和 4 组差异。选中任务可查看输入、执行记录和明细。人工复核仅表示已看过结果，仍会保留原始问题数。
@@ -100,7 +102,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 
 ### 材料和接口
 
-[样例与字段定义](server/samples/README.md)提供合成的 G01 初始化、历史报送、EAST、数据字典和 IT-Mapping。普通任务的文本材料支持 UTF-8 CSV、TXT 和 Markdown，单件最大 600 KB。Word 和 Excel 每份最大 2 MiB，选择文件时由所连接沙箱在内存中解析。Word 提取正文与表格，Excel 读取首个可见工作表。使用纯值，日期、机构编号和其他带前导零的键请存为文本。拒绝公式、宏、外部链接和加密文档。没有 PDF/OCR 或旧版 Office 格式支持。ETL 开发的独立工作簿入口支持 16 MiB 以内的一份 XLSX 或一批 CSV，限制与转换口径见实施手册。
+[样例与字段定义](server/samples/README.md)提供合成的 G01 初始化、历史报送、EAST、数据字典和 IT-Mapping。普通任务的文本材料支持 UTF-8 CSV、TXT 和 Markdown，单件最大 600 KB。Word 和 Excel 每份最大 2 MiB，选择文件时由所连接沙箱在内存中解析。Word 提取正文与表格，Excel 读取首个可见工作表。使用纯值，日期、机构编号和其他带前导零的键请存为文本。拒绝公式、宏、外部链接和加密文档。发文入口另支持 32 MiB 以内的 PDF，扫描识别仅限本地打包的 Mac 客户端。未支持旧版 Office 格式。ETL 开发的独立工作簿入口支持 16 MiB 以内的一份 XLSX 或一批 CSV，限制与转换口径见实施手册。
 
 发文最多 50,000 字，分析字段最多 200,000 字。普通分析单表最多 1,500 行、512 列。四列 CSV 快速造数支持 24 个字段，工作簿按场景最多投影 512 个字段。造数 1 至 500 行。报表比对默认取 `balance`，可配置两侧金额字段、单位及容差。跨制度检查按预先对齐的代码和统计口径汇总。明细关联键必须唯一。
 
@@ -136,7 +138,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 
 ## 从源码开发
 
-项目根目录需要 Node.js、npm、Python 3.10+ 和启用 JSON 函数的 SQLite。安装 Ollama 后可使用现有已安装的本地模型，通过 `RESOFT_MODEL` 和 `RESOFT_OLLAMA_PORT` 指定本地运行实例。也可执行 `npm run model:install` 下载并校验独立的锁定模型。装有锁定模型时，两种打包命令都会附带模型和许可。
+项目根目录构建需要 Node.js 22.13+、npm、Python 3.10+ 和启用 JSON 函数的 SQLite。安装 Ollama 后可使用现有已安装的本地模型，通过 `RESOFT_MODEL` 和 `RESOFT_OLLAMA_PORT` 指定本地运行实例。也可执行 `npm run model:install` 下载并校验独立的锁定模型。装有锁定模型时，两种打包命令都会附带模型和许可。
 
 ```sh
 npm ci
@@ -161,6 +163,7 @@ npm run test:dictionary-volume
 npm run test:schedule
 npm run test:rerun
 npm run test:assistant
+npm run test:pdf
 npm run test:dossier
 npm run test:interview
 npm run test:extract
@@ -170,5 +173,6 @@ npm run test:volume
 npm run desktop:smoke
 npm run desktop:restart
 npm run desktop:pack
+npm run test:ocr
 npm run server:pack
 ```

@@ -37,6 +37,8 @@ with TemporaryDirectory(dir=release) as temp:
             "dist/*.svg",
             "dist/assets/*.css",
             "dist/assets/*.js",
+            "dist/pdfjs/*.*",
+            "dist/pdfjs/*/*",
             "docs/*.md",
             "docs/*.xlsx",
             "docs/*.png",
@@ -54,7 +56,10 @@ with TemporaryDirectory(dir=release) as temp:
                 if path.is_symlink() or not path.is_file():
                     raise ValueError(f"无效文件 {path.name}")
                 out.write(path, prefix + str(path.relative_to(root)))
-        if prefix + "dist/index.html" not in out.namelist():
+        if not {
+            prefix + "dist/" + name
+            for name in ("index.html", "pdfjs/pdf.worker.js", "pdfjs/cmaps/UniGB-UCS2-H.bcmap")
+        } <= set(out.namelist()):
             raise ValueError("请先运行 npm run build")
         if (root / manifest).is_file():
             check(

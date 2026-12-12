@@ -1,8 +1,13 @@
-// Isolated preload for local windows only. No API or ipcRenderer is exposed
+// Isolated preload for local windows only. No raw IPC or file APIs are exposed
 // to page scripts. All IPC is additionally scoped and validated in the main process.
-const { ipcRenderer } = require('electron')
+const { ipcRenderer, contextBridge } = require('electron')
 
 if (process.isMainFrame && location.protocol === 'http:' && location.hostname === '127.0.0.1') {
+  // No raw IPC or filesystem access. Only the signed local client registers the OCR handler.
+  if (ipcRenderer.sendSync('regpilot:preferences', 'ocrAvailable') === true)
+    contextBridge.exposeInMainWorld('regpilotOCR', {
+      page: (bytes) => ipcRenderer.invoke('regpilot:ocr', bytes),
+    })
   const channel = 'regpilot:preferences'
   const saved = ipcRenderer.sendSync(channel, 'read')
   if (saved) {

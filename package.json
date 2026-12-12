@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.19.0",
+  "version": "0.20.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -37,10 +37,13 @@
     "test:dossier": "npm run build && node scripts/smoke-dossier.cjs",
     "test:assistant": "npm run build && node scripts/smoke-assistant.cjs",
     "test:rerun": "npm run build && node scripts/smoke-rerun.cjs",
-    "test:schedule": "npm run build && node scripts/smoke-schedule.cjs"
+    "test:schedule": "npm run build && node scripts/smoke-schedule.cjs",
+    "test:pdf": "npm run build && node scripts/smoke-pdf.cjs",
+    "test:ocr": "node scripts/smoke-ocr.cjs"
   },
   "dependencies": {
     "lucide-react": "^0.562.0",
+    "pdfjs-dist": "6.5.438",
     "react": "^19.2.0",
     "react-dom": "^19.2.0"
   },

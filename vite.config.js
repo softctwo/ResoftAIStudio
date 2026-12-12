@@ -1,5 +1,7 @@
 import { defineConfig } from 'vite'
+import { pdfAssets } from './scripts/pdf-assets.mjs'
 export default defineConfig({
+  plugins: [pdfAssets()],
   server: {
     proxy: { '/api': 'http://127.0.0.1:8765' },
     fs: {

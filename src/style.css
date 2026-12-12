@@ -1701,3 +1701,32 @@ dd {
     font-size: 11px;
   }
 }
+.pf-ref {
+  padding: 12px 15px;
+  background: #f3f7ff;
+  border: 1px solid #dce9fb;
+  border-radius: 9px;
+  overflow-wrap: anywhere;
+  margin: 8px 0;
+}
+.pf-ref small {
+  font-size: 12px;
+  margin: 4px 0;
+}
+.pf-link {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-top: 9px;
+  color: #42648b;
+  font-size: 13px;
+}
+.pf-link .link,
+.pf-ref .link {
+  font-size: 13px;
+}
+.pf-import {
+  justify-content: center;
+}

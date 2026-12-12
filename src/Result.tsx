@@ -1,3 +1,4 @@
+import { NoticeInfo } from './NoticeLink'
 import { InputSource } from './Intake'
 import { useAccess } from './Access'
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
@@ -535,6 +536,7 @@ function Inputs({ detail, snapshot }: { detail: Details; snapshot?: Snapshot }) 
           <section key={key}>
             <h3>{label}</h3>
             {origin && <InputSource origin={origin} />}
+            {key === 'document' && detail.pdfSource && <NoticeInfo source={detail.pdfSource} text={value} />}
             {!value.trim() ? (
               <p>未提供</p>
             ) : mapping ? (

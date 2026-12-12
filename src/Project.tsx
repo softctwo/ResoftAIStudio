@@ -454,6 +454,7 @@ const CrossDesk = lazy(() => import('./CrossDesk'))
 const QualityDesk = lazy(() => import('./QualityDesk'))
 const TraceDesk = lazy(() => import('./TraceDesk'))
 export function ModuleDesk({
+  readNotice,
   dossierProps,
   traceProps,
   qualityProps,
@@ -465,6 +466,7 @@ export function ModuleDesk({
   page,
   more,
 }: {
+  readNotice: (file: File) => void
   dossierProps?: DossierProps
   qualityProps?: QualityProps
   traceProps?: TraceProps
@@ -487,6 +489,22 @@ export function ModuleDesk({
             <button className="secondary" onClick={() => goto('交付批次')}>
               <GitCompareArrows size={16} /> 交付批次
             </button>
+          )}
+          {traceProps && (
+            <label className="secondary upload pf-import" title="先在本机核对文字，原 PDF 不上传">
+              <FileSearch size={16} />
+              导入 PDF 发文
+              <input
+                type="file"
+                aria-label="导入 PDF 发文"
+                accept=".pdf"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  e.target.value = ''
+                  if (file) readNotice(file)
+                }}
+              />
+            </label>
           )}
           {pair && (
             <button className="secondary" onClick={() => flow(...pair)}>

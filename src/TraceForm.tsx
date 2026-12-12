@@ -23,6 +23,7 @@ import {
   type ProofLink,
   type TraceProps,
 } from './trace'
+import { CheckOriginal } from './NoticeLink'
 import { Links, Picker, Timeline } from './TraceProof'
 
 type Props = TraceProps & { book: number; id: string; close: () => void; done: (text: string) => void }
@@ -241,6 +242,7 @@ export function TraceForm(props: Props) {
               <span className={'tr-state ' + color(item.state)}>{item.state}</span>
             </div>
             <p>{item.text}</p>
+            {item.pdf && <CheckOriginal mark={item.pdf} text={item.text} />}
             {!!item.clause.constraints.length && (
               <small>约束线索　{item.clause.constraints.join('　·　')}</small>
             )}

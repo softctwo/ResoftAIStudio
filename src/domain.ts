@@ -45,7 +45,12 @@ export type Task = {
 }
 export type Values = Record<string, string>
 export type InputOrigin = { field: string; request: Record<string, unknown>; label: string; sha: string }
-export type Job = { kind: Kind; payload: Values; origins?: InputOrigin[] }
+export type Job = {
+  pdfSource?: import('./notice').NoticeSource | null
+  kind: Kind
+  payload: Values
+  origins?: InputOrigin[]
+}
 export type Details = Task &
   Job & {
     prompt: string

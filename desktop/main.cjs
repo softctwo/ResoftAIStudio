@@ -5,6 +5,7 @@ const path = require('node:path')
 const { createInterface } = require('node:readline')
 const { localOptions, pythonPath, remoteConnection, requestHeaders, trustedURL } = require('./connection.cjs')
 const { copyModel } = require('./bundled-model.cjs')
+const { bindOCR } = require('./ocr.cjs')
 const { bindPreferences } = require('./preferences.cjs')
 
 const root = path.resolve(__dirname, '..')
@@ -185,7 +186,14 @@ async function launch() {
       ...(!remote && { preload: path.join(__dirname, 'preload.cjs') }),
     },
   })
-  if (!remote) bindPreferences(win.webContents, conn.origin, userData)
+  if (!remote) {
+    const helper = app.isPackaged
+      ? path.join(path.dirname(process.execPath), 'RegPilotOCR')
+      : path.join(__dirname, 'release', 'RegPilotOCR')
+    const ocr = process.platform === 'darwin' && fs.existsSync(helper)
+    bindPreferences(win.webContents, conn.origin, userData, ocr)
+    if (ocr) bindOCR(win.webContents, conn.origin, helper)
+  }
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-attach-webview', (event) => event.preventDefault())
   const restrict = (event, url) => {

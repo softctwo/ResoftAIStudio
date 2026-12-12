@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState, lazy, Suspense } from 'react'
+import { isPdf } from './notice'
+import { ReadNotice } from './NoticeLink'
 import { mappingTests } from './mappingTests'
 import { queryAssistant, type Answer, type Ask, type Destination } from './assistant'
 import type { Request as QualityRequest } from './quality'
@@ -140,6 +142,7 @@ function App() {
   const [agent, setAgent] = useState<Kind>()
   const [planning, setPlanning] = useState(false)
   const [draft, setDraft] = useState<Draft>()
+  const [pdfInput, readNotice] = useState<{ file: File; fromHome?: boolean }>()
   const [selected, setSelected] = useState('')
   const [status, setStatus] = useState('')
   const [query, setQuery] = useState('')
@@ -267,6 +270,7 @@ function App() {
     sendBatch(undefined)
     resetPrompt()
     setDraft(undefined)
+    readNotice(undefined)
     displayAnswer(undefined)
     setProjectName('')
     goto('工作台')
@@ -394,6 +398,7 @@ function App() {
           : { rules: state.templates.compliance.find((f) => f.key === 'rules')!.value },
       )
     if (k === 'test' && d.result.generatedData) job.payload.data = d.result.generatedData
+    if (d.pdfSource && job.payload.document === d.payload.document) job.pdfSource = d.pdfSource
     const same = k === d.kind
     job.origins = d.origins?.filter(
       (t) => job.payload[t.field] && job.payload[t.field] === d.payload[t.field],
@@ -848,7 +853,7 @@ function App() {
                         <div className="prompt-actions">
                           <label
                             className="upload"
-                            title="支持 DOCX、XLSX、CSV、TXT 和 Markdown，办公文件将交由服务端沙箱解析"
+                            title="PDF 发文在本机核对。支持 DOCX、XLSX、CSV、TXT 和 Markdown"
                           >
                             <Paperclip size={18} />
                             添加附件
@@ -856,9 +861,18 @@ function App() {
                               type="file"
                               multiple
                               disabled={planning || reading}
-                              accept={inputTypes}
+                              accept={inputTypes + ',.pdf'}
                               onChange={async (e) => {
                                 const added = Array.from(e.target.files || [])
+                                if (added.some(isPdf)) {
+                                  e.target.value = ''
+                                  if (added.length !== 1 || files.length)
+                                    return message('请单独添加一份 PDF 发文，核对后可继续补充字典和映射')
+                                  if (agent && agent !== 'policy')
+                                    return message('PDF 发文请切换到监管发文解读，或在法规与需求中导入')
+                                  readNotice({ file: added[0], fromHome: true })
+                                  return
+                                }
                                 if (
                                   added.length &&
                                   (agent === 'etl' ||
@@ -1087,6 +1101,7 @@ function App() {
                 />
               ) : (
                 <ModuleDesk
+                  readNotice={(file) => readNotice({ file })}
                   key={project + page + (focus?.kind === 'requirement' ? libraryRevision : qualityKey)}
                   dossierProps={
                     page === '项目交付'
@@ -1224,6 +1239,25 @@ function App() {
               bump((x) => x + 1)
               goto(kind === '产品需求' ? '产品需求池' : '公司知识库')
               message(note)
+            }}
+          />
+        )}
+        {pdfInput && (
+          <ReadNotice
+            file={pdfInput.file}
+            close={() => readNotice(undefined)}
+            apply={(document, source) => {
+              const job = initialJob(state.templates, 'policy', { document, mapping: '', dictionary: '' })
+              job.pdfSource = source
+              setDraft({
+                jobs: [job],
+                mode: '原件页码核对',
+                prompt: pdfInput.fromHome ? prompt : '',
+                title: '发文解读 · ' + source.name.slice(0, -4).slice(0, 60),
+                files: [],
+              })
+              readNotice(undefined)
+              show('执行')
             }}
           />
         )}

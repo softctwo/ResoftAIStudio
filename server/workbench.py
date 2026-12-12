@@ -111,6 +111,7 @@ class Workbench:
             schedule,
             reruns,
             assistant,
+            notice_pages,
             catalog,
             operations,
             team,
@@ -160,6 +161,7 @@ class Workbench:
             quality.init(db)
             reruns.init(db)
             db.executescript(assistant.SCHEMA)
+            db.executescript(notice_pages.SCHEMA)
             db.executescript(customer.SCHEMA)
             db.executescript(interviews.SCHEMA)
             db.executescript(dossiers.SCHEMA)
@@ -236,7 +238,7 @@ class Workbench:
             return [dict(row) | dict(agent=NAMES[row["kind"]]) for row in rows]
 
     def task(self, key, project):
-        from . import intake
+        from . import intake, notice_pages
 
         with self.db() as db:
             row = db.execute("SELECT * FROM tasks WHERE id=? AND project=?", (key, project)).fetchone()
@@ -251,6 +253,7 @@ class Workbench:
                 ).fetchone()
                 else "",
                 origins=intake.origins(db, key),
+                pdfSource=notice_pages.read(db, project, key),
                 result=json.loads(row["result"]),
                 payload=json.loads(row["payload"]),
             )
@@ -264,7 +267,7 @@ class Workbench:
             raise ValueError("一次可编排 1 到 4 个智能体")
         if project not in {p["id"] for p in self.projects()}:
             raise ValueError("项目不存在")
-        from . import intake
+        from . import intake, notice_pages
 
         cache = {}
         schema, batch, ids, seen = templates(project), uuid4().hex, [], set()
@@ -329,6 +332,7 @@ class Workbench:
                     cache,
                     "etl" in seen and kind in ("test", "compliance"),
                 )
+                notice_pages.attach(db, project, key, job, fields)
                 if kind in ("deploy", "ssh"):
                     from . import releases
 
@@ -436,6 +440,10 @@ class Workbench:
                     result = execute(payload)
                 else:
                     result = TOOLS[kind].run(kind, payload, ctx)
+                    if task.get("pdfSource"):
+                        from . import notice_pages
+
+                        notice_pages.annotate(task, result)
                 if inherited:
                     result["steps"].insert(0, "使用前序 ETL 输出的造数明细")
                 if kind == "etl":

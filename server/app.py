@@ -51,7 +51,7 @@ class Handler(BaseHTTPRequestHandler):
             "Content-Security-Policy",
             "default-src 'self'; frame-ancestors 'none'; frame-src 'self' blob:; "
             f"script-src 'self' '{deploy.PREVIEW_HASH}'; "
-            "style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'",
+            "font-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'",
         )
         self.end_headers()
         self.wfile.write(body)
