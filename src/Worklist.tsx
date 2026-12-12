@@ -26,6 +26,7 @@ const types = {
   review: '共享复核',
   knowledge: '知识',
   field: '字段',
+  customer: '客户元数据',
   agent: '智能体',
 }
 const icons = {
@@ -36,10 +37,11 @@ const icons = {
   review: GitPullRequest,
   knowledge: BookMarked,
   field: Database,
+  customer: Database,
   agent: Sparkles,
 }
 type Type = keyof typeof types
-export type Target = { kind: Type; id: string; term?: string }
+export type Target = { kind: Type; id: string; term?: string; removed?: boolean }
 type Item = Target & { title: string; meta: string; action: string; updated: number; rank: number }
 type Result = { items: Item[]; limit: number }
 type Props = { state: State; inbox: boolean; close: () => void; onSelect: (item: Target) => Promise<void> }

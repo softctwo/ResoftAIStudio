@@ -298,6 +298,11 @@ function Trace({ run }: { run: RunDetail }) {
         </strong>
         <small>工作簿 SHA-256　{c.digest}</small>
         <small>执行证据 SHA-256　{run.sha || '未生成'}</small>
+        {c.metadata?.map((v) => (
+          <small key={v.id}>
+            客户字典 · {v.system} V{v.version}　{v.digest}
+          </small>
+        ))}
         {!!c.warningCount && <small>工作簿有 {c.warningCount} 条检查提示，见全簿检查对应版本。</small>}
         {run.output && <small>输出材料 SHA-256　{run.output.sha}</small>}
       </div>

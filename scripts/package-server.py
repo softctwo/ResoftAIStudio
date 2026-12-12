@@ -45,6 +45,7 @@ with TemporaryDirectory(dir=release) as temp:
             "scripts/fetch-model.py",
             "scripts/verify-delivery.py",
             "scripts/bench-batch.py",
+            "scripts/bench-dictionary.py",
         ):
             for path in sorted(root.glob(pattern)):
                 if path.is_symlink() or not path.is_file():
@@ -62,9 +63,7 @@ with TemporaryDirectory(dir=release) as temp:
                 digest = item["digest"].removeprefix("sha256:")
                 part = model / "blobs" / ("sha256-" + digest)
                 check(part, digest)
-                out.write(
-                    root / part, prefix + str(part), compress_type=zipfile.ZIP_STORED
-                )
+                out.write(root / part, prefix + str(part), compress_type=zipfile.ZIP_STORED)
                 if item["mediaType"].endswith(".license"):
                     out.write(root / part, prefix + "Qwen3-LICENSE.txt")
             out.write(root / manifest, prefix + str(manifest))

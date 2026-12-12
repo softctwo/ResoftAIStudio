@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { lazy, Suspense, Fragment, useEffect, useMemo, useState, type ReactNode } from 'react'
 import {
   ArrowUpRight,
   ArrowRightLeft,
@@ -11,6 +11,7 @@ import {
   FileCode2,
   Files,
   FileSpreadsheet,
+  FileUp,
   FileText,
   FolderOpen,
   GitCompareArrows,
@@ -24,10 +25,13 @@ import {
 } from 'lucide-react'
 import { api, download, filename, formatTime, getTask, type Ext, type State, type Task } from './domain'
 import { Spinner, Status } from './common'
+import type { CustomerProps } from './customer'
+import { useAccess } from './Access'
 import './assets.css'
+const CustomerDesk = lazy(() => import('./CustomerDesk'))
 
 const kinds = { metadata: '数据字典', policy: '监管发文', mapping: '映射工作簿' }
-const tabs = ['资产目录', '字段字典', '版本对比', '成果文件'] as const
+const tabs = ['资产目录', '客户元数据', '字段字典', '版本对比', '成果文件'] as const
 type Kind = keyof typeof kinds
 type Asset = { id: string; title: string; kind: Kind; task: string; version: number; created: number }
 type Field = {
@@ -41,6 +45,7 @@ type Field = {
 }
 type Catalog = { assets: Asset[]; fields: Field[] }
 type Props = {
+  customerProps: CustomerProps
   focus?: { id: string; term?: string }
   state: State
   open: (taskId: string) => void
@@ -783,8 +788,12 @@ export function Assets(props: Props) {
   return <ProjectAssets key={props.state.project} {...props} />
 }
 
-function ProjectAssets({ state, open, workbook, reuse, share, focus }: Props) {
-  const [tab, setTab] = useState<(typeof tabs)[number]>(focus ? '字段字典' : '资产目录')
+function ProjectAssets({ state, open, workbook, reuse, share, focus, customerProps }: Props) {
+  const rights = useAccess()
+  const [importing, requestImport] = useState(false)
+  const [tab, setTab] = useState<(typeof tabs)[number]>(
+    customerProps.focus ? '客户元数据' : focus ? '字段字典' : '资产目录',
+  )
   const [initial, setInitial] = useState(focus?.id || '')
   const [catalog, setCatalog] = useState<Catalog>({ assets: [], fields: [] })
   const [loading, setLoading] = useState(true)
@@ -826,8 +835,8 @@ function ProjectAssets({ state, open, workbook, reuse, share, focus }: Props) {
     else workbook(a.version)
   }
   const fieldCount = useMemo(() => currentFields(catalog.assets, catalog.fields).length, [catalog])
-  const counts = [catalog.assets.length, fieldCount, undefined, outputs.length]
-  const glyphs = [FolderOpen, TableProperties, GitCompareArrows, Files]
+  const counts = [catalog.assets.length, undefined, fieldCount, undefined, outputs.length]
+  const glyphs = [FolderOpen, Database, TableProperties, GitCompareArrows, Files]
   return (
     <section className="pa-root">
       <div className="rp-title">
@@ -838,10 +847,24 @@ function ProjectAssets({ state, open, workbook, reuse, share, focus }: Props) {
             {project?.name || state.project}　仅显示当前项目的材料与成果
           </small>
         </div>
-        <button className="secondary" disabled={loading} onClick={() => setRevision((v) => v + 1)}>
-          <RefreshCw className={loading ? 'spin' : ''} size={14} />
-          刷新目录
-        </button>
+        <div className="pa-header-actions">
+          {rights.can('mapping') && (
+            <button
+              className="primary"
+              onClick={() => {
+                show('客户元数据')
+                requestImport(true)
+              }}
+            >
+              <FileUp size={15} />
+              导入客户字典
+            </button>
+          )}
+          <button className="secondary" disabled={loading} onClick={() => setRevision((v) => v + 1)}>
+            <RefreshCw className={loading ? 'spin' : ''} size={14} />
+            刷新目录
+          </button>
+        </div>
       </div>
       <div className="pa-panel">
         <nav className="pa-tabs" aria-label="项目资产视图">
@@ -861,7 +884,23 @@ function ProjectAssets({ state, open, workbook, reuse, share, focus }: Props) {
             {error}
           </p>
         )}
-        {tab === '成果文件' ? (
+        {tab === '客户元数据' ? (
+          <Suspense
+            fallback={
+              <div className="pa-empty">
+                <Spinner />
+                读取元数据
+              </div>
+            }
+          >
+            <CustomerDesk
+              {...customerProps}
+              request={importing}
+              consumed={() => requestImport(false)}
+              revision={revision}
+            />
+          </Suspense>
+        ) : tab === '成果文件' ? (
           <Outputs items={outputs} open={open} share={share} reuse={reuse} />
         ) : loading && !catalog.assets.length ? (
           <div className="pa-empty">

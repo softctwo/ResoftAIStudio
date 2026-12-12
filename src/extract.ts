@@ -19,7 +19,10 @@ export type Scene = {
   ready: boolean
   reason: string
 }
+type CustomerVersion = { id: string; system: string; version: number; digest: string }
 export type Design = {
+  metadata: CustomerVersion[]
+  metaTag: string
   fixes: (Action & { scene: string; locations: number })[]
   fixCount: number
   version: number
@@ -47,6 +50,8 @@ export type Field = {
   rule: string
 }
 export type Plan = Scene & {
+  metadata: CustomerVersion[]
+  metaTag: string
   actions: (Action & { rows: number[] })[]
   sources: PlanSource[]
   issues: Problem[]
@@ -110,6 +115,7 @@ export type RunDetail = RunHead & {
     where: string
     workbook: string
     digest: string
+    metadata?: CustomerVersion[]
     warningCount: number
     history: string
   }

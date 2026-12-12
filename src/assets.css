@@ -433,3 +433,24 @@
     margin-left: 0;
   }
 }
+.pa-root > .rp-title .pa-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.pa-root > .rp-title .primary {
+  font-size: 13px;
+  min-height: 34px;
+  border-radius: 7px;
+  padding: 0 13px;
+}
+@media (max-width: 780px) {
+  .pa-root > .rp-title {
+    flex-wrap: wrap;
+  }
+  .pa-root > .rp-title .pa-header-actions {
+    justify-content: flex-start;
+  }
+}

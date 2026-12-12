@@ -458,6 +458,44 @@ def _next_steps(reviews, cases):
     return actions
 
 
+def _dictionary_block(records, start, end, blocks, sections, stats):
+    scope = [
+        item for item in records if start <= dt.datetime.fromtimestamp(item["created"], CST).date() <= end
+    ]
+    if not scope:
+        return
+    stats["dictionaryVersions"] = len(scope)
+    stats["dictionaryRisks"] = sum(r["high"] for r in scope)
+    blocks.append(
+        (
+            "p",
+            f"本期归档客户字典 {len(scope)} 版，记录高风险变化 {stats['dictionaryRisks']} 项。按每次归档与前一版的差异计数，初版全部计为新增，风险提示需由项目组核实。",
+        )
+    )
+    rows = [
+        [
+            dt.datetime.fromtimestamp(r["created"], CST).strftime("%m-%d"),
+            r["system"],
+            f"V{r['version']}",
+            r["tables"],
+            r["fields"],
+            r["added"],
+            r["modified"],
+            r["removed"],
+            r["high"],
+        ]
+        for r in scope
+    ]
+    _table_block(
+        blocks,
+        sections,
+        "客户字典归档与变更",
+        ["归档", "来源系统", "版本", "表", "字段", "新增", "变更", "移除", "高风险"],
+        rows,
+        [960, 2200, 850, 820, 1120, 920, 920, 920, 1000],
+    )
+
+
 def _batch_block(records, start, end, blocks, sections, stats):
     def day(timestamp):
         return dt.datetime.fromtimestamp(timestamp, CST).date()
@@ -713,6 +751,7 @@ def run(kind, payload, context):
     elif not context.get("batches"):
         blocks.append(("p", "暂无可列示的成果文件。"))
     _batch_block(context.get("batches", []), start, end, blocks, sections, stats)
+    _dictionary_block(context.get("dictionaries", []), start, end, blocks, sections, stats)
     blocks.extend(
         [
             ("section", "三、风险与跟进建议"),

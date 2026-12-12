@@ -109,6 +109,7 @@ class TeamTests(unittest.TestCase):
             "batches",
             "batches/export",
             "extract",
+            "customer",
         ]:
             self.http(
                 path,
@@ -141,6 +142,10 @@ class TeamTests(unittest.TestCase):
             ("mapping/export", {}),
             ("knowledge", {"op": "publish"}),
             *(("extract", dict(op=op)) for op in ("demo", "submit", "stop", "close", "package", "download")),
+            *(
+                ("customer", dict(op=op))
+                for op in ("preview", "save", "issue", "proposal", "adopt", "export")
+            ),
             ("batches", dict(op="exercise")),
             ("batches", dict(op="stop")),
             ("batches", dict(op="submit")),

@@ -31,6 +31,7 @@ const pageSize = 25
 const blankFilters = { q: '', status: '', category: '', task: '' }
 type ListResult = { items: Ticket[]; total: number }
 type CaseProps = {
+  customer: (ref: NonNullable<Ticket['customerRef']>) => void
   batch: (id: string) => void
   state: State
   open: (taskId: string) => void
@@ -77,7 +78,7 @@ export function CaseDesk(props: CaseProps) {
   return <Register key={props.state.project} {...props} />
 }
 
-function Register({ state, open, edit, share, reuse, batch }: CaseProps) {
+function Register({ state, open, edit, share, reuse, batch, customer }: CaseProps) {
   const access = useAccess()
   const [filters, setFilters] = useState(blankFilters)
   const [page, setPage] = useState(1)
@@ -253,6 +254,13 @@ function Register({ state, open, edit, share, reuse, batch }: CaseProps) {
                             >
                               <Link2 size={12} />
                               <span>{taskNames.get(item.task) || item.task}</span>
+                            </button>
+                          ) : item.customerRef ? (
+                            <button className="cs-source" onClick={() => customer(item.customerRef!)}>
+                              <Link2 size={12} />
+                              <span>
+                                客户字典 V{item.customerRef.version} · {item.customerRef.term}
+                              </span>
                             </button>
                           ) : item.batchRun ? (
                             <button className="cs-source" onClick={() => batch(item.batchRun!.id)}>

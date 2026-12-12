@@ -18,6 +18,15 @@ def _items(db, rows):
     for item in items:
         if item["task"]:
             continue
+        definition = db.execute(
+            """SELECT h.asset id,f.address term,v.version,f.status FROM customer_cases h
+           JOIN customer_versions v ON v.id=h.asset JOIN customer_fields f ON f.asset=v.id AND f.address=h.address
+           JOIN cases c ON c.id=h.ticket AND c.project=v.project WHERE h.ticket=?""",
+            (item["id"],),
+        ).fetchone()
+        if definition:
+            item["customerRef"] = dict(definition)
+            continue
         batch = db.execute(
             """SELECT b.id, b.revision FROM batch_hits h JOIN batch_runs b ON h.run=b.id
                WHERE h.ticket=? ORDER BY b.revision DESC LIMIT 1""",

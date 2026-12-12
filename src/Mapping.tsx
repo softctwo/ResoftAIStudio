@@ -116,7 +116,12 @@ export function Mapping({
   message: (msg: string) => void
   submit: (jobs: Job[], title: string) => void
   changed: (v: boolean) => void
-  request?: { files?: File[]; version?: number; extractId?: string }
+  request?: {
+    files?: File[]
+    version?: number
+    extractId?: string
+    location?: { sheet: string; row?: number }
+  }
   consumed: () => void
 }) {
   const access = useAccess()
@@ -233,14 +238,21 @@ export function Mapping({
       message('已导入 ' + files.length + ' 个文件，保存版本后归档')
     })
   }
-  function restore(version: number) {
+  function restore(version: number, location?: { sheet: string; row?: number }) {
     if (dirty && !window.confirm('载入历史版本将替换未保存的编辑。')) return
     void guard('读取版本', async () => {
       const r = await call<Load>('load', { version })
       if (r.book) {
-        reset(r.book, true)
-        setNote('恢复 V' + version)
-        setHint('已载入 V' + version + '，另存新版本后生效。')
+        setVersions(r.versions)
+        const copy = !location || version !== r.versions[0]?.version
+        reset(r.book, copy)
+        setNote(copy ? '恢复 V' + version : '')
+        if (copy) setHint('已载入 V' + version + '，另存新版本后生效。')
+        if (location) {
+          const idx = r.book.sheets.findIndex((s) => s.name === location.sheet)
+          if (idx >= 0) work(idx, location.row)
+          else message('该归档版本未找到此工作表')
+        }
       }
     })
   }
@@ -248,7 +260,7 @@ export function Mapping({
     if (!request || !book.sheets.length || busy) return
     consumed()
     if (request.files) incoming(request.files)
-    else if (request.version) restore(request.version)
+    else if (request.version) restore(request.version, request.location)
     else if (request.extractId) {
       linkRun(request.extractId)
       setTab('源表联调')

@@ -207,6 +207,7 @@ def package(book):
                         version=book.version,
                         digest=book.digest,
                         date=book.date,
+                        metadata=book.metadata,
                         scenes=index,
                         hashes=hashes,
                     )

@@ -106,7 +106,7 @@ def sample():
                         "核心",
                         source,
                         col,
-                        name,
+                        name.replace("（元）", "（分）") if rule == "分转元" else name,
                         {"日期转换": "CHAR(8)", "分转元": "INTEGER"}.get(rule, t),
                         "客户资料" if tbl == "T01" else "总账明细",
                     ]

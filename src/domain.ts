@@ -154,6 +154,7 @@ export const inputTypes = '.txt,.csv,.md,.xlsx,.docx'
 
 export type Ticket = {
   id: string
+  customerRef?: { id: string; term: string; version: number; status: string }
   batchRun?: { id: string; revision: number }
   category: string
   title: string

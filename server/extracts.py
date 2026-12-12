@@ -127,6 +127,8 @@ def submit(service, project, body, person=None):
     scene = checked(body.get("scene"), 200)
     book = etl_design.Workbook.load(service, project, body)
     design = book.scene(scene).require()
+    if body.get("metaTag", "") != book.meta_tag:
+        raise ValueError("客户字典已更新，请返回全簿检查重新核实来源定义")
     if body.get("digest") != book.digest:
         raise ValueError("工作簿校验值不一致，请刷新后重试")
     now = int(time.time())
@@ -139,6 +141,10 @@ def submit(service, project, body, person=None):
             >= 6
         ):
             raise ValueError("联调队列已满，请稍后重试")
+        from . import meta_lineage
+
+        if meta_lineage.editions(db, project, book) != book.metadata:
+            raise ValueError("客户字典已更新，请重新核实来源定义")
         bindings = bind(db, project, design, body.get("bindings"))
         demo = len(bindings) == 1 and bindings[0]["sha"] in {
             hashlib.sha256(_sample(flag)[0]).hexdigest() for flag in (True, False)
@@ -162,6 +168,7 @@ def submit(service, project, body, person=None):
             history=history,
             workbook=book.name,
             warningCount=design.info["warnings"],
+            metadata=book.metadata,
         )
         fingerprint = hashlib.sha256(dump(cfg).encode()).hexdigest()
         if db.execute(
@@ -280,7 +287,7 @@ def execute(service, project, key):
         folder.mkdir(mode=0o700, exist_ok=True, parents=True)
         with service.db() as db:
             cfg = json.loads(_get(db, project, key)["config"])
-        book = etl_design.Workbook.load(service, project, cfg)
+        book = etl_design.Workbook.load(service, project, cfg, hints=False)
         design = book.scene(cfg["scene"]).require()
         if book.digest != cfg["digest"] or _sql(design) != cfg["sql"]:
             raise ValueError("工作簿或编译结果已变化")
@@ -496,7 +503,9 @@ def handle(service, body, person=None):
         if op == "review":
             return book.review()
         if op == "plan":
-            return book.scene(checked(body.get("scene"), 200)).detail()
+            return book.scene(checked(body.get("scene"), 200)).detail() | dict(
+                metaTag=book.meta_tag, metadata=book.metadata
+            )
         if body.get("confirmed") is not True:
             raise ValueError("请确认授权范围后再导出内部联调工程")
         from .etl_download import package

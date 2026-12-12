@@ -139,6 +139,25 @@ def _find(db, project, q, person, inbox):
             )
         if q:
             for r in db.execute(
+                """SELECT a.id,a.system,a.version,a.created,f.table_name,f.field,f.name
+                   FROM customer_versions a JOIN customer_fields f ON a.id=f.asset
+                   WHERE a.project=? AND f.status!='移除'
+                   AND a.version=(SELECT max(n.version) FROM customer_versions n WHERE n.project=a.project AND n.system_key=a.system_key)
+                   AND instr(lower(f.address||' '||f.name||' '||f.table_label),?)>0
+                   ORDER BY a.created DESC,f.address LIMIT ?""",
+                (project, q, limit),
+            ):
+                field = r["table_name"] + "." + r["field"]
+                append(
+                    "customer",
+                    r["id"],
+                    field,
+                    r["name"] + " · " + r["system"] + " V" + str(r["version"]),
+                    "客户元数据",
+                    r["created"],
+                    term=field,
+                )
+            for r in db.execute(
                 """SELECT DISTINCT a.id,a.created,a.kind,a.version,f.name,f.field,f.table_name
                 FROM catalog_assets a JOIN catalog_fields f ON a.id=f.asset WHERE a.project=?
                 AND instr(lower(f.table_name||'.'||f.field||' '||f.name),?)>0

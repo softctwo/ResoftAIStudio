@@ -92,6 +92,9 @@ class Workbook:
         self.digest = hashlib.sha256(
             json.dumps(book, ensure_ascii=False, sort_keys=True, separators=(",", ":")).encode()
         ).hexdigest()
+        self.metadata = []
+        self.meta_tag = ""
+        self.advisories = defaultdict(list)
         self.tables = {}
         self.table_lines = {}
         self.source_lines = {}
@@ -162,12 +165,19 @@ class Workbook:
             self.issues.append(_issue("取数场景", 1, "没有取数场景", "请先维护目标表、字段及取数场景"))
 
     @classmethod
-    def load(cls, service, project, body):
+    def load(cls, service, project, body, *, hints=True):
         version = body.get("version")
         if type(version) is not int or version < 1:
             raise ValueError("请先归档并选择工作簿版本")
         book = mapping_store.load(service, project, version)["book"]
-        return cls(book, version, body.get("date"))
+        workbook = cls(book, version, body.get("date"))
+        if hints:
+            from . import meta_lineage
+
+            with service.db() as db:
+                db.execute("BEGIN")
+                meta_lineage.attach(db, project, workbook)
+        return workbook
 
     def scene(self, key):
         if key not in self.scenes:
@@ -283,6 +293,7 @@ class Workbook:
             issues.append(
                 _issue("取数场景", n, "没有唯一的主取数表", "请至少配置一列主表字段，并检查关联关系")
             )
+        issues += self.advisories.get(key, ())
         count = sum(i["severity"] == "error" for i in issues)
         if plan and not count:
             sql = plan.sql[:-1] + ("\nWHERE " + where if where else "") + ";"
@@ -323,6 +334,8 @@ class Workbook:
                 )
         return dict(
             version=self.version,
+            metadata=self.metadata,
+            metaTag=self.meta_tag,
             name=self.name,
             digest=self.digest,
             scenes=result,

@@ -69,7 +69,7 @@ def drop(service, project, key):
         db.execute("BEGIN IMMEDIATE")
         doc = get(db, project, key)
         if db.execute("SELECT 1 FROM material_uses WHERE material=?", (key,)).fetchone():
-            raise ValueError("材料已用于核对或源表联调，请保留原始证据")
+            raise ValueError("材料已用于项目处理，请保留原始证据")
         db.execute("DELETE FROM materials WHERE id=?", (key,))
         if not db.execute(
             "SELECT 1 FROM materials WHERE project=? AND sha=?", (project, doc["sha"])

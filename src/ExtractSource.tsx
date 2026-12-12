@@ -138,6 +138,7 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
         scene: scene.id,
         confirmed: accepted,
         digest: book.digest,
+        metaTag: scene.metaTag,
         history,
         bindings: scene.sources.map(({ key }) => ({
           key,
@@ -301,6 +302,12 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
                 ))}
               </div>
             )}
+          </div>
+        )}
+        {scene.metadata?.length > 0 && (
+          <div className="bw-note">
+            参照客户字典　{scene.metadata.map((m) => m.system + ' V' + m.version).join('、')}
+            。仅提示变化，执行仍采用归档工作簿。
           </div>
         )}
         {scene.warnings > 0 && (

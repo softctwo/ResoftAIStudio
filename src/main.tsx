@@ -105,7 +105,12 @@ function App() {
   const [dirty, setDirty] = useState(false)
   const [batchRequest, sendBatch] = useState<{ id?: string; files?: File[]; preset?: BatchPreset }>()
   const [caseRefresh, updatedIssue] = useState(0)
-  const [request, sendMapping] = useState<{ files?: File[]; version?: number; extractId?: string }>()
+  const [request, sendMapping] = useState<{
+    files?: File[]
+    version?: number
+    extractId?: string
+    location?: { sheet: string; row?: number }
+  }>()
   const [page, setPage] = useState('工作台')
   const [collapsed, setCollapsed] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
@@ -482,7 +487,13 @@ function App() {
       sendBatch({ id: item.id })
       return goto('交付批次')
     }
-    goto(item.kind === 'field' ? '项目资产' : item.kind === 'product' ? '产品需求池' : '公司知识库')
+    goto(
+      item.kind === 'field' || item.kind === 'customer'
+        ? '项目资产'
+        : item.kind === 'product'
+          ? '产品需求池'
+          : '公司知识库',
+    )
     bump((v) => v + 1)
     locate(item)
   }
@@ -760,6 +771,24 @@ function App() {
               <Assets
                 key={libraryRevision}
                 focus={focus?.kind === 'field' ? focus : undefined}
+                customerProps={{
+                  project,
+                  actor: name,
+                  dirty,
+                  edit,
+                  refresh,
+                  caseRefresh,
+                  message,
+                  focus: focus?.kind === 'customer' ? focus : undefined,
+                  visit: (version, sheet, row) => {
+                    if (dirty) {
+                      message('请先保存工作簿修改')
+                      return
+                    }
+                    sendMapping({ version, location: { sheet, row } })
+                    goto('ETL 开发')
+                  },
+                }}
                 state={state}
                 open={open}
                 workbook={(version) => {
@@ -771,6 +800,14 @@ function App() {
               />
             ) : page === '问题台账' ? (
               <CaseDesk
+                customer={(ref) =>
+                  void locateTarget({
+                    kind: 'customer',
+                    id: ref.id,
+                    term: ref.term,
+                    removed: ref.status === '移除',
+                  })
+                }
                 batch={(id) => {
                   sendBatch({ id })
                   goto('交付批次')

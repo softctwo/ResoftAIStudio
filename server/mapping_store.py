@@ -51,26 +51,31 @@ def versions(db, project):
 
 
 def save(service, project, book, base, note):
+    with service.db() as db:
+        db.execute("BEGIN IMMEDIATE")
+        return save_in(db, project, book, base, note)
+
+
+def save_in(db, project, book, base, note):
+    """Participate in an existing write transaction, including provenance records."""
     book = _validate(book)
     note = checked(note, 160)
     data = zlib.compress(
         json.dumps(book, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode(), 4
     )
-    with service.db() as db:
-        db.execute("BEGIN IMMEDIATE")
-        latest = db.execute(
-            "SELECT COALESCE(MAX(version),0) FROM mapping_books WHERE project=?", (project,)
-        ).fetchone()[0]
-        if type(base) is not int or base != latest:
-            raise ValueError("其他窗口已保存新版本。请先导出当前工作簿，再刷新后合并修改。")
-        db.execute(
-            "INSERT INTO mapping_books VALUES (?,?,?,?,?,?)",
-            (project, latest + 1, int(time.time()), book["name"], note, data),
-        )
-        from . import catalog
+    latest = db.execute(
+        "SELECT COALESCE(MAX(version),0) FROM mapping_books WHERE project=?", (project,)
+    ).fetchone()[0]
+    if type(base) is not int or base != latest:
+        raise ValueError("其他窗口已保存新版本。请先导出当前工作簿，再刷新后合并修改。")
+    db.execute(
+        "INSERT INTO mapping_books VALUES (?,?,?,?,?,?)",
+        (project, latest + 1, int(time.time()), book["name"], note, data),
+    )
+    from . import catalog
 
-        catalog.index_book(db, project, latest + 1, book)
-        return dict(versions=versions(db, project))
+    catalog.index_book(db, project, latest + 1, book)
+    return dict(versions=versions(db, project))
 
 
 def load(service, project, version=None):

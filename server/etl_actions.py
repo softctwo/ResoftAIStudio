@@ -13,7 +13,10 @@ def checklist(problems, indexes, target_row, target_exists, scene_row):
         mapping = indexes.get(line) if sheet == "字段映射" else None
         role = "实施开发"
         affected = line if mapping else None
-        if target_exists and reason in ("缺少目标表", "目标表不是有效标识符", "未连接有效的目标表和字段"):
+        if field == "drift":
+            role = "数据提供方"
+            tip = "与项目资产中该系统当前版核对来源，查看原始检查明细和影响范围。"
+        elif target_exists and reason in ("缺少目标表", "目标表不是有效标识符", "未连接有效的目标表和字段"):
             role = "产品设计"
             sheet, line = "目标表目录", target_row
             reason, tip = "核实目标表物理名", "与产品库表清单核对目标表名和所属库，补充后重新检查。"

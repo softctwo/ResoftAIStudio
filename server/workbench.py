@@ -79,7 +79,7 @@ def plan(body):
 
 class Workbench:
     def __init__(self, directory):
-        from . import batches, knowledge, catalog, operations, team, product, extracts
+        from . import batches, knowledge, catalog, operations, team, product, extracts, customer
 
         self.root = Path(directory).resolve()
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -112,6 +112,7 @@ class Workbench:
             db.executescript(catalog.SCHEMA)
             batches.init(db)
             extracts.init(db)
+            db.executescript(customer.SCHEMA)
             db.executescript(team.SCHEMA)
             self.team_enabled = team.enabled(db)
             catalog.backfill(db)
@@ -307,12 +308,13 @@ class Workbench:
                 if kind in ("weekly", "delivery"):
                     from .batches import report_rows
                     from .operations import cases
-                    from . import product
+                    from . import product, customer
 
                     ctx["tasks"] = self.tasks(project)
                     ctx["cases"] = cases(self, project)
                     ctx["batches"] = report_rows(self, project)
                     ctx["products"] = product.report_rows(self, project)
+                    ctx["dictionaries"] = customer.report_rows(self, project)
                 inherited = generated and kind in ("test", "compliance")
                 if inherited:
                     payload["data"] = generated
