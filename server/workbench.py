@@ -79,7 +79,7 @@ def plan(body):
 
 class Workbench:
     def __init__(self, directory):
-        from . import batches, knowledge, catalog, operations, team, product
+        from . import batches, knowledge, catalog, operations, team, product, extracts
 
         self.root = Path(directory).resolve()
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -111,6 +111,7 @@ class Workbench:
             product.backfill(db)
             db.executescript(catalog.SCHEMA)
             batches.init(db)
+            extracts.init(db)
             db.executescript(team.SCHEMA)
             self.team_enabled = team.enabled(db)
             catalog.backfill(db)

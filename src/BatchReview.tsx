@@ -443,11 +443,13 @@ export function ExportBundle({
 
 export function Basis({
   run,
+  openExtract,
   close,
   copy,
   current,
 }: {
   run: Batch
+  openExtract: (id: string) => void
   close: () => void
   copy: () => void
   current: boolean
@@ -498,6 +500,12 @@ export function Basis({
               {cfg[s].header} 行　{run.summary.profiles && count(run.summary.profiles[s].rows) + ' 条记录'}
             </small>
             <code>SHA-256　{run.docs[s].sha}</code>
+            {run.docs[s].extractId && (
+              <button className="link" onClick={() => openExtract(run.docs[s].extractId!)}>
+                追溯源表联调
+                <ArrowRight size={14} />
+              </button>
+            )}
           </div>
         ))}
         <div className="bw-sample">

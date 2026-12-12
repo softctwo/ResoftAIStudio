@@ -142,9 +142,7 @@ def _legacy(kind, result):
         section = _section(result, "异常明细")
         if section.get("rows") and len(section["rows"]) == section["total"]:
             for row in section["rows"]:
-                priority = (
-                    row[1] if row[1] in ("低", "中", "高") else "高" if kind == "compliance" else "中"
-                )
+                priority = row[1] if row[1] in ("低", "中", "高") else "高" if kind == "compliance" else "中"
                 yield _item(
                     f"{row[0]} · 第 {row[2]} 条 · {row[4]}",
                     _text(section["columns"], row),
@@ -182,6 +180,16 @@ def collect(kind, result) -> list[dict]:
         return []
     if kind in ("test", "compliance") and result.get("_findingData"):
         return list(_audit(kind, result["_findingData"]))
+    if kind == "etl" and result.get("extract"):
+        return [
+            _item(
+                f"{origin} · {field} · {reason}",
+                f"源表联调拦截 {count} 项。首个源行 {line}。请在联调记录中查看同组全部证据。",
+                "实施问题" if reason in ("没有符合条件的记录", "字符转换存在方言差异") else "数据问题",
+                "高",
+            )
+            for origin, field, reason, count, line in result["rows"]
+        ]
     if kind == "etl" and result.get("_findingData"):
         return list(_etl(result["_findingData"]))
     if kind in ("compare", "cross") and _section(result, "分组追踪"):

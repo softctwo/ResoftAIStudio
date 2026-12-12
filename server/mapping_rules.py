@@ -102,6 +102,10 @@ def _source(row, declarations):
     return matches
 
 
+def is_period(raw):
+    return raw in ("报送日期", "批次日期", "数据日期") or bool(_DATE.fullmatch(re.sub(r"\s+", "", raw)))
+
+
 def _normalize(row, aliases):
     for flag in ("_aliasIssue", "_aliasInferred"):
         row.pop(flag, None)
@@ -110,14 +114,12 @@ def _normalize(row, aliases):
     if not raw:
         row["rule"] = "__MISSING_RULE__"
         return
-    if _DATE.fullmatch(re.sub(r"\s+", "", raw)):
+    if is_period(raw):
         row["rule"] = "当期日期"
     elif re.fullmatch(r"(?:置空|留空|取空值|NULL)(?:\s*--[^\n\r]*)?", raw, re.I):
         row["rule"] = "NULL"
     elif constant := _CONSTANT.fullmatch(raw):
-        if not constant[2] or not re.search(
-            r"当|如果|条件|否则|除外|若|则|仅限|改为|需要|时取", constant[2]
-        ):
+        if not constant[2] or not re.search(r"当|如果|条件|否则|除外|若|则|仅限|改为|需要|时取", constant[2]):
             row.update(rule="常量", defaultValue=_literal(constant[1]))
     elif raw.lower().startswith("case"):
         result = _case(raw, matches)

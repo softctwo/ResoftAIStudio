@@ -4,6 +4,7 @@ import { Overview, ModuleDesk } from './Project'
 import { CaseDesk, CaseForm } from './Cases'
 import { PublishForm, Library, type Publish } from './Knowledge'
 import { Assets } from './Assets'
+import type { BatchPreset } from './batch'
 import { Batches } from './Batches'
 import { Worklist, useBadge, type Target } from './Worklist'
 import { Team, TeamLogin, logout } from './Team'
@@ -102,9 +103,9 @@ function App() {
   const [libraryRevision, bump] = useState(0)
   const [mappingMounted, mount] = useState(false)
   const [dirty, setDirty] = useState(false)
-  const [batchRequest, sendBatch] = useState<{ id?: string; files?: File[] }>()
+  const [batchRequest, sendBatch] = useState<{ id?: string; files?: File[]; preset?: BatchPreset }>()
   const [caseRefresh, updatedIssue] = useState(0)
-  const [request, sendMapping] = useState<{ files?: File[]; version?: number }>()
+  const [request, sendMapping] = useState<{ files?: File[]; version?: number; extractId?: string }>()
   const [page, setPage] = useState('工作台')
   const [collapsed, setCollapsed] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
@@ -315,6 +316,11 @@ function App() {
   }
   function reuse(d: Details, k: Kind) {
     if (!state) return
+    if (d.kind === 'etl' && d.payload.extractId) {
+      sendMapping({ extractId: d.id })
+      goto('ETL 开发')
+      return
+    }
     if (k === 'etl' && d.payload.mapping?.startsWith('{')) {
       const prev = JSON.parse(d.payload.mapping)
       if (prev.format === 'mapping-v1') {
@@ -593,6 +599,14 @@ function App() {
             {mappingMounted && (
               <div hidden={page !== 'ETL 开发'}>
                 <Mapping
+                  actor={name}
+                  caseRefresh={caseRefresh}
+                  edit={edit}
+                  refresh={refresh}
+                  compare={(preset) => {
+                    sendBatch({ preset })
+                    goto('交付批次')
+                  }}
                   analyze={(mapping, dictionary) =>
                     flow(['metadata'], '工作簿字段影响分析', { mapping, dictionary })
                   }
@@ -728,6 +742,10 @@ function App() {
               <Team state={state} message={message} />
             ) : page === '交付批次' ? (
               <Batches
+                openExtract={(extractId) => {
+                  sendMapping({ extractId })
+                  goto('ETL 开发')
+                }}
                 project={project}
                 actor={name}
                 message={message}

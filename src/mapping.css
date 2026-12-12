@@ -828,3 +828,32 @@
     padding-inline: 0;
   }
 }
+.mp-fresh {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  flex-direction: column;
+  justify-content: center;
+  gap: 14px;
+  color: var(--mp-muted);
+  line-height: 1.8;
+  text-align: center;
+  padding: 24px;
+}
+.mp-fresh > svg {
+  color: var(--mp-blue);
+}
+.mp-fresh h2 {
+  font-size: 17px;
+}
+.mp-fresh > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.mp-fresh button {
+  font-size: 13px;
+  min-height: 34px;
+}

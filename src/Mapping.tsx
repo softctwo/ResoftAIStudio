@@ -1,5 +1,5 @@
 import { useAccess } from './Access'
-import { useEffect, useState, useMemo, useRef } from 'react'
+import { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react'
 import {
   ArrowRight,
   BookOpen,
@@ -28,7 +28,9 @@ import { api, formatTime, today, saveBlob, type State, type Job, initialJob } fr
 import { Overlay, Spinner, Empty } from './common'
 import { SheetGrid } from './SheetGrid'
 import { toCSV } from './DataGrid'
+import type { DeskProps } from './extract'
 import './mapping.css'
+const ExtractDesk = lazy(() => import('./ExtractDesk').then((m) => ({ default: m.ExtractDesk })))
 
 type Sheet = { name: string; rows: string[][]; headerRow?: number; merges?: string[]; hidden?: boolean }
 type Book = { name: string; sheets: Sheet[] }
@@ -89,6 +91,11 @@ export function mappingTests(mapping: string) {
 }
 const getError = (e: unknown) => (e as Error).message
 export function Mapping({
+  actor,
+  compare,
+  edit: editTicket,
+  refresh,
+  caseRefresh,
   state,
   model,
   message,
@@ -98,13 +105,18 @@ export function Mapping({
   consumed,
   analyze,
 }: {
+  actor: string
+  caseRefresh: number
+  compare: DeskProps['compare']
+  edit: DeskProps['edit']
+  refresh: DeskProps['refresh']
   analyze: (mapping: string, dictionary: string) => void
   state: State
   model: boolean
   message: (msg: string) => void
   submit: (jobs: Job[], title: string) => void
   changed: (v: boolean) => void
-  request?: { files?: File[]; version?: number }
+  request?: { files?: File[]; version?: number; extractId?: string }
   consumed: () => void
 }) {
   const access = useAccess()
@@ -112,6 +124,7 @@ export function Mapping({
   const [book, setBook] = useState<Book>(defaultBook)
   const [versions, setVersions] = useState<Version[]>([])
   const [dirty, setDirty] = useState(false)
+  const [runLink, linkRun] = useState<string>()
   const [tab, setTab] = useState('字段设计')
   const [sheet, setSheet] = useState(0)
   const [sceneId, setScene] = useState('')
@@ -145,7 +158,7 @@ export function Mapping({
   }, [])
   const fileRef = useRef<HTMLInputElement>(null)
   const call = <T,>(op: string, data = {}) => api<T>('mapping/' + op, { project, ...data })
-  const template = () => call<Book>('sample')
+  const template = (blank = false) => call<Book>('sample', { blank })
   function mark(v: boolean) {
     setDirty(v)
     changed(v)
@@ -183,7 +196,7 @@ export function Mapping({
     void guard('读取工作簿', async () => {
       const r = await call<Load>('load')
       setVersions(r.versions)
-      reset(r.book || (await template()), false)
+      reset(r.book || (await template(project !== 'huadong')), false)
     })
   }, [project])
   useEffect(() => {
@@ -236,6 +249,10 @@ export function Mapping({
     consumed()
     if (request.files) incoming(request.files)
     else if (request.version) restore(request.version)
+    else if (request.extractId) {
+      linkRun(request.extractId)
+      setTab('源表联调')
+    }
   }, [request, busy, book])
   const [tables, targets, scenes, mappings, sources, codes] = book.sheets
   const standard =
@@ -255,14 +272,14 @@ export function Mapping({
         .filter((r) => r.v[0] === scene.v[1])
         .map((r) => [r.v[1], r]),
     )
-    const sourceMap = new Map(src.map((r) => [r.v.slice(0, 3).join('\0'), r.v]))
+    const sourceMap = new Map(src.map((r) => [r.v.slice(0, 3).join('\0').toLowerCase(), r.v]))
     return items(mappings)
       .filter((r) => r.v[0] === scene.v[0])
       .map((m) => {
         const v = m.v
         const f = fields.get(v[1])
         const t = f?.v || blank(9)
-        const s = sourceMap.get(v.slice(2, 5).join('\0'))
+        const s = sourceMap.get(v.slice(2, 5).join('\0').toLowerCase())
         const dict = v[7] ? items(codes).filter((r) => r.v[0] === v[7]) : []
         const row = {
           sheet: '字段映射',
@@ -443,6 +460,7 @@ export function Mapping({
       const r = await call<Load>('save', { book, base: versions[0]?.version || 0, note })
       setVersions(r.versions)
       mark(false)
+      setHint('')
       setDialog('')
       setNote('')
       message('工作簿已归档至 V' + r.versions[0].version)
@@ -450,7 +468,7 @@ export function Mapping({
   }
   function exportBook(sample = false) {
     void guard('生成 Excel', async () => {
-      const b = sample ? await template() : book
+      const b = sample ? await template(true) : book
       const r = await call<{ encoded: string }>('export', { sheets: b.sheets })
       saveBlob(
         new Blob([Uint8Array.from(atob(r.encoded), (c) => c.charCodeAt(0))], {
@@ -743,7 +761,7 @@ export function Mapping({
             onClick={() => setDialog('生成 ETL 并验证')}
           >
             <Play size={15} />
-            生成与验证
+            {tab === '源表联调' ? '造数验证' : '生成与验证'}
           </button>
         </div>
       </div>
@@ -762,8 +780,8 @@ export function Mapping({
       )}
       <div className="mp-box">
         <div className="mp-tabs">
-          {['字段设计', '工作簿', 'SQL 预览', '版本记录'].map((x, i) => {
-            const I = [Layers, Table2, CodeXml, History][i]
+          {['字段设计', '工作簿', 'SQL 预览', '源表联调', '版本记录'].map((x, i) => {
+            const I = [Layers, Table2, CodeXml, Database, History][i]
             return (
               <button
                 disabled={!standard && (i === 0 || i === 2)}
@@ -793,8 +811,8 @@ export function Mapping({
             <RotateCcw size={16} />
           </button>
         </div>
-        {integrity && <div className="mp-hint">{integrity}</div>}
-        {['字段设计', 'SQL 预览'].includes(tab) && (
+        {tab !== '源表联调' && scene && integrity && <div className="mp-hint">{integrity}</div>}
+        {['字段设计', 'SQL 预览'].includes(tab) && (scene || items(tables).length > 0) && (
           <div className="mp-toolbar">
             <Database size={16} />
             <select
@@ -825,7 +843,7 @@ export function Mapping({
                 ))}
             </select>
 
-            <button disabled={!table} className="link" onClick={() => create('新增取数场景')}>
+            <button disabled={!table || !scene} className="link" onClick={() => create('新增取数场景')}>
               <Plus size={13} />
               场景
             </button>
@@ -880,7 +898,44 @@ export function Mapping({
             </div>
           </>
         )}
-        {tab === '字段设计' && (
+        {tab === '字段设计' && !scene && !items(tables).length && (
+          <div className="mp-fresh">
+            <FileSpreadsheet size={32} />
+            <h2>建立项目的首张映射表</h2>
+            <p>
+              导入标准 Excel 或一批访谈 CSV，也可从目标表开始填写。
+              <br />
+              当前是空白工作簿，保存后将按版本归档。
+            </p>
+            {access.can('mapping') && (
+              <div>
+                <button className="primary" onClick={() => fileRef.current?.click()}>
+                  <FileUp size={16} />
+                  导入映射资料
+                </button>
+                <button className="secondary" onClick={() => create('新增目标表')}>
+                  <Plus size={16} />
+                  新增目标表
+                </button>
+                <button
+                  className="link"
+                  disabled={dirty || !!versions.length}
+                  title="仅用于没有归档和修改的空白项目"
+                  onClick={() =>
+                    void guard('载入示例', async () => {
+                      const b = await template()
+                      reset({ ...b, name: '合成示例工作簿.xlsx' }, true)
+                      setHint('已载入演练材料，请勿用于实际报送。')
+                    })
+                  }
+                >
+                  载入合成示例
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+        {tab === '字段设计' && (scene || items(tables).length > 0) && (
           <div className="mp-design">
             <div className="mp-main">
               <div className="mp-toolbar">
@@ -1042,7 +1097,50 @@ export function Mapping({
             )}
           </div>
         )}
-        {tab !== '版本记录' && (
+        {tab === '源表联调' && (
+          <Suspense fallback={<Spinner />}>
+            <ExtractDesk
+              state={state}
+              versions={versions}
+              caseRefresh={caseRefresh}
+              dirty={dirty}
+              actor={actor}
+              archive={() => setDialog('保存版本')}
+              request={runLink}
+              complete={() => linkRun(undefined)}
+              message={message}
+              compare={compare}
+              edit={editTicket}
+              refresh={refresh}
+              locate={(p) => {
+                const i = book.sheets.findIndex((s) => s.name === p.sheet)
+                if (i !== -1) work(i, p.rowNo)
+                else message('工作簿中未找到' + p.sheet)
+              }}
+              design={(id) => {
+                selectScene(id)
+                setTab('字段设计')
+              }}
+              setFilter={(s, v) => {
+                if (!standard || scenes.rows[s.sourceRow - 1]?.[0]?.trim() !== s.id) {
+                  message('场景编号或行号发生变化，请刷新工作簿')
+                  return
+                }
+                const sheets = book.sheets.slice()
+                const rows = scenes.rows.slice()
+                const row = rows[s.sourceRow - 1].slice()
+                while (row.length < 4) row.push('')
+                row[3] = v
+                rows[s.sourceRow - 1] = row
+                sheets[2] = { ...scenes, rows }
+                update({ ...book, sheets })
+                selectScene(s.id)
+                setHint('已更新 ' + s.id + ' 主表条件，保存新版本后生效。')
+              }}
+            />
+          </Suspense>
+        )}
+        {!['版本记录', '源表联调'].includes(tab) && (
           <div className="mp-sheets">
             {book.sheets.map((s, i) => (
               <button key={i} className={tab === '工作簿' && i === sheet ? 'on' : ''} onClick={() => work(i)}>

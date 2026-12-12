@@ -28,7 +28,25 @@ def _items(db, rows):
     return items
 
 
-def capture(db, project, task, kind, result, now):
+def write_ticket(db, key, d, now, create=False, project=None):
+    log = {
+        k: d[k]
+        for k in ("actor", "owner", "status", "note", "priority", "due", "retest", "title", "category")
+    }
+    d["history"].append(log | {"time": now})
+    if create:
+        db.execute(
+            "INSERT INTO cases VALUES(?,?,1,?,?,?)",
+            (key, project, now, now, json.dumps(d, ensure_ascii=False)),
+        )
+    else:
+        db.execute(
+            "UPDATE cases SET version=version+1,updated=?,content=? WHERE id=?",
+            (now, json.dumps(d, ensure_ascii=False), key),
+        )
+
+
+def capture(db, project, task, kind, result, now, *, reused=()):
     from .findings import collect
 
     findings = collect(kind, result)
@@ -36,6 +54,8 @@ def capture(db, project, task, kind, result, now):
 
     def rows():
         for idx, f in enumerate(findings):
+            if idx in reused:
+                continue
             d = (
                 dict(
                     actor="检测智能体",

@@ -7,7 +7,7 @@ import time
 from uuid import uuid4
 
 from . import operations
-from .reconciliation import TIPS, OK, dump, required
+from .reconciliation import TIPS, OK, required
 from .workbench import checked
 
 SCHEMA = """
@@ -33,18 +33,6 @@ CRITICAL = {
     "符号相反",
     "汇总不平",
 }
-
-
-def _update(db, key, d, now, create=False, project=None):
-    log = {
-        k: d[k]
-        for k in ("actor", "owner", "status", "note", "priority", "due", "retest", "title", "category")
-    }
-    d["history"].append(log | {"time": now})
-    if create:
-        db.execute("INSERT INTO cases VALUES(?,?,1,?,?,?)", (key, project, now, now, dump(d)))
-    else:
-        db.execute("UPDATE cases SET version=version+1,updated=?,content=? WHERE id=?", (now, dump(d), key))
 
 
 def _patterns(summary, cfg):
@@ -92,7 +80,7 @@ def capture(db, run, summary, cfg):
                 priority="高" if reason in CRITICAL or rule.get("severity") == "高" else "中",
                 evidence=f"交付批次 {family[:8].upper()} · V{rev} · {cfg['date']}\n首次检出 {count:,} 项 · {reason}\n{hint}\n请在交付批次中查阅每条记录的来源与前后版本。",
             )
-            _update(db, key, d, now, True, run["project"])
+            operations.write_ticket(db, key, d, now, True, run["project"])
             db.execute("INSERT INTO batch_issues VALUES(?,?,?,?)", (family, reason, key, run["id"]))
         else:
             key = old["id"]
@@ -113,7 +101,7 @@ def capture(db, run, summary, cfg):
                 update = True
             if update:
                 d.update(actor="核对智能体", note=note)
-                _update(db, key, d, now)
+                operations.write_ticket(db, key, d, now)
         db.execute("INSERT INTO batch_hits VALUES(?,?,?)", (run["id"], key, count))
 
 
@@ -157,7 +145,7 @@ def close_verified(db, run, body, summary):
             d.update(actor=actor, status="已关闭", note=f"交付批次 V{run['revision']} 复测确认 · {note}")
             if d["owner"] == "待分派":
                 d["owner"] = actor
-            _update(db, t["id"], d, now)
+            operations.write_ticket(db, t["id"], d, now)
             changed += 1
     if not changed:
         raise ValueError("没有可按本次复测结论关闭的问题")

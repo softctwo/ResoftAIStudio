@@ -33,6 +33,7 @@ import {
   statusText,
   type Batch,
   type BatchHead,
+  type BatchPreset,
   type BatchesProps,
   type Material,
 } from './batch'
@@ -327,17 +328,23 @@ function Start({
   )
 }
 
-type Request = { id?: string; files?: File[] }
+type Request = { id?: string; files?: File[]; preset?: BatchPreset }
 export function Batches(
-  props: BatchesProps & { request?: Request; consumed: () => void; caseRefresh: number },
+  props: BatchesProps & {
+    openExtract: (id: string) => void
+    request?: Request
+    consumed: () => void
+    caseRefresh: number
+  },
 ) {
   const { project, actor, message, refresh, request, consumed, caseRefresh } = props
   const access = useAccess()
   const [items, index] = useState<BatchHead[]>()
   const [key, pick] = useState(request?.id || '')
   const [run, set] = useState<Batch>()
-  const [modal, open] = useState(access.can('batch') && request?.files ? 'new' : '')
+  const [modal, open] = useState(access.can('batch') && (request?.files || request?.preset) ? 'new' : '')
   const [files, initial] = useState(request?.files)
+  const [preset, preload] = useState(request?.preset)
   const [focus, select] = useState<Focus>({ view: 'results' })
   const [reload, bump] = useState(0)
   const [error, fail] = useState('')
@@ -346,6 +353,7 @@ export function Batches(
   const onClose = () => {
     open('')
     initial(undefined)
+    preload(undefined)
   }
   function navigate(v: Focus) {
     select(v)
@@ -587,7 +595,13 @@ export function Batches(
             <HistoryList items={items} selected={run.id} open={choose} close={onClose} />
           )}
           {modal === 'basis' && (
-            <Basis run={run} close={onClose} copy={() => open('copy')} current={current} />
+            <Basis
+              openExtract={props.openExtract}
+              run={run}
+              close={onClose}
+              copy={() => open('copy')}
+              current={current}
+            />
           )}
           {modal === 'export' && (
             <ExportBundle
@@ -616,6 +630,7 @@ export function Batches(
           copy={modal === 'copy' ? run : undefined}
           parent={modal === 'retest' ? run : undefined}
           files={files}
+          preset={preset}
           close={onClose}
           started={choose}
         />

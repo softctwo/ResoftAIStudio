@@ -282,8 +282,14 @@ def convert(raw):
                         str(number),
                     ]
                 )
-                if src and col and (system, src, col) not in sources:
-                    sources.add((system, src, col))
+                source_id = (
+                    system.casefold(),
+                    src.casefold(),
+                    col.casefold(),
+                    get("源类型", "type").casefold(),
+                )
+                if src and col and source_id not in sources:
+                    sources.add(source_id)
                     data["源字段目录"].append(
                         [
                             system,

@@ -43,6 +43,19 @@ KNOWLEDGE = {
     "publish": ("publish", "发布知识或需求"),
     "adopt": ("share", "引用知识版本"),
 }
+EXTRACTS = {
+    "review": ("read", ""),
+    "plan": ("read", ""),
+    "runs": ("read", ""),
+    "detail": ("read", ""),
+    "records": ("read", ""),
+    "demo": ("batch", "装入联调练习材料"),
+    "submit": ("batch", "执行源表联调"),
+    "stop": ("batch", "停止源表联调"),
+    "close": ("issue", "确认联调复测"),
+    "package": ("internal", "导出联调工程"),
+    "download": ("internal", "导出联调结果"),
+}
 COLLABORATION = {
     "submit": ("share", "提交共享复核"),
     "resolve": ("publish", "处理共享复核"),
@@ -90,6 +103,8 @@ def action(path, body):
     if path in ("/api/batches", "/api/knowledge"):
         op = checked(body.get("op", "list"), 30)
         return (BATCHES if path == "/api/batches" else KNOWLEDGE).get(op, ("", ""))
+    if path == "/api/extract":
+        return EXTRACTS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/collaboration":
         return COLLABORATION.get(checked(body.get("op"), 24), ("", ""))
     return POSTS.get(path, ("", ""))
@@ -128,6 +143,7 @@ def guard(service, person, path, body):
             "/api/batches/export",
             "/api/knowledge",
             "/api/collaboration",
+            "/api/extract",
         ):
             body["actor"] = person.name
         if path == "/api/run":

@@ -4,7 +4,9 @@ export type Side = 'left' | 'right'
 export const sides: Side[] = ['left', 'right']
 export type Pair = Record<Side, string>
 export type Source = { id: string; sheet: string; delimiter: string; header: number }
+export type BatchPreset = { left: Material; right?: Material; date: string; name: string; extractId: string }
 export type Material = {
+  extractId?: string
   id: string
   name: string
   sha: string
@@ -325,6 +327,8 @@ const aliases = {
     'statdate',
     'rptdate',
     'asofdate',
+    'asof',
+    'bizdate',
     'sjrq',
   ],
 }

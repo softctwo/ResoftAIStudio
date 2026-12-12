@@ -173,6 +173,8 @@ def handle(service, operation, body):
     project = checked(body.get("project"), 50)
     if project not in {p["id"] for p in service.projects()}:
         raise ValueError("项目不存在")
+    if operation == "sample" and body.get("blank") is True:
+        return dict(name="监管数据映射设计.xlsx", sheets=blueprint.sheets(blueprint.empty()))
     if operation == "sample":
         return dict(name="监管数据映射设计.xlsx", sheets=blueprint.sample())
     if operation == "load":

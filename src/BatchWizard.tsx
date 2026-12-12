@@ -36,6 +36,7 @@ import {
   sourceFor,
   uploadFile,
   type Batch,
+  type BatchPreset,
   type Config,
   type Material,
   type Pair,
@@ -47,6 +48,7 @@ import {
 
 type Samples = Partial<Record<Side, Sample>>
 type StartProps = {
+  preset?: BatchPreset
   project: string
   actor: string
   copy?: Batch
@@ -108,7 +110,9 @@ function Col({
   )
 }
 
-function MaterialSide({
+export function MaterialSide({
+  caption,
+  ordinal,
   project,
   side,
   docs,
@@ -121,6 +125,8 @@ function MaterialSide({
   initial,
   loading,
 }: {
+  caption?: string
+  ordinal?: number
   project: string
   side: Side
   docs: Material[]
@@ -186,8 +192,8 @@ function MaterialSide({
     <div className="bw-side">
       <div className="bw-side-head">
         <h3>
-          <span>{side === 'left' ? 'A' : 'B'}</span>
-          {side === 'left' ? '本次数据' : '核对基准'}
+          <span>{ordinal || (side === 'left' ? 'A' : 'B')}</span>
+          {caption || (side === 'left' ? '本次数据' : '核对基准')}
         </h3>
         {locked ? (
           <small>
@@ -203,7 +209,7 @@ function MaterialSide({
       {choose && (
         <select
           className="bw-source-list"
-          aria-label={label(side) + '项目材料'}
+          aria-label={(caption || label(side)) + '项目材料'}
           onChange={(e) => {
             const item = docs.find((d) => d.id === e.target.value)
             if (item) {
@@ -226,7 +232,7 @@ function MaterialSide({
         ref={picker}
         type="file"
         accept={fileAccept}
-        aria-label={'上传' + label(side) + '材料'}
+        aria-label={'上传' + (caption || label(side)) + '材料'}
         onChange={(e) => {
           void upload(e.target.files?.[0])
           e.target.value = ''
@@ -257,7 +263,7 @@ function MaterialSide({
           ) : (
             <>
               <FileUp size={28} />
-              <b>拖入或选择{label(side)}文件</b>
+              <b>拖入或选择{caption || label(side)}文件</b>
               <small>CSV / TSV / TXT ≤ 128 MB · XLSX ≤ 16 MB</small>
             </>
           )}
@@ -275,7 +281,7 @@ function MaterialSide({
             </div>
             {!locked && (
               <button
-                aria-label={'移除' + label(side) + '材料'}
+                aria-label={'移除' + (caption || label(side)) + '材料'}
                 className="icon-btn"
                 onClick={() => {
                   pick(blankSource())
@@ -650,7 +656,7 @@ function verify(cfg: Config, samples: Samples) {
       throw Error('请补全' + label(side) + '字段，或删除不需要的空白配对')
   }
 }
-export function BatchWizard({ project, actor, parent, copy, files, close, started }: StartProps) {
+export function BatchWizard({ project, actor, parent, copy, files, preset, close, started }: StartProps) {
   const access = useAccess()
   const [step, next] = useState(0)
   const [cfg, update] = useState<Config>(
@@ -658,9 +664,23 @@ export function BatchWizard({ project, actor, parent, copy, files, close, starte
       ? { ...parent.config, left: blankSource() }
       : copy
         ? { ...copy.config, name: copy.name + ' · 副本' }
-        : blankConfig(),
+        : preset
+          ? {
+              ...blankConfig(),
+              date: preset.date,
+              name: preset.name,
+              left: sourceFor(preset.left),
+              right: preset.right ? sourceFor(preset.right) : blankSource(),
+            }
+          : blankConfig(),
   )
-  const [docs, setDocs] = useState<Material[]>(copy || parent ? Object.values((copy || parent)!.docs) : [])
+  const [docs, setDocs] = useState<Material[]>(
+    copy || parent
+      ? Object.values((copy || parent)!.docs)
+      : preset
+        ? [preset.left, ...(preset.right ? [preset.right] : [])]
+        : [],
+  )
   const [samples, setSamples] = useState<Samples>({})
   const [loading, track] = useState<Partial<Record<Side, boolean>>>({})
   const [busy, wait] = useState(false)

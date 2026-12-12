@@ -110,7 +110,7 @@ export function Result({
   const snapshot = useMemo(() => mappingSnapshot(detail?.payload.mapping), [detail?.payload.mapping])
   const checks = r?.verification
   const k = task?.kind
-  const next = k && nextStep[k]
+  const next = !detail?.payload.extractId && k && nextStep[k]
   async function showPreview() {
     if (!task) return
     setError('')
@@ -155,7 +155,7 @@ export function Result({
               )}
               <button className="secondary" onClick={() => reuse(detail, detail.kind)}>
                 <RotateCw size={15} />
-                复用参数
+                {detail.payload.extractId ? '打开联调记录' : '复用参数'}
               </button>
               {next && status !== 'failed' && (
                 <button

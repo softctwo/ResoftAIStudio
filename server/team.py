@@ -61,7 +61,7 @@ ACTIONS = {
     "read": "查阅项目",
     "analysis": "分析与文档",
     "mapping": "维护映射",
-    "batch": "提交核对",
+    "batch": "核对与联调",
     "issue": "处置问题",
     "share": "提交共享",
     "publish": "复核共享",

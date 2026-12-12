@@ -242,12 +242,20 @@ def _plan(fields, issues, reserved):
         while name.casefold() in reserved or name.casefold() in origins and name.casefold() != key:
             name = "_" + name
         names[key] = name
-    projections = ",\n  ".join(f'{_expression(f)} AS "{f.target}"' for f in fields)
-    sql = f'CREATE TEMP TABLE "{fields[0].table}" AS\nSELECT\n  {projections}\nFROM "{names[base]}" AS s'
-    for child, (join_key, related_key) in joins.items():
-        alias = aliases[child]
-        sql += f'\nLEFT JOIN "{names[child]}" AS {alias} ON s."{join_key}" = {alias}."{related_key}"'
-    return _Plan(fields, base, joins, names, sql + ";")
+    plan = _Plan(fields, base, joins, names, "")
+    plan.sql = f'CREATE TEMP TABLE "{fields[0].table}" AS\n' + select_sql(plan) + ";"
+    return plan
+
+
+def select_sql(plan, extra=(), where=""):
+    """Projection over a validated plan. Only the compiler supplies extra expressions and predicates."""
+    columns = [f'{_expression(f)} AS "{f.target}"' for f in plan.fields]
+    projections = ",\n  ".join([*columns, *extra])
+    sql = f'SELECT\n  {projections}\nFROM "{plan.names[plan.base]}" AS s'
+    for i, (child, (join_key, related_key)) in enumerate(plan.joins.items(), 1):
+        alias = f"j{i}"
+        sql += f'\nLEFT JOIN "{plan.names[child]}" AS {alias} ON s."{join_key}" = {alias}."{related_key}"'
+    return sql + ("\nWHERE " + where if where else "")
 
 
 def _compile(rows):
@@ -498,16 +506,14 @@ def _compile(rows):
         if plan:
             plans.append(plan)
             fields.extend(
-                dict(sheet=f.sheet, rowNo=f.row, transform=f.op, expression=_expression(f))
-                for f in mappings
+                dict(sheet=f.sheet, rowNo=f.row, transform=f.op, expression=_expression(f)) for f in mappings
             )
     errors = sum(i["severity"] == "error" for i in issues)
     summary = dict(
         rowCount=len(rows),
         targetCount=len({t[0] for t in targets}),
         sourceCount=len(
-            {s[0] for s in sources}
-            | {f.related.casefold() for g in groups.values() for f in g if f.related}
+            {s[0] for s in sources} | {f.related.casefold() for g in groups.values() for f in g if f.related}
         ),
         errorCount=errors,
         warningCount=len(issues) - errors,
@@ -662,7 +668,7 @@ def _violation(f, value):
     if t.family == "text" and t.size and len(raw) > t.size:
         return f"超出目标长度 {t.size}"
     if t.family in ("decimal", "int"):
-        if not re.fullmatch(r"-?\d+(\.\d+)?", raw):
+        if not re.fullmatch(r"-?[0-9]+(\.[0-9]+)?", raw):
             return "非数值"
         whole, _, fraction = raw.lstrip("-").partition(".")
         if t.family == "int" and fraction:
@@ -677,8 +683,14 @@ def _violation(f, value):
         return "布尔值格式错误"
     try:
         if t.family == "date":
-            datetime.datetime.strptime(raw, "%Y-%m-%d")
+            if not re.fullmatch("[0-9]{4}-[0-9]{2}-[0-9]{2}", raw):
+                return "日期时间格式错误"
+            datetime.date.fromisoformat(raw)
         elif t.family == "datetime":
+            if not re.fullmatch(
+                r"[0-9]{4}-[0-9]{2}-[0-9]{2} [0-9]{2}:[0-9]{2}:[0-9]{2}(?:\.[0-9]{1,9})?", raw
+            ):
+                return "日期时间格式错误"
             datetime.datetime.strptime(raw.split(".", 1)[0], "%Y-%m-%d %H:%M:%S")
     except ValueError:
         return "日期时间格式错误"
@@ -782,9 +794,7 @@ def run(rows: list[dict], count: int) -> dict:
     inspection, plans = _compile(rows)
     if inspection["summary"]["errorCount"]:
         first = next(i for i in inspection["issues"] if i["severity"] == "error")
-        raise ValueError(
-            f"{first['sheet']} 第 {first['rowNo']} 行 {first['message']}。{first['suggestion']}"
-        )
+        raise ValueError(f"{first['sheet']} 第 {first['rowNo']} 行 {first['message']}。{first['suggestion']}")
     if len(rows) * count > 200000 or len(plans) > 128:
         raise ValueError("单次验证最多 128 个目标表、20 万个目标单元格，请拆分工作表或减少造数行数")
     tables, verification, findings = [], [], []
