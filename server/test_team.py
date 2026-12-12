@@ -102,6 +102,7 @@ class TeamTests(unittest.TestCase):
         for path in [
             "knowledge",
             "case-list",
+            "issues",
             "case-detail",
             "mapping/load",
             "mapping/read",
@@ -133,6 +134,36 @@ class TeamTests(unittest.TestCase):
         self.http("tasks?project=" + self.p, token=token, code=403)
         self.http("tasks?project=huadong", token=token)
         self.http("team", dict(project=self.p, op="grants", id=key, version=1, grants={}), self.admin, 400)
+
+    def test_issue_import_and_bulk_team_boundaries(self):
+        _, writer = self.member("台账负责人", "tester", self.p)
+        _, reader = self.member("查阅人", "reader", self.p)
+        _, product = self.member("研发成员", "product", self.p)
+
+        def call(op, token, status=200, **args):
+            return self.http(
+                "issues", dict(op=op, actor="冒名", project=self.p, confirmed=True) | args, token, status
+            )
+
+        raw = "ID,描述摘要,类别\n01,复核日期,数据\n".encode()
+        doc = self.http("batches/upload?project=" + self.p + "&name=ledger.csv", raw, writer, raw=True)
+        payload = dict(
+            source=dict(id=doc["id"]),
+            tracker="测试回访",
+            bind=dict(external="ID", title="描述摘要", category="类别"),
+        )
+        for op in ("preview", "submit", "bulk", "export"):
+            call(op, reader, 403, **payload)
+        digest = call("preview", writer, **payload)["digest"]
+        call("submit", writer, digest=digest, **payload)
+        self.assertEqual(call("index", reader)["imports"][0]["actor"], "台账负责人")
+        item = self.http("case-list", dict(project=self.p), writer)["items"][0]
+        call("bulk", writer, items=[item], change=dict(owner="数据组"))
+        history = self.http("case-detail", dict(id=item["id"], project=self.p), reader)["history"]
+        self.assertEqual([e["actor"] for e in history], ["台账负责人"] * 2)
+        call("history", reader, id=item["id"])
+        call("export", product, 403)
+        self.assertTrue(call("export", writer)[:2] == b"PK")
 
     def test_requirements_authors_cannot_sign_their_own_work(self):
         _, writer = self.member("条款提报人", "reviewer")

@@ -2,6 +2,10 @@ import { useAccess } from './Access'
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import {
   ArrowUpRight,
+  Download,
+  FileSpreadsheet,
+  ListChecks,
+  SlidersHorizontal,
   BookOpen,
   Boxes,
   Check,
@@ -22,15 +26,29 @@ import {
 } from 'lucide-react'
 import { api, formatTime, today, type State, type Ticket } from './domain'
 import { Overlay, Spinner } from './common'
+import { IssueActions, SourceHistory } from './IssueActions'
+import type { Action, Filters } from './issues'
 import './cases.css'
 
 const categories = ['数据问题', '产品问题', '口径问题', '实施问题']
 const statuses = ['待处理', '修复中', '待复测', '已关闭']
 const priorities = ['高', '中', '低']
 const pageSize = 25
-const blankFilters = { q: '', status: '', category: '', task: '' }
-type ListResult = { items: Ticket[]; total: number }
+const blankFilters: Filters = {
+  q: '',
+  status: '',
+  category: '',
+  task: '',
+  priority: '',
+  owner: '',
+  channel: '',
+  overdue: false,
+}
+type ListResult = { items: Ticket[]; total: number; owners?: string[] }
 type CaseProps = {
+  actor: string
+  revision: number
+  changed: (s: string) => void
   customer: (ref: NonNullable<Ticket['customerRef']>) => void
   batch: (id: string) => void
   state: State
@@ -78,9 +96,13 @@ export function CaseDesk(props: CaseProps) {
   return <Register key={props.state.project} {...props} />
 }
 
-function Register({ state, open, edit, share, reuse, batch, customer }: CaseProps) {
+function Register({ state, open, edit, share, reuse, batch, customer, actor, revision, changed }: CaseProps) {
   const access = useAccess()
   const [filters, setFilters] = useState(blankFilters)
+  const [panel, expand] = useState(false)
+  const [picked, select] = useState<Ticket[]>([])
+  const [action, showAction] = useState<Action>()
+  const writable = access.can('issue')
   const [page, setPage] = useState(1)
   const [reload, setReload] = useState(0)
   const [expanded, setExpanded] = useState('')
@@ -88,6 +110,10 @@ function Register({ state, open, edit, share, reuse, batch, customer }: CaseProp
   const [loading, setLoading] = useState(false)
   const stats = state.caseStats
   const [data, setData] = useState<ListResult>({ items: state.cases.slice(0, pageSize), total: stats.total })
+  const selectable = data.items.filter((r) => r.status !== '已关闭')
+  const extra = [filters.owner, filters.priority, filters.channel, filters.task, filters.overdue].filter(
+    Boolean,
+  ).length
   const active = Object.values(filters).some(Boolean)
   const version = state.cases.map((row) => row.id + '@' + row.version).join()
   const pages = Math.max(1, Math.ceil(data.total / pageSize))
@@ -98,6 +124,7 @@ function Register({ state, open, edit, share, reuse, batch, customer }: CaseProp
     setError('')
     setLoading(true)
     setExpanded('')
+    select([])
     const timer = setTimeout(
       () => {
         api<ListResult>('case-list', { project: state.project, ...filters, q: filters.q.trim(), page })
@@ -120,7 +147,7 @@ function Register({ state, open, edit, share, reuse, batch, customer }: CaseProp
       cancelled = true
       clearTimeout(timer)
     }
-  }, [state.project, filters, page, reload, version, stats.total])
+  }, [state.project, filters, page, reload, version, stats.total, revision])
 
   function filter(update: Partial<typeof blankFilters>) {
     setPage(1)
@@ -137,10 +164,28 @@ function Register({ state, open, edit, share, reuse, batch, customer }: CaseProp
     <div className="cs-desk">
       <div className="cs-heading">
         <h2>问题台账</h2>
-        <button className="primary" disabled={!access.can('issue')} onClick={() => edit({})}>
-          <Plus size={17} />
-          登记问题
-        </button>
+        <div className="ix-tools">
+          <button
+            className="secondary"
+            disabled={!data.total || !!error || loading || !access.can('internal')}
+            onClick={() => showAction({ type: 'export', count: data.total, filters })}
+          >
+            <Download size={16} />
+            导出台账
+          </button>
+          <button
+            className="secondary"
+            disabled={!writable || !access.can('batch')}
+            onClick={() => showAction({ type: 'import' })}
+          >
+            <FileSpreadsheet size={16} />
+            导入历史问题
+          </button>
+          <button className="primary" disabled={!access.can('issue')} onClick={() => edit({})}>
+            <Plus size={17} />
+            登记问题
+          </button>
+        </div>
       </div>
       <div className="cs-stats">
         {metrics.map(({ label, count, icon: Icon }, i) => (
@@ -162,7 +207,7 @@ function Register({ state, open, edit, share, reuse, batch, customer }: CaseProp
             <input
               type="search"
               aria-label="搜索问题"
-              placeholder="搜索问题、责任人或证据"
+              placeholder="编号、问题、责任人或证据"
               value={filters.q}
               maxLength={100}
               onChange={(e) => filter({ q: e.target.value })}
@@ -184,15 +229,59 @@ function Register({ state, open, edit, share, reuse, batch, customer }: CaseProp
             <option value="">全部状态</option>
             <Options items={statuses} />
           </select>
-          <select
-            aria-label="来源任务"
-            className="cs-task"
-            value={filters.task}
-            onChange={(e) => filter({ task: e.target.value })}
-          >
-            <option value="">全部来源任务</option>
-            <TaskOptions state={state} value={filters.task} />
-          </select>
+          <button className="ix-filter" aria-expanded={panel} onClick={() => expand(!panel)}>
+            <SlidersHorizontal size={14} />
+            更多筛选{extra ? ' · ' + extra : ''}
+          </button>
+          {panel && (
+            <div className="ix-extra">
+              <select
+                aria-label="筛选责任人"
+                value={filters.owner}
+                onChange={(e) => filter({ owner: e.target.value })}
+              >
+                <option value="">全部责任人</option>
+                <Options
+                  items={Array.from(new Set([actor, ...(data.owners || []), filters.owner].filter(Boolean)))}
+                />
+              </select>
+              <select
+                aria-label="筛选优先级"
+                value={filters.priority}
+                onChange={(e) => filter({ priority: e.target.value })}
+              >
+                <option value="">全部优先级</option>
+                <Options items={priorities} />
+              </select>
+              <select
+                aria-label="问题来源"
+                value={filters.channel}
+                onChange={(e) => filter({ channel: e.target.value })}
+              >
+                <option value="">全部来源</option>
+                <option value="external">外部台账</option>
+                <option value="local">项目内登记与检测</option>
+                <option value="product">已关联研发需求</option>
+              </select>
+              <select
+                aria-label="来源任务"
+                className="cs-task"
+                value={filters.task}
+                onChange={(e) => filter({ task: e.target.value })}
+              >
+                <option value="">全部来源任务</option>
+                <TaskOptions state={state} value={filters.task} />
+              </select>
+              <label className="ix-check">
+                <input
+                  type="checkbox"
+                  checked={filters.overdue}
+                  onChange={(e) => filter({ overdue: e.target.checked })}
+                />
+                仅看逾期
+              </label>
+            </div>
+          )}
           {active && (
             <button className="link" onClick={() => filter(blankFilters)}>
               <X size={14} />
@@ -208,6 +297,22 @@ function Register({ state, open, edit, share, reuse, batch, customer }: CaseProp
             {loading ? <Spinner /> : <RefreshCw size={16} />}
           </button>
         </div>
+        {!!picked.length && (
+          <div className="ix-selection">
+            <strong>已选择 {picked.length} 条</strong>
+            <button className="link" onClick={() => select([])}>
+              取消选择
+            </button>
+            <button
+              className="primary"
+              disabled={loading || !!error}
+              onClick={() => showAction({ type: 'bulk', items: picked })}
+            >
+              <ListChecks size={15} />
+              批量处理
+            </button>
+          </div>
+        )}
         {error ? (
           <div className="cs-empty" role="alert">
             {error}
@@ -220,6 +325,17 @@ function Register({ state, open, edit, share, reuse, batch, customer }: CaseProp
             <table>
               <thead>
                 <tr>
+                  {writable && (
+                    <th className="ix-pick">
+                      <input
+                        type="checkbox"
+                        aria-label="选择本页未关闭问题"
+                        disabled={loading || !selectable.length}
+                        checked={!!selectable.length && picked.length === selectable.length}
+                        onChange={(e) => select(e.target.checked ? selectable : [])}
+                      />
+                    </th>
+                  )}
                   <th>问题 / 来源任务</th>
                   <th>分类</th>
                   <th>优先级</th>
@@ -236,6 +352,23 @@ function Register({ state, open, edit, share, reuse, batch, customer }: CaseProp
                   return (
                     <Fragment key={item.id}>
                       <tr className={show ? 'cs-active' : ''}>
+                        {writable && (
+                          <td className="ix-pick">
+                            <input
+                              type="checkbox"
+                              aria-label={'选择问题 ' + item.title}
+                              disabled={loading || item.status === '已关闭'}
+                              checked={picked.some((t) => t.id === item.id)}
+                              onChange={(e) =>
+                                select(
+                                  e.target.checked
+                                    ? [...picked, item]
+                                    : picked.filter((t) => t.id !== item.id),
+                                )
+                              }
+                            />
+                          </td>
+                        )}
                         <td className="cs-title">
                           <button
                             className="cs-expand"
@@ -254,6 +387,17 @@ function Register({ state, open, edit, share, reuse, batch, customer }: CaseProp
                             >
                               <Link2 size={12} />
                               <span>{taskNames.get(item.task) || item.task}</span>
+                            </button>
+                          ) : item.externalRef ? (
+                            <button
+                              className="cs-source"
+                              onClick={() => showAction({ type: 'history', item })}
+                            >
+                              <FileSpreadsheet size={12} />
+                              <span>
+                                {item.externalRef.tracker} · {item.externalRef.external}
+                                {item.externalRef.area ? ' · ' + item.externalRef.area : ''}
+                              </span>
                             </button>
                           ) : item.customerRef ? (
                             <button className="cs-source" onClick={() => customer(item.customerRef!)}>
@@ -321,7 +465,7 @@ function Register({ state, open, edit, share, reuse, batch, customer }: CaseProp
                       </tr>
                       {show && (
                         <tr className="cs-detail">
-                          <td colSpan={7}>
+                          <td colSpan={writable ? 8 : 7}>
                             <div className="cs-content">
                               <div>
                                 <h4>原始证据</h4>
@@ -402,6 +546,23 @@ function Register({ state, open, edit, share, reuse, batch, customer }: CaseProp
           </div>
         )}
       </section>
+      {action && (
+        <IssueActions
+          project={state.project}
+          action={action}
+          actor={actor}
+          close={() => showAction(undefined)}
+          done={(s) => {
+            showAction(undefined)
+            if (action.type === 'import') {
+              setPage(1)
+              setFilters(blankFilters)
+            }
+            select([])
+            changed(s)
+          }}
+        />
+      )}
     </div>
   )
 }
@@ -418,6 +579,7 @@ type FormProps = {
 export function CaseForm({ state, item, actor, close, saved, open }: FormProps) {
   const access = useAccess()
   const existing = !!item.id
+  const [seeSource, viewSource] = useState(false)
   const [fields, setFields] = useState({
     title: item.title || '',
     category: item.category || categories[0],
@@ -504,6 +666,17 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
         </>
       }
     >
+      {item.externalRef && (
+        <div className="ix-provenance">
+          <button className="link" onClick={() => viewSource(true)}>
+            <FileSpreadsheet size={15} />
+            {item.externalRef.tracker} · {item.externalRef.external} · 来源快照
+          </button>
+          {seeSource && (
+            <SourceHistory project={state.project} item={item as Ticket} close={() => viewSource(false)} />
+          )}
+        </div>
+      )}
       <form id="case-editor" onSubmit={submit}>
         <label className="cs-full">
           问题标题

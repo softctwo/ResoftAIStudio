@@ -18,6 +18,16 @@ def _items(db, rows):
     for item in items:
         if item["task"]:
             continue
+        link = db.execute(
+            """SELECT k.external,i.label tracker,s.line,json_extract(k.base,'$.area') area,
+                        json_extract(k.base,'$.round') round,json_extract(k.base,'$.opened') opened
+                        FROM issue_keys k JOIN issue_imports i ON k.last_import=i.id AND k.project=i.project
+                        JOIN issue_snapshots s ON s.run=i.id AND s.ticket=k.ticket WHERE k.ticket=?""",
+            (item["id"],),
+        ).fetchone()
+        if link:
+            item["externalRef"] = dict(link)
+            continue
         definition = db.execute(
             """SELECT h.asset id,f.address term,v.version,f.status FROM customer_cases h
            JOIN customer_versions v ON v.id=h.asset JOIN customer_fields f ON f.asset=v.id AND f.address=h.address
@@ -115,30 +125,66 @@ def _require_project(db, project):
         raise ValueError("项目不存在")
 
 
-def case_list(service, body):
-    cond = ["project=?"]
-    params = [checked(body.get("project"), 50)]
-    for k in ["status", "category", "task"]:
+def filters(project, body):
+    from .report import CST
+
+    cond = ["c.project=?"]
+    params = [project]
+    for k in ["status", "category", "task", "owner", "priority"]:
         value = checked(body.get(k, ""), 60)
         if value:
             cond.append(f"json_extract(content,'$.{k}')=?")
             params.append(value)
     q = checked(body.get("q", ""), 200)
     if q:
-        cond.append("instr(lower(content),lower(?))>0")
-        params.append(q)
+        cond.append(
+            """(instr(lower(c.content),lower(?))>0 OR instr(lower(c.id),lower(?))>0 OR instr(lower(i.label||' '||k.base),lower(?))>0)"""
+        )
+        params.extend([q, q, q])
+    channel = checked(body.get("channel", ""), 30)
+    if channel:
+        if channel == "external":
+            cond.append("k.ticket IS NOT NULL")
+        elif channel == "local":
+            cond.append("k.ticket IS NULL")
+        elif channel == "product":
+            cond.append("EXISTS(SELECT 1 FROM product_signals p WHERE p.project=c.project AND p.ticket=c.id)")
+        else:
+            raise ValueError("来源筛选无效")
+    if body.get("overdue") is True:
+        cond.append(
+            """json_extract(content,'$.status')!='已关闭' AND json_extract(content,'$.due')!='' AND json_extract(content,'$.due')<?"""
+        )
+        params.append(datetime.datetime.now(CST).date().isoformat())
+    return (
+        """ FROM cases c LEFT JOIN issue_keys k ON c.id=k.ticket AND c.project=k.project
+        LEFT JOIN issue_imports i ON i.id=k.last_import AND c.project=i.project WHERE """
+        + " AND ".join(cond),
+        params,
+    )
+
+
+def case_list(service, body):
+    query, params = filters(checked(body.get("project"), 50), body)
     page = body.get("page", 1)
     if type(page) is not int or not 1 <= page <= 10000000:
         raise ValueError("页数无效")
-    query = " FROM cases WHERE " + " AND ".join(cond)
     with service.db() as db:
+        db.execute("BEGIN")
         _require_project(db, params[0])
         total = db.execute("SELECT count(*)" + query, params).fetchone()[0]
         rows = db.execute(
-            "SELECT *" + query + " ORDER BY updated DESC,rowid DESC LIMIT 25 OFFSET ?",
+            "SELECT c.*" + query + " ORDER BY c.updated DESC,c.rowid DESC LIMIT 25 OFFSET ?",
             params + [(page - 1) * 25],
         )
-        return dict(items=_items(db, rows), total=total)
+        owners = [
+            r[0]
+            for r in db.execute(
+                """SELECT DISTINCT json_extract(content,'$.owner') owner FROM cases WHERE project=? ORDER BY owner LIMIT 2000""",
+                (params[0],),
+            )
+        ]
+        return dict(items=_items(db, rows), total=total, owners=owners)
 
 
 def overview(service, project):

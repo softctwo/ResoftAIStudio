@@ -178,6 +178,10 @@ class Handler(BaseHTTPRequestHandler):
                 from . import intake
 
                 return intake.handle(service, body)
+            if path == "/api/issues":
+                from . import issues
+
+                return issues.handle(service, body)
             if path == "/api/customer":
                 from . import customer
 
@@ -232,7 +236,7 @@ class Handler(BaseHTTPRequestHandler):
                     ).fetchone()
                     if not ticket:
                         raise ValueError("来源问题不存在")
-                    return operations._ticket(ticket)
+                    return operations._items(db, [ticket])[0]
             if path == "/api/case-list":
                 return operations.case_list(service, body)
             if path == "/api/knowledge":

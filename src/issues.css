@@ -1,0 +1,461 @@
+.cs-desk .cs-heading,
+.ix-tools,
+.ix-extra,
+.ix-selection,
+.ix-steps,
+.ix-steps span,
+.ix-line,
+.ix-tabs,
+.ix-risk,
+.ix-check {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.ix-tools :is(.secondary, .primary),
+.ix-filter,
+.ix-selection .primary {
+  min-height: 35px;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  white-space: nowrap;
+}
+.ix-extra {
+  width: 100%;
+  order: 5;
+  padding: 4px 0 1px;
+}
+.ix-extra select {
+  max-width: 164px;
+}
+.ix-filter {
+  border: 1px solid #d9e1ee;
+  color: #344860;
+}
+.ix-filter:hover,
+.ix-filter[aria-expanded='true'] {
+  background: #f1f6ff;
+  color: var(--blue);
+  border-color: #b9d0ef;
+}
+.ix-selection {
+  background: #edf5ff;
+  padding: 8px 18px;
+  font-size: 13px;
+  color: #215494;
+}
+.ix-selection .primary {
+  margin-left: auto;
+  min-height: 30px;
+  padding-block: 3px;
+}
+.ix-pick input,
+.ix-check input {
+  height: 15px;
+  width: 15px;
+  flex: none;
+  accent-color: var(--blue);
+  cursor: pointer;
+  margin: 0;
+  vertical-align: middle;
+}
+.ix-pick input:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+.ix-pick input:focus-visible,
+.ix-check input:focus-visible {
+  outline: 2px solid #79aaff;
+  outline-offset: 2px;
+}
+.cs-desk .cs-scroll .ix-pick {
+  width: 37px;
+  min-width: 37px;
+  padding: 0 0 0 18px;
+}
+.ix-provenance {
+  margin-bottom: 16px;
+}
+.overlay.ix-dialog {
+  width: min(966px, 95vw);
+}
+.ix-dialog .modal-footer .form-error {
+  max-width: 100%;
+  flex: 1 1 260px;
+}
+.ix {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  gap: 15px;
+  font-size: 13px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  color: #304564;
+}
+.ix * {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.ix :is(small, p) {
+  font-size: 12px;
+  color: #657994;
+}
+.ix .link,
+.ix .secondary {
+  font-size: 13px;
+}
+.ix label:not(.ix-check) {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-weight: 540;
+}
+.ix :is(input:not([type='checkbox'], [type='file']), select, textarea) {
+  height: 35px;
+  background: #fff;
+  width: 100%;
+  color: #294466;
+  padding: 0 10px;
+  border-radius: 7px;
+  border: 1px solid #d5dfed;
+  text-overflow: ellipsis;
+}
+.ix textarea {
+  padding-block: 7px;
+  height: auto;
+  resize: vertical;
+}
+.ix :is(input, select, textarea):disabled {
+  background: #f3f6fb;
+}
+.ix :is(input, select, textarea):focus {
+  outline: 2px solid #4483ec32;
+  border-color: #4284ec;
+}
+.ix-check,
+.ix .ix-check {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  flex-wrap: nowrap;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  font-weight: 500;
+}
+.ix-check + .ix-check {
+  margin-top: 10px;
+}
+.ix-steps {
+  padding: 0 0 15px;
+  border-bottom: 1px solid var(--line);
+  gap: 0;
+  font-weight: 600;
+}
+.ix-steps span {
+  color: #8593a7;
+  gap: 7px;
+  flex-wrap: nowrap;
+}
+.ix-steps span[data-active='true'] {
+  color: #1a65d4;
+}
+.ix-steps span + span:before {
+  content: '';
+  height: 1px;
+  width: 40px;
+  margin: 0 10px 0 16px;
+  background: #cedae8;
+}
+.ix-steps i {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  font-size: 12px;
+  font-style: normal;
+  border-radius: 50%;
+  background: #f0f4fa;
+}
+.ix-steps span[data-active='true'] i {
+  background: #1867e3;
+  color: #fff;
+}
+.ix-line {
+  justify-content: space-between;
+}
+.ix-end {
+  justify-content: flex-end;
+}
+.ix-grid,
+.ix-bind,
+.ix-codes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px 22px;
+}
+.ix-codes {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  margin-block: 14px;
+}
+.ix-code span {
+  white-space: pre-wrap;
+}
+.ix-bind {
+  gap: 8px 30px;
+}
+.ix .ix-bind label {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 68px 17px minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: 6px;
+}
+.ix-bind small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  line-height: 1.7;
+}
+.ix-bind svg {
+  color: #8ba0bd;
+}
+.ix-bind em {
+  font-style: normal;
+  color: #c24539;
+  padding-left: 2px;
+}
+.ix-bind [data-alert='true'] select {
+  border-color: #ecad72;
+  background: #fffbf4;
+}
+.ix-info,
+.ix-hint {
+  padding: 12px 15px;
+  color: #32578a;
+  border-radius: 9px;
+  background: #eff6ff;
+}
+.ix-info svg,
+.ix-block summary svg {
+  vertical-align: -3px;
+  margin-right: 4px;
+}
+.ix-hint {
+  background: #fff6e9;
+  color: #905717;
+}
+.ix-block {
+  border: 1px solid #dee7f4;
+  background: #f9fbff;
+  border-radius: 9px;
+  padding: 11px 14px;
+}
+.ix-block summary {
+  font-weight: 600;
+  color: #385476;
+  cursor: pointer;
+}
+.ix-block[open] > summary {
+  margin-bottom: 8px;
+}
+.ix-tick {
+  margin-top: 8px;
+  border-top: 1px solid #e1e8f3;
+  padding-top: 8px;
+}
+.ix dl {
+  margin-top: 12px;
+}
+.ix dl div {
+  display: grid;
+  grid-template-columns: 130px 1fr;
+  gap: 10px;
+  border-top: 1px solid #e0e6f2;
+  padding: 9px 0;
+}
+.ix dt {
+  font-weight: 600;
+}
+.ix dt small {
+  display: block;
+  font-weight: 400;
+}
+.ix dd,
+.ix-change span,
+.ix-change strong {
+  white-space: pre-wrap;
+}
+.ix-tabs {
+  gap: 5px;
+}
+.ix-tabs button {
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  background: #f3f6fb;
+  color: #456182;
+}
+.ix-tabs button[aria-pressed='true'] {
+  background: #1967dc;
+  color: white;
+}
+.ix-tabs button:hover:not(:disabled, [aria-pressed='true']) {
+  background: #e5efff;
+}
+.ix-rows {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  overflow: auto;
+  max-height: min(42vh, 450px);
+  border: 1px solid #dfe7f2;
+  border-radius: 9px;
+}
+.ix-rows > * + * {
+  border-top: 1px solid var(--line);
+}
+.ix-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 10px 15px;
+}
+.ix-row > div {
+  flex: 1;
+}
+.ix-row > small {
+  width: 62px;
+}
+summary.ix-row {
+  cursor: pointer;
+  list-style: none;
+}
+summary.ix-row::-webkit-details-marker {
+  display: none;
+}
+summary.ix-row:hover,
+.ix-rows details[open] summary {
+  background: #f5f9ff;
+}
+.ix-row em {
+  background: #edf2f9;
+  color: #5d7191;
+  font-size: 12px;
+  padding: 2px 7px;
+  min-width: 54px;
+  text-align: center;
+  font-style: normal;
+  border-radius: 5px;
+}
+.ix-row em[data-action='新增'] {
+  background: #e1f7ed;
+  color: #04734e;
+}
+.ix-row em[data-action='更新'] {
+  background: #e3efff;
+  color: #235cb3;
+}
+.ix-row em[data-action='待核对'] {
+  background: #fff0d7;
+  color: #975c15;
+}
+.ix-row em[data-action='错误'] {
+  background: #fff0ed;
+  color: #b5482b;
+}
+.ix-risk {
+  gap: 4px;
+  color: #af5a24;
+  font-size: 12px;
+}
+.ix-row > strong,
+.ix-change strong {
+  color: #136aca;
+  font-weight: 600;
+}
+.ix-change {
+  padding: 4px 14px 13px;
+  background: #f5f9ff;
+}
+.ix-change > div {
+  display: grid;
+  grid-template-columns: minmax(75px, 0.55fr) repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  padding: 7px 0;
+  border-top: 1px solid #dfe8f4;
+  font-size: 12px;
+}
+.ix-change .ix-check {
+  margin-top: 9px;
+}
+@media (max-width: 884px) {
+  .ix-bind,
+  .ix-codes {
+    grid-template-columns: 1fr;
+  }
+  .ix-bind {
+    gap: 10px;
+  }
+  .ix-tools :is(.primary, .secondary) {
+    padding-inline: 8px;
+  }
+}
+@media (max-width: 570px) {
+  .ix-dialog .dialog-body {
+    padding: 16px;
+  }
+  .ix-steps {
+    justify-content: space-between;
+  }
+  .ix-steps span {
+    gap: 4px;
+    font-size: 12px;
+  }
+  .ix-steps span + span:before {
+    display: none;
+  }
+  .ix-grid,
+  .ix-codes {
+    grid-template-columns: 1fr;
+  }
+  .ix .ix-bind label {
+    grid-template-columns: 61px 12px 1fr;
+  }
+  .ix-bind small {
+    grid-column: 3;
+  }
+  .ix-row {
+    gap: 8px;
+    padding: 10px;
+    flex-wrap: wrap;
+  }
+  .ix-row > div {
+    flex-basis: 65%;
+  }
+  .ix-row > small {
+    width: auto;
+  }
+  .ix-tabs button {
+    font-size: 12px;
+    padding-inline: 8px;
+  }
+  .ix-tabs {
+    gap: 4px;
+  }
+  .ix-rows {
+    max-height: 42dvh;
+  }
+  .ix dl div {
+    grid-template-columns: 80px 1fr;
+  }
+  .ix-tools {
+    gap: 5px;
+  }
+  .ix-tools :is(.primary, .secondary) {
+    font-size: 12px;
+    gap: 4px;
+  }
+}

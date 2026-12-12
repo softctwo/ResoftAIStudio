@@ -849,6 +849,13 @@ function App() {
                 />
               ) : page === '问题台账' ? (
                 <CaseDesk
+                  actor={name}
+                  revision={caseRefresh}
+                  changed={(s) => {
+                    message(s)
+                    void refresh()
+                    updatedIssue((n) => n + 1)
+                  }}
                   customer={(ref) =>
                     void locateTarget({
                       kind: 'customer',

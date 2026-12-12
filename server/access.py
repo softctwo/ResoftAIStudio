@@ -57,6 +57,14 @@ REQUIREMENTS = {
     "reopen": ("analysis", "重开监管要求"),
     "export": ("internal", "导出监管要求追踪矩阵"),
 }
+ISSUES = {
+    **{op: ("read", "") for op in ("index", "template", "history")},
+    "match": ("issue", ""),
+    "preview": ("issue", ""),
+    "submit": ("issue", "导入外部问题台账"),
+    "bulk": ("issue", "批量处置问题"),
+    "export": ("internal", "导出问题台账底稿"),
+}
 CUSTOMER = {
     "versions": ("read", ""),
     "fields": ("read", ""),
@@ -153,6 +161,8 @@ def action(path, body):
         return (BATCHES if path == "/api/batches" else KNOWLEDGE).get(op, ("", ""))
     if path == "/api/requirements":
         return REQUIREMENTS.get(checked(body.get("op"), 20), ("", ""))
+    if path == "/api/issues":
+        return ISSUES.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/customer":
         return CUSTOMER.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/releases":
@@ -200,6 +210,7 @@ def guard(service, person, path, body):
             "/api/knowledge",
             "/api/collaboration",
             "/api/requirements",
+            "/api/issues",
             "/api/customer",
             "/api/extract",
             "/api/quality",

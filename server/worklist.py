@@ -47,12 +47,13 @@ def _find(db, project, q, person, inbox):
     # Keep operational queries independent of full text hidden in evidence and task payloads.
     for row in db.execute(
         """WITH scoped AS (
-       SELECT id, json_extract(content,'$.title') title,json_extract(content,'$.status') status,
+       SELECT c.id,coalesce(i.label||' '||k.external,'') tracker,json_extract(content,'$.title') title,json_extract(content,'$.status') status,
        coalesce(json_extract(content,'$.due'),'') due,json_extract(content,'$.owner') owner,
        json_extract(content,'$.priority') priority, json_extract(content,'$.category') category,updated
-       FROM cases WHERE project=?)
+       FROM cases c LEFT JOIN issue_keys k ON c.id=k.ticket AND c.project=k.project
+       LEFT JOIN issue_imports i ON i.id=k.last_import AND i.project=c.project WHERE c.project=?)
        SELECT * FROM scoped
-       WHERE (NOT ? OR status!='已关闭') AND (?='' OR instr(lower(title||' '||id||' '||owner||' '||category),?)>0)
+       WHERE (NOT ? OR status!='已关闭') AND (?='' OR instr(lower(title||' '||id||' '||owner||' '||category||' '||tracker),?)>0)
        ORDER BY (status!='已关闭' AND due!='' AND due<=?) DESC,
        (status!='已关闭' AND priority='高') DESC,updated DESC LIMIT ?""",
         (project, inbox, q, q, today, limit),
@@ -62,7 +63,9 @@ def _find(db, project, q, person, inbox):
         action = ("已逾期" if row["due"] < today else "今日到期") if urgent else row["status"]
         priority = 0 if urgent else 1 if active and row["priority"] == "高" else 4
         meta = " · ".join(
-            x for x in [row["category"], row["priority"] + "优先级", row["owner"], row["due"]] if x
+            x
+            for x in [row["tracker"], row["category"], row["priority"] + "优先级", row["owner"], row["due"]]
+            if x
         )
         append("case", row["id"], row["title"], meta, action, row["updated"], priority)
     for row in db.execute(

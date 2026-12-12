@@ -1,12 +1,14 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.10 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
+RegPilot 0.11 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
 
-[单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
+[导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
 
 ![RegPilot 项目总览](docs/overview.png)
 
 ## 本版工作流
+
+在「问题台账」导入 Excel / CSV，映射状态和责任人，核对本地与外部修改。保留原始证据、每次变更和研发需求关联，支持批量分派与内部导出。详见[台账交接手册](docs/issues.md)。
 
 在「应用部署」检查本地沙箱、登记的 SSH 环境和发布记录。下载接入包后由现场管理员核准配置，也可以直接运行离线演练验证回退路径。真实远程发布需要独立的预检和人工确认。详见[发布与恢复手册](docs/deployment.md)。
 
@@ -128,6 +130,8 @@ npm run server
 
 ```sh
 npm test
+npm run test:issues
+npm run test:issue-volume
 npm run test:release
 npm run test:quality
 npm run test:quality-volume

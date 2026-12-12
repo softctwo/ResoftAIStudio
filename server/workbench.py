@@ -112,6 +112,7 @@ class Workbench:
             extracts,
             quality,
             releases,
+            issues,
             customer,
             intake,
             requirements,
@@ -150,6 +151,7 @@ class Workbench:
             extracts.init(db)
             quality.init(db)
             db.executescript(customer.SCHEMA)
+            db.executescript(issues.SCHEMA)
             db.executescript(intake.SCHEMA)
             db.executescript(team.SCHEMA)
             self.team_enabled = team.enabled(db)
