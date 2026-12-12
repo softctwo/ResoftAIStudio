@@ -110,6 +110,7 @@ class Workbench:
             team,
             product,
             extracts,
+            quality,
             customer,
             intake,
             requirements,
@@ -146,6 +147,7 @@ class Workbench:
             db.executescript(catalog.SCHEMA)
             batches.init(db)
             extracts.init(db)
+            quality.init(db)
             db.executescript(customer.SCHEMA)
             db.executescript(intake.SCHEMA)
             db.executescript(team.SCHEMA)
@@ -360,7 +362,7 @@ class Workbench:
                 if kind in ("weekly", "delivery"):
                     from .batches import report_rows
                     from .operations import cases
-                    from . import product, customer, requirements
+                    from . import product, customer, requirements, quality
 
                     ctx["tasks"] = self.tasks(project)
                     ctx["cases"] = cases(self, project)
@@ -368,6 +370,7 @@ class Workbench:
                     ctx["products"] = product.report_rows(self, project)
                     ctx["dictionaries"] = customer.report_rows(self, project)
                     ctx["requirements"] = requirements.report_rows(self, project)
+                    ctx["quality"] = quality.report_rows(self, project)
                 inherited = generated and kind in ("test", "compliance")
                 if inherited:
                     payload["data"] = generated

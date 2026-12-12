@@ -74,6 +74,7 @@ const getError = (e: unknown) => (e as Error).message
 export function Mapping({
   actor,
   compare,
+  test,
   edit: editTicket,
   refresh,
   caseRefresh,
@@ -89,6 +90,7 @@ export function Mapping({
   actor: string
   caseRefresh: number
   compare: DeskProps['compare']
+  test: DeskProps['test']
   edit: DeskProps['edit']
   refresh: DeskProps['refresh']
   analyze: (mapping: string, dictionary: string) => void
@@ -1103,6 +1105,7 @@ export function Mapping({
               complete={() => linkRun(undefined)}
               message={message}
               compare={compare}
+              test={test}
               edit={editTicket}
               refresh={refresh}
               locate={(p) => {

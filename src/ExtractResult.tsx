@@ -333,7 +333,10 @@ function Trace({ run }: { run: RunDetail }) {
     </div>
   )
 }
-type Props = Pick<DeskProps, 'compare' | 'edit' | 'refresh' | 'message' | 'actor' | 'caseRefresh'> & {
+type Props = Pick<
+  DeskProps,
+  'test' | 'compare' | 'edit' | 'refresh' | 'message' | 'actor' | 'caseRefresh'
+> & {
   pick: (id: string) => void
 } & { project: string; id: string; back: () => void; rerun: (r: RunDetail) => void }
 export function ExtractResult({
@@ -345,6 +348,7 @@ export function ExtractResult({
   back,
   rerun,
   compare,
+  test,
   edit,
   refresh,
   message,
@@ -503,6 +507,11 @@ export function ExtractResult({
                     <button className="secondary" onClick={() => ask(run.issues ? 'issues' : 'output')}>
                       <Download size={14} />
                       {run.issues ? '导出异常' : '导出输出表'}
+                    </button>
+                  )}
+                  {access.can('batch') && run.output && (
+                    <button className="secondary" onClick={() => test(run.output!)}>
+                      单表测试
                     </button>
                   )}
                   {access.can('batch') && run.output && (

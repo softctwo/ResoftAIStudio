@@ -1,0 +1,153 @@
+import { api, saveBlob } from './domain'
+import { requireLogin } from './Access'
+import type { Material, Sample, Source } from './batch'
+
+export type QualityKind = 'test' | 'compliance'
+export type Request = { id?: string; source?: Material }
+export type QualityProps = {
+  project: string
+  actor: string
+  kind: QualityKind
+  focus?: Request
+  visit: (id: string) => void
+  open: (id: string) => void
+  changed: () => void
+  revision: number
+}
+export type CheckRule = {
+  id: string
+  field: string
+  check: string
+  arg: string
+  level: string
+  skipBlank: boolean
+  message: string
+}
+export type Plan = { name: string; scope: string; kind: QualityKind; keys: string[]; rules: CheckRule[] }
+export type Suggestion = { label: string; keys: string[]; rules: CheckRule[]; warnings: string[] }
+export type Example = { doc: Material; preview: Sample; plan: Plan }
+export type Config = {
+  source: Source
+  headers: string[]
+  plan: Plan
+  name: string
+  sha: string
+  demo: boolean
+}
+export type Checked = { config: Config; digest: string }
+export type Choice = { id: string; name: string; table?: string; total?: number; version?: number }
+export type Choices = {
+  books: { name: string; version: number }[]
+  assets: { id: string; version: number; system: string }[]
+  library: Choice[]
+}
+export type Run = {
+  id: string
+  family: string
+  parent: string
+  revision: number
+  actor: string
+  created: number
+  completed: number
+  state: string
+  step: string
+  processed: number
+  sha: string
+  name: string
+  kind: QualityKind
+  file: string
+  demo: boolean
+  issues: number
+  rows: number
+  rules: number
+}
+export type Count = { id: string; checked: number; skipped: number; failed: number }
+export type Summary = {
+  rows: number
+  issues: number
+  bad: number
+  clean: number
+  blockers: number
+  unchecked: number
+  evaluated: number
+  coverage: {
+    prior: number
+    priorRows: number
+    added: number
+    removed: number
+    unknown: number
+    priorUnknown: number
+    covered: boolean
+    chain: boolean
+    skipped: number
+  }
+  counts: Count[]
+  changes: Record<string, number>
+}
+export type Card = {
+  id: string
+  rule: string
+  count: number
+  prior: number
+  version: number
+  status: string
+  title: string
+  owner: string
+  category: string
+}
+export type Detail = Run & {
+  config: Config
+  summary: Summary | null
+  tickets: Card[]
+  latest: string
+  series: Pick<Run, 'id' | 'revision' | 'created' | 'issues' | 'state'>[]
+}
+export type Hit = {
+  id: number
+  rule: string
+  change: string
+  actual: string
+  reason: string
+  identity: string
+  line: number | null
+  prior: number | null
+}
+export type Page = { items: Hit[]; size: number; page: number; total: number }
+export type Snapshot = { line: number; identity: string; values: Record<string, string> }
+export type Inspection = { current: Snapshot | null; previous: Snapshot | null }
+export const checks: Record<string, [string, string, string]> = {
+  required: ['必填', '', '空字符串和只有空格的值均不通过'],
+  unique: ['唯一', '', '每个值只出现一次，包括空值'],
+  unique_with: ['组合唯一', '机构号|报送日', '检查字段与参数字段共同组成唯一键'],
+  money: ['金额格式', '', '最多 16 位整数、2 位小数'],
+  nonnegative: ['非负金额', '', '金额格式且大于或等于零'],
+  decimal: ['数值精度', '18|2', '总位数与小数位，最多 38 位，不做舍入'],
+  date: ['标准日期', '', '日期须为 YYYY-MM-DD'],
+  date8: ['八位日期', '', '日期须为 YYYYMMDD'],
+  enum: ['码值范围', 'CNY|USD', '允许的码值之间用竖线分隔'],
+  is: ['固定值', 'CNY', '字段与固定值须完全匹配'],
+  equal: ['字段相等', '字段名', '与参数列的文本值比较'],
+  not_after: ['日期先后', '到期日', '检查日期不得晚于参数列，均须为 YYYY-MM-DD'],
+  required_if: ['条件必填', '状态=逾期', '条件成立时检查字段必填'],
+  length: ['最大长度', '32', '按字符计数'],
+  range: ['数值范围', '0|100', '包含上下限'],
+  sum: ['金额合计', '本金|利息', '核对合计金额与各分项之和'],
+}
+export const canSkip = (check: string) =>
+  !['required', 'unique', 'unique_with', 'required_if'].includes(check)
+export const working = (r: Run) => ['running', 'queued', 'stopping'].includes(r.state)
+export const qa = <T>(project: string, op: string, data: object = {}) =>
+  api<T>('quality', { ...data, op, project })
+export async function downloadQa(project: string, op: 'rules' | 'download' | 'template', id?: string) {
+  const res = await fetch('/api/quality', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ project, op, id, confirmed: true }),
+  })
+  if (!res.ok) {
+    if (res.status === 401) requireLogin()
+    throw Error((await res.json()).error || '下载失败')
+  }
+  const name = res.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1]
+  saveBlob(await res.blob(), name || (op === 'download' ? 'quality.zip' : 'quality-rules.xlsx'))
+}

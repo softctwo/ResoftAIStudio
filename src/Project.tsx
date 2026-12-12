@@ -1,3 +1,4 @@
+import type { QualityProps } from './quality'
 import type { TraceProps } from './trace'
 import { lazy, useState, useEffect, type ReactNode } from 'react'
 import {
@@ -324,9 +325,11 @@ type Env = {
   remote: { alias: string; versions: string[] }[]
   error: string
 }
+const QualityDesk = lazy(() => import('./QualityDesk'))
 const TraceDesk = lazy(() => import('./TraceDesk'))
 export function ModuleDesk({
   traceProps,
+  qualityProps,
   state,
   goto,
   open,
@@ -334,9 +337,14 @@ export function ModuleDesk({
   flow,
   page,
   more,
-}: { traceProps?: TraceProps; page: string; more: (t: Task, action: string) => void } & Actions) {
+}: {
+  qualityProps?: QualityProps
+  traceProps?: TraceProps
+  page: string
+  more: (t: Task, action: string) => void
+} & Actions) {
   const ks = groups[page]
-  const [tracking, track] = useState(!!traceProps)
+  const [tracking, track] = useState(!!traceProps || !!qualityProps)
   const [kind, setKind] = useState(ks[0])
   const [env, setEnv] = useState<Env>()
   const [error, fail] = useState('')
@@ -374,6 +382,17 @@ export function ModuleDesk({
       </div>
       <section className="card rp-module">
         <div className="rp-tabs">
+          {qualityProps && (
+            <button
+              className={tracking ? 'active' : ''}
+              onClick={() => {
+                track(true)
+                setKind(ks[0])
+              }}
+            >
+              单表批量测试
+            </button>
+          )}
           {traceProps && (
             <button
               className={tracking ? 'active' : ''}
@@ -398,7 +417,9 @@ export function ModuleDesk({
             </button>
           ))}
         </div>
-        {tracking && traceProps ? (
+        {tracking && qualityProps ? (
+          <QualityDesk {...qualityProps} />
+        ) : tracking && traceProps ? (
           <TraceDesk {...traceProps} />
         ) : (
           <>

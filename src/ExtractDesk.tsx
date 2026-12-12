@@ -663,6 +663,7 @@ export function ExtractDesk(props: DeskProps) {
           }}
           rerun={retry}
           compare={compare}
+          test={props.test}
           edit={edit}
           refresh={refresh}
           message={message}

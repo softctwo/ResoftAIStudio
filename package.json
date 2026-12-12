@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -23,7 +23,9 @@
     "test:trace": "npm run build && node scripts/smoke-trace.cjs",
     "test:intake": "npm run build && node scripts/smoke-intake.cjs",
     "test:customer": "npm run build && node scripts/smoke-customer.cjs",
-    "test:dictionary-volume": "python3 scripts/bench-dictionary.py"
+    "test:dictionary-volume": "python3 scripts/bench-dictionary.py",
+    "test:quality": "npm run build && node scripts/smoke-quality.cjs",
+    "test:quality-volume": "python3 scripts/bench-quality.py"
   },
   "dependencies": {
     "lucide-react": "^0.562.0",

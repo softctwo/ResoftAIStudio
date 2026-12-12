@@ -1,0 +1,296 @@
+import { useEffect, useState } from 'react'
+import { Check, ChevronRight, FlaskConical, LockKeyhole, Play, ShieldCheck } from 'lucide-react'
+import { MaterialSide } from './BatchWizard'
+import { RuleList, RulesEditor } from './QualityRules'
+import { Overlay, Spinner } from './common'
+import { useAccess } from './Access'
+import { batchApi, blankSource, sourceFor, type Sample, type Material } from './batch'
+import { qa, type Plan, type Checked, type Detail, type QualityKind, type Example } from './quality'
+
+export type Start = { parent?: Detail; copy?: Detail; example?: boolean; source?: Material }
+
+export function QualityWizard({
+  project,
+  actor,
+  kind,
+  start,
+  close,
+  done,
+}: {
+  project: string
+  actor: string
+  kind: QualityKind
+  start: Start
+  close: () => void
+  done: (id: string) => void
+}) {
+  const access = useAccess()
+  const { parent, copy } = start
+  const [docs, list] = useState<Material[]>(start.source ? [start.source] : [])
+  const [selection, pick] = useState(() => (start.source ? sourceFor(start.source) : blankSource()))
+  const [sample, preview] = useState<Sample>()
+  const [plan, setPlan] = useState<Plan>(
+    () =>
+      parent?.config.plan ||
+      (copy
+        ? { ...copy.config.plan, name: copy.name.slice(0, 83) + ' · 副本' }
+        : { name: '', kind, scope: '', rules: [], keys: [] }),
+  )
+  const [person, name] = useState(actor)
+  const [step, goto] = useState(0)
+  const [busy, wait] = useState(false)
+  const [uploading, transfer] = useState(false)
+  const [error, fail] = useState('')
+  const [checked, review] = useState<Checked>()
+  const [consent, agree] = useState(false)
+  const lock = busy || uploading
+  const stages = ['待测材料', parent ? '锁定口径' : '检查规则', '执行确认']
+  const scope = kind === 'compliance' ? '合规校验' : '单表测试'
+  const update = (d: Partial<Plan>) => {
+    setPlan((p) => ({ ...p, ...d }))
+    review(undefined)
+    fail('')
+  }
+  const add = (m: Material) => list((v) => [m, ...v.filter((x) => x.id !== m.id)])
+  useEffect(() => {
+    let alive = true
+    batchApi<{ items: Material[] }>(project, 'materials')
+      .then((r) => {
+        if (alive) list((prev) => [...prev, ...r.items.filter((m) => !prev.some((x) => x.id === m.id))])
+      })
+      .catch((e) => {
+        if (alive) fail(e.message)
+      })
+    return () => {
+      alive = false
+    }
+  }, [project])
+  async function demo(stage: number) {
+    wait(true)
+    fail('')
+    try {
+      const r = await qa<Example>(project, 'demo', { stage })
+      add(r.doc)
+      pick(r.preview.source)
+      preview(r.preview)
+      if (!parent && !copy) update({ ...r.plan, kind })
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  useEffect(() => {
+    if (start.example) void demo(1)
+  }, [])
+  async function advance() {
+    if (lock || !sample) return
+    fail('')
+    if (step === 0) {
+      if (!plan.name.trim()) {
+        const title = docs.find((m) => m.id === selection.id)?.name.replace(/\.[^.]+$/, '') || ''
+        update({ name: (title + ' · ' + scope).slice(0, 90) })
+      }
+      goto(1)
+      return
+    }
+    wait(true)
+    try {
+      const args = { source: sample.source, plan, parent: parent?.id }
+      if (step === 1) {
+        const d = await qa<Checked>(project, 'check', args)
+        review(d)
+        agree(false)
+        goto(2)
+      } else if (checked) {
+        const r = await qa<{ id: string }>(project, 'submit', {
+          ...args,
+          actor: person,
+          confirmed: consent,
+          digest: checked.digest,
+        })
+        done(r.id)
+      }
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  const previous = () => {
+    if (step > 0) {
+      goto(step - 1)
+      fail('')
+      agree(false)
+    } else close()
+  }
+  return (
+    <Overlay
+      title={
+        <>
+          <FlaskConical size={19} />
+          {parent ? '发起复测' : copy ? '复用测试计划' : '新建' + scope}
+        </>
+      }
+      onClose={() => {
+        if (!lock) close()
+      }}
+      size="qa-wizard"
+      footer={
+        <>
+          <button className="secondary" disabled={lock} onClick={previous}>
+            {step ? '上一步' : '取消'}
+          </button>
+          <button
+            className="primary"
+            disabled={
+              lock ||
+              !sample ||
+              (step === 1 && !plan.rules.length) ||
+              (step === 2 && (!consent || !person.trim()))
+            }
+            onClick={advance}
+          >
+            {lock ? <Spinner /> : step === 2 ? <Play size={15} /> : null}
+            {step === 0 ? stages[1] : step === 1 ? '预检计划' : parent ? '开始复测' : '开始测试'}
+            {step !== 2 && <ChevronRight size={15} />}
+          </button>
+        </>
+      }
+    >
+      <div className="qa qa-stack">
+        <div className="qa-steps">
+          {stages.map((v, n) => (
+            <div key={v} className={step >= n ? 'qa-on' : ''}>
+              <i>{n < step ? <Check size={14} /> : n + 1}</i>
+              {v}
+            </div>
+          ))}
+        </div>
+        {error && (
+          <div role="alert" className="form-error">
+            {error}
+          </div>
+        )}
+        {step === 0 && (
+          <>
+            <div className="qa-fields">
+              <label>
+                计划名称
+                <input
+                  value={plan.name}
+                  placeholder="默认使用文件名，可按报送日或业务主题命名"
+                  maxLength={90}
+                  disabled={!!parent}
+                  onChange={(e) => update({ name: e.target.value })}
+                />
+              </label>
+              <label>
+                经办人
+                <input
+                  value={person}
+                  maxLength={40}
+                  disabled={access.team}
+                  onChange={(e) => name(e.target.value)}
+                />
+              </label>
+            </div>
+            {parent && (
+              <div className="qa-note">
+                上轮材料　{parent.file}　·　{parent.rules} 条规则　·　{parent.issues}{' '}
+                项异常。仅允许调整列顺序，请保留完整业务范围。
+              </div>
+            )}
+            <div className="qa-input">
+              <MaterialSide
+                caption="待测明细"
+                project={project}
+                side="left"
+                docs={docs}
+                selected={selection}
+                pick={(v) => {
+                  pick(v)
+                  preview(undefined)
+                  review(undefined)
+                }}
+                sample={sample}
+                ready={preview}
+                uploaded={add}
+                loading={transfer}
+              />
+            </div>
+            <div className="qa-bar">
+              <small>可从项目材料中选择联调输出。整份明细将在项目沙箱内校验。</small>
+              {parent?.demo ? (
+                <div className="qa-line">
+                  {[1, 2, 3].map((stage, i) => (
+                    <button key={stage} className="link" disabled={lock} onClick={() => demo(stage)}>
+                      {['最初样本', '部分修复样本', '完整修复样本'][i]}
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                !parent &&
+                !copy &&
+                !selection.id && (
+                  <button className="link" disabled={lock} onClick={() => demo(1)}>
+                    <FlaskConical size={15} />
+                    装入合成贷款明细与规则
+                  </button>
+                )
+              )}
+            </div>
+          </>
+        )}
+        {step === 1 &&
+          sample &&
+          (parent ? (
+            <>
+              <div className="qa-note">
+                <LockKeyhole size={15} /> 本次沿用初测计划。变更口径请从原记录选择「复用计划」。
+              </div>
+              <strong>
+                {parent.name}　·　{plan.keys.join(' + ') || '无业务键'}
+              </strong>
+              <RuleList rules={plan.rules} />
+            </>
+          ) : (
+            <RulesEditor project={project} sample={sample} plan={plan} update={update} />
+          ))}
+        {step === 2 && checked && (
+          <>
+            <div className="qa-verify">
+              <ShieldCheck size={25} />
+              <div>
+                <b>表头和 {checked.config.plan.rules.length} 条规则预检通过</b>
+                <p>
+                  {checked.config.name}　·　{checked.config.headers.length} 列　·　
+                  {checked.config.demo ? '合成演练' : '项目材料'}
+                </p>
+              </div>
+            </div>
+            <div className="qa-info">
+              <div>
+                测试计划 <b>{checked.config.plan.name}</b>
+              </div>
+              <div>
+                业务键 <b>{plan.keys.join(' + ') || '无，复测需人工核对'}</b>
+              </div>
+              <div>
+                经办人 <b>{person}</b>
+              </div>
+              <div>
+                材料摘要 <code title={checked.config.sha}>{checked.config.sha.slice(0, 20)}</code>
+              </div>
+            </div>
+            <RuleList rules={checked.config.plan.rules} />
+            <label className="qa-consent">
+              <input type="checkbox" checked={consent} onChange={(e) => agree(e.target.checked)} />
+              已核对材料授权、业务范围与规则口径，同意将检出项归入本项目问题台账。
+            </label>
+          </>
+        )}
+      </div>
+    </Overlay>
+  )
+}

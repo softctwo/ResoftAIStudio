@@ -180,6 +180,10 @@ class Handler(BaseHTTPRequestHandler):
                 from . import customer
 
                 return customer.handle(service, body)
+            if path == "/api/quality":
+                from . import quality
+
+                return quality.handle(service, body, self.person)
             if path == "/api/extract":
                 from . import extracts
 

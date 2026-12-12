@@ -133,6 +133,23 @@ def _rule(rule, data):
             raise ValueError(f"{label} 最大长度应为正整数")
         limit = int(arg)
         return lambda i, r: (len(r[field]) <= limit, f"最多 {limit} 个字符，实际 {len(r[field])} 个")
+    if check == "decimal":
+        match = re.fullmatch(r"([1-9][0-9]?)\|([0-9]|[1-9][0-9]?)", arg)
+        if not match:
+            raise ValueError(f"{label} 精度和小数位请用 | 分隔，例如 18|2")
+        precision, scale = map(int, match.groups())
+        if precision > 38 or scale > precision:
+            raise ValueError(f"{label} 总位数应为 1 至 38，小数位不得超过总位数")
+        number = re.compile(r"-?([0-9]+)(?:\.([0-9]+))?")
+        explanation = f"应符合 DECIMAL({precision},{scale})，不接受科学计数或舍入"
+
+        def exact(i, row):
+            parts = number.fullmatch(row[field])
+            return bool(
+                parts and len(parts[1].lstrip("0")) <= precision - scale and len(parts[2] or "") <= scale
+            ), explanation
+
+        return exact
     if check == "range":
         bounds = arg.split("|")
         if len(bounds) != 2 or not all(_NUMBER.fullmatch(x) for x in bounds):
@@ -300,9 +317,7 @@ def ledger(data, dimensions, measure, name, key_fn):
     for i, row in enumerate(data, 1):
         key = key_fn(row, dimensions, name, i)
         if not pattern.fullmatch(row[amount]):
-            raise ValueError(
-                f"{name} 第 {i} 条记录的 {amount} 不是有效{unit}金额，请检查整数位数和分位精度"
-            )
+            raise ValueError(f"{name} 第 {i} 条记录的 {amount} 不是有效{unit}金额，请检查整数位数和分位精度")
         value = Decimal(row[amount]) * factor
         totals[key] += value
         members[key].append((i, row, value))
@@ -532,8 +547,6 @@ class Differences:
         ]
         if self.records:
             items.append(
-                section(
-                    "单边记录", ["主键", "来源", "数据序号", *next(iter(self.a.values()))], self.records
-                )
+                section("单边记录", ["主键", "来源", "数据序号", *next(iter(self.a.values()))], self.records)
             )
         return items

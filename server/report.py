@@ -551,6 +551,56 @@ def _dictionary_block(records, start, end, blocks, sections, stats):
     )
 
 
+def _quality_block(records, start, end, blocks, sections, stats):
+    latest = {}
+    runs = 0
+    for r in sorted(records, key=lambda item: item["revision"], reverse=True):
+        if start <= dt.datetime.fromtimestamp(r["completed"], CST).date() <= end:
+            latest.setdefault(r["family"], r)
+            runs += 1
+    if not latest:
+        return
+    stats.update(qualityPlans=len(latest), qualityRuns=runs)
+    blocks.append(
+        (
+            "p",
+            f"单表测试与复测共执行 {runs} 轮。每个计划仅列本期最后一次完成的结果，异常项按命中的规则和记录计数。",
+        )
+    )
+    rows = []
+    for r in sorted(latest.values(), key=lambda item: item["completed"], reverse=True):
+        coverage = (
+            "规则无样本"
+            if r["unchecked"]
+            else "初测"
+            if not r["priorRows"]
+            else "覆盖完整"
+            if r["covered"]
+            else "覆盖不足"
+        )
+        rows.append(
+            [
+                ("合成演练 · " if r["demo"] and not r["title"].startswith("合成演练 · ") else "")
+                + _text(r["title"])
+                + f" · R{r['revision']} · {r['family'][:8].upper()}",
+                r["rules"],
+                r["records"],
+                r["affected"],
+                r["hits"],
+                r["blockers"],
+                coverage,
+            ]
+        )
+    _table_block(
+        blocks,
+        sections,
+        "单表测试与复测",
+        ["计划与轮次", "规则", "记录", "异常行", "异常项", "阻断项", "覆盖"],
+        rows,
+        [3050, 700, 1180, 1100, 1100, 1100, 1470],
+    )
+
+
 def _batch_block(records, start, end, blocks, sections, stats):
     def day(timestamp):
         return dt.datetime.fromtimestamp(timestamp, CST).date()
@@ -803,8 +853,9 @@ def run(kind, payload, context):
                 ),
             )
         )
-    elif not context.get("batches"):
+    elif not context.get("batches") and not context.get("quality"):
         blocks.append(("p", "暂无可列示的成果文件。"))
+    _quality_block(context.get("quality", []), start, end, blocks, sections, stats)
     _batch_block(context.get("batches", []), start, end, blocks, sections, stats)
     _dictionary_block(context.get("dictionaries", []), start, end, blocks, sections, stats)
     _trace_block(context.get("requirements", []), start, end, blocks, sections, stats)

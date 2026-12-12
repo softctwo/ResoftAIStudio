@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, lazy, Suspense } from 'react'
 import { mappingTests } from './mappingTests'
+import type { Request as QualityRequest } from './quality'
 import { Overview, ModuleDesk } from './Project'
 import { CaseDesk, CaseForm } from './Cases'
 import { PublishForm, Library, type Publish } from './Knowledge'
@@ -107,6 +108,8 @@ function App() {
   const [mappingMounted, mount] = useState(false)
   const [dirty, setDirty] = useState(false)
   const [batchRequest, sendBatch] = useState<{ id?: string; files?: File[]; preset?: BatchPreset }>()
+  const [qualityFocus, sendQuality] = useState<QualityRequest>()
+  const [qualityKey, bumpQuality] = useState(0)
   const [caseRefresh, updatedIssue] = useState(0)
   const [request, sendMapping] = useState<{
     files?: File[]
@@ -169,6 +172,7 @@ function App() {
   }
   function goto(key: string) {
     locate(undefined)
+    sendQuality(undefined)
     if (planning) {
       planRequest.current++
       setPlanning(false)
@@ -324,6 +328,12 @@ function App() {
   }
   function reuse(d: Details, k: Kind) {
     if (!state) return
+    if (d.payload.qualityId && (d.kind === 'test' || d.kind === 'compliance')) {
+      goto(d.kind === 'test' ? '数据测试' : '合规校验')
+      sendQuality({ id: d.id })
+      bumpQuality((v) => v + 1)
+      return
+    }
     if (d.kind === 'etl' && d.payload.extractId) {
       sendMapping({ extractId: d.id })
       goto('ETL 开发')
@@ -634,6 +644,11 @@ function App() {
                     caseRefresh={caseRefresh}
                     edit={edit}
                     refresh={refresh}
+                    test={(source) => {
+                      goto('数据测试')
+                      sendQuality({ source })
+                      bumpQuality((v) => v + 1)
+                    }}
                     compare={(preset) => {
                       sendBatch({ preset })
                       goto('交付批次')
@@ -899,7 +914,25 @@ function App() {
                 </>
               ) : (
                 <ModuleDesk
-                  key={page + (focus?.kind === 'requirement' ? libraryRevision : '')}
+                  key={project + page + (focus?.kind === 'requirement' ? libraryRevision : qualityKey)}
+                  qualityProps={
+                    page === '数据测试' || page === '合规校验'
+                      ? {
+                          project,
+                          actor: name,
+                          kind: page === '数据测试' ? 'test' : 'compliance',
+                          focus: qualityFocus,
+                          revision: caseRefresh,
+                          open,
+                          changed: () => {
+                            refresh().catch((e) => message(e.message))
+                          },
+                          visit: (id) => {
+                            locateTarget({ kind: 'case', id }).catch((e) => message(e.message))
+                          },
+                        }
+                      : undefined
+                  }
                   {...projectProps}
                   page={page}
                   more={more}

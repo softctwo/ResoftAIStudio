@@ -1,12 +1,16 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.8 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
+RegPilot 0.9 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
 
-[监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
+[单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
 
 ![RegPilot 项目总览](docs/overview.png)
 
 ## 本版工作流
+
+在「数据测试 → 单表批量测试」导入待测文件或复用联调结果。选择项目字典、工作簿或共享规则，预检后执行。按业务键定位复发、缺行和跳过的异常，核实修复后确认关单。见[单表测试手册](docs/quality.md)。
+
+![单表规则与复测覆盖](docs/quality.png)
 
 在「法规与需求」把原文片段分派给项目组，关联具体取数行、验证成果和问题，逐项提交验收。依据变化后回查生效范围。发文修订可按原文和条号沿用方案，验收结论需重新确认。见[监管要求手册](docs/requirements.md)。
 
@@ -93,6 +97,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 | POST /api/batches/upload、POST /api/batches、POST /api/batches/export | 项目材料、批次执行与查询、复测、复核及分级交付包 |
 | POST /api/plan、POST /api/run | 提议执行计划，提交已检查的智能体和参数 |
 | GET /api/tasks?project=huadong、GET /api/task?project=huadong&id=任务ID | 读取项目任务列表、单项输入和输出证据 |
+| POST /api/quality | 单表规则建议、预检执行、逐笔核验、复测和内部底稿 |
 | POST /api/review、POST /api/confirm | 记录业务复核，或单独提交 SSH 发布确认 |
 | GET /api/preview?project=huadong | 核验并预览活动的本地演示版本 |
 
@@ -118,6 +123,8 @@ npm run server
 
 ```sh
 npm test
+npm run test:quality
+npm run test:quality-volume
 npm run test:trace
 npm run test:intake
 npm run test:customer

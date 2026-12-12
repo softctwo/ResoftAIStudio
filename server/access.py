@@ -69,6 +69,16 @@ CUSTOMER = {
     "adopt": ("mapping", "同步工作簿来源定义"),
     "export": ("internal", "导出客户元数据"),
 }
+QUALITY = {
+    **{name: ("read", "") for name in ("runs", "detail", "rows", "inspect", "choices", "template")},
+    **{name: ("batch", "") for name in ("check", "suggest", "import")},
+    "demo": ("batch", "装入单表测试练习"),
+    "submit": ("batch", "提交单表测试"),
+    "stop": ("batch", "停止单表测试"),
+    "close": ("accept", "确认单表复测"),
+    "rules": ("internal", "导出单表测试规则"),
+    "download": ("internal", "导出单表测试底稿"),
+}
 EXTRACTS = {
     "review": ("read", ""),
     "plan": ("read", ""),
@@ -133,6 +143,8 @@ def action(path, body):
         return REQUIREMENTS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/customer":
         return CUSTOMER.get(checked(body.get("op"), 20), ("", ""))
+    if path == "/api/quality":
+        return QUALITY.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/extract":
         return EXTRACTS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/collaboration":
@@ -176,6 +188,7 @@ def guard(service, person, path, body):
             "/api/requirements",
             "/api/customer",
             "/api/extract",
+            "/api/quality",
         ):
             body["actor"] = person.name
         if path == "/api/run":

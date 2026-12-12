@@ -242,7 +242,33 @@ class Proof:
                         notes.append("已有更新的联调结果")
                     if row["demo"] and project != "huadong":
                         notes.append("合成演练不能作为本项目验收依据")
-                label = NAMES[row["kind"]]
+                qa = db.execute(
+                    "SELECT family,revision,config,summary FROM quality_runs WHERE project=? AND id=? AND state='ready'",
+                    (project, key),
+                ).fetchone()
+                exercise = False
+                if qa:
+                    config = json.loads(qa["config"])
+                    exercise = config["demo"]
+                    result = json.loads(qa["summary"])
+                    if exercise and project != "huadong":
+                        notes.append("合成演练不能作为本项目验收依据")
+                    if result["unchecked"]:
+                        notes.append("存在未实际执行的规则")
+                    if result["coverage"]["priorRows"] and not result["coverage"]["covered"]:
+                        notes.append("单表复测覆盖不完整")
+                    if db.execute(
+                        "SELECT 1 FROM quality_runs WHERE project=? AND family=? AND state='ready' AND revision>? LIMIT 1",
+                        (project, qa["family"], qa["revision"]),
+                    ).fetchone():
+                        notes.append("已有更新的单表测试结果")
+                    if db.execute(
+                        """SELECT 1 FROM quality_hits h JOIN cases c ON c.id=h.ticket
+                      WHERE h.run=? AND c.project=? AND json_extract(c.content,'$.status')!='已关闭' LIMIT 1""",
+                        (key, project),
+                    ).fetchone():
+                        notes.append("关联的测试问题尚未关闭")
+                label = NAMES[row["kind"]] + (f" · 单表第 {qa['revision']} 轮" if qa else "")
                 if row["kind"] == "etl":
                     label = f"源表联调 · V{row['book']} / {row['scene']}" if row["run"] else "ETL 造数"
                 return dict(
@@ -255,7 +281,9 @@ class Proof:
                     issues=notes,
                     scene=row["scene"],
                     book=row["book"],
-                    sample=bool(row["demo"] or row["kind"] == "etl" and not row["run"] or row["synthetic"]),
+                    sample=bool(
+                        exercise or row["demo"] or row["kind"] == "etl" and not row["run"] or row["synthetic"]
+                    ),
                 )
         elif kind == "batch":
             row = db.execute(

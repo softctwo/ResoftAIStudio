@@ -135,6 +135,7 @@ export type DeskProps = {
   locate: (p: Problem) => void
   design: (scene: string) => void
   setFilter: (s: Scene, text: string) => void
+  test: (source: Material) => void
   compare: (preset: BatchPreset) => void
   edit: (t: Ticket) => void
   refresh: () => Promise<void>
