@@ -106,6 +106,7 @@ class Workbench:
             batches,
             knowledge,
             library_exchange,
+            interviews,
             catalog,
             operations,
             team,
@@ -154,6 +155,7 @@ class Workbench:
             extracts.init(db)
             quality.init(db)
             db.executescript(customer.SCHEMA)
+            db.executescript(interviews.SCHEMA)
             db.executescript(issues.SCHEMA)
             db.executescript(diagnosis.SCHEMA)
             db.executescript(intake.SCHEMA)

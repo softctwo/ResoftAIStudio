@@ -117,6 +117,7 @@ function App() {
     files?: File[]
     version?: number
     extractId?: string
+    interviewId?: string
     location?: { sheet: string; row?: number }
   }>()
   const [page, setPage] = useState('工作台')
@@ -513,6 +514,10 @@ function App() {
       locate(item)
       bump((n) => n + 1)
       return
+    }
+    if (item.kind === 'interview') {
+      sendMapping({ interviewId: item.id })
+      return goto('ETL 开发')
     }
     if (item.kind === 'requirement') {
       goto('法规与需求')

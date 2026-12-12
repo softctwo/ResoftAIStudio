@@ -22,6 +22,27 @@ def _find(db, project, q, person, inbox):
 
     # Only explicit responsibility, a rejection or a pending review should add inbox work.
     if inbox or q:
+        for r in db.execute(
+            """SELECT * FROM interviews WHERE project=? AND (NOT ? OR ended=0)
+              AND (?='' OR instr(lower(id||' '||title||' '||owner||' '||scenes),?)>0)
+              ORDER BY (ended=0 AND due!='' AND due<?) DESC, created DESC LIMIT ?""",
+            (project, inbox, q, q, today, limit),
+        ):
+            late = bool(not r["ended"] and r["due"] and r["due"] < today)
+            append(
+                "interview",
+                r["id"],
+                r["title"],
+                "工作簿 V"
+                + str(r["base"])
+                + " · "
+                + r["owner"]
+                + " · "
+                + ("已结束" if r["ended"] else r["due"] or "待结"),
+                "已逾期" if late else "查看访谈",
+                r["created"],
+                0 if late else 2,
+            )
         for row in db.execute(
             """WITH scoped AS (
          SELECT i.id,i.updated,i.state,i.asset,a.version,json_extract(i.data,'$.title') title,

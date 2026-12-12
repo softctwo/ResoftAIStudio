@@ -39,6 +39,15 @@ BATCHES = {
     "close": ("issue", "确认复测结论"),
     "review": ("accept", "签收批次"),
 }
+INTERVIEWS = {
+    **{name: ("read", "") for name in ("index", "history", "change")},
+    "create": ("mapping", "创建访谈批次"),
+    "toggle": ("mapping", "调整访谈进度"),
+    "preview": ("mapping", ""),
+    "impact": ("mapping", ""),
+    "apply": ("mapping", "归档访谈及字典补录"),
+    "download": ("internal", "导出项目访谈表"),
+}
 LIBRARY = {
     "history": ("read", ""),
     "preview": ("publish", ""),
@@ -197,6 +206,8 @@ def action(path, body):
         return CUSTOMER.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/releases":
         return RELEASES.get(checked(body.get("op"), 20), ("", ""))
+    if path == "/api/interviews":
+        return INTERVIEWS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/library":
         return LIBRARY.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/cross":
@@ -243,6 +254,7 @@ def guard(service, person, path, body):
             "/api/batches/export",
             "/api/knowledge",
             "/api/library",
+            "/api/interviews",
             "/api/collaboration",
             "/api/requirements",
             "/api/diagnosis",

@@ -7,6 +7,7 @@ import {
   ChevronRight,
   CheckCircle2,
   CodeXml,
+  ClipboardList,
   Database,
   FileSpreadsheet,
   FileUp,
@@ -31,6 +32,7 @@ import { SheetGrid } from './SheetGrid'
 import { toCSV } from './DataGrid'
 import type { DeskProps } from './extract'
 import './mapping.css'
+const InterviewDesk = lazy(() => import('./InterviewDesk'))
 const ExtractDesk = lazy(() => import('./ExtractDesk').then((m) => ({ default: m.ExtractDesk })))
 
 type Sheet = { name: string; rows: string[][]; headerRow?: number; merges?: string[]; hidden?: boolean }
@@ -103,6 +105,7 @@ export function Mapping({
     files?: File[]
     version?: number
     extractId?: string
+    interviewId?: string
     location?: { sheet: string; row?: number }
   }
   consumed: () => void
@@ -112,6 +115,7 @@ export function Mapping({
   const [book, setBook] = useState<Book>(defaultBook)
   const [versions, setVersions] = useState<Version[]>([])
   const [dirty, setDirty] = useState(false)
+  const [interviewLink, linkInterview] = useState<string>()
   const [runLink, linkRun] = useState<string>()
   const [tab, setTab] = useState('字段设计')
   const [sheet, setSheet] = useState(0)
@@ -244,7 +248,10 @@ export function Mapping({
     consumed()
     if (request.files) incoming(request.files)
     else if (request.version) restore(request.version, request.location)
-    else if (request.extractId) {
+    else if (request.interviewId) {
+      linkInterview(request.interviewId)
+      setTab('访谈协同')
+    } else if (request.extractId) {
       linkRun(request.extractId)
       setTab('源表联调')
     }
@@ -775,8 +782,8 @@ export function Mapping({
       )}
       <div className="mp-box">
         <div className="mp-tabs">
-          {['字段设计', '工作簿', 'SQL 预览', '源表联调', '版本记录'].map((x, i) => {
-            const I = [Layers, Table2, CodeXml, Database, History][i]
+          {['字段设计', '工作簿', 'SQL 预览', '访谈协同', '源表联调', '版本记录'].map((x, i) => {
+            const I = [Layers, Table2, CodeXml, ClipboardList, Database, History][i]
             return (
               <button
                 disabled={!standard && (i === 0 || i === 2)}
@@ -806,7 +813,9 @@ export function Mapping({
             <RotateCcw size={16} />
           </button>
         </div>
-        {tab !== '源表联调' && scene && integrity && <div className="mp-hint">{integrity}</div>}
+        {!['访谈协同', '源表联调'].includes(tab) && scene && integrity && (
+          <div className="mp-hint">{integrity}</div>
+        )}
         {['字段设计', 'SQL 预览'].includes(tab) && (scene || items(tables).length > 0) && (
           <div className="mp-toolbar">
             <Database size={16} />
@@ -1072,6 +1081,35 @@ export function Mapping({
             <pre>{check?.sql || '暂无可执行 SQL，请完善字段配置。'}</pre>
           </div>
         )}
+        {tab === '访谈协同' && (
+          <Suspense fallback={<Spinner />}>
+            <InterviewDesk
+              start={interviewLink}
+              consumed={() => linkInterview(undefined)}
+              actor={actor}
+              project={project}
+              dirty={dirty}
+              version={versions[0]?.version || 0}
+              archive={() => setDialog('保存版本')}
+              link={() => setTab('源表联调')}
+              message={message}
+              locate={(name, row) => {
+                const i = book.sheets.findIndex((s) => s.name === name)
+                if (i !== -1) work(i, row)
+              }}
+              reload={() =>
+                void guard('同步归档版本', async () => {
+                  const r = await call<Load>('load')
+                  if (r.book) {
+                    setVersions(r.versions)
+                    reset(r.book, false)
+                    setTab('访谈协同')
+                  }
+                })
+              }
+            />
+          </Suspense>
+        )}
         {tab === '版本记录' && (
           <div className="mp-scroll">
             {!versions.length ? (
@@ -1136,7 +1174,7 @@ export function Mapping({
             />
           </Suspense>
         )}
-        {!['版本记录', '源表联调'].includes(tab) && (
+        {!['版本记录', '源表联调', '访谈协同'].includes(tab) && (
           <div className="mp-sheets">
             {book.sheets.map((s, i) => (
               <button key={i} className={tab === '工作簿' && i === sheet ? 'on' : ''} onClick={() => work(i)}>

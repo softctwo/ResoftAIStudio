@@ -1,0 +1,730 @@
+import { useEffect, useState, useRef } from 'react'
+import {
+  RefreshCw,
+  ClipboardList,
+  FileDown,
+  Upload,
+  BookMarked,
+  ArrowUpRight,
+  History,
+  DatabaseZap,
+} from 'lucide-react'
+import { useAccess } from './Access'
+import { formatTime, today } from './domain'
+import { Overlay, Spinner } from './common'
+import { encodeFile } from './Mapping'
+import { InterviewReview, Pages } from './InterviewReview'
+import {
+  askInterview,
+  downloadForm,
+  inText,
+  resel,
+  type Event,
+  type Index,
+  type Preview,
+  type Review,
+  type Round,
+  type Snapshot,
+} from './interview'
+import './quality.css'
+import './interview.css'
+
+type Props = {
+  project: string
+  version: number
+  dirty: boolean
+  actor: string
+  message: (v: string) => void
+  archive: () => void
+  reload: () => void
+  locate: (sheet: string, row: number) => void
+  link: () => void
+  start?: string
+  consumed: () => void
+}
+const tabs = ['取数场景', '访谈批次', '采纳台账']
+const hints = ['搜索表名、主题域、场景或负责人', '搜索主题、编号、责任人或场景', '搜索采纳依据、操作人、版本']
+export default function InterviewDesk({
+  project,
+  actor,
+  version,
+  dirty,
+  message,
+  archive,
+  reload,
+  locate,
+  link,
+  start,
+  consumed,
+}: Props) {
+  const access = useAccess()
+  const [tab, setTab] = useState(start ? 1 : 0)
+  const [info, set] = useState<Index>()
+  const [search, find] = useState(start || '')
+  const [page, turn] = useState(0)
+  const [only, limit] = useState(false)
+  const [chosen, choose] = useState(new Set<string>())
+  const [asset, select] = useState('')
+  const [busy, wait] = useState(false)
+  const [error, fail] = useState('')
+  const [review, open] = useState<Review>()
+  const [create, plan] = useState(false)
+  const [title, subject] = useState('')
+  const [owner, assign] = useState('')
+  const [due, date] = useState('')
+  const [confirmed, agree] = useState(false)
+  const [history, view] = useState<{ round: Round; events: Event[] }>()
+  const [note, why] = useState('')
+  const [fileFor, pick] = useState<Round>()
+  const input = useRef<HTMLInputElement>(null)
+  const service = <T,>(op: string, data: object = {}) => askInterview<T>(project, op, { actor, ...data })
+  const can = access.can('mapping')
+  const mismatch = info && info.version !== version
+  const disabled = !can || busy || dirty || !!mismatch
+  const scope = { version, scenes: [...chosen] }
+  function go(v: number) {
+    setTab(v)
+    turn(0)
+    find('')
+    limit(false)
+    fail('')
+  }
+  async function run(fn: () => Promise<void>) {
+    if (busy) return
+    wait(true)
+    fail('')
+    try {
+      await fn()
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  async function load() {
+    const data = await service<Index>('index')
+    set(data)
+    select((v) => (data.assets.some((a) => a.id === v) ? v : data.assets[0]?.id || ''))
+    choose(new Set())
+    turn(0)
+  }
+  useEffect(() => {
+    if (start) {
+      go(1)
+      find(start)
+      consumed()
+    }
+  }, [start])
+  useEffect(() => {
+    let current = true
+    wait(true)
+    fail('')
+    service<Index>('index')
+      .then((data) => {
+        if (current) {
+          set(data)
+          select(data.assets[0]?.id || '')
+          choose(new Set())
+          turn(0)
+        }
+      })
+      .catch((e: Error) => {
+        if (current) fail(e.message)
+      })
+      .finally(() => {
+        if (current) wait(false)
+      })
+    return () => {
+      current = false
+    }
+  }, [project, version])
+  async function check(params: object) {
+    const preview = await service<Preview>('preview', params)
+    open({ params, preview })
+  }
+  function answer(file: File) {
+    if (!fileFor) return
+    void run(async () => {
+      if (!/\.xlsx$/i.test(file.name)) throw Error('请选择该批次的 .xlsx 答复')
+      await check({ method: 'answer', id: fileFor.id, encoded: (await encodeFile(file)).encoded })
+    })
+  }
+  const errorLine = error && (
+    <div className="qa-warn" role="alert">
+      {error}
+    </div>
+  )
+  const scenes = info?.scenes || [],
+    rounds = info?.rounds || [],
+    entries = info?.changes || []
+  const selected = scenes.filter((s) => chosen.has(s.id))
+  const filtered = scenes.filter(
+    (s) =>
+      (!only || s.gaps || !s.target || !s.links) &&
+      inText(search, s.id, s.table, s.target, s.label, s.theme, s.name, s.owner),
+  )
+  const all = !!filtered.length && filtered.every((s) => chosen.has(s.id))
+  const list = rounds.filter(
+    (r) => (!only || !r.ended) && inText(search, r.id, r.title, r.owner, r.actor, r.due, ...r.scenes),
+  )
+  const accepted = entries.filter((r) =>
+    inText(search, r.title, r.note, r.actor, 'V' + r.version, r.form || ''),
+  )
+  const count = [filtered.length, list.length, accepted.length][tab]
+  const begin = page * 25,
+    end = begin + 25
+  const total = scenes.reduce((n, s) => n + s.links, 0)
+  const gaps = scenes.reduce((n, s) => n + s.gaps, 0)
+  const active = rounds.filter((r) => !r.ended)
+  const overdue = active.filter((r) => r.due && r.due < today())
+  const planned = selected.reduce((n, s) => n + s.links, 0)
+  const waiting = () => (busy ? <Spinner /> : null)
+  return (
+    <div className="qa qa-panel qa-stack iv-desk">
+      <input
+        type="file"
+        ref={input}
+        hidden
+        accept=".xlsx"
+        aria-label="上传访谈答复"
+        onChange={(e) => {
+          const f = e.target.files?.[0]
+          e.target.value = ''
+          if (f) answer(f)
+        }}
+      />
+      <div className="qa-bar">
+        <div>
+          <h2>访谈协同 {version > 0 && <span className="qa-tag">工作簿 V{version}</span>}</h2>
+          <p>按场景收集业务答复，或从已登记的客户字典补录来源。</p>
+        </div>
+        <div className="qa-line">
+          <button className="secondary" onClick={() => void run(load)} disabled={busy}>
+            <RefreshCw size={14} />
+            刷新
+          </button>
+          <button className="secondary" onClick={link}>
+            源表联调
+            <ArrowUpRight size={15} />
+          </button>
+        </div>
+      </div>
+      {(dirty || !version) && (
+        <div className="qa-bar qa-note">
+          请先保存当前工作簿，访谈批次和采纳记录会绑定到归档版本。
+          <button className="secondary" disabled={!can} onClick={archive}>
+            保存工作簿版本
+          </button>
+        </div>
+      )}
+      {!dirty && mismatch && (
+        <div className="qa-bar qa-warn">
+          项目已有 V{info.version}，请同步后继续。
+          <button className="secondary" onClick={reload}>
+            同步最新版本
+          </button>
+        </div>
+      )}
+      {!create && !history && errorLine}
+      {busy && !create && !history && (
+        <div className="qa-line">
+          <Spinner />
+          正在处理访谈资料…
+        </div>
+      )}
+      {info && !!version && (
+        <>
+          <div className="qa-tabs">
+            <div>
+              {tabs.map((x, i) => (
+                <button key={x} className={tab === i ? 'selected' : ''} onClick={() => go(i)}>
+                  {x}
+                  <small>{[scenes.length, rounds.length, entries.length][i]}</small>
+                </button>
+              ))}
+            </div>
+            <small>
+              {gaps} / {total} 行有缺项　{active.length} 批待结　
+              {overdue.length > 0 && <span className="qa-tag bad">{overdue.length} 批逾期</span>}
+            </small>
+          </div>
+          {tab === 0 && scenes.length > 0 && (
+            <div className="qa-bar iv-action">
+              <div>
+                <b>
+                  已选 {chosen.size} 个场景 · {planned} 条取数
+                </b>
+                {!!chosen.size && (
+                  <button className="link" onClick={() => choose(new Set())}>
+                    取消选择
+                  </button>
+                )}
+                <p>
+                  {info.assets.length
+                    ? '匹配只生成建议，需要逐行审核。'
+                    : '如需匹配来源，请先在项目资产中登记客户元数据。'}
+                </p>
+              </div>
+              <div className="qa-line">
+                {!!info.assets.length && (
+                  <>
+                    <select aria-label="匹配客户字典" value={asset} onChange={(e) => select(e.target.value)}>
+                      {info.assets.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {a.system} · V{a.version}
+                        </option>
+                      ))}
+                    </select>
+                    <button
+                      className="secondary"
+                      disabled={disabled || !asset || !chosen.size}
+                      onClick={() => void run(() => check({ ...scope, method: 'match', asset }))}
+                    >
+                      <DatabaseZap size={16} />
+                      字典匹配
+                    </button>
+                  </>
+                )}
+                <button
+                  className="primary"
+                  disabled={disabled || !chosen.size}
+                  onClick={() => {
+                    fail('')
+                    subject(
+                      (selected[0]?.label || selected[0]?.name || '') +
+                        (chosen.size > 1 ? '等 ' + chosen.size + ' 个场景' : '') +
+                        '取数确认',
+                    )
+                    assign(selected[0]?.owner || '')
+                    date('')
+                    agree(false)
+                    plan(true)
+                  }}
+                >
+                  <ClipboardList size={16} />
+                  创建访谈
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="qa-bar">
+            <div className="qa-line iv-filters">
+              <input
+                type="search"
+                value={search}
+                placeholder={hints[tab]}
+                aria-label={hints[tab]}
+                onChange={(e) => {
+                  find(e.target.value)
+                  turn(0)
+                }}
+              />
+              {tab !== 2 && (
+                <label className="qa-consent">
+                  <input
+                    type="checkbox"
+                    checked={only}
+                    onChange={(e) => {
+                      limit(e.target.checked)
+                      turn(0)
+                    }}
+                  />
+                  {tab ? '只看未结束' : '只看有缺项'}
+                </label>
+              )}
+              <small>
+                共 {count} {tab === 1 ? '批' : '条'}
+              </small>
+            </div>
+            <Pages page={page} count={count} turn={turn} />
+          </div>
+          {!count ? (
+            <div className="qa-blank">
+              <BookMarked size={27} />
+              {search || only
+                ? '暂无符合条件的记录'
+                : [
+                    '请在工作簿中维护取数场景，保存版本后再创建访谈。',
+                    '选择取数场景并创建访谈后，可在这里下载 Excel 并接收答复。',
+                    '确认回填或字典匹配后，可在这里复查每个单元格的变更。',
+                  ][tab]}
+              {tab > 0 && (
+                <button className="link" onClick={() => go(0)}>
+                  选择取数场景
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="qa-scroll iv-list" key={tab + search + page + String(only)}>
+              {tab === 0 ? (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>
+                        <input
+                          type="checkbox"
+                          aria-label="选择全部筛选场景"
+                          checked={all}
+                          disabled={!can}
+                          onChange={(e) =>
+                            choose(
+                              resel(
+                                chosen,
+                                filtered.map((s) => s.id),
+                                e.target.checked,
+                              ),
+                            )
+                          }
+                        />
+                      </th>
+                      <th>取数场景</th>
+                      <th>目标表</th>
+                      <th>取数行</th>
+                      <th>待核实项</th>
+                      <th>负责人</th>
+                      <th>缺项行占比</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filtered.slice(begin, end).map((s) => (
+                      <tr key={s.id} className={chosen.has(s.id) ? 'qa-target' : ''}>
+                        <td>
+                          <input
+                            type="checkbox"
+                            checked={chosen.has(s.id)}
+                            aria-label={'选择场景 ' + s.id}
+                            disabled={!can}
+                            onChange={(e) => choose(resel(chosen, [s.id], e.target.checked))}
+                          />
+                        </td>
+                        <td>
+                          <b>{s.name || s.id}</b>
+                          <small>
+                            {s.id} · {s.theme || s.table}
+                          </small>
+                        </td>
+                        <td>
+                          {s.label || s.table}
+                          <small>{s.target || '待确认物理表'}</small>
+                        </td>
+                        <td>
+                          {s.links} 行<small>{s.fields} 个目标字段</small>
+                        </td>
+                        <td>
+                          {s.missing + s.types + s.rules > 0 ? (
+                            <div className="iv-tags">
+                              {s.missing > 0 && <span className="qa-tag watch">来源 {s.missing}</span>}
+                              {s.types > 0 && <span className="qa-tag hold">类型 {s.types}</span>}
+                              {s.rules > 0 && <span className="qa-tag">加工 {s.rules}</span>}
+                            </div>
+                          ) : s.gaps ? (
+                            '需核对定义'
+                          ) : !s.links ? (
+                            '缺取数行'
+                          ) : !s.target ? (
+                            '缺目标表'
+                          ) : (
+                            '未发现缺项'
+                          )}
+                        </td>
+                        <td>{s.owner || '未指定'}</td>
+                        <td>
+                          <div className="iv-meter">
+                            <i>
+                              <span style={{ width: (s.gaps / Math.max(1, s.links)) * 100 + '%' }} />
+                            </i>
+                            {s.gaps} / {s.links}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : tab === 1 ? (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>访谈主题</th>
+                      <th>范围</th>
+                      <th>责任人 · 计划日期</th>
+                      <th>进度</th>
+                      <th>已采纳</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {list.slice(begin, end).map((r) => (
+                      <tr key={r.id}>
+                        <td>
+                          <b>{r.title}</b>
+                          <small>
+                            V{r.base} · {r.id.slice(0, 8)}
+                          </small>
+                        </td>
+                        <td>
+                          {r.scenes.length} 个场景<small>{r.amount} 行</small>
+                        </td>
+                        <td>
+                          {r.owner}
+                          <small>{r.due || '未设日期'}</small>
+                        </td>
+                        <td>
+                          {r.ended ? (
+                            <span className="qa-tag ok">已结束</span>
+                          ) : r.due && r.due < today() ? (
+                            <span className="qa-tag bad">已逾期</span>
+                          ) : (
+                            <span className="qa-tag watch">待结</span>
+                          )}
+                        </td>
+                        <td>
+                          {r.replies ? (
+                            <button
+                              className="link"
+                              onClick={() => {
+                                go(2)
+                                find(r.id)
+                              }}
+                            >
+                              {r.replies} 次
+                            </button>
+                          ) : (
+                            '—'
+                          )}
+                        </td>
+                        <td>
+                          <div className="qa-line">
+                            {!r.ended && (
+                              <>
+                                <button
+                                  className="link"
+                                  disabled={!access.can('internal') || busy}
+                                  onClick={() => void run(() => downloadForm(project, r))}
+                                >
+                                  <FileDown size={14} />
+                                  下载表格
+                                </button>
+                                <button
+                                  className="link"
+                                  disabled={disabled}
+                                  onClick={() => {
+                                    pick(r)
+                                    input.current?.click()
+                                  }}
+                                >
+                                  <Upload size={14} />
+                                  导入答复
+                                </button>
+                              </>
+                            )}
+                            <button
+                              className="link"
+                              disabled={busy}
+                              onClick={() =>
+                                void run(async () => {
+                                  why('')
+                                  view({ round: r, events: await service<Event[]>('history', { id: r.id }) })
+                                })
+                              }
+                            >
+                              <History size={14} />
+                              进度
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <table>
+                  <thead>
+                    <tr>
+                      <th>采纳来源</th>
+                      <th>归档版本</th>
+                      <th>改动</th>
+                      <th>采纳人 · 时间</th>
+                      <th>依据</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {accepted.slice(begin, end).map((r) => (
+                      <tr key={r.id}>
+                        <td>
+                          <b>{r.title}</b>
+                        </td>
+                        <td>V{r.version}</td>
+                        <td>
+                          {r.summary.rows} 行 · {r.summary.cells} 格
+                          <small>涉及 {r.summary.scenes} 个场景</small>
+                        </td>
+                        <td>
+                          {r.actor}
+                          <small>{formatTime(r.created)}</small>
+                        </td>
+                        <td>{r.note}</td>
+                        <td>
+                          <button
+                            className="link"
+                            disabled={busy}
+                            onClick={() =>
+                              void run(async () =>
+                                open({ entry: r, accepted: await service<Snapshot>('change', { id: r.id }) }),
+                              )
+                            }
+                          >
+                            查看变更
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          )}
+          <small>
+            {tab === 0
+              ? '缺项按已登记取数行统计，同一行可能有多种缺项。完整性和可执行性请以源表联调预检为准。'
+              : tab === 1
+                ? '同一批次可分多次回填。请通过客户批准的渠道传递文件。'
+                : '保留已采纳的答复和来源版本。未选中的答复不存入项目。'}
+          </small>
+        </>
+      )}
+      {create && (
+        <Overlay
+          title="创建访谈"
+          onClose={() => !busy && plan(false)}
+          footer={
+            <>
+              <button className="secondary" disabled={busy} onClick={() => plan(false)}>
+                取消
+              </button>
+              <button
+                className="primary"
+                disabled={disabled || !title.trim() || !owner.trim() || !confirmed}
+                onClick={() =>
+                  void run(async () => {
+                    const result = await service<{ id: string }>('create', {
+                      ...scope,
+                      title,
+                      owner,
+                      due,
+                      confirmed,
+                    })
+                    plan(false)
+                    go(1)
+                    await load()
+                    message('已创建访谈 ' + result.id.slice(0, 8) + '，可下载回填表。')
+                  })
+                }
+              >
+                {waiting()}创建批次
+              </button>
+            </>
+          }
+        >
+          <div className="qa qa-stack">
+            <div className="qa-note">
+              V{version} · {chosen.size} 个场景 · {planned} 条取数
+              <details>
+                <summary>核对范围</summary>
+                {selected.map((s) => (
+                  <div key={s.id}>
+                    {s.id}　{s.name} · {s.label}
+                  </div>
+                ))}
+              </details>
+            </div>
+            <label>
+              访谈主题
+              <input maxLength={90} value={title} onChange={(e) => subject(e.target.value)} />
+            </label>
+            <label>
+              访谈责任人
+              <input
+                placeholder="人员或业务组"
+                maxLength={40}
+                value={owner}
+                onChange={(e) => assign(e.target.value)}
+              />
+            </label>
+            <label>
+              计划日期（可选）
+              <input type="date" value={due} onChange={(e) => date(e.target.value)} />
+            </label>
+            <label className="qa-consent">
+              <input type="checkbox" checked={confirmed} onChange={(e) => agree(e.target.checked)} />
+              已核实授权范围，允许在项目内提供所选场景及其目标表、字段和取数定义。
+            </label>
+            {errorLine}
+          </div>
+        </Overlay>
+      )}
+      {history && (
+        <Overlay
+          title={history.round.title}
+          onClose={() => !busy && view(undefined)}
+          footer={
+            can ? (
+              <button
+                className="primary"
+                disabled={busy || !note.trim()}
+                onClick={() =>
+                  void run(async () => {
+                    await service('toggle', { id: history.round.id, ended: !history.round.ended, note })
+                    view(undefined)
+                    await load()
+                    message('访谈进度已更新')
+                  })
+                }
+              >
+                {waiting()}
+                {history.round.ended ? '重新开放' : '结束访谈'}
+              </button>
+            ) : null
+          }
+        >
+          <div className="qa qa-stack">
+            <div className="qa-note">
+              V{history.round.base} · {history.round.owner}　{history.round.scenes.join('、')}
+            </div>
+            {history.events.map((e, n) => (
+              <div key={n}>
+                <b>
+                  {e.actor} · {e.ended ? '结束' : '开放'}　
+                </b>
+                <small>{formatTime(e.created)}</small>
+                <p>{e.note}</p>
+              </div>
+            ))}
+            {can && (
+              <label>
+                {history.round.ended ? '重新开放原因' : '访谈结论'}
+                <textarea value={note} maxLength={300} onChange={(e) => why(e.target.value)} />
+              </label>
+            )}
+            {errorLine}
+          </div>
+        </Overlay>
+      )}
+      {review && (
+        <InterviewReview
+          project={project}
+          actor={actor}
+          data={review}
+          close={() => open(undefined)}
+          inspect={locate}
+          done={(v) => {
+            open(undefined)
+            go(2)
+            reload()
+            message('已归档至 V' + v + '，请重新运行联调验证')
+          }}
+        />
+      )}
+    </div>
+  )
+}
