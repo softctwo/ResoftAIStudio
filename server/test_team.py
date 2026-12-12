@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 import os
 import tempfile
@@ -249,6 +250,59 @@ class TeamTests(unittest.TestCase):
         call("review", writer, 400, **body)
         self.assertEqual(call("review", peer, **body)["state"], "不适用")
         self.assertEqual(call("detail", peer, id=item["id"])["actor"], "验收人")
+
+    @patch.dict(os.environ, RESOFT_LIBRARY_KEY_FILE="")
+    def test_library_http_requires_distinct_reviewer_and_checks_export_role(self):
+        from . import library_packet
+
+        _, author = self.member("接收人", "engineer")
+        _, reviewer = self.member("复核人", "reviewer")
+        _, reader = self.member("查阅人", "reader")
+        payload = dict(
+            title="原币分组",
+            kind="解决方案",
+            area="明细核对",
+            context="多种原币",
+            solution="先按原币币种分组",
+            acceptance="不同原币分别汇总",
+            rules="",
+        )
+        row = dict(origin="a" * 64, revision=5, entry=payload)
+        raw, digest, _ = library_packet.pack([row])
+        inbound = dict(project="huadong", op="inspect", encoded=base64.b64encode(raw).decode())
+        self.http("library", inbound, reader, 403)
+        plan = self.http("library", inbound, author)
+        self.assertEqual(plan["digest"], digest)
+        self.http(
+            "library",
+            inbound
+            | dict(
+                op="receive", token=plan["token"], confirmed=True, origins=[row["origin"]], actor="伪造人"
+            ),
+            author,
+        )
+        history = self.http("library", dict(project="huadong", op="history"), reader)
+        self.assertEqual(history[0]["actor"], "接收人")
+        self.assertEqual(history[0]["items"][0]["state"], "待复核")
+        pending = self.http("collaboration", dict(project="huadong", op="inbox"), reviewer)[0]
+        self.assertEqual(pending["exchange"]["digest"], digest)
+        decision = dict(
+            project="huadong",
+            op="resolve",
+            id=pending["id"],
+            decision="发布",
+            confirmed=True,
+            comment="已核实",
+        )
+        self.http("collaboration", decision, author, 403)
+        item = self.http("collaboration", decision, reviewer)["item"]
+        selection = dict(project="huadong", op="preview", selected=[dict(id=item, version=1)])
+        self.http("library", selection, author, 403)
+        preview = self.http("library", selection, reviewer)
+        saved = self.http(
+            "library", selection | dict(op="export", confirmed=True, token=preview["token"]), reviewer
+        )
+        self.assertEqual(saved, json.loads(raw))
 
     def test_readonly_cannot_mutate_project_data(self):
         _, user = self.member("只读人员", "reader")

@@ -247,6 +247,10 @@ class Handler(BaseHTTPRequestHandler):
                     return operations._items(db, [ticket])[0]
             if path == "/api/case-list":
                 return operations.case_list(service, body)
+            if path == "/api/library":
+                from . import library_exchange
+
+                return library_exchange.handle(service, body, self.person)
             if path == "/api/knowledge":
                 from . import knowledge
 

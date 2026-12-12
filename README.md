@@ -1,8 +1,8 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.13 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
+RegPilot 0.14 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
 
-[多表勾稽](docs/cross.md) · [问题归因与复用](docs/diagnosis.md) · [导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
+[离线知识交换](docs/exchange.md) · [多表勾稽](docs/cross.md) · [问题归因与复用](docs/diagnosis.md) · [导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
 
 ![RegPilot 项目总览](docs/overview.png)
 
@@ -108,6 +108,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 | POST /api/plan、POST /api/run | 提议执行计划，提交已检查的智能体和参数 |
 | GET /api/tasks?project=huadong、GET /api/task?project=huadong&id=任务ID | 读取项目任务列表、单项输入和输出证据 |
 | POST /api/releases | 发布台账、离线演练、证据选取、退回、撤回、现场核实与导出 |
+| POST /api/library | 受控知识包、内容核对、离线接收、共享复核衔接与交换记录 |
 | POST /api/cross | 多表勾稽、计划导入、分组核算、来源贡献和复测 |
 | POST /api/quality | 单表规则建议、预检执行、逐笔核验、复测和内部底稿 |
 | POST /api/review、POST /api/confirm | 记录业务复核，或单独提交 SSH 发布确认 |

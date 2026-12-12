@@ -39,6 +39,13 @@ BATCHES = {
     "close": ("issue", "确认复测结论"),
     "review": ("accept", "签收批次"),
 }
+LIBRARY = {
+    "history": ("read", ""),
+    "preview": ("publish", ""),
+    "export": ("publish", "导出脱敏知识包"),
+    "inspect": ("share", ""),
+    "receive": ("share", "接收离线知识"),
+}
 KNOWLEDGE = {
     "list": ("read", ""),
     "publish": ("publish", "发布知识或需求"),
@@ -190,6 +197,8 @@ def action(path, body):
         return CUSTOMER.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/releases":
         return RELEASES.get(checked(body.get("op"), 20), ("", ""))
+    if path == "/api/library":
+        return LIBRARY.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/cross":
         return CROSS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/quality":
@@ -233,6 +242,7 @@ def guard(service, person, path, body):
             "/api/batches",
             "/api/batches/export",
             "/api/knowledge",
+            "/api/library",
             "/api/collaboration",
             "/api/requirements",
             "/api/diagnosis",

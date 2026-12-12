@@ -218,7 +218,11 @@ def _resolve(db, project, body, person):
             ).fetchone()
             if link and link["item"] != payload["id"]:
                 raise ValueError("来源已并入其他需求，请退回提报")
+        from . import library_exchange
+
+        library_exchange.check_review(db, project, key, payload)
         item = knowledge.publish(db, project, payload | dict(confirmed=True))
+        library_exchange.finish_review(db, key, item)
     db.execute(
         "UPDATE knowledge_inbox SET state=?,reviewer=?,reviewed=?,comment=?,item=? WHERE id=?",
         ("已" + action, actor, int(time.time()), note, item, key),
@@ -235,13 +239,20 @@ def _inbox(db, project):
             created=r["created"],
             state=r["state"],
             draft=json.loads(r["content"]),
+            exchange=(
+                dict(revision=r["rev"], digest=r["fingerprint"], authenticated=bool(r["verified"]))
+                if r["rev"]
+                else None
+            ),
             reviewer=r["reviewer"],
             reviewed=r["reviewed"],
             comment=r["comment"],
             item=r["item"],
         )
         for r in db.execute(
-            "SELECT * FROM knowledge_inbox WHERE project=? ORDER BY state='待复核' DESC,created DESC,rowid DESC",
+            """SELECT i.*,e.rev,m.fingerprint,m.verified FROM knowledge_inbox i
+            LEFT JOIN library_records e ON e.inbox=i.id LEFT JOIN library_moves m ON m.id=e.move
+            WHERE i.project=? ORDER BY i.state='待复核' DESC,i.created DESC,i.rowid DESC""",
             (project,),
         )
     ]

@@ -30,6 +30,7 @@ type ReviewItem = {
   author: string
   state: string
   draft: Publish
+  exchange?: { revision: number; digest: string; authenticated: boolean }
   comment: string
   reviewed: number
   reviewer: string
@@ -331,6 +332,13 @@ export function ReviewQueue({ state, edit, reload, initial }: Actions) {
                   <small>
                     {target.draft.area} · {target.author} 提报
                   </small>
+                  {target.exchange && (
+                    <p className="qa-note">
+                      离线接收 V{target.exchange.revision} ·{' '}
+                      {target.exchange.authenticated ? '组织密钥已校验' : '仅有摘要，请另行核实来源'} · 摘要{' '}
+                      {target.exchange.digest.slice(0, 12)}。请核实内容可在公司范围内共享。
+                    </p>
+                  )}
                   <h3>适用场景</h3>
                   {target.draft.diagnosisId && (
                     <p>

@@ -1,9 +1,10 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, lazy, Suspense } from 'react'
 import {
   BookMarked,
   BookOpenCheck,
   ChevronRight,
   FileCheck2,
+  FolderSync,
   Link2,
   Plus,
   RefreshCcw,
@@ -15,7 +16,8 @@ import { Propose, ReviewQueue, Versions, collab, memberName } from './Sharing'
 import { useAccess } from './Access'
 import { formatTime, api, type Ticket, type State } from './domain'
 
-type Entry = {
+const Exchange = lazy(() => import('./LibraryExchange'))
+export type Entry = {
   id: string
   kind: string
   title: string
@@ -248,6 +250,8 @@ export function Library({
   const session = useAccess()
   const [group, filter] = useState('')
   const [entries, set] = useState<Entry[]>()
+  const [exchanging, exchange] = useState(false)
+  const [changed, refresh] = useState(0)
   const [id, choose] = useState(initial || '')
   const [local, copy] = useState(false)
   const [error, fail] = useState('')
@@ -288,7 +292,17 @@ export function Library({
           <small>共享已脱敏的实施经验和规则。项目引用保留版本快照。</small>
         </div>
         <div className="rp-buttons">
-          <ReviewQueue initial={review} state={state} edit={edit} reload={() => void load()} />
+          <button className="secondary" disabled={!entries} onClick={() => exchange(true)}>
+            <FolderSync size={15} />
+            离线交换
+          </button>
+          <ReviewQueue
+            key={changed}
+            initial={changed ? undefined : review}
+            state={state}
+            edit={edit}
+            reload={() => void load()}
+          />
           <button
             className="primary"
             disabled={!session.can('share')}
@@ -299,6 +313,20 @@ export function Library({
           </button>
         </div>
       </div>
+      {exchanging && entries && (
+        <Suspense fallback={<Spinner />}>
+          <Exchange
+            project={state.project}
+            entries={entries}
+            actor={session.name || memberName()}
+            reload={() => {
+              refresh((x) => x + 1)
+              void load()
+            }}
+            close={() => exchange(false)}
+          />
+        </Suspense>
+      )}
       <div className="rp-bar">
         <Filter value={q} change={search} placeholder="搜索标题、模块、方案或版本" />
         <select value={group} onChange={(e) => filter(e.target.value)}>

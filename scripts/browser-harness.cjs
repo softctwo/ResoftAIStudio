@@ -12,6 +12,7 @@ async function startServer(directory, releaseFixture = false) {
         RESOFT_OLLAMA_PORT: '0',
         RESOFT_TOKEN: '',
         RESOFT_DEPLOY_CONFIG: '',
+        RESOFT_LIBRARY_KEY_FILE: '',
         RESOFT_MODEL: '',
       },
       stdio: ['ignore', 'pipe', 'inherit'],

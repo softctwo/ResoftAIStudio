@@ -105,6 +105,7 @@ class Workbench:
         from . import (
             batches,
             knowledge,
+            library_exchange,
             catalog,
             operations,
             team,
@@ -145,6 +146,7 @@ class Workbench:
                 "UPDATE tasks SET status='failed',summary='服务重启，任务中断，请核实执行状态',filename='',result='{}' WHERE status='running'"
             )
             db.executescript(knowledge.SCHEMA)
+            db.executescript(library_exchange.SCHEMA)
             db.executescript(product.SCHEMA)
             product.backfill(db)
             db.executescript(catalog.SCHEMA)
