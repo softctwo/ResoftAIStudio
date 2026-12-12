@@ -248,6 +248,10 @@ class Handler(BaseHTTPRequestHandler):
                     return operations._items(db, [ticket])[0]
             if path == "/api/case-list":
                 return operations.case_list(service, body)
+            if path == "/api/schedule":
+                from . import schedule
+
+                return schedule.handle(service, body, self.person)
             if path == "/api/dossiers":
                 from . import dossiers
 

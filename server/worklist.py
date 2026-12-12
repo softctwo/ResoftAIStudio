@@ -22,6 +22,34 @@ def _find(db, project, q, person, inbox):
 
     # Only explicit responsibility, a rejection or a pending review should add inbox work.
     if inbox or q:
+        from . import schedule
+
+        plan = schedule.latest(db, project)
+        for item in schedule.assess(plan, today)["items"]:
+            stuck = item["status"] == "受阻"
+            if inbox and not (item["late"] or item["soon"] or stuck):
+                continue
+            if (
+                q
+                and q
+                not in " ".join(item[k] for k in ("label", "owner", "status", "criterion", "note")).lower()
+            ):
+                continue
+            append(
+                "schedule",
+                item["id"],
+                item["label"] + " · " + item["criterion"],
+                f"计划 V{plan['version']} · {item['owner'] or '待分派'} · {item['due']}",
+                "已逾期"
+                if item["late"]
+                else "受阻"
+                if stuck
+                else "即将到期"
+                if item["soon"]
+                else item["status"],
+                plan["created"],
+                0 if item["late"] or stuck else 2,
+            )
         for r in db.execute(
             """SELECT * FROM (
              SELECT d.id,d.title,d.actor,d.number,d.stage,d.created,(SELECT state FROM dossier_events e

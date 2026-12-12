@@ -60,6 +60,7 @@ LABELS = {
 ACTIONS = {
     "read": "查阅项目",
     "analysis": "分析与文档",
+    "schedule": "维护项目计划",
     "mapping": "维护映射",
     "batch": "核对与联调",
     "issue": "处置问题",

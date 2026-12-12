@@ -515,6 +515,12 @@ function App() {
       bump((n) => n + 1)
       return
     }
+    if (item.kind === 'schedule') {
+      goto('工作台')
+      locate(item)
+      bump((v) => v + 1)
+      return
+    }
     if (item.kind === 'dossier') {
       goto('项目交付')
       bumpQuality((v) => v + 1)
@@ -701,6 +707,12 @@ function App() {
               {page === '工作台' ? (
                 <Overview
                   {...projectProps}
+                  key={project}
+                  switchProject={switchProject}
+                  actor={name}
+                  focus={focus?.kind === 'schedule' ? focus.id : undefined}
+                  dismiss={() => locate(undefined)}
+                  issue={(id) => locateTarget({ kind: 'case', id }).catch((e) => message(e.message))}
                   customer={() => void locateTarget({ kind: 'customer', id: '' })}
                   edit={edit}
                   outputs={outputs.length}

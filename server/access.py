@@ -39,6 +39,11 @@ BATCHES = {
     "close": ("issue", "确认复测结论"),
     "review": ("accept", "签收批次"),
 }
+SCHEDULE = {
+    **{k: ("read", "") for k in ("board", "portfolio", "detail", "history", "draft")},
+    "save": ("schedule", "保存实施计划"),
+    "export": ("internal", "导出实施计划"),
+}
 DOSSIERS = {
     "receipt": ("handover", "登记客户回执"),
     "advise": ("analysis", "研判交接范围"),
@@ -220,6 +225,8 @@ def action(path, body):
         return CUSTOMER.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/releases":
         return RELEASES.get(checked(body.get("op"), 20), ("", ""))
+    if path == "/api/schedule":
+        return SCHEDULE.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/dossiers":
         return DOSSIERS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/interviews":
@@ -271,6 +278,7 @@ def guard(service, person, path, body):
             "/api/knowledge",
             "/api/library",
             "/api/interviews",
+            "/api/schedule",
             "/api/dossiers",
             "/api/collaboration",
             "/api/requirements",

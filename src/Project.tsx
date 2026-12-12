@@ -1,9 +1,12 @@
+import { ids, schedule, label as scheduleLabel, tone as scheduleTone, type Board } from './schedule'
 import type { DeskProps as DossierProps } from './dossier'
 import type { QualityProps } from './quality'
 import type { TraceProps } from './trace'
 import { lazy, useState, useEffect, type ReactNode } from 'react'
 import {
   ArrowRight,
+  CalendarRange,
+  PanelsTopLeft,
   ArrowUpRight,
   BookOpenCheck,
   CheckCheck,
@@ -51,7 +54,13 @@ const pairs: Partial<Record<Kind, [Kind[], string]>> = {
   compliance: [['test', 'compliance', 'cross'], '数据质量、合规与跨制度校验'],
   test: [['etl', 'test'], 'ETL 造数与数据测试'],
 }
+const ScheduleDesk = lazy(() => import('./ScheduleDesk'))
 export function Overview({
+  switchProject,
+  actor,
+  focus,
+  dismiss,
+  issue,
   state,
   goto,
   open,
@@ -62,6 +71,11 @@ export function Overview({
   children,
   outputs,
 }: {
+  switchProject: (s: string) => void
+  issue: (id: string) => void
+  actor: string
+  focus?: string
+  dismiss: () => void
   customer: () => void
   edit: (t: Partial<Ticket>) => void
   children: ReactNode
@@ -70,17 +84,62 @@ export function Overview({
   const { tasks, cases, caseStats: stats } = state
   const waiting = tasks.filter((t) => t.status === 'waiting' || t.status === 'failed')
   const stages = Object.entries(groups)
-  const active = stages.filter(([, ks]) => tasks.some((t) => ks.includes(t.kind))).length
-  const briefs = cases
-    .filter((c) => c.status !== '已关闭')
-    .sort((a, b) => Number(b.priority === '高') - Number(a.priority === '高'))
-    .slice(0, 3)
+  const [board, refresh] = useState<Board>()
+  const [dialog, view] = useState('')
+  const [failure, fail] = useState('')
+  useEffect(() => {
+    let active = true
+    const project = state.project
+    async function load() {
+      try {
+        const result = await schedule<Board>(project, 'board')
+        if (active) {
+          refresh((prev) => (prev && prev.plan.version > result.plan.version ? prev : result))
+          fail('')
+        }
+      } catch (e) {
+        if (active) fail((e as Error).message)
+      }
+    }
+    void load()
+    function tick() {
+      if (!document.hidden) void load()
+    }
+    document.addEventListener('visibilitychange', tick)
+    const t = window.setInterval(tick, 60000)
+    return () => {
+      active = false
+      clearInterval(t)
+      document.removeEventListener('visibilitychange', tick)
+    }
+  }, [state])
+  useEffect(() => {
+    if (focus) {
+      view(focus)
+      dismiss()
+    }
+  }, [focus])
+  const active = stages.filter(
+    ([, ks], i) => board?.activity[ids[i]] || tasks.some((t) => ks.includes(t.kind)),
+  ).length
+  const briefs =
+    board?.priority.slice(0, 3) ??
+    cases
+      .filter((c) => c.status !== '已关闭')
+      .sort((a, b) => Number(b.priority === '高') - Number(a.priority === '高'))
+      .slice(0, 3)
   return (
     <>
       <div className="rp-title">
         <div className="rp-home-title">
           <h1>项目总览</h1>
           {state.project === 'huadong' && <span>演练项目</span>}
+          {board && state.projects.length > 1 && (
+            <button className="br-other" onClick={() => view('portfolio')}>
+              <PanelsTopLeft size={15} />
+              多项目概览
+            </button>
+          )}
         </div>
         <div className="rp-buttons">
           <button className="secondary" onClick={() => goto('交付批次')}>
@@ -97,7 +156,24 @@ export function Overview({
           </button>
         </div>
       </div>
-      {state.project !== 'huadong' && !tasks.length && !stats.total && !state.batchStats?.total ? (
+      {failure && (
+        <div role="alert" className="form-error">
+          {failure}
+        </div>
+      )}
+      {board && dialog && (
+        <ScheduleDesk
+          start={dialog}
+          project={state.project}
+          actor={actor}
+          board={board}
+          refresh={refresh}
+          switchProject={switchProject}
+          goto={goto}
+          close={() => view('')}
+        />
+      )}
+      {state.project !== 'huadong' && !tasks.length && !stats.total && !state.batchStats?.total && !active ? (
         <div className="rp-kpis rp-start" aria-label="项目起步">
           {[
             {
@@ -152,8 +228,11 @@ export function Overview({
             },
             {
               title: '未关闭问题',
-              n: stats.total - stats.closed,
-              s: '高优先级 ' + stats.high + ' 项',
+              n: board?.issues.pending ?? stats.total - stats.closed,
+              s:
+                '高优先级 ' +
+                (board?.issues.high ?? stats.high) +
+                (board?.issues.overdue ? ' · 逾期 ' + board.issues.overdue : ' 项'),
               icon: CircleAlert,
               go: '问题台账',
             },
@@ -182,17 +261,35 @@ export function Overview({
         <section className="card rp-road">
           <div className="rp-box-title">
             <h2>项目实施进展</h2>
-            <span>
-              已启动 <b>{active}</b> / {stages.length} 个阶段
-            </span>
+            <div className="br-tools">
+              {board?.plan.version ? (
+                <span>
+                  已完成 <b>{board.metrics.done}</b> / {board.metrics.total} 阶段
+                </span>
+              ) : (
+                <span>
+                  已启动 <b>{active}</b> / {stages.length} 个阶段
+                </span>
+              )}
+              <button className="link" disabled={!board} onClick={() => view('plan')}>
+                <CalendarRange size={15} />
+                实施计划
+              </button>
+            </div>
           </div>
           <div className="rp-track">
-            {stages.map(([p, k]) => (
+            {stages.map(([p, k], i) => (
               <button
                 key={p}
                 title={p}
                 onClick={() => goto(p)}
-                className={tasks.some((t) => k.includes(t.kind)) ? 'on' : ''}
+                className={
+                  board?.plan.version
+                    ? scheduleTone(board.metrics.items[i])
+                    : board?.activity[ids[i]] || tasks.some((t) => k.includes(t.kind))
+                      ? 'on'
+                      : ''
+                }
               />
             ))}
           </div>
@@ -200,6 +297,9 @@ export function Overview({
             const I = icons[i]
             const ts = tasks.filter((t) => ks.includes(t.kind))
             const last = ts[0]
+            const observed = board?.activity[ids[i]]
+            const destination = observed && ids[i] === 'compare' ? '交付批次' : p
+            const milestone = board?.metrics.items[i]
             const pending = ts.filter((t) => ['failed', 'waiting'].includes(t.status))
             return (
               <div className="rp-stage" key={p}>
@@ -209,7 +309,23 @@ export function Overview({
                   </span>
                   <strong>{p}</strong>
                 </button>
-                {last ? (
+                {milestone ? (
+                  <button
+                    className="rp-activity"
+                    onClick={() => view(milestone.id)}
+                    title={milestone.criterion}
+                  >
+                    <span>
+                      {milestone.owner || '待分派'}　·　{milestone.due || '未排期'}
+                    </span>
+                    <small>{observed?.text || last?.title || milestone.criterion}</small>
+                  </button>
+                ) : observed ? (
+                  <button className="rp-activity" onClick={() => goto(destination)}>
+                    <span>{observed.text}</span>
+                    <small>{last?.title || '查看当前工作项'}</small>
+                  </button>
+                ) : last ? (
                   <button className="rp-activity" onClick={() => open(last.id)}>
                     <span>{last.title}</span>
                     <small>
@@ -223,7 +339,21 @@ export function Overview({
                     </small>
                   </button>
                 )}
-                {last ? (
+                {milestone ? (
+                  <button
+                    className={'rp-stage-tag br-stage ' + scheduleTone(milestone)}
+                    onClick={() => view(milestone.id)}
+                  >
+                    {scheduleLabel(milestone)}
+                  </button>
+                ) : observed ? (
+                  <button
+                    className={'rp-stage-tag br-stage ' + observed.tone}
+                    onClick={() => goto(destination)}
+                  >
+                    {observed.label}
+                  </button>
+                ) : last ? (
                   <button
                     className={'rp-stage-tag ' + (pending.length ? 'pending' : last.status)}
                     onClick={() => open((pending[0] || last).id)}
@@ -266,14 +396,15 @@ export function Overview({
                 全部问题 <ArrowRight size={14} />
               </button>
             </div>
-            {!briefs.length && <Empty>最近记录中暂无未关闭问题</Empty>}
+            {!briefs.length && <Empty>暂无未关闭问题</Empty>}
             {briefs.map((t) => (
-              <button key={t.id} className="rp-alert" onClick={() => edit(t)}>
+              <button key={t.id} className="rp-alert" onClick={() => issue(t.id)}>
                 <span className={t.priority === '高' ? 'high' : ''}>{t.priority}</span>
                 <div>
                   <strong>{t.title}</strong>
                   <small>
                     {t.category}　·　{t.owner}
+                    {'late' in t && t.late && <em className="br-late">逾期</em>}
                   </small>
                 </div>
                 <ChevronRight size={15} />

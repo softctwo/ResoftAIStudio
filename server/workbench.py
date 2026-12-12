@@ -108,6 +108,7 @@ class Workbench:
             library_exchange,
             interviews,
             dossiers,
+            schedule,
             catalog,
             operations,
             team,
@@ -158,6 +159,7 @@ class Workbench:
             db.executescript(customer.SCHEMA)
             db.executescript(interviews.SCHEMA)
             db.executescript(dossiers.SCHEMA)
+            db.executescript(schedule.SCHEMA)
             db.executescript(issues.SCHEMA)
             db.executescript(diagnosis.SCHEMA)
             db.executescript(intake.SCHEMA)

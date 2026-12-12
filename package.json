@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -34,7 +34,8 @@
     "test:exchange": "npm run build && node scripts/smoke-exchange.cjs",
     "test:cross-volume": "python3 scripts/bench-cross.py",
     "test:interview": "npm run build && node scripts/smoke-interview.cjs",
-    "test:dossier": "npm run build && node scripts/smoke-dossier.cjs"
+    "test:dossier": "npm run build && node scripts/smoke-dossier.cjs",
+    "test:schedule": "npm run build && node scripts/smoke-schedule.cjs"
   },
   "dependencies": {
     "lucide-react": "^0.562.0",
