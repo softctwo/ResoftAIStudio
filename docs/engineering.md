@@ -14,6 +14,7 @@
 | POST /api/schedule | 实施计划、实际活动、跨项目概览与计划簿导出 |
 | POST /api/dossiers、POST /api/interviews | 项目交接、范围预检、回执登记、Excel 访谈及字典回填 |
 | POST /api/session、POST /api/team、POST /api/worklist | 团队登录、成员授权、操作记录与项目待办。工作台用 desk 查本项目待办和最新草稿，支持 q 检索 |
+| POST /api/references | [独立专业知识库](references.md)原件、核阅与版本、字典浏览、主题 Wiki、Agentic RAG 和导出 |
 | POST /api/knowledge、POST /api/collaboration | 版本引用、共享复核、研发排期、回访与导出 |
 | POST /api/projects、POST /api/convert | 新建项目，将 Office 材料转为文本 |
 | POST /api/requirements | 要求分派、取数与证据、验收、复核留痕、沿用方案、Excel 导出 |
@@ -93,6 +94,8 @@ python3 scripts/check-dialogue.py
 python3 scripts/bench-dialogue.py  # 可选 --model 核对本机建议限制
 python3 scripts/check-reuse.py  # 已安装本机模型时
 npm run test:ledger
+npm run test:atlas
+python3 scripts/check-atlas.py --fields 20000
 npm run test:source
 npm run test:source-volume
 npm run test:standards-volume
@@ -102,6 +105,8 @@ npm run test:team
 npm run test:volume
 npm run desktop:smoke
 npm run desktop:restart
+# 离线构建前在联网机预取锁定的 PageIndex 依赖，详见专业知识库手册
+npm run index:install
 npm run desktop:pack
 npm run test:ocr
 npm run server:pack

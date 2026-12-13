@@ -450,6 +450,10 @@ def action(path, body):
     if path in ("/api/batches", "/api/knowledge"):
         op = checked(body.get("op", "list"), 30)
         return (BATCHES if path == "/api/batches" else KNOWLEDGE).get(op, ("", ""))
+    if path == "/api/references":
+        from .atlas import RIGHTS
+
+        return RIGHTS.get(checked(body.get("op"), 24), ("", ""))
     if path == "/api/requirements":
         return REQUIREMENTS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/diagnosis":
@@ -525,6 +529,7 @@ def guard(service, person, path, body):
             "/api/batches",
             "/api/batches/export",
             "/api/knowledge",
+            "/api/references",
             "/api/library",
             "/api/standards",
             "/api/meetings",

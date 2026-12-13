@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 from zipfile import ZipFile
+from index_check import exercise_index, verify_wheels
 
 ROOT = Path(__file__).resolve().parents[1]
 CHUNK = 1 << 20
@@ -80,6 +81,7 @@ def check(path, with_model):
             "resources/app/server/samples/test.csv",
             "resources/app/server/deploy.py",
         }
+        verify_wheels(entries, "windows")
         if not required <= entries.keys():
             raise ValueError("缺少关键文件 " + str(required - entries.keys()))
         if z.read("RegPilot/resources/python/python314._pth").decode("ascii").splitlines() != [
@@ -154,6 +156,7 @@ print('Native database inventory and restoration passed',flush=True)
             cwd=scratch,
             timeout=50,
         )
+        exercise_index(folder / "resources/app", folder / "resources/python/python.exe")
         node = shutil.which("node")
         for script in ["desktop/restart-smoke.cjs", "scripts/smoke-vault.cjs", "scripts/smoke-hub.cjs"]:
             subprocess.run([node, script, "--packaged"], check=True, env=env, cwd=ROOT, timeout=210)

@@ -2,6 +2,8 @@
 
 from pathlib import Path
 import hashlib
+import os
+import runpy
 import json
 import zipfile
 from tempfile import TemporaryDirectory
@@ -48,6 +50,7 @@ with TemporaryDirectory(dir=release) as temp:
             "desktop/README.md",
             "desktop/vault.cjs",
             "scripts/fetch-model.py",
+            "scripts/fetch-pageindex.py",
             "scripts/verify-delivery.py",
             "scripts/bench-batch.py",
             "scripts/bench-dictionary.py",
@@ -66,6 +69,9 @@ with TemporaryDirectory(dir=release) as temp:
             for name in ("index.html", "pdfjs/pdf.worker.js", "pdfjs/cmaps/UniGB-UCS2-H.bcmap")
         } <= set(out.namelist()):
             raise ValueError("请先运行 npm run build")
+        stage = runpy.run_path(str(root / "scripts/fetch-pageindex.py"))["stage"]
+        for path in stage("all", download=os.getenv("RESOFT_INDEX_OFFLINE") != "1"):
+            out.write(path, prefix + "index-wheels/" + path.name, compress_type=zipfile.ZIP_STORED)
         if (root / manifest).is_file():
             check(
                 manifest,

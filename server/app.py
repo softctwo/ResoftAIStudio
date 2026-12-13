@@ -177,6 +177,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/mapping/save",
                     "/api/mapping/export",
                     "/api/meetings",
+                    "/api/references",
                     "/api/rulebooks",
                     "/api/ledgers",
                     "/api/deltas",
@@ -192,6 +193,10 @@ class Handler(BaseHTTPRequestHandler):
             if not isinstance(body, dict):
                 raise ValueError("无效的任务请求")
             self.event = access.guard(service, self.person, path, body)
+            if path == "/api/references":
+                from . import atlas
+
+                return atlas.handle(service, body, self.person)
             if path == "/api/requirements":
                 from . import requirements
 

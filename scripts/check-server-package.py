@@ -9,6 +9,7 @@ import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
+from index_check import exercise_index
 
 
 def check_manuals(package):
@@ -50,6 +51,7 @@ def check():
                 if "/.data/" not in name:
                     z.extract(name, home)
         check_manuals(package)
+        exercise_index(package, required=False)
         if (package / "dist" / "index.html").read_bytes() != (root / "dist" / "index.html").read_bytes():
             raise ValueError("发布包与当前页面不一致")
         env = {k: v for k, v in os.environ.items() if not k.startswith(("RESOFT_", "PYTHON", "NODE_"))}

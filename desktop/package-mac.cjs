@@ -70,7 +70,7 @@ try {
   }))
     run('/usr/bin/plutil', '-replace', key, '-string', value, plist)
   fs.renameSync(path.join(contents, 'MacOS', 'Electron'), path.join(contents, 'MacOS', product))
-  packageApp(resources)
+  packageApp(resources, 'mac')
   for (const file of ['LICENSE', 'LICENSES.chromium.html']) {
     const from = path.join(path.dirname(source), file)
     if (fs.existsSync(from)) fs.copyFileSync(from, path.join(resources, file))

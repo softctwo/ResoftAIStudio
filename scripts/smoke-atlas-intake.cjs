@@ -1,0 +1,98 @@
+const run = require('./scenario.cjs')
+const { notice, pages } = require('./notice-fixture.cjs')
+
+run('atlas-intake', async ({ p, server, text, dialog, button, hit, close, fit, shot, assert }) => {
+  const remote = []
+  const received = []
+  p.on('request', (r) => {
+    if (r.url().startsWith('http') && !r.url().startsWith(new URL(server.url).origin + '/'))
+      remote.push(r.url())
+    if (r.method() === 'POST' && r.url().endsWith('/api/references')) {
+      const body = r.postDataJSON()
+      if (body.op === 'upload') received.push(body)
+    }
+  })
+  await hit('专业知识库')
+  const original = p.getByLabel('选择知识原件')
+  const pdf = { name: '合成批文.pdf', mimeType: 'application/pdf', buffer: notice(pages) }
+  const title = p.getByLabel('发文文号或版本')
+  await hit('上传资料')
+  await original.setInputFiles(pdf)
+  await title.fill('合成 1 号')
+  await p.getByLabel('报送制度').fill('报送测试')
+  const local = p.getByLabel('使用客户端页文')
+  const bundled = !(await local.isDisabled())
+  if (!bundled) {
+    await hit('提取页文')
+    await p.getByLabel('校对页文').waitFor()
+    await p.getByLabel(/已对照原件核实/).check()
+  }
+  await hit('上传并建索引')
+  await button('核阅收录', dialog).waitFor({ timeout: 30000 })
+  assert.equal(!!received.at(-1).pageText, !bundled)
+  if (bundled) assert.match(await dialog.innerText(), /PageIndex Flash/)
+  await hit('对照 PDF 原页')
+  await dialog.locator('canvas:visible').waitFor()
+  await p.getByLabel('原文索引单元').selectOption('2')
+  await dialog
+    .locator('.ref-source')
+    .getByText(/机构代码不能为空/)
+    .waitFor()
+  await dialog.locator('[aria-label="PDF 原件第 2 页"]').waitFor()
+  await fit()
+  await shot('atlas-pdf')
+  await hit('核阅收录')
+  await p.getByLabel('核阅说明').fill('合成件，原件第三页为空白')
+  await p.getByLabel(/已核对原件/).check()
+  await hit('确认核阅收录')
+  await hit('登记新版')
+  await original.setInputFiles(pdf)
+  await title.fill('合成 2 号')
+  if (bundled) await local.check()
+  await hit('提取页文')
+  const edit = p.getByLabel('校对页文')
+  await edit.waitFor()
+  assert.match(await edit.inputValue(), /人民币元/)
+  await p.getByLabel('校对原页').selectOption('1')
+  await edit.fill('机构标志为空则补采。')
+  assert(await button('上传并建索引').isDisabled())
+  await p.getByLabel(/已对照原件核实/).check()
+  await fit()
+  await hit('上传并建索引')
+  await button('核阅收录', dialog).waitFor()
+  assert.equal(received.at(-1).pageText[1].method, 'manual')
+  await p.getByLabel('原文索引单元').selectOption('2')
+  await text('机构标志为空则补采。')
+  await hit('移除草稿')
+  await p.getByLabel(/确认移除此草稿/).check()
+  await hit('确认移除草稿')
+  await p.locator('.ref-reader').waitFor({ state: 'hidden' })
+  await hit('上传资料')
+  await hit('中软融鑫产品手册', dialog)
+  const manuals = ['操作手册', '部署手册'].map((s) => ({
+    name: s + '.txt',
+    mimeType: 'text/plain',
+    buffer: Buffer.from('合成 ' + s + '\n\n模块选择规则。'),
+  }))
+  await original.setInputFiles(manuals)
+  await dialog.getByLabel('文档类型').selectOption('操作手册')
+  await dialog.getByLabel('产品线').fill('合成条线')
+  await dialog.getByLabel('产品模块').fill('合成模块')
+  await dialog.getByLabel('原件版本').fill('V6.8')
+  await hit('建索引并继续')
+  await dialog.getByText(/已存 1 份草稿/).waitFor()
+  assert.equal(await dialog.getByLabel('资料名称').inputValue(), '部署手册')
+  await dialog.getByLabel('文档类型').selectOption('部署手册')
+  await hit('上传并建索引')
+  await button('核阅收录', dialog).waitFor()
+  await close()
+  await hit('待核阅')
+  await text('部署手册')
+  await text('操作手册')
+  await fit()
+  assert.deepEqual(
+    received.slice(-2).map((b) => b.meta.role),
+    ['操作手册', '部署手册'],
+  )
+  assert.deepEqual(remote, [])
+})

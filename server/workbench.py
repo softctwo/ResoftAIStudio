@@ -117,6 +117,7 @@ class Workbench:
             reruns,
             assistant,
             notice_pages,
+            atlas_catalog,
             catalog,
             operations,
             team,
@@ -169,6 +170,7 @@ class Workbench:
             reruns.init(db)
             db.executescript(assistant.SCHEMA)
             db.executescript(notice_pages.SCHEMA)
+            db.executescript(atlas_catalog.SCHEMA)
             db.executescript(customer.SCHEMA)
             db.executescript(collection.SCHEMA)
             db.executescript(interviews.SCHEMA)

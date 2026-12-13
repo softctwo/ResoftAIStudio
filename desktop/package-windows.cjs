@@ -23,7 +23,7 @@ async function build() {
   const build = fs.mkdtempSync(path.join(release, 'work-'))
   try {
     const bundle = path.join(build, 'RegPilot')
-    packageApp(path.join(bundle, 'resources'), !process.argv.includes('--lite'))
+    packageApp(path.join(bundle, 'resources'), 'windows', !process.argv.includes('--lite'))
     const python = process.env.RESOFT_BUILD_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
     execFileSync(
       python,

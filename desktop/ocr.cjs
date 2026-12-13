@@ -50,7 +50,12 @@ function bindOCR(contents, origin, helper, read = recognize) {
   let running = false
   contents.ipc.handle('regpilot:ocr', async (event, bytes) => {
     const frame = event.senderFrame
-    if (event.sender !== contents || !frame || frame !== contents.mainFrame || frame.url !== origin + '/')
+    if (
+      event.sender !== contents ||
+      !frame ||
+      frame !== contents.mainFrame ||
+      ![origin + '/', origin + '/#references'].includes(frame.url)
+    )
       throw Error('此页面不可调用本机识别')
     if (running) throw Error('已有识别任务正在执行')
     if (!valid(bytes)) throw Error('识别页格式或尺寸不受支持')

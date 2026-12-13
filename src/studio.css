@@ -1062,3 +1062,49 @@ nav {
     background: #ffffff66;
   }
 }
+
+.topbar .ref-open {
+  display: inline-flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: 6px;
+  font-weight: 550;
+  color: #345375;
+  font-size: 13px;
+  padding: 7px 9px;
+  border: 1px solid #dce5f0;
+  border-radius: 7px;
+  background: white;
+  flex-shrink: 0;
+}
+.topbar .ref-open svg {
+  color: #1769d4;
+}
+.topbar .ref-open:hover {
+  background: #f0f6ff;
+  color: var(--blue);
+}
+.ref-opening {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: #f5f8fc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+@media (max-width: 1150px) {
+  .topbar .ref-open span {
+    display: none;
+  }
+  .topbar .ref-open {
+    border: 0;
+    padding: 5px;
+  }
+}
+@media (max-width: 480px) {
+  .topbar .ref-open {
+    padding: 0;
+  }
+}

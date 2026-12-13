@@ -73,6 +73,7 @@ import './batches.css'
 import './style.css'
 import './studio.css'
 
+const ReferenceApp = lazy(() => import('./references/ReferenceApp'))
 const LedgerDesk = lazy(() => import('./LedgerDesk'))
 const DeltaDesk = lazy(() => import('./DeltaDesk'))
 const RuleDesk = lazy(() => import('./RuleDesk'))
@@ -168,6 +169,18 @@ function App() {
     location?: { sheet: string; row?: number }
   }>()
   const [page, setPage] = useState('工作台')
+  const [references, openReferences] = useState(location.hash === '#references')
+  useEffect(() => {
+    const route = () => openReferences(location.hash === '#references')
+    window.addEventListener('hashchange', route)
+    return () => window.removeEventListener('hashchange', route)
+  }, [])
+  function switchReferences(open: boolean) {
+    const url = location.pathname + location.search + (open ? '#references' : '')
+    if (open) history.pushState(null, '', url)
+    else history.replaceState(null, '', url)
+    openReferences(open)
+  }
   const [collapsed, setCollapsed] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
   const [modal, setModal] = useState('')
@@ -743,6 +756,25 @@ function App() {
   }
   return (
     <AccessContext.Provider value={state.session || { team: false }}>
+      {references && (
+        <Suspense
+          fallback={
+            <div className="ref-opening" role="status">
+              <Spinner />
+              加载专业知识库
+            </div>
+          }
+        >
+          <ReferenceApp
+            key={project}
+            project={project}
+            name={current.name}
+            actor={name}
+            model={model}
+            close={() => switchReferences(false)}
+          />
+        </Suspense>
+      )}
       <div className={'shell ' + (collapsed ? 'collapsed ' : '') + (mobileNav ? 'mobile-nav' : '')}>
         {mobileNav && (
           <button className="mobile-cover" onClick={() => setMobileNav(false)} aria-label="关闭导航" />
@@ -835,6 +867,15 @@ function App() {
                 </div>
               )}
             </div>
+            <button
+              className="ref-open"
+              aria-label="专业知识库"
+              title="专业知识库"
+              onClick={() => switchReferences(true)}
+            >
+              <BookOpenCheck size={17} />
+              <span>专业知识库</span>
+            </button>
             <button className="search-btn" onClick={() => show('搜索')} aria-label="搜索项目与知识">
               <Search size={18} />
               <span>搜索项目与知识</span>

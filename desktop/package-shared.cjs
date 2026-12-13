@@ -1,6 +1,7 @@
 // Both packaging targets use the same allowlist. A checkout can also contain real
 // working directories, credentials and test evidence, none of which are application files.
 const fs = require('node:fs')
+const { execFileSync } = require('node:child_process')
 const path = require('node:path')
 const { copyModel } = require('./bundled-model.cjs')
 const root = path.resolve(__dirname, '..')
@@ -47,7 +48,7 @@ function selected(rel) {
   )
 }
 
-function packageApp(resources, includeModel = true) {
+function packageApp(resources, target, includeModel = true) {
   const app = path.join(resources, 'app')
   const copy = (rel) => {
     const source = path.join(root, rel)
@@ -89,6 +90,21 @@ function packageApp(resources, includeModel = true) {
   fs.writeFileSync(
     path.join(app, 'package.json'),
     JSON.stringify({ name: 'regpilot', productName: product, version, main: 'desktop/main.cjs' }),
+  )
+  const python = process.env.RESOFT_BUILD_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
+  execFileSync(
+    python,
+    [
+      '-X',
+      'utf8',
+      path.join(root, 'scripts/fetch-pageindex.py'),
+      '--target',
+      target,
+      '--stage',
+      path.join(app, 'index-wheels'),
+      ...(process.env.RESOFT_INDEX_OFFLINE === '1' ? ['--offline'] : []),
+    ],
+    { stdio: 'inherit', windowsHide: true },
   )
   const model = includeModel && copyModel(path.join(root, '.data/models'), path.join(resources, 'models'))
   if (model) {
