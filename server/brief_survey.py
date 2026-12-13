@@ -4,6 +4,7 @@ from __future__ import annotations
 from collections import Counter
 from . import (
     brief_inventory as inv,
+    brief_examples,
     brief_questions,
     briefings,
     local_model,
@@ -92,15 +93,31 @@ def peers(data, body):
     if tid not in data.fields or type(offset) is not int or offset < 0 or offset >= len(data.fields[tid]):
         raise ValueError("请刷新后选择有效的字段议题")
     fields = data.fields[tid]
-    # Give equal settings a comparable reference without exposing the literal default.
+    # Both identifiers remain stable when the tester filters or changes page.
+    section = body.get("section", "")
+    allowed = {"", "待补", "参照"} | {r["exampleId"] for r in fields if "exampleId" in r}
+    allowed.update(data.topics[tid].get("consult", {}).get("states", {}))
+    if not isinstance(section, str) or section not in allowed:
+        raise ValueError("请核对参照范围")
     groups = {}
     value = []
-    for i, row in enumerate(fields[: offset + PEERS]):
+    total = 0
+    for row in fields:
         config = groups.setdefault(row["_config"], len(groups) + 1)
-        if i >= offset:
+        if section and not (
+            (section == "参照" and row.get("exampleId"))
+            or (section == "待补" and row.get("consult"))
+            or row.get("exampleId") == section
+            or row.get("consult", {}).get("state") == section
+        ):
+            continue
+        if offset <= total < offset + PEERS:
             item = {k: v for k, v in row.items() if not k.startswith("_")}
             value.append(item | dict(config=config))
-    return dict(items=value, total=len(fields), offset=offset)
+        total += 1
+    if not value:
+        raise ValueError("没有匹配记录，请刷新议题")
+    return dict(items=value, total=total, offset=offset, section=section)
 
 
 def selected(data, body):
@@ -137,7 +154,8 @@ def prompts(data, ids):
             hints.append("列出原始单位、换算顺序、舍入时点和预期值")
         for row in data.fields[tid]:
             if row["scene"] in active and not row["defect"]:
-                guide[row["scene"], row["id"]] = "。".join(hints) + "。"
+                consult = row.get("consult", {}).get("question", "")
+                guide[row["scene"], row["id"]] = "。".join(hints) + "。" + consult
     return guide
 
 
@@ -207,6 +225,7 @@ def handle(db, project, person, body):
     op = body["op"]
     day = meeting_context.date(body.get("day")) if op in ("briefPlan", "briefPlanSave") else "2000-01-01"
     data = inv.survey(db, project, day)
+    brief_examples.annotate(data)
     if op == "briefSurvey":
         return overview(data, body.get("model") is True)
     if checked(body.get("stamp"), 64) != data.stamp:

@@ -48,11 +48,13 @@ npm run server
 npm test
 npm run test:desk
 npm run test:survey
+python3 scripts/bench-survey.py --examples --tables 240
 npm run test:reply-review
 npm run test:targeted
 python3 scripts/bench-brief-consistency.py --tables 53 --model
 npm run test:brief-returns
 npm run test:dispatch
+python3 scripts/bench-brief-focus.py --tables 60
 npm run test:diagnosis
 npm run test:issues
 npm run test:issue-volume

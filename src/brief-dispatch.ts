@@ -7,6 +7,7 @@ export type Header = {
   total: number
   scenes: number
   mode: string
+  scopeName: string
   demo: number
   actor: string
   created: number
@@ -23,11 +24,20 @@ export type PoolItem = {
   demo: boolean
   hold: string
   day: string
+  matched: Record<string, number>
   pending: Record<string, number>
   roles: Record<string, number>
 }
 export type Page<T> = { items: T[]; offset: number; more: boolean }
-export type Pool = Page<PoolItem> & { roles: string[] }
+export type Pool = Page<PoolItem> & {
+  roles: string[]
+  gaps: Record<string, string>
+  tags: Record<string, string>
+}
+export type Subjects = Record<
+  string,
+  { role: string; field: string; label: string; reason: string; line: number }
+>
 type Parent = { id: string; role: string; digest: string; skipped: { code: string; reason: string }[] }
 type Clarification = {
   version: number
@@ -38,6 +48,7 @@ type Clarification = {
   prompt: string
 }
 export type Plan = Pick<Header, 'title' | 'demo' | 'due' | 'owner' | 'total' | 'scenes' | 'mode'> & {
+  scopeName: string
   follow?: Parent
   review?: Clarification
   token: string
@@ -48,6 +59,7 @@ export type Plan = Pick<Header, 'title' | 'demo' | 'due' | 'owner' | 'total' | '
     table: string
     code: string
     revision: number
+    selected?: Subjects
     entries: Record<string, string[]>
   }[]
 }
@@ -68,6 +80,7 @@ export type Recorded = {
   stopped?: { created: number; reason: string; actor: string }
   members: {
     id: string
+    selected?: Subjects | null
     question?: string
     latest: string
     revision: number

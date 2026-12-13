@@ -23,6 +23,7 @@ import {
   unresolved,
   type Header,
   type Page,
+  type Subjects,
   type Plan,
   type Pool,
   type PoolItem,
@@ -76,6 +77,29 @@ function Pages({
     </div>
   )
 }
+function SubjectList({ selected, role }: { selected?: Subjects | null; role?: string }) {
+  if (!selected) return null
+  const items = Object.entries(selected).filter(([, k]) => !role || k.role === role)
+  if (!items.length) return null
+  return (
+    <details className="bd-subject">
+      <summary>核对 {items.length} 个字段</summary>
+      {items.map(([key, c]) => (
+        <div key={key}>
+          <b>
+            {key} · {c.label}
+          </b>
+          <small>
+            {c.field} · 目标第 {c.line} 行
+          </small>
+          <small>
+            {c.reason} · {c.role}
+          </small>
+        </div>
+      ))}
+    </details>
+  )
+}
 function Review({ plan }: { plan: Plan }) {
   const roles = Object.keys(plan.counts)
   return (
@@ -83,15 +107,7 @@ function Review({ plan }: { plan: Plan }) {
       <div className="bd-head">
         <div>
           <small>
-            核对发放范围 · {plan.demo ? '演练' : '项目'} ·{' '}
-            {
-              (
-                { open: '未答复和需补证', all: '全部问题', need: '仅需补证', blank: '仅未答复' } as Record<
-                  string,
-                  string
-                >
-              )[plan.mode]
-            }
+            核对发放范围 · {plan.demo ? '演练' : '项目'} · {plan.scopeName}
           </small>
           <h3>{plan.title}</h3>
           <p>
@@ -141,6 +157,7 @@ function Review({ plan }: { plan: Plan }) {
                   <small>
                     {m.table} · R{m.revision}
                   </small>
+                  <SubjectList selected={m.selected} />
                 </td>
                 {roles.map((r) => (
                   <td key={r}>{m.entries[r]?.length || '—'}</td>
@@ -216,7 +233,8 @@ function Tracking({
       <div className="bd-head">
         <div>
           <small>
-            {r.demo ? '演练' : '项目'} · {date(r.created)} 由 {r.actor} 冻结　#{r.id.slice(0, 10)}
+            {r.demo ? '演练' : '项目'} · {r.scopeName} · {date(r.created)} 由 {r.actor} 冻结　#
+            {r.id.slice(0, 10)}
           </small>
           <h3>{r.title}</h3>
           {ticket.follow && (
@@ -400,6 +418,7 @@ function Tracking({
                       {m.table}
                       {m.question ? ' · ' + m.code + '-' + m.question : ''}
                     </small>
+                    <SubjectList selected={m.selected} role={role} />
                   </td>
                   <td>
                     R{m.revision} → R{m.version}
@@ -495,10 +514,11 @@ export function BriefDispatch({ project, call, day, dirty, close, open, receive,
       lock(false)
     }
   }
-  function refreshPool(i = 0, needle = q) {
+  function refreshPool(i = 0, needle = q, nextMode = mode) {
     run(async () => {
-      const res = await call<Pool>('briefPool', { q: needle, offset: i })
+      const res = await call<Pool>('briefPool', { q: needle, offset: i, subject: nextMode })
       loaded(res)
+      setMode(nextMode)
       if (!roles.length) setRoles(res.roles)
       if (!res.items.some((v) => !v.demo) && res.items.some((v) => v.demo)) setDemo(true)
       else if (!res.items.some((v) => v.demo)) setDemo(false)
@@ -545,12 +565,15 @@ export function BriefDispatch({ project, call, day, dirty, close, open, receive,
       sequence.current++
     }
   }, [call, allow, initial])
-  const entries = (s: PoolItem) => (mode === 'all' ? s.roles : s.pending)
+  const focused = mode !== 'open' && mode !== 'all'
+  const entries = (s: PoolItem) => (focused ? s.matched : mode === 'all' ? s.roles : s.pending)
   const count = (s: PoolItem) => sum(roles.map((k) => entries(s)[k] || 0))
   const rows = pool?.items.filter((s) => s.demo === demo) || []
   const available = rows.filter((s) => !s.hold && count(s) > 0)
   const chosen = available.filter((s) => ids.includes(s.id))
   const total = sum(chosen.map(count))
+  const active = chosen.length ? chosen : rows.filter((s) => !s.hold)
+  const pendingCount = sum(active.flatMap((s) => roles.map((k) => s.pending[k] || 0)))
   const payload = { ids: chosen.map((x) => x.id), title, owner, due, mode, roles }
   const follow = (args: object) =>
     run(async () => {
@@ -738,7 +761,7 @@ export function BriefDispatch({ project, call, day, dirty, close, open, receive,
                         <td>
                           <b>{r.title}</b>
                           <small>
-                            {r.demo ? '演练' : '项目'} · #{r.id.slice(0, 10)}
+                            {r.demo ? '演练' : '项目'} · {r.scopeName} · #{r.id.slice(0, 10)}
                           </small>
                         </td>
                         <td>
@@ -804,11 +827,44 @@ export function BriefDispatch({ project, call, day, dirty, close, open, receive,
                     <small>{fmt(sum(chosen.map((s) => (roles.includes(k) ? entries(s)[k] || 0 : 0))))}</small>
                   </label>
                 ))}
-                <select aria-label="问题范围" value={mode} onChange={(e) => setMode(e.target.value)}>
+                <select
+                  aria-label="问题范围"
+                  disabled={busy}
+                  value={mode}
+                  onChange={(e) => refreshPool(0, q, e.target.value)}
+                >
                   <option value="open">仅未答与需补证</option>
                   <option value="all">全部问题</option>
+                  <optgroup label="按 IT-Mapping 空缺">
+                    {Object.entries(pool.gaps).map(([k, label]) => (
+                      <option key={k} value={k}>
+                        {label}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="按待核实的字段主题">
+                    {Object.entries(pool.tags).map(([k, label]) => (
+                      <option key={k} value={k}>
+                        {label}
+                      </option>
+                    ))}
+                  </optgroup>
                 </select>
               </div>
+              {focused && (
+                <div className="bd-footprint" role="status">
+                  <b>
+                    {chosen.length ? '已选场次' : '本页可发场次'} · {fmt(pendingCount)} 道待答中选出{' '}
+                    {fmt(sum(active.map(count)))} 道
+                  </b>
+                  <span>
+                    {pool.gaps[mode]
+                      ? '按最新工作簿中加工逻辑留空的字段匹配，未关联场景不参与。'
+                      : '按提纲内的字段标签匹配，同一字段可有多个标签。'}
+                    只保留未答或需补证的原题。切换范围后请重选场次。
+                  </span>
+                </div>
+              )}
               <div className="bs-tools">
                 <label className="bs-find">
                   <Search size={15} />

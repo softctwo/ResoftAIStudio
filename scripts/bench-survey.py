@@ -48,9 +48,13 @@ def fixture(tables):
     return dict(name="多表合成工作簿.xlsx", sheets=blueprint.sheets(sheets))
 
 
-def exercise(x, tables, model):
+def exercise(x, tables, model, examples=False):
     project = x.new_project("跨场景核实")["id"]
     raw = fixture(tables)
+    if examples:
+        # Two reference tables cover both field definitions, the other scenes need independent answers.
+        for r in raw["sheets"][3]["rows"][WIDTH * 4 + 1 :]:
+            del r[2:]
     mapping_store.save(x, project, raw, 0, "合成演练")
 
     def action(op, **kwargs):
@@ -77,6 +81,15 @@ def exercise(x, tables, model):
     rows = [r for s in sheets if s["name"].startswith("逐字段核对") for r in s["rows"][1:]]
     assert len(rows) == n
     assert len({tuple(r[1:3]) for r in rows}) == n
+    if examples:
+        expected = (tables - 2) * WIDTH * 2
+        consult = data["stats"]["consult"]
+        assert consult["pending"] == consult["blank"] == expected
+        assert consult["states"]["同定义多种取法"] == expected
+        missing = [row for row in rows if row[25] == "同定义多种取法"]
+        assert len(missing) == expected and all(r[26] == "2" and "条件" in r[28] for r in missing)
+        assert len([r for r in rows if r[25].startswith("R")]) == 4 * WIDTH
+        print(f"参照位置 {4 * WIDTH} · 多配置待追问 {len(missing):,} · 逐行检查全部提示")
     export = perf_counter()
     selected = ids[:30]
     args = dict(scenes=selected, stamp=data["stamp"], day="2026-11-30", owner="合成业务")
@@ -95,7 +108,10 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--tables", type=int, default=100)
     parser.add_argument("--model", action="store_true")
+    parser.add_argument("--examples", action="store_true")
     args = parser.parse_args()
+    if args.examples and args.tables < 3:
+        parser.error("取数参照演练至少三张表")
     if not 1 <= args.tables <= 240:
         parser.error("请提供 1 至 240 的表数")
     p = runtime.start() if args.model else None
@@ -103,7 +119,7 @@ def main():
         with tempfile.TemporaryDirectory() as tmp:
             x = workbench.Workbench(Path(tmp))
             try:
-                exercise(x, args.tables, args.model)
+                exercise(x, args.tables, args.model, args.examples)
             finally:
                 x.workers.shutdown()
     finally:

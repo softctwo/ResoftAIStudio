@@ -222,3 +222,38 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+.bd-popup .bd-pick select {
+  max-width: 100%;
+}
+.bd-footprint {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  align-items: baseline;
+  font-size: 13px;
+  color: #526989;
+  line-height: 1.5;
+}
+.bd-footprint b {
+  color: #175ab3;
+}
+.bd-subject summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: #175ab3;
+  margin-top: 6px;
+}
+.bd-subject > div {
+  margin-top: 7px;
+  padding-left: 8px;
+  border-left: 2px solid #c5d7f2;
+  font-size: 12px;
+  max-width: 340px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.bd-subject > div small {
+  display: block;
+  white-space: normal;
+}

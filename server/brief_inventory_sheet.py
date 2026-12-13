@@ -143,6 +143,10 @@ def build(data, ids):
             "核名提示",
             "目标字段行",
             "字段映射行",
+            "取数参照",
+            "同定义取法数",
+            "同定义参照（前四种）",
+            "分场追问",
         ]
     ]
     ordered = sorted(
@@ -158,6 +162,7 @@ def build(data, ids):
             if r["scene"] not in include:
                 continue
             number += 1
+            consult = r.get("consult", {})
             fields.append(
                 [
                     key,
@@ -180,6 +185,10 @@ def build(data, ids):
                     r["defect"],
                     r["line"],
                     r["mapping"] or "无映射行",
+                    r.get("exampleId") or consult.get("state", ""),
+                    consult.get("variants", ""),
+                    "、".join(consult.get("examples", [])),
+                    consult.get("question", ""),
                 ]
             )
         if number:
@@ -218,6 +227,10 @@ def build(data, ids):
         [
             "配置分组",
             "同一议题内按加工逻辑、默认值、字典和关联配置区分。仅标注默认值是否存在，不展示具体默认值。",
+        ],
+        [
+            "取数参照",
+            "同议题的 R 编号按目标定义、已填来源及加工配置分组，定义按类型、主键、必填和值域核对。编号按全簿生成。参照须回到原场景核实，不代表已确认或可执行。",
         ],
         [
             "保密范围",
@@ -259,6 +272,10 @@ def build(data, ids):
                 26,
                 15,
                 15,
+                24,
+                19,
+                31,
+                77,
             ],
             "D2",
         ),

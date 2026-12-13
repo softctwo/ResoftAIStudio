@@ -11,6 +11,7 @@ import zlib
 from . import (
     brief_alignment,
     brief_names,
+    brief_focus,
     brief_forms as forms,
     brief_questions as questions,
     brief_progress,
@@ -72,6 +73,10 @@ def locked(db, row, packet, tag=None):
 
 
 def pool(db, project, body):
+    subject = body.get("subject", "open")
+    if not isinstance(subject, str) or subject not in ("open", "all", *brief_focus.MODES):
+        raise ValueError("请确认发放题目范围")
+    indexed = brief_focus.index(db, project, subject)
     start = offset(body)
     q = checked(body.get("q", ""), 100)
     rows = db.execute(
@@ -83,13 +88,18 @@ def pool(db, project, body):
         (project, q, CAP + 1, start),
     )
     items = []
+    more = False
     for row in rows:
         if len(items) >= CAP:
-            return dict(items=items, offset=start, more=True, roles=questions.ROLES)
+            more = True
+            break
         data = dict(row)
         demo = bool(data.pop("demo"))
         packet = briefings.read(data)
         state = locked(db, data, packet)
+        matched = Counter()
+        if not state and subject in brief_focus.MODES:
+            matched.update(x["role"] for x in brief_focus.select(packet, subject, indexed).values())
         pending = Counter()
         roles = Counter()
         for c in packet["cards"]:
@@ -102,11 +112,19 @@ def pool(db, project, body):
                 demo=demo,
                 hold=state,
                 pending=dict(pending),
+                matched=dict(matched),
                 roles=dict(roles),
                 scene=packet["source"].get("scene", ""),
             )
         )
-    return dict(items=items, offset=start, more=False, roles=questions.ROLES)
+    return dict(
+        items=items,
+        offset=start,
+        more=more,
+        roles=questions.ROLES,
+        gaps=brief_focus.GAPS,
+        tags=brief_focus.TAGS,
+    )
 
 
 def selection(values, allowed, cap, message):
@@ -126,6 +144,7 @@ MODES = {
     "need": "仅需补证",
     "blank": "仅未答复",
     "topic": "答复核查 · 选定原题",
+    **brief_focus.MODES,
 }
 
 
@@ -154,7 +173,7 @@ def follow_plan(db, project, body, info):
     if not isinstance(role, str) or (role != forms.ALL and role not in data["counts"]):
         raise ValueError("请选择原批次内的岗位")
     mode = info["mode"]
-    if mode == "all":
+    if mode not in ("open", "need", "blank"):
         raise ValueError("补访请只选择未答或需补证")
     members = []
     skipped = []
@@ -179,7 +198,9 @@ def follow_plan(db, project, body, info):
         if not entries:
             continue
         members.append(
-            scope | dict(id=base["id"], digest=base["digest"], revision=base["revision"], entries=entries)
+            scope
+            | brief_focus.narrow(scope, entries)
+            | dict(id=base["id"], digest=base["digest"], revision=base["revision"], entries=entries)
         )
     if not members:
         raise ValueError("所选范围没有可继续发放的待答问题，请刷新进度")
@@ -201,9 +222,10 @@ def plan(db, project, body):
     if "follow" in body:
         return follow_plan(db, project, body, info)
     mode = info["mode"]
-    if mode not in ("all", "open", "topic"):
+    if mode not in ("all", "open", "topic", *brief_focus.MODES):
         raise ValueError("新发放请使用全部或未答复和需补证")
     ids = selection(body.get("ids"), None, CAP, "请选择 1 至 200 份独立提纲")
+    indexed = brief_focus.index(db, project, mode)
     focus = {}
     if mode == "topic":
         if "roles" in body:
@@ -240,9 +262,16 @@ def plan(db, project, body):
             raise ValueError("请将演练与项目提纲分开发放")
         demo = sample
         entries = {}
+        projection = {}
+        if mode in brief_focus.MODES:
+            projection["selected"] = {
+                k: v for k, v in brief_focus.select(packet, mode, indexed).items() if v["role"] in roles
+            }
         for c in packet["cards"]:
             role = c["role"]
             k = c["keyId"]
+            if projection and k not in projection["selected"]:
+                continue
             if focus and k != focus[key]:
                 continue
             if role not in roles or mode == "open" and packet["answers"].get(k, {}).get("resolved"):
@@ -266,6 +295,7 @@ def plan(db, project, body):
                 tag=packet["tag"],
                 digest=base["digest"],
                 entries=entries,
+                **projection,
             )
         )
     return info | dict(
@@ -285,7 +315,7 @@ def save(db, project, body, person):
     data = plan(db, project, body)
     token = spec.digest([project, data])
     if body["op"] == "briefDispatchPlan":
-        return data | dict(token=token)
+        return data | dict(token=token, scopeName=MODES[data["mode"]])
     standards.confirm(body, token)
     payload = dict(
         members=data.pop("members"), counts=data.pop("counts"), token=token, follow=data.pop("follow", None)
@@ -332,7 +362,9 @@ def history(db, project, body):
             (project, start),
         )
     )
-    return dict(items=[dict(r) for r in rows[:30]], more=len(rows) > 30, offset=start)
+    return dict(
+        items=[dict(r, scopeName=MODES[r["mode"]]) for r in rows[:30]], more=len(rows) > 30, offset=start
+    )
 
 
 def stop(db, project, body, person):
@@ -391,6 +423,7 @@ def detail(db, project, key):
             {k: s[k] for k in ("id", "code", "title", "table", "day", "revision", "scene")}
             | dict(
                 roles=roles,
+                selected=s.get("selected"),
                 latest=latest["id"],
                 version=latest["revision"],
                 hold=hold,
@@ -398,7 +431,7 @@ def detail(db, project, key):
             )
         )
     return dict(
-        record={k: row[k] for k in META.split(",")},
+        record={k: row[k] for k in META.split(",")} | dict(scopeName=MODES[row["mode"]]),
         members=members,
         roles={k: dict(v) for k, v in totals.items()},
         stopped=stopped,
@@ -484,6 +517,8 @@ def sheets(db, row, data, role, exporting=False):
             if row["mode"] == "topic":
                 form[-1][3] += " 【本次补访】" + data["review"]["prompt"]
             guide.append([label, *hints[key][1:]])
+            if extra := m.get("selected", {}).get(key, {}).get("extra"):
+                guide[-1][-1] += "。" + extra
             bindings[label] = (m, key)
     return [
         dict(name=INTRO, rows=intro, widths=[30, 102], freeze="B2", headerRow=1),

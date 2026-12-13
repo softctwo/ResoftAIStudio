@@ -31,7 +31,16 @@ export type Scene = {
   manual: number
   urgent: number
 }
+export const consultAll = '加工待补且有参照'
+export const consultState = (label: string) => '参照 · ' + label
 export type Topic = {
+  consult?: {
+    pending: number
+    examples: number
+    variants: number
+    states: Record<string, number>
+    byScene: Record<string, string>
+  }
   id: string
   name: string
   field: string
@@ -50,6 +59,7 @@ export type Data = {
   scenes: Scene[]
   topics: Topic[]
   stats: {
+    consult: { blank: number; pending: number; topics: number; states: Record<string, number> }
     scenes: number
     tables: number
     fields: number
@@ -72,6 +82,8 @@ export type Data = {
   issues: { sheet: string; rowNo: number; message: string; suggestion: string }[]
 }
 export type Entry = {
+  exampleId?: string
+  consult?: { state: string; variants: number; examples: string[]; question: string }
   scene: string
   id: string
   line: number
@@ -91,7 +103,7 @@ export type Entry = {
   defect: string
   config: number
 }
-export type Peers = { items: Entry[]; total: number; offset: number }
+export type Peers = { section: string; items: Entry[]; total: number; offset: number }
 export type Plan = {
   owner: string
   day: string

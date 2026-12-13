@@ -19,6 +19,8 @@ import {
   fmt,
   focusRow,
   topicFlags,
+  consultAll,
+  consultState,
   type Prior,
   type Data,
   type Scene,
@@ -117,12 +119,15 @@ function Detail({
   peers: Peers
   scenes: Map<string, Scene>
   open: Open
-  reload: (n: number) => void
+  reload: (n: number, section?: string) => void
   back: () => void
   picked: string[]
   toggle: (ids: string[], on: boolean) => void
 }) {
   const to = peers.offset + peers.items.length
+  const pending = peers.items
+    .filter((r) => r.consult && scenes.get(r.scene)?.state === '未安排')
+    .map((r) => r.scene)
   const eligible = peers.items.filter((r) => scenes.get(r.scene)?.state === '未安排').map((r) => r.scene)
   return (
     <>
@@ -140,9 +145,42 @@ function Detail({
       <div className="bs-note">
         <strong>{topic.role}</strong>　{topic.question}
       </div>
+      {topic.consult && (
+        <section className="be-compare">
+          <div>
+            <strong>取数参照</strong>
+            {['', '待补', '参照'].map((s, i) => (
+              <button key={s} aria-pressed={peers.section === s} onClick={() => reload(0, s)}>
+                {['全部位置', '只看待补', '只看已填'][i]}{' '}
+                {[topic.count, topic.consult!.pending, topic.consult!.examples][i]}
+              </button>
+            ))}
+            {Object.entries(topic.consult.states).length > 1 &&
+              Object.entries(topic.consult.states).map(([state, n]) => (
+                <button key={state} aria-pressed={state === peers.section} onClick={() => reload(0, state)}>
+                  {state} {n}
+                </button>
+              ))}
+            {peers.section.startsWith('R') && (
+              <button aria-pressed="true" onClick={() => reload(0, '待补')}>
+                {peers.section} · 返回待补
+              </button>
+            )}
+            {!!pending.length && (
+              <button className="link" onClick={() => toggle(pending, true)}>
+                勾选本页待补场景 {pending.length}
+              </button>
+            )}
+          </div>
+          <small>
+            R
+            编号按目标定义、来源和加工配置区分。同定义要求类型、主键、必填和值域一致。请独立核实业务边界和原始依据，已填内容不代表确认结论。
+          </small>
+        </section>
+      )}
       <div className="bs-tools">
         <span>配置编号只在本议题内可比，按加工、默认值、字典及关联设置区分。</span>
-        {!!eligible.length && (
+        {eligible.length > pending.length && (
           <button className="link" onClick={() => toggle(eligible, true)}>
             勾选本页未安排场景
           </button>
@@ -221,6 +259,19 @@ function Detail({
                     {r.link.some(Boolean) && <small>关联 {r.link.map((v) => v || '—').join(' / ')}</small>}
                   </td>
                   <td>
+                    {r.consult && (
+                      <div className="be-ask">
+                        <b>{r.consult.state}</b>
+                        {r.consult.examples.map((s) => (
+                          <button className="link" key={s} onClick={() => reload(0, s)}>
+                            {s}
+                          </button>
+                        ))}
+                        {r.consult.variants > 4 && <small>等 {r.consult.variants} 种，详见已填位置</small>}
+                        <small>{r.consult.question}</small>
+                      </div>
+                    )}
+                    {r.exampleId && <b className="be-example">已填参照 · {r.exampleId}</b>}
                     {r.defect && <b className="bs-hot">{r.defect}</b>}
                     <Tags items={r.flags} />
                   </td>
@@ -314,6 +365,12 @@ export function BriefSurvey({ project, call, model, version, day, close, changed
       if (scene && !t.scenes.includes(scene)) return false
       if (!matching(t.field, t.name, t.role, ...t.scenes)) return false
       if (!filter) return true
+      if (filter === consultAll || filter.startsWith('参照 · ')) {
+        const entry = t.consult
+        if (!entry) return false
+        const options = scene ? [entry.byScene[scene]] : Object.keys(entry.states)
+        return options.some((x) => x && (filter === consultAll || filter === consultState(x)))
+      }
       if (scene && filter === '来源未明确') return t.gaps.includes(scene)
       if (filter === '设置不同') return t.distinct
       return t.flags.includes(filter)
@@ -366,9 +423,9 @@ export function BriefSurvey({ project, call, model, version, day, close, changed
       wait(false)
     }
   }
-  function compare(topic: Topic, offset = 0) {
+  function compare(topic: Topic, offset = 0, section = '') {
     void act(async () => {
-      const peers = await call<Peers>('briefPeers', { stamp: data!.stamp, topic: topic.id, offset })
+      const peers = await call<Peers>('briefPeers', { stamp: data!.stamp, topic: topic.id, offset, section })
       show({ topic, peers })
     })
   }
@@ -630,7 +687,7 @@ export function BriefSurvey({ project, call, model, version, day, close, changed
             open={open}
             picked={picked}
             toggle={toggle}
-            reload={(n) => compare(detail.topic, n)}
+            reload={(n, f = detail.peers.section) => compare(detail.topic, n, f)}
             back={() => show(undefined)}
           />
         ) : (
@@ -677,6 +734,36 @@ export function BriefSurvey({ project, call, model, version, day, close, changed
                     查看 {fmt(data.lead.count)} 项<ArrowRight size={14} />
                   </button>
                 </div>
+              )}
+              {stats.consult.blank > 0 && (
+                <section className="be-compare">
+                  <div>
+                    <strong>加工待补 {fmt(stats.consult.blank)}</strong>
+                    <button
+                      disabled={!stats.consult.pending}
+                      aria-pressed={filter === consultAll}
+                      onClick={() => focus('字段议题', consultAll)}
+                    >
+                      有取数参照 {fmt(stats.consult.pending)}
+                    </button>
+                    {Object.entries(stats.consult.states).map(
+                      ([label, n]) =>
+                        n > 0 && (
+                          <button
+                            key={label}
+                            aria-pressed={filter === consultState(label)}
+                            onClick={() => focus('字段议题', consultState(label))}
+                          >
+                            {label} {fmt(n)}
+                          </button>
+                        ),
+                    )}
+                  </div>
+                  <small>
+                    按字段位置计数。{fmt(stats.consult.topics)} 个议题有其他场景的已填记录，另有{' '}
+                    {fmt(stats.consult.blank - stats.consult.pending)} 处缺少同名参照。
+                  </small>
+                </section>
               )}
               {!!stats.invalid && (
                 <details className="bs-problems">
@@ -772,7 +859,13 @@ export function BriefSurvey({ project, call, model, version, day, close, changed
                         '设置不同',
                         '已勾选',
                       ]
-                    : ['设置不同', '可同场核对', ...topicFlags]
+                    : [
+                        '设置不同',
+                        '可同场核对',
+                        consultAll,
+                        ...Object.keys(stats.consult.states).map(consultState),
+                        ...topicFlags,
+                      ]
                   ).map((v) => (
                     <option key={v}>{v}</option>
                   ))}
@@ -892,6 +985,11 @@ export function BriefSurvey({ project, call, model, version, day, close, changed
                           </td>
                           <td>
                             {t.count} 场
+                            {t.consult && (
+                              <small className="be-example">
+                                待补 {t.consult.pending} · 已填 {t.consult.examples}
+                              </small>
+                            )}
                             <small>
                               {t.scenes.slice(0, 3).join('、')}
                               {t.count > 3 ? ' 等' : ''}
@@ -903,6 +1001,23 @@ export function BriefSurvey({ project, call, model, version, day, close, changed
                           </td>
                           <td>{t.question}</td>
                           <td>
+                            {t.consult && (
+                              <button
+                                className="link"
+                                disabled={working}
+                                onClick={() =>
+                                  compare(
+                                    t,
+                                    0,
+                                    filter.startsWith('参照 · ') && Object.keys(t.consult!.states).length > 1
+                                      ? filter.slice('参照 · '.length)
+                                      : '待补',
+                                  )
+                                }
+                              >
+                                核对参照
+                              </button>
+                            )}
                             <button className="link" disabled={working} onClick={() => compare(t)}>
                               {t.count > 1 ? '并排核对' : '查看位置'}
                               <ChevronRight size={13} />
