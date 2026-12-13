@@ -28,6 +28,8 @@ import {
   type Revision,
   type Session,
 } from './meeting'
+import { BoundarySummary } from './MeetingBoundary'
+import { blocked as rangeBlock } from './boundary'
 import { MeetingTrial } from './MeetingTrial'
 import { blocked as trialBlock } from './trial'
 import { MeetingPrep } from './MeetingPrep'
@@ -214,7 +216,7 @@ export default function MeetingDesk({
     if (!s) return
     const scopeChange = p.topics || p.predicate !== undefined || p.allRows !== undefined
     const picks = scopeChange ? s.plan.picks.map((d) => ({ ...d, ack: false })) : p.picks || s.plan.picks
-    write({ ...s, plan: { ...s.plan, ...p, picks } })
+    write({ ...s, plan: { ...s.plan, ...p, picks, ...(scopeChange ? { boundary: undefined } : {}) } })
     show(undefined)
     mark(true)
     fail('')
@@ -476,7 +478,7 @@ export default function MeetingDesk({
             {step === 0 ? (
               <MeetingPrep key={epoch} {...{ project, call, act, data, open, update }} value={v} />
             ) : step === 1 && s ? (
-              <MeetingAgenda session={s} data={data} update={edit} open={fields} />
+              <MeetingAgenda {...{ project, call }} session={s} data={data} update={edit} open={fields} />
             ) : step === 2 && s ? (
               <MeetingDecisions
                 {...{ s, data, ids, model, act, call }}
@@ -492,26 +494,29 @@ export default function MeetingDesk({
                 data={data}
                 change={(i) => fields('全部', s.analysis.fields[i].id)}
                 verification={
-                  impact.summary.ready && !staleNote ? (
-                    <MeetingTrial
-                      {...{ project, call, model }}
-                      session={s}
-                      target={s.analysis.target.table}
-                      reference={impact.trial}
-                      onSave={(result) => {
-                        const last = { series: result.record.series, revision: result.record.revision }
-                        link(last)
-                        write({ ...s, ...last })
-                        show(result.impact)
-                        mark(false)
-                        void reload().catch((e) => fail(e.message))
-                      }}
-                      onField={(field) => {
-                        const next = s.analysis.fields.find((k) => k.field === field)
-                        if (next) fields('全部', next.id)
-                      }}
-                    />
-                  ) : undefined
+                  <>
+                    {impact.boundary && <BoundarySummary result={impact.boundary} revisit={() => go(1)} />}
+                    {impact.summary.ready && !staleNote ? (
+                      <MeetingTrial
+                        {...{ project, call, model }}
+                        session={s}
+                        target={s.analysis.target.table}
+                        reference={impact.trial}
+                        onSave={(result) => {
+                          const last = { series: result.record.series, revision: result.record.revision }
+                          link(last)
+                          write({ ...s, ...last })
+                          show(result.impact)
+                          mark(false)
+                          void reload().catch((e) => fail(e.message))
+                        }}
+                        onField={(field) => {
+                          const next = s.analysis.fields.find((k) => k.field === field)
+                          if (next) fields('全部', next.id)
+                        }}
+                      />
+                    ) : undefined}
+                  </>
                 }
               >
                 {can('mapping') ? (
@@ -521,7 +526,10 @@ export default function MeetingDesk({
                     start="submit"
                     options={['submit']}
                     submit={submit}
-                    blocked={staleNote || (impact.summary.ready ? trialBlock(impact.trial) : '')}
+                    blocked={
+                      staleNote ||
+                      (impact.summary.ready ? trialBlock(impact.trial) || rangeBlock(impact.boundary) : '')
+                    }
                   />
                 ) : (
                   <div className="mt-caution">当前账号可以保存草稿，由有映射权限的成员接续。</div>

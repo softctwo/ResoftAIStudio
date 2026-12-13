@@ -78,13 +78,20 @@ def selections(ctx, plan):
                 ack=r.get("ack") is True,
             )
         )
-    return dict(
+    result = dict(
         topics=topics,
         predicate=safe(plan.get("predicate", ""), 1200),
         allRows=plan.get("allRows") is True,
         picks=answer,
         **(dict(joins=relations.selections(ctx, plan)) if ctx.related or "joins" in plan else {}),
     )
+    if plan.get("boundary"):
+        from . import meeting_boundary
+
+        result["boundary"] = meeting_boundary.parse(
+            {"stamp": ctx.stamp}, result | dict(boundary=plan["boundary"])
+        )
+    return result
 
 
 def translate(text):
@@ -322,7 +329,8 @@ def compile_plan(db, ctx, plan, analysis, series):
     if bool(plan["predicate"]) == plan["allRows"]:
         raise ValueError("填写过滤条件或确认全量取数，两者只能选一项")
     predicate = plan["predicate"]
-    form.validate_value("过滤条件", predicate)
+    # Use the same table and strict parser for review, workbook compilation and the ETL runner.
+    _, filters = etl_runtime.predicate(predicate, ctx.origin.get("table", ""), ctx.head["day"])
     raw = ctx.raw
     ready_before = not ctx.new and ctx.design.scene(ctx.scene).info["ready"]
     _, _, scenes, links, source_rows, codes, questions = [s["rows"] for s in raw["sheets"][:7]]
@@ -341,7 +349,6 @@ def compile_plan(db, ctx, plan, analysis, series):
         risk.append(j["origin"]["table"] + f" · P{j['line']} 左关联，需核实唯一性和缺失处理")
         risk.extend(j["risk"])
     if predicate:
-        _, filters = etl_runtime.predicate(predicate, "s", ctx.head["day"])
         if cols:
             for col in filters:
                 item = by_name.get(col.casefold())

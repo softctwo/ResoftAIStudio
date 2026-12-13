@@ -16,6 +16,7 @@ from . import (
     meeting_book,
     meeting_sample,
     meeting_trials,
+    meeting_boundary,
     operations,
     standards,
     standard_spec,
@@ -263,6 +264,7 @@ def resolve(service, db, project, body, op, person):
             db, ctx, meeting_book.selections(ctx, packet["plan"]), a, series
         )
         meeting_trials.apply(service, db, project, book, impact, series, a, True, person)
+        meeting_boundary.apply(a, packet["plan"], impact, True, "boundary" not in packet["impact"])
         if impact["proof"] != packet["impact"]["proof"]:
             raise ValueError("预检依据已经变化，请退回重核")
         if impact["risk"] and body.get("acceptImpact") is not True:
@@ -377,7 +379,10 @@ def handle(service, body, person=None):
             return resolve(service, db, project, body, op, person)
         if op in meeting_trials.ARCHIVE:
             return meeting_trials.archive(db, project, body)
-        if op not in ("analyze", "draft", "preview", "submit", "advise") and op not in meeting_trials.DESIGN:
+        if (
+            op not in ("analyze", "draft", "preview", "submit", "advise", "rangeReview", "rangeExcel")
+            and op not in meeting_trials.DESIGN
+        ):
             raise ValueError("未知访谈操作")
         ctx = context.build(db, project, body.get("input"))
         a = context.analyze(ctx)
@@ -390,6 +395,9 @@ def handle(service, body, person=None):
             return advise(a, body)
         series, rev, _ = version(db, project, body, person)
         plan = meeting_book.selections(ctx, body.get("plan"))
+        if op in ("rangeReview", "rangeExcel"):
+            result = meeting_boundary.inspect(a, plan)
+            return result if op == "rangeReview" else meeting_boundary.export(result)
         packet = dict(analysis=a, plan=plan)
         if op == "draft":
             prior = meeting_trials.last(db, project, series)
@@ -402,6 +410,7 @@ def handle(service, body, person=None):
                 service, db, project, person, body, series, rev, book, impact, packet
             )
         meeting_trials.apply(service, db, project, book, impact, series, a, op == "submit")
+        meeting_boundary.apply(a, plan, impact, op == "submit")
         if op == "preview":
             return impact
         if body.get("proof") != impact["proof"] or body.get("confirmed") is not True:

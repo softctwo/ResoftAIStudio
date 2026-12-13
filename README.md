@@ -1,8 +1,8 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.44 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
+RegPilot 0.45 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
 
-[送审前业务样例验算](docs/meeting-trials.md) · [报表范围与逐表核验](docs/report-scope.md) · [Excel 报表原格核对](docs/report-grid.md) · [分组整改与逐键核验](docs/governance.md) · [成套交付文档](docs/folio.md) · [补录与专用台账](docs/ledgers.md) · [报表和明细差异调查](docs/deltas.md) · [发文与质量规则](docs/rulebooks.md) · [单表和多源访谈、追问回收](docs/meetings.md) · [多系统智能对源](docs/sources.md) · [产品版本联合验收](docs/acceptance.md) · [标准接口与跨项目复用](docs/standards.md) · [示例模板](docs/标准接口模板.xlsx) · [法规修订影响](docs/changes.md) · [加密备份与恢复](docs/vault.md) · [PDF 发文与原页核对](docs/pdf.md) · [项目研判与晨会简报](docs/assistant.md) · [批量复测](docs/reruns.md) · [计划与多项目管理](docs/schedule.md) · [项目交接与回执](docs/dossier.md) · [Excel 访谈与回填](docs/interviews.md) · [离线知识交换](docs/exchange.md) · [多表勾稽](docs/cross.md) · [问题归因与复用](docs/diagnosis.md) · [导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [组合键关联、源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
+[访谈范围反例](docs/meeting-boundary.md) · [送审前业务样例验算](docs/meeting-trials.md) · [报表范围与逐表核验](docs/report-scope.md) · [Excel 报表原格核对](docs/report-grid.md) · [分组整改与逐键核验](docs/governance.md) · [成套交付文档](docs/folio.md) · [补录与专用台账](docs/ledgers.md) · [报表和明细差异调查](docs/deltas.md) · [发文与质量规则](docs/rulebooks.md) · [单表和多源访谈、追问回收](docs/meetings.md) · [多系统智能对源](docs/sources.md) · [产品版本联合验收](docs/acceptance.md) · [标准接口与跨项目复用](docs/standards.md) · [示例模板](docs/标准接口模板.xlsx) · [法规修订影响](docs/changes.md) · [加密备份与恢复](docs/vault.md) · [PDF 发文与原页核对](docs/pdf.md) · [项目研判与晨会简报](docs/assistant.md) · [批量复测](docs/reruns.md) · [计划与多项目管理](docs/schedule.md) · [项目交接与回执](docs/dossier.md) · [Excel 访谈与回填](docs/interviews.md) · [离线知识交换](docs/exchange.md) · [多表勾稽](docs/cross.md) · [问题归因与复用](docs/diagnosis.md) · [导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [组合键关联、源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
 
 ![RegPilot 项目总览](docs/overview.png)
 
@@ -11,6 +11,8 @@ RegPilot 0.44 面向已有监管报送产品的实施团队。用一个项目串
 在「项目交付 → 报表范围」导入[实施范围清单](docs/Report-Register.xlsx)。按报告日、制度、表号和机构安排负责人及计划，逐表核对十个环节的依据，集中提交和独立复核。「项目研判 → 逐表核验」可直接定位缺口。[范围与核验说明](docs/report-scope.md)
 
 在「需求访谈」导入业务纪要，选择目标接口和客户字典，按原话核对每个字段的来源和加工。将未决问题导成 Excel，回收答复并完成独立复核后生成新版 IT-Mapping。联调通过真实文件验证筛选、换算、主键与空值。[逐步演练](docs/meetings.md)
+
+在「业务口径 → 取数范围」核对明确的纪要条件和待审设计。举例说明哪些记录会被多纳入或漏掉，定位原话，修正条件或登记变更单及生效依据。[范围核对与反例](docs/meeting-boundary.md)
 
 ![访谈逐项核实](docs/meeting.png)
 

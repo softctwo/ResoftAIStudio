@@ -228,6 +228,9 @@ def handle(service, db, project, person, body, series, revision, book, impact, p
         record | dict(payload=standards.pack(run), digest=digest),
     )
     apply(service, db, project, book, impact, series, analysis)
+    from . import meeting_boundary
+
+    meeting_boundary.apply(analysis, packet["plan"], impact)
     packet["trial"] = impact["trial"]
     saved = meetings.save(
         db,

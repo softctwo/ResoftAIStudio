@@ -1,13 +1,19 @@
 import { CircleCheck, ClipboardList, ListFilter, NotebookPen } from 'lucide-react'
+import { BoundaryCheck } from './MeetingBoundary'
+import { type Call } from './meeting'
 import { MeetingLinks } from './MeetingLinks'
 import { scope, type Index, type Plan, type Session } from './meeting'
 
 export function MeetingAgenda({
+  project,
+  call,
   session: s,
   data,
   update,
   open,
 }: {
+  project: string
+  call: Call
   session: Session
   data: Index
   update: (v: Partial<Plan>) => void
@@ -105,10 +111,11 @@ export function MeetingAgenda({
             过滤条件
             <input
               className="mt-code"
+              maxLength={1200}
               placeholder="如 LEDGER_DAY = :date"
               disabled={p.allRows}
               value={p.predicate}
-              onChange={(e) => update({ predicate: e.target.value })}
+              onChange={(e) => update({ predicate: e.target.value.replace(/[\t\r\n]+/g, ' ') })}
             />
           </label>
           <label className="mt-check">
@@ -125,6 +132,7 @@ export function MeetingAgenda({
             上游已按范围和时点筛选，全量取数
           </label>
           <small>可用 AND、IN、IS NULL 等受限条件。:date 为报告日期，:day8 为八位日期。</small>
+          <BoundaryCheck {...{ project, call, session: s, update }} />
         </section>
         <details className="mt-card mt-notes">
           <summary>

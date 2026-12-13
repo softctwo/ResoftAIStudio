@@ -40,6 +40,7 @@ export type JoinEvidence = {
   risk: string[]
 }
 export type Plan = {
+  boundary?: import('./boundary').Evidence
   joins?: { table: string; ack: boolean }[]
   topics: Record<string, string>
   predicate: string
@@ -95,6 +96,7 @@ export type Analysis = {
 }
 export type Session = { series: string; revision: number; analysis: Analysis; plan: Plan }
 export type Impact = {
+  boundary?: import('./boundary').Inspection
   trial?: import('./trial').TrialRef
   joins?: (JoinEvidence & { fields: string[]; anchors: string[] })[]
   summary: {

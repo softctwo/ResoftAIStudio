@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import io
 import re
-from . import handover, mapping_excel, meeting_context, report, standards
+from . import handover, mapping_excel, meeting_context, meeting_boundary, report, standards
 
 WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
@@ -54,6 +54,11 @@ def summary(project, packet):
                 f"{demo}第 {trial['number']} 轮 · {outcome} · 符合 {stats['passed']}/{stats['total']} 项，逐格核对 {stats['checked']} 格，差异 {stats['changed']} 格。记录 {trial['id'][:10]}",
             ]
         ]
+    boundary = packet.get("impact", {}).get("boundary")
+    if boundary:
+        verification.append(["范围对照", meeting_boundary.description(boundary)])
+        if boundary["evidence"]:
+            verification.append(["处理说明", boundary["evidence"]["reason"]])
     return [
         ["所属项目", project],
         ["访谈主题", h["title"]],
@@ -239,6 +244,7 @@ def excel(project, packet):
     a = packet["analysis"]
     p = packet["plan"]
     rows = list(extract(packet))
+    boundary = packet.get("impact", {}).get("boundary")
     agenda = summary(project, packet) + [
         [title, p["topics"].get(k, "")] for k, (title, _, _) in meeting_context.TOPICS.items()
     ]
@@ -340,6 +346,11 @@ def excel(project, packet):
                 ["修订", "状态", "经办人", "时间", "意见", "SHA-256"],
                 history,
                 [10, 17, 20, 26, 60, 70],
+            ),
+            *(
+                meeting_boundary.sheets(boundary)
+                if boundary and (boundary["cases"] or boundary["alerts"])
+                else []
             ),
         ]
     )

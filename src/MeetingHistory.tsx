@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Download, FileSpreadsheet, FileText, History, Se
 import { useAccess } from './Access'
 import { exportRecord, type Call, type Index, type Action, type RecordDetail, type Archive } from './meeting'
 import { MeetingReplies } from './MeetingReplies'
+import { BoundarySummary } from './MeetingBoundary'
 import { MeetingTrial } from './MeetingTrial'
 import { MeetingProof, MeetingSign, type Decision } from './MeetingProof'
 
@@ -231,13 +232,16 @@ export function MeetingHistory({
         data={data}
         impact={impact}
         verification={
-          impact?.trial || selected.trial ? (
-            <MeetingTrial
-              {...{ project, call, model }}
-              target={a.target.table}
-              reference={impact?.trial || selected.trial}
-            />
-          ) : undefined
+          <>
+            {impact?.boundary && <BoundarySummary result={impact.boundary} />}
+            {impact?.trial || selected.trial ? (
+              <MeetingTrial
+                {...{ project, call, model }}
+                target={a.target.table}
+                reference={impact?.trial || selected.trial}
+              />
+            ) : undefined}
+          </>
         }
       >
         {review && (r.own ? can('mapping') : can('accept')) && (

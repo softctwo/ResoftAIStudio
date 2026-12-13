@@ -32,7 +32,9 @@ def dump(data):
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
-def predicate(value, base, date, *, render_field=None, render_period=None, render_literal=None):
+def predicate(
+    value, base, date, *, render_field=None, render_period=None, render_literal=None, on_clause=None
+):
     """Conjunction over exact text. No SQL is passed through from the user."""
     if not value:
         return "", []
@@ -63,12 +65,17 @@ def predicate(value, base, date, *, render_field=None, render_period=None, rende
     def literal():
         raw = fetch()
         if raw.lower() in (":date", ":day8"):
+            if on_clause:
+                terms.append(("period", raw.lower()))
             if render_period:
                 return render_period(raw.lower())
             return engine._quote(date if raw.lower() == ":date" else date.replace("-", ""))
         if not raw.startswith("'") or len(raw) > 258:
             raise ValueError(message)
-        return (render_literal or engine._quote)(raw[1:-1].replace("''", "'"))
+        value = raw[1:-1].replace("''", "'")
+        if on_clause:
+            terms.append(("text", value))
+        return (render_literal or engine._quote)(value)
 
     clauses = []
     keys = []
@@ -82,10 +89,13 @@ def predicate(value, base, date, *, render_field=None, render_period=None, rende
         keys.append(field)
         expr = (render_field(field) if render_field else f's."{field}"') + " "
         op = fetch().upper()
+        operator = op
+        terms = []
         if op in ("=", "<>", "!="):
             expr += op + " " + literal()
         elif op == "IS":
             op = fetch().upper()
+            operator = "IS NOT NULL" if op == "NOT" else "IS NULL"
             if op == "NOT":
                 expr += "IS NOT "
                 op = fetch().upper()
@@ -95,6 +105,7 @@ def predicate(value, base, date, *, render_field=None, render_period=None, rende
                 raise ValueError(message)
             expr += "NULL"
         elif op in ("IN", "NOT"):
+            operator = "NOT IN" if op == "NOT" else "IN"
             if op == "NOT":
                 if fetch().upper() != "IN":
                     raise ValueError(message)
@@ -111,6 +122,8 @@ def predicate(value, base, date, *, render_field=None, render_period=None, rende
             expr += "IN (" + ", ".join(values) + ")"
         else:
             raise ValueError(message)
+        if on_clause:
+            on_clause(field, operator, terms)
         clauses.append(expr)
         if len(clauses) > 16:
             raise ValueError("一个场景最多配置 16 项过滤条件")
