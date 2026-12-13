@@ -1,3 +1,4 @@
+import { Columns, BundleTable, type Picks, type Combination, suggestColumns, bindable } from './DeltaBundle'
 import { useEffect, useState } from 'react'
 import { Check, FileSearch, Link2, Link2Off, Search, ArrowLeft, ArrowRight } from 'lucide-react'
 import { Overlay, Spinner } from './common'
@@ -333,7 +334,9 @@ function Dialog({ x, call, project, updateProof, close }: Editor & { close: () =
   const [sample, show] = useState<Sample>()
   const [busy, lock] = useState(false)
   const [error, fail] = useState('')
-  const [result, preview] = useState<Preview>()
+  const [result, preview] = useState<Preview | Combination>()
+  const [multi, combine] = useState(false)
+  const [amounts, choose] = useState<Picks>({})
   const [ids, select] = useState<string[]>([])
   const [ack, confirm] = useState(false)
   const fixed = !config.currency || facts.items.some((v) => !v.currency)
@@ -360,14 +363,14 @@ function Dialog({ x, call, project, updateProof, close }: Editor & { close: () =
     fail('')
     lock(true)
     try {
-      const args = { ...source(x), form, config }
+      const args = { ...source(x), form, config, ...(multi ? { amounts } : {}) }
       if (!result) {
-        const next = await call<Preview>('proofScan', args)
+        const next = await call<Preview | Combination>(multi ? 'proofSetScan' : 'proofScan', args)
         preview(next)
         select([])
         confirm(false)
       } else {
-        const next = await call<{ form: Form }>('proofApply', {
+        const next = await call<{ form: Form }>(multi ? 'proofSetApply' : 'proofApply', {
           ...args,
           selection: ids,
           token: result.token,
@@ -388,8 +391,7 @@ function Dialog({ x, call, project, updateProof, close }: Editor & { close: () =
   const valid =
     !!sample &&
     config.keys.every(Boolean) &&
-    !!config.amount &&
-    readyRollup(config) &&
+    (multi ? bindable(amounts) : !!config.amount && readyRollup(config)) &&
     config.basis.trim().length >= 4 &&
     (!fixed || !!config.fixed.trim())
   return (
@@ -416,6 +418,7 @@ function Dialog({ x, call, project, updateProof, close }: Editor & { close: () =
               <input type="checkbox" checked={ack} onChange={(e) => confirm(e.target.checked)} />
               已核对所选 {ids.length} 项的业务键、时间、币种和单位
               {config.aggregate && '，已确认流水唯一、范围完整和冲销方向'}
+              {multi && '，已核实各金额列含义及入账边界'}
             </label>
           )}
           <div className="dl-gap" />
@@ -463,7 +466,16 @@ function Dialog({ x, call, project, updateProof, close }: Editor & { close: () =
             {facts.run.date}　{facts.items.length} 个核查项
           </span>
         </div>
-        {result ? (
+        {result && 'columns' in result ? (
+          <BundleTable
+            result={result}
+            ids={ids}
+            choose={(v) => {
+              select(v)
+              confirm(false)
+            }}
+          />
+        ) : result ? (
           <Matches
             facts={facts}
             result={result}
@@ -477,10 +489,31 @@ function Dialog({ x, call, project, updateProof, close }: Editor & { close: () =
           <>
             <div className="dl-filters">
               {free.map((r) => (
-                <button key={r} aria-pressed={config.kind === r} onClick={() => patch({ kind: r })}>
+                <button
+                  key={r}
+                  aria-pressed={!multi && config.kind === r}
+                  onClick={() => {
+                    combine(false)
+                    patch({ kind: r })
+                  }}
+                >
                   {labels[r]}
                 </button>
               ))}
+              {free.length > 1 && (
+                <button
+                  aria-pressed={multi}
+                  onClick={() => {
+                    if (!multi) {
+                      combine(true)
+                      patch({ aggregate: undefined })
+                      if (sample) choose(suggestColumns(free, sample.headers))
+                    }
+                  }}
+                >
+                  同表多列复算
+                </button>
+              )}
             </div>
             <MaterialSide
               pickOnly={!can('batch')}
@@ -491,13 +524,17 @@ function Dialog({ x, call, project, updateProof, close }: Editor & { close: () =
               selected={config.source}
               pick={(source) => {
                 patch({ source })
+                choose({})
                 show(undefined)
               }}
               sample={sample}
               uploaded={upload}
               loading={lock}
               ready={(v) => {
-                if (v && !sample) set((c) => propose(facts, c.kind, v))
+                if (v && !sample) {
+                  set((c) => propose(facts, c.kind, v))
+                  choose(suggestColumns(free, v.headers))
+                }
                 show(v)
               }}
             />
@@ -519,20 +556,24 @@ function Dialog({ x, call, project, updateProof, close }: Editor & { close: () =
                       change={(v) => patch({ keys: config.keys.map((k, idx) => (idx === i ? v : k)) })}
                     />
                   ))}
-                  <Col
-                    title="底稿金额列"
-                    headers={headers}
-                    value={config.amount}
-                    change={(amount) => patch({ amount })}
-                  />
-                  <label>
-                    底稿单位
-                    <select value={config.unit} onChange={(e) => patch({ unit: e.target.value })}>
-                      {['分', '元', '千元', '万元', '亿元'].map((u) => (
-                        <option key={u}>{u}</option>
-                      ))}
-                    </select>
-                  </label>
+                  {!multi && (
+                    <>
+                      <Col
+                        title="底稿金额列"
+                        headers={headers}
+                        value={config.amount}
+                        change={(amount) => patch({ amount })}
+                      />
+                      <label>
+                        底稿单位
+                        <select value={config.unit} onChange={(e) => patch({ unit: e.target.value })}>
+                          {['分', '元', '千元', '万元', '亿元'].map((u) => (
+                            <option key={u}>{u}</option>
+                          ))}
+                        </select>
+                      </label>
+                    </>
+                  )}
                   <Col
                     title="底稿日期列"
                     none="无日期列 · 依据另记"
@@ -569,7 +610,25 @@ function Dialog({ x, call, project, updateProof, close }: Editor & { close: () =
                     仅取报告日 {facts.run.date}。排除其他有效日期，空白和异常日期仍拦截。
                   </label>
                 )}
-                <RollupSetup config={config} headers={headers} change={(aggregate) => patch({ aggregate })} />
+                {multi ? (
+                  <Columns
+                    {...{
+                      free,
+                      headers,
+                      picks: amounts,
+                      choose: (v) => {
+                        fail('')
+                        choose(v)
+                      },
+                    }}
+                  />
+                ) : (
+                  <RollupSetup
+                    config={config}
+                    headers={headers}
+                    change={(aggregate) => patch({ aggregate })}
+                  />
+                )}
                 <label>
                   核实依据
                   <input

@@ -183,6 +183,8 @@ DELTAS = {
     "fieldScan": ("analysis", "按环节匹配字段证据"),
     "fieldApply": ("analysis", "核实字段原值和差异环节"),
     "fieldDetach": ("analysis", "解除字段底稿引用"),
+    "proofSetScan": ("analysis", "多列复算底稿匹配"),
+    "proofSetApply": ("analysis", "核实多列金额并带回原行"),
     "proofScan": ("analysis", "按业务键匹配独立底稿"),
     "proofLines": ("analysis", "逐行核对汇总流水"),
     "proofTrail": ("internal", "导出项目内部已引用流水"),

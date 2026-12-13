@@ -11,7 +11,8 @@ from . import delta_math, mapping_excel, materials, reconciliation as rec, stand
 from .reconciliation import required, text
 from .workbench import checked
 
-OPS = {"proofScan", "proofApply", "proofDetach"}
+BUNDLE_OPS = {"proofSetScan", "proofSetApply"}
+OPS = {"proofScan", "proofApply", "proofDetach"} | BUNDLE_OPS
 KINDS = {"base": "独立复算", "ledger": "手工台账", "scope": "制度口径", "before": "调整记录"}
 CURRENCY = re.compile(r"^[A-Za-z0-9\u4e00-\u9fff]{1,20}$")
 
@@ -121,12 +122,35 @@ def day_value(raw):
     return ""
 
 
-def scan_unique(data, cfg, pos, stats, index, rows):
+def assign(x, cfg, values, pos, n, day, currency):
+    x["hits"] += 1
+    if len(x["lines"]) < 6:
+        x["lines"].append(n)
+    if x["hits"] != 1:
+        x["error"] = "重复键"
+        x.pop("value", None)
+        x.pop("observed", None)
+        return
+    original = values[pos[cfg["amount"]]].strip()
+    num = rec.numeric(original)
+    if day != cfg["reportDay"]:
+        x["error"] = "日期不符" if day else "日期无效"
+        x["observed"] = (values[pos[cfg["day"]]].strip()[:40] or "日期为空") if cfg["day"] else ""
+    elif not currency or currency != x["currency"]:
+        x["error"] = "币种不符"
+        x["observed"] = currency[:40] or "币种为空"
+    elif num is None:
+        x["error"] = "金额无效"
+        x["observed"] = original[:40] or "金额为空"
+    else:
+        x.update(line=n, raw=original, value=text(num * rec.UNITS[cfg["unit"]]))
+
+
+def scan_columns(data, configs, pos, stats, index, targets):
+    cfg = configs[0]
     key_pos = [pos[k] for k in cfg["keys"]]
-    a = pos[cfg["amount"]]
     c = pos.get(cfg["currency"])
     t = pos.get(cfg["day"])
-    unit = rec.UNITS[cfg["unit"]]
     for n, values in data:
         stats["read"] += 1
         key = tuple(values[i].strip() for i in key_pos)
@@ -137,34 +161,15 @@ def scan_unique(data, cfg, pos, stats, index, rows):
         if not r:
             stats["outside"] += 1
             continue
-        x = rows[r["ref"]]
         day = day_value(values[t].strip()) if t is not None else cfg["reportDay"]
         if cfg["onlyDay"] and day and day != cfg["reportDay"]:
             stats["filtered"] += 1
-            x["filtered"] += 1
-            continue
-        x["hits"] += 1
-        if len(x["lines"]) < 6:
-            x["lines"].append(n)
-        if x["hits"] != 1:
-            x["error"] = "重复键"
-            x.pop("value", None)
-            x.pop("observed", None)
+            for rows in targets:
+                rows[r["ref"]]["filtered"] += 1
             continue
         currency = values[c].strip() if c is not None else cfg["fixed"]
-        original = values[a].strip()
-        num = rec.numeric(original)
-        if day != cfg["reportDay"]:
-            x["error"] = "日期不符" if day else "日期无效"
-            x["observed"] = (values[t].strip()[:40] or "日期为空") if t is not None else ""
-        elif not currency or currency != x["currency"]:
-            x["error"] = "币种不符"
-            x["observed"] = currency[:40] or "币种为空"
-        elif num is None:
-            x["error"] = "金额无效"
-            x["observed"] = original[:40] or "金额为空"
-        else:
-            x.update(line=n, raw=original, value=text(num * unit))
+        for opt, rows in zip(configs, targets, strict=True):
+            assign(rows[r["ref"]], opt, values, pos, n, day, currency)
 
 
 def compare(service, db, project, facts, raw):
@@ -183,13 +188,21 @@ def compare(service, db, project, facts, raw):
 
 
 def scan_material(service, project, facts, doc, cfg):
+    return scan_columns_material(service, project, facts, doc, [cfg])[0]
+
+
+def scan_columns_material(service, project, facts, doc, configs):
+    cfg = configs[0]
     index = {tuple(r["key"]): r for r in facts["items"]}
     if len(index) != len(facts["items"]):
         raise ValueError("调查记录业务键不唯一，请回查原比对")
-    rows = {
-        r["ref"]: dict(ref=r["ref"], currency=r["currency"] or cfg["fixed"], hits=0, lines=[], filtered=0)
-        for r in facts["items"]
-    }
+    targets = [
+        {
+            r["ref"]: dict(ref=r["ref"], currency=r["currency"] or opt["fixed"], hits=0, lines=[], filtered=0)
+            for r in facts["items"]
+        }
+        for opt in configs
+    ]
     stats = Counter(read=0, outside=0, empty=0, filtered=0)
     with materials.table(service, project, doc, cfg["source"]) as (headers, data), localcontext() as ctx:
         ctx.prec = 80
@@ -197,10 +210,15 @@ def scan_material(service, project, facts, doc, cfg):
         if "aggregate" in cfg:
             from .delta_rollup import scan
 
-            scan(data, cfg, pos, stats, index, rows)
+            scan(data, cfg, pos, stats, index, targets[0])
         else:
-            scan_unique(data, cfg, pos, stats, index, rows)
+            for opt in configs[1:]:
+                positions(opt, headers)
+            scan_columns(data, configs, pos, stats, index, targets)
+    return [finish(facts, doc, opt, rows, stats) for opt, rows in zip(configs, targets, strict=True)]
 
+
+def finish(facts, doc, cfg, rows, stats):
     for r in facts["items"]:
         x = rows[r["ref"]]
         if r.get("amountBlocked") or not all(r["key"]) or {r["reason"], *r["tags"]} & delta_math.UNSAFE:
@@ -232,6 +250,40 @@ def scan_material(service, project, facts, doc, cfg):
         rows=list(rows.values()),
     )
     return result | dict(stamp=spec.digest([facts["stamp"], result]))
+
+
+def resolve(service, db, project, facts, choices):
+    """Use one exact join for compatible roles, retaining independently verifiable per-role stamps."""
+    groups = {}
+    results = {}
+    for role, raw in sorted(choices.items()):
+        doc, cfg = options(service, db, project, facts, raw)
+        if role != cfg["kind"]:
+            raise ValueError("复算项目与底稿类别不一致")
+        grain = {k: v for k, v in cfg.items() if k not in ("kind", "amount", "basis", "unit")}
+        k = spec.digest([grain, role if "aggregate" in cfg else ""])
+        groups.setdefault(k, (doc, []))[1].append(cfg)
+
+    for doc, configs in groups.values():
+        if len(configs) == 1:
+            cfg = configs[0]
+            results[cfg["kind"]] = compare(service, db, project, facts, cfg)
+            continue
+        from . import delta_scan
+
+        key = spec.digest(
+            ["proofColumns", project, doc["id"], doc["name"], doc["sha"], configs, facts["stamp"]]
+        )
+
+        def scan(doc=doc, configs=configs):
+            return scan_columns_material(service, project, facts, doc, configs)
+
+        def verify(doc=doc):
+            return materials.verify(service, project, doc)
+
+        batch = delta_scan.get(service, key, scan, verify)
+        results.update({p["config"]["kind"]: p for p in batch})
+    return results
 
 
 def current(result, answers):
@@ -320,16 +372,23 @@ def validate(service, db, project, facts, form):
         raise ValueError("复算引用类型与底稿不符")
     links = []
     normalized = {}
+    if any(not isinstance(r, dict) for r in records.values()):
+        raise ValueError("请核实材料引用")
+    resolved = resolve(service, db, project, facts, {role: r.get("config") for role, r in records.items()})
     for role, record in sorted(records.items()):
-        if not isinstance(record, dict):
-            raise ValueError("请核实材料引用")
-        result = compare(service, db, project, facts, record.get("config"))
+        result = resolved[role]
         if result["config"]["kind"] != role or result["stamp"] != record.get("stamp"):
             raise ValueError("匹配依据与调查原项不符，请重新核对")
         view = current(result, form["answers"])
-        chosen = pick(view, record.get("selection"))
-        if any(r["status"] != "同值补证" for r in chosen):
-            raise ValueError("已关联的复算值被替换或清除，请先解除相应底稿引用")
+        requested = record.get("selection")
+        if isinstance(requested, list) and all(isinstance(k, str) for k in requested):
+            selected_refs = set(requested)
+            for item in view["rows"]:
+                if item["ref"] in selected_refs and item["status"] != "同值补证":
+                    raise ValueError(
+                        f"{delta_math.LABELS[role]} · {item['ref']} 的关联值被替换或清除，请先解除相应底稿引用"
+                    )
+        chosen = pick(view, requested)
         pointer = reference(result)
         if not any(all(r.get(k) == v for k, v in pointer.items()) for r in form["references"]):
             raise ValueError("匹配底稿凭据发生变化，请先解除引用再调整来源")
@@ -383,6 +442,10 @@ def detach(form, role, records):
 def handle(service, db, project, facts, body, proof):
     op = body["op"]
     form = deepcopy(proof["form"])
+    if op in BUNDLE_OPS:
+        from . import delta_bundle
+
+        return delta_bundle.handle(service, db, project, facts, body, proof)
     if op == "proofDetach":
         if body.get("confirmed") is not True or body.get("proof") != proof["digest"]:
             raise ValueError("解除引用前，请核对并确认当前编制内容")
@@ -401,7 +464,15 @@ def handle(service, db, project, facts, body, proof):
     selection = pick(view, body.get("selection"))
     if "aggregate" in result["config"] and body.get("aggregateConfirmed") is not True:
         raise ValueError("请核实流水唯一性、取数范围和冲销方向")
-    avoid_reuse(result, selection, proof.get("matches", []))
+    bind(form, result, selection, proof.get("matches", []))
+    return dict(form=form, count=len(selection))
+
+
+def bind(form, result, selection, previous):
+    role = result["config"]["kind"]
+    if role in form.get("lookups", {}):
+        raise ValueError("本栏已经关联底稿，如需更换请先解除原引用")
+    avoid_reuse(result, selection, previous)
     pointer = reference(result)
     if len(form["references"]) >= 20:
         raise ValueError("调查凭据已满，请先核实已有引用")
@@ -418,5 +489,4 @@ def handle(service, db, project, facts, body, proof):
         data = form["answers"].setdefault(r["ref"], {})
         data[role] = r["value"]
         if not data.get("receipt"):
-            data["receipt"] = receipt(view, r)
-    return dict(form=form, count=len(selection))
+            data["receipt"] = receipt(result, r)

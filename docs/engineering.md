@@ -112,6 +112,8 @@ npm run test:pairs
 python3 scripts/bench-delta-queue.py --pairs --rows 1000000
 python3 scripts/bench-delta-queue.py --rows 1000000
 npm run test:parts
+npm run test:delta-bundle
+python3 scripts/bench-lookup.py --bundle --rows 1000000
 npm run test:lookup
 python3 scripts/bench-lookup.py --rows 1000000
 npm run test:rollup

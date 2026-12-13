@@ -1,6 +1,6 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.103 帮助已有监管报送产品的团队完成现场实施。把业务原话落实到 IT-Mapping，把发文落实到可测试的规则，再用同一批业务键追查新旧报送差异。已有产品继续负责正式报送。
+RegPilot 0.104 帮助已有监管报送产品的团队完成现场实施。把业务原话落实到 IT-Mapping，把发文落实到可测试的规则，再用同一批业务键追查新旧报送差异。已有产品继续负责正式报送。
 
 [空白项目上手](docs/intake.md) · [分环节操作与截图](docs/workflows.md) · [团队版](docs/team.md) · [桌面版](desktop/README.md) · [开发与验证](docs/engineering.md)
 
@@ -49,7 +49,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 | 映射准确性 | [取数范围反例](docs/meeting-boundary.md) · [造数](docs/trial-seed.md) · [业务样例](docs/meeting-trials.md) · [检出能力](docs/trial-probe.md) · [问题和复测](docs/trial-cases.md) |
 | 规则与治理 | [原文与规则](docs/rulebooks.md) · [拆解原文与条款审校](docs/rule-assist.md) · [余额与额度比较](docs/rule-order.md) · [组合条件与例外](docs/compound-rules.md) · [条件复测](docs/conditions.md) · [分组整改](docs/governance.md) |
 | 数据测试 | [单表](docs/quality.md) · [退回与重送](docs/scope-returns.md) · [跨表勾稽](docs/cross.md) · [报表表样](docs/report-grid.md) · [报文比对](docs/wire.md) · [批量复测](docs/reruns.md) |
-| 归因与产品迭代 | [差异调查](docs/deltas.md) · [反查 Mapping 和访谈](docs/delta-mapping.md) · [同源回放](docs/delta-replay.md) · [逐环节字段核查](docs/delta-fields.md) · [匹配复算底稿](docs/delta-lookup.md) · [汇总与追查流水](docs/delta-rollup.md) · [逐笔归因与抵消核实](docs/delta-parts.md) · [历史问题](docs/issues.md) · [归因复盘](docs/diagnosis.md) · [从调查提炼经验](docs/investigation-reuse.md) · [回归用例库](docs/investigation-reuse.md#回归用例库) · [产品版本联合验收](docs/acceptance.md) · [离线知识交换](docs/exchange.md) |
+| 归因与产品迭代 | [差异调查](docs/deltas.md) · [反查 Mapping 和访谈](docs/delta-mapping.md) · [同源回放](docs/delta-replay.md) · [逐环节字段核查](docs/delta-fields.md) · [匹配复算底稿](docs/delta-lookup.md) · [同表多列复算](docs/delta-bundle.md) · [汇总与追查流水](docs/delta-rollup.md) · [逐笔归因与抵消核实](docs/delta-parts.md) · [历史问题](docs/issues.md) · [归因复盘](docs/diagnosis.md) · [从调查提炼经验](docs/investigation-reuse.md) · [回归用例库](docs/investigation-reuse.md#回归用例库) · [产品版本联合验收](docs/acceptance.md) · [离线知识交换](docs/exchange.md) |
 | 独立资料查证 | [专业知识库](docs/references.md) · [本机入口](http://127.0.0.1:8765/references.html) · 厂商字典、监管制度和中软融鑫产品手册 |
 | 项目交付 | [成套交付文档](docs/folio.md) · [交接单与回执](docs/dossier.md) · [部署与回滚](docs/deployment.md) · [加密备份](docs/vault.md) |
 

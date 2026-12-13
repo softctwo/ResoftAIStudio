@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.103.0",
+  "version": "0.104.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -91,6 +91,7 @@
     "test:lab": "npm run build && node scripts/smoke-lab.cjs",
     "test:reuse": "npm run build && node scripts/smoke-reuse.cjs",
     "test:rollup": "npm run build && node scripts/smoke-rollup.cjs",
+    "test:delta-bundle": "python3 -m unittest server.test_delta_bundle server.test_delta_lookup server.test_delta_rollup server.test_delta_parts && python3 scripts/bench-lookup.py --bundle && npm run build && node scripts/smoke-extract-merge.cjs",
     "test:lookup": "npm run build && node scripts/smoke-lookup.cjs",
     "test:parts": "npm run build && node scripts/smoke-delta.cjs --parts",
     "test:pairs": "python3 -m unittest server.test_delta_pairs server.test_delta_queue && npm run build && node scripts/smoke-delta-queue.cjs && python3 scripts/bench-delta-queue.py --pairs",

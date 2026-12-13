@@ -1,0 +1,94 @@
+.du-picks {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 13px;
+  border: 1px solid #d9e5f2;
+  background: #f7fafe;
+  border-radius: 8px;
+  gap: 10px;
+}
+.du-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
+  gap: 11px 22px;
+}
+.du-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 98px;
+  gap: 9px;
+}
+.du-col label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  color: #415779;
+}
+.du-col select,
+.dl-pop .du-signal {
+  border: 1px solid #d4e0ed;
+  border-radius: 6px;
+  background: white;
+  font: inherit;
+  color: inherit;
+  padding: 7px 8px;
+  min-width: 0;
+  width: 100%;
+  max-width: 100%;
+}
+.dl-pop .du-signal {
+  max-width: min(265px, 100%);
+  margin-left: auto;
+  font-size: 12px;
+}
+.dl-pop .du-tools label.dl-search {
+  width: min(230px, 100%);
+  min-width: 0;
+}
+.du-tools input[type='search'] {
+  min-width: 0;
+  max-width: 230px;
+}
+.du-tools > span {
+  color: #235fba;
+  margin-left: auto;
+}
+.du-table table {
+  min-width: 940px;
+  width: 100%;
+  font-variant-numeric: tabular-nums;
+}
+.du-table table th small,
+.du-table table td small {
+  white-space: normal;
+  display: block;
+  overflow-wrap: anywhere;
+  font-weight: 400;
+  max-width: 170px;
+}
+.du-table table th {
+  white-space: nowrap;
+}
+.du-table .mt-table td,
+.du-table .mt-table th {
+  padding: 9px 10px;
+}
+.du-table .mt-table td:last-child {
+  min-width: 195px;
+}
+.du-table .mt-table td:nth-child(2) {
+  min-width: 110px;
+}
+.du-table tr.du-on td {
+  background: #edf5ff;
+}
+@media (max-width: 640px) {
+  .dl-pop .du-signal {
+    max-width: 100%;
+  }
+  .du-tools > span {
+    margin-left: 0;
+  }
+  .du-col {
+    grid-template-columns: minmax(0, 1fr) 79px;
+  }
+}
