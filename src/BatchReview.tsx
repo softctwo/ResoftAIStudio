@@ -1,3 +1,4 @@
+import { MergeTrace } from './ExtractMerge'
 import { kinds, spec, type WireSource } from './wire'
 import { description } from './reportGrid'
 import { useAccess } from './Access'
@@ -479,12 +480,14 @@ export function ExportBundle({
 }
 
 export function Basis({
+  project,
   run,
   openExtract,
   close,
   copy,
   current,
 }: {
+  project: string
   run: Batch
   openExtract: (id: string) => void
   close: () => void
@@ -567,6 +570,7 @@ export function Basis({
                     (run.summary.profiles ? count(run.summary.profiles[s].rows) + ' 条记录' : '')}
             </small>
             <code>SHA-256　{run.docs[s].sha}</code>
+            {run.docs[s].mergeId && <MergeTrace project={project} id={run.docs[s].mergeId!} />}
             {run.docs[s].extractId && (
               <button className="link" onClick={() => openExtract(run.docs[s].extractId!)}>
                 追溯源表联调

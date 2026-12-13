@@ -1,3 +1,4 @@
+import ExtractTrace from './ExtractTrace'
 import { conditional } from './trigger-fields'
 import GridOrigin from './GridOrigin'
 import GridBreakdown from './GridBreakdown'
@@ -255,6 +256,16 @@ function EvidencePanel({
                         </small>
                         {cfg.value[side] && <b>{r.raw || '∅'}</b>}
                       </div>
+                      {!cfg.grid &&
+                        !cfg.wire &&
+                        cfg[side].header === 1 &&
+                        cfg[side].delimiter === ',' &&
+                        (run.docs[side].mergeId || run.docs[side].extractId) && (
+                          <ExtractTrace
+                            key={r.line}
+                            {...{ project, doc: run.docs[side], line: r.line, field: cfg.value[side] }}
+                          />
+                        )}
                       {group && cfg.mode === 'detail' && <small>{keyLabel(r.key)}</small>}
                       {!group && r.group.length > 0 && <small>{keyLabel(r.group)}</small>}
                       {r.fields.map((v, i) => (

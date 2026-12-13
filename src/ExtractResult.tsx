@@ -333,6 +333,11 @@ function Trace({ run }: { run: RunDetail }) {
             {b.source.sheet || '文本表格'} · 表头第 {b.source.header} 行　·　读取{' '}
             {count(run.summary.sources?.[i]?.rows)} 行　·　参与投影 {count(run.summary.sources?.[i]?.matched)}{' '}
             次
+            {run.summary.sources?.[i]?.stage === 'reuse'
+              ? ' · 复用组内只读数据'
+              : run.summary.sources?.[i]?.stage === 'first'
+                ? ' · 首次装载组内数据'
+                : ''}
           </small>
           <small>SHA-256　{b.sha}</small>
           <details>

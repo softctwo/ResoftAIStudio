@@ -831,6 +831,14 @@ export function ExtractDesk(props: DeskProps) {
       {modal === 'groups' && book && (
         <ExtractGroups
           {...{
+            test: (doc) => {
+              show('')
+              props.test(doc)
+            },
+            compare: (preset) => {
+              show('')
+              compare(preset)
+            },
             project,
             actor,
             book,

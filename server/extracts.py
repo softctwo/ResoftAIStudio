@@ -33,9 +33,9 @@ ACTIVE = ("queued", "running", "stopping")
 
 
 def init(db):
-    from . import pg_registry
+    from . import pg_registry, extract_merge
 
-    db.executescript(SCHEMA + etl_regression.SCHEMA + pg_registry.SCHEMA)
+    db.executescript(SCHEMA + etl_regression.SCHEMA + pg_registry.SCHEMA + extract_merge.SCHEMA)
     # Workspaces created by a pre-release build may have individual runs without a series.
     for r in db.execute(
         "SELECT id,config,summary FROM extract_runs WHERE json_extract(config,'$.family') IS NULL"
@@ -252,11 +252,20 @@ def submit(service, project, body, person=None, *, inline=None):
     return dict(id=key)
 
 
-def _store_output(db, service, project, key, path, config):
+def _store_output(db, service, project, key, path, config, keys):
     ident = uuid4().hex
     name = f"ETL-{config['target'][:80]}-V{config['version']}-{key[:8]}.csv"
     sha = batches.digest(path)
-    meta = dict(format="csv", encoding="utf-8-sig", delimiter=",", warnings=[], sheets=[], extractId=key)
+    meta = dict(
+        format="csv",
+        encoding="utf-8-sig",
+        delimiter=",",
+        warnings=[],
+        sheets=[],
+        extractId=key,
+        etlKeys=keys,
+        etlDate=config["date"],
+    )
     db.execute(
         "INSERT INTO materials VALUES(?,?,?,?,?,?,?)",
         (ident, project, name, sha, path.stat().st_size, int(time.time()), dump(meta)),
@@ -300,7 +309,7 @@ def _receipt(cfg, summary):
     )
 
 
-def execute(service, project, key):
+def execute(service, project, key, *, shared=None):
     folder = service.root / project / "extracts"
     dest = folder / (key + ".sqlite3")
     tmp = folder / (key + ".partial")
@@ -339,7 +348,15 @@ def execute(service, project, key):
                 raise ValueError("材料摘要发生变化，请重新选择")
             return materials.table(service, project, doc, binding["source"])
 
-        result = etl_runtime.run(reader, design, cfg["bindings"], tmp, output, update)
+        result = etl_runtime.run(
+            reader,
+            design,
+            cfg["bindings"],
+            tmp,
+            output,
+            update,
+            stage=shared.stage(cfg["scene"]) if shared else None,
+        )
         if cfg["parent"]:
             update("核对复测覆盖", 0)
             with service.db() as db:
@@ -357,7 +374,7 @@ def execute(service, project, key):
             db.execute("BEGIN IMMEDIATE")
             if _get(db, project, key)["state"] != "running":
                 raise batches.Cancelled
-            doc = "" if issues else _store_output(db, service, project, key, output, cfg)
+            doc = "" if issues else _store_output(db, service, project, key, output, cfg, result["keys"])
             etl_regression.capture(db, project, key, cfg, receipt, result, now)
             db.execute(
                 """UPDATE tasks SET status=?,issues=?,summary=?,filename=?,result=?
@@ -561,6 +578,14 @@ def handle(service, body, person=None):
                 ).rowcount:
                     raise ValueError("任务状态已变化，请刷新后重试")
                 return dict(ok=True)
+    if op == "outputTrace":
+        from . import extract_trace
+
+        return extract_trace.trace(service, project, body)
+    if op.startswith("merge"):
+        from . import extract_merge
+
+        return extract_merge.handle(service, project, body)
     if op.startswith("group"):
         from . import extract_groups
 

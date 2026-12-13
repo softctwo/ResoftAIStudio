@@ -255,16 +255,16 @@ def _configure(conn):
     conn.execute("PRAGMA temp_store=FILE")
 
 
-def run(reader, design, bindings, proof, output, progress, *, observe=None):
+def run(reader, design, bindings, proof, output, progress, *, observe=None, stage=None):
     with tempfile.TemporaryDirectory(dir=proof.parent, prefix=".staging-") as temp:
         with (
-            closing(sqlite3.connect(Path(temp) / "source.db")) as staging,
+            closing(sqlite3.connect(Path(temp) / "source.db", uri=True)) as staging,
             closing(sqlite3.connect(proof)) as result,
         ):
             _configure(staging)
             _configure(result)
             result.executescript(PROOF)
-            summary = _project(reader, staging, result, design, bindings, output, progress)
+            summary = _project(reader, staging, result, design, bindings, output, progress, stage)
             result.execute("CREATE INDEX by_issue_row ON issues(n)")
             result.execute("CREATE INDEX by_reason ON issues(reason,field)")
             if observe is not None:
@@ -282,7 +282,7 @@ def _join_missing(refs):
     return " OR ".join(f"({ref} IS NULL OR trim({ref},:spaces)='')" for ref in refs)
 
 
-def _project(reader, staging, result, design, bindings, output, progress):
+def _project(reader, staging, result, design, bindings, output, progress, stage=None):
     plan = design.plan
     line_field = _line_field(design.sources)
     headers = [f.target for f in plan.fields]
@@ -325,8 +325,11 @@ def _project(reader, staging, result, design, bindings, output, progress):
     for i, (spec, binding) in enumerate(zip(design.sources, bindings, strict=True)):
         table = spec["table"]
         progress("装载 " + table, 0)
-        count = _stage(staging, reader, binding, spec, line_field, progress)
+        loaded = stage(staging, reader, binding, spec, line_field, progress, i) if stage else None
+        count = loaded[0] if loaded else _stage(staging, reader, binding, spec, line_field, progress)
         info.append(dict(key=spec["key"], table=table, rows=count, matched=0))
+        if loaded:
+            info[-1]["stage"] = loaded[1]
         if i:
             info[-1].update(missingKey=0, noMatch=0, examples=[], join=spec["join"])
 
@@ -349,7 +352,8 @@ def _project(reader, staging, result, design, bindings, output, progress):
         refs = [f'"{key}"' for key in join.split(",")]
         columns = ",".join(refs)
         missing = _join_missing(refs)
-        staging.execute(f'CREATE INDEX "{index}" ON "{name}"({columns})')
+        if not info[i].get("stage"):
+            staging.execute(f'CREATE INDEX "{index}" ON "{name}"({columns})')
         for line, *values in staging.execute(
             f'''SELECT m."{line_field}",{columns} FROM "{name}" m JOIN (
           SELECT {columns} FROM "{name}" WHERE NOT ({missing}) GROUP BY {columns} HAVING count(*)>1

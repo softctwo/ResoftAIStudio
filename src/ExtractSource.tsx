@@ -128,9 +128,7 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
       const cols = Object.fromEntries(
         source.fields.map((f) => [
           f,
-          sample.headers.includes(v.columns[f])
-            ? v.columns[f]
-            : sample.headers.find((h) => h.toLowerCase() === f.toLowerCase()) || sameCol(f, sample.headers),
+          sample.headers.includes(v.columns[f]) ? v.columns[f] : sameCol(f, sample.headers),
         ]),
       )
       return { ...prev, [source.key]: { ...v, sample, columns: cols } }

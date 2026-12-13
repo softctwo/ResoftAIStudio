@@ -44,9 +44,22 @@ run('extract-groups', async (ctx) => {
     await dialog.getByText(/本表只需绑定一次/).waitFor()
     await dialog
       .getByLabel('上传T_LEDGER材料')
-      .setInputFiles({ name: '核心总账.csv', mimeType: 'text/csv', buffer: Buffer.from(head + rows) })
+      .setInputFiles({
+        name: '核心总账.csv',
+        mimeType: 'text/csv',
+        buffer: Buffer.from(
+          num === 2
+            ? head.replace('branch_no', 'branch no,branch-no') + rows.replaceAll(',001,', ',001,002,')
+            : head + rows,
+        ),
+      })
     await dialog.locator('.bw-sample').waitFor()
     await dialog.getByLabel('T_LEDGER.acct_no').selectOption('账号')
+    if (num === 2) {
+      const branch = dialog.getByLabel('T_LEDGER.branch_no')
+      assert.equal(await branch.inputValue(), '')
+      await branch.selectOption('branch no')
+    }
     await take('预检整组来源')
     await text('核实整组联调范围', dialog)
     await dialog.getByLabel('取数依据').fill('采集组已确认同一报送日，逐类筛选')

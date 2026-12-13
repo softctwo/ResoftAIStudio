@@ -148,6 +148,13 @@ def structure(db):
         or db.execute("PRAGMA foreign_key_check").fetchone()
     ):
         raise Invalid("主库完整性或引用检查失败")
+    if (
+        "extract_merges" in tables
+        and db.execute(
+            "SELECT 1 FROM extract_merges WHERE state IN ('queued','running','stopping') LIMIT 1"
+        ).fetchone()
+    ):
+        raise Invalid("还有跨场景核对未结束，请在完成后重试")
     if any(
         db.execute(f"SELECT 1 FROM {table} WHERE {flag} LIMIT 1").fetchone() for table, flag in ACTIVE.items()
     ):
@@ -189,7 +196,11 @@ def inventory(db, *, sealed=False):
     for project, sha, size in db.execute("SELECT project,sha,size FROM materials ORDER BY project,sha"):
         record(project, "inputs", sha, sha, size)
     counters["inputs"] = len(files)
-    for table, (folder, states) in RUNS.items():
+    groups = dict(RUNS)
+    # Backups before grouped ETL reconciliation do not have this table.
+    if db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='extract_merges'").fetchone():
+        groups["extract_merges"] = RUNS["extract_runs"]
+    for table, (folder, states) in groups.items():
         count = 0
         for project, key, state, sha in db.execute(
             f"SELECT project,id,state,sha FROM {table} ORDER BY project,id"
@@ -200,7 +211,7 @@ def inventory(db, *, sealed=False):
                 continue
             record(project, folder, check_id(key, r"[a-f0-9]{32}") + ".sqlite3", sha)
             count += 1
-        counters[folder] = count
+        counters[folder] = counters.get(folder, 0) + count
     return files, counters
 
 

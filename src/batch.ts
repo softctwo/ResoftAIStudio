@@ -12,6 +12,11 @@ export type Source = {
 }
 export type BatchPreset = { left: Material; right?: Material; date: string; name: string; extractId: string }
 export type Material = {
+  mergeId?: string
+  etlDate?: string
+  etlKeys?: string[]
+  mergeTarget?: string
+  mergeDemo?: boolean
   extractId?: string
   id: string
   name: string
@@ -397,4 +402,11 @@ export function infer(left: Sample, right: Sample, mode: Config['mode']) {
     .match(/^(\d{4})[-/]?(\d{2})[-/]?(\d{2})(?: 00:00:00)?$/)
   return { dates, value, groups, keys, fields: [], ...(date ? { date: date.slice(1).join('-') } : {}) }
 }
-export const sameCol = (value: string, cols: string[]) => cols.find((v) => norm(v) === norm(value)) || ''
+export function sameCol(value: string, cols: string[]) {
+  const exact = cols.filter((v) => v.toLowerCase() === value.toLowerCase())
+  if (exact.length) return exact.length === 1 ? exact[0] : ''
+  const key = norm(value)
+  if (!key) return ''
+  const possible = cols.filter((v) => norm(v) === key)
+  return possible.length === 1 ? possible[0] : ''
+}

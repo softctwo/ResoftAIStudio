@@ -453,6 +453,14 @@ CROSS = {
     "download": ("internal", "导出勾稽底稿"),
 }
 EXTRACTS = {
+    "outputTrace": ("read", ""),
+    "mergePlan": ("read", ""),
+    "mergeRecord": ("read", ""),
+    "mergeRows": ("read", ""),
+    "mergeBuild": ("batch", "核对跨场景主键和主表覆盖"),
+    "mergeUse": ("batch", "生成合并送测材料"),
+    "mergeCancel": ("batch", "停止跨场景核对"),
+    "mergeFile": ("internal", "导出跨场景核对底稿"),
     "groupLab": ("read", ""),
     "groupPlan": ("read", ""),
     "groupCheck": ("batch", "预检多场景来源"),

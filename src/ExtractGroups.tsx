@@ -1,3 +1,5 @@
+import { MergeEntry } from './ExtractMerge'
+import type { DeskProps } from './extract'
 import { useEffect, useState } from 'react'
 import {
   ArrowLeft,
@@ -18,7 +20,7 @@ import { extract, exportFile, status, activeRun, type Design, type RunHead, type
 import { ExtractSource } from './ExtractSource'
 import type { SharedPlan } from './ExtractGroupReview'
 
-type Props = {
+type Props = Pick<DeskProps, 'test' | 'compare'> & {
   actor: string
   project: string
   book: Design
@@ -28,7 +30,7 @@ type Props = {
   result: (key: string) => void
   refresh: () => void
 }
-type Item = RunHead & { where: string; warnings: number; inputs: Binding[] }
+type Item = RunHead & { cached: number; loaded: number; where: string; warnings: number; inputs: Binding[] }
 type Receipt = {
   group: {
     id: string
@@ -57,11 +59,17 @@ type Past = {
 function Activity({
   project,
   initial,
+  test,
+  compare,
+  actor,
   back,
   result,
   close,
   refresh,
-}: Pick<Props, 'result' | 'project' | 'close' | 'refresh'> & { initial: string; back: () => void }) {
+}: Pick<Props, 'test' | 'compare' | 'actor' | 'result' | 'project' | 'close' | 'refresh'> & {
+  initial: string
+  back: () => void
+}) {
   const { can } = useAccess()
   const [data, show] = useState<Receipt>()
   const [error, fail] = useState('')
@@ -75,6 +83,8 @@ function Activity({
   const passed = records.filter((x) => x.state === 'ready').length
   const blocked = records.filter((x) => x.state === 'blocked').length
   const failed = records.filter((x) => ['failed', 'cancelled'].includes(x.state)).length
+  const cached = records.reduce((v, r) => v + r.cached, 0)
+  const loaded = records.reduce((v, r) => v + r.loaded, 0)
   const first = records[0]
   const finished = !!data && !active
   const rows = records.filter(
@@ -192,8 +202,14 @@ function Activity({
                   {data.group.count} 场联调 · 材料绑定 {data.group.sources} 次，场景引用{' '}
                   {data.group.references} 次 · 依据 {data.group.token.slice(0, 14)}
                 </p>
+                {cached > 0 && (
+                  <p>
+                    已出结果的场景共完整装载 {loaded} 次，复用组内只读数据 {cached} 次。每场独立核实来源摘要。
+                  </p>
+                )}
               </div>
             </div>
+            {finished && <MergeEntry {...{ actor, test, compare, records, project, group: initial }} />}
             <div className="eg-stats">
               {(
                 [
@@ -248,7 +264,9 @@ function Activity({
                       </td>
                       <td>
                         <details>
-                          <summary>{r.inputs.length} 张源表</summary>
+                          <summary>
+                            {r.inputs.length} 张源表{r.cached > 0 ? ' · 复用 ' + r.cached + ' 张' : ''}
+                          </summary>
                           {r.inputs.map((b) => (
                             <small key={b.key}>
                               {b.key} ← {b.name} · {b.sha.slice(0, 10)}
@@ -379,6 +397,8 @@ export function LoanPractice({ project, fail }: { project: string; fail: (s: str
 }
 
 export default function ExtractGroups({
+  test,
+  compare,
   project,
   actor,
   book,
@@ -425,7 +445,7 @@ export default function ExtractGroups({
   if (id)
     return (
       <Activity
-        {...{ project, initial: id, result, close, refresh }}
+        {...{ project, initial: id, result, close, refresh, actor, test, compare }}
         back={() => {
           open('')
           past(true)

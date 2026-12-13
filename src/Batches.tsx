@@ -697,6 +697,7 @@ export function Batches(
           )}
           {modal === 'basis' && (
             <Basis
+              project={project}
               openExtract={props.openExtract}
               run={run}
               close={onClose}

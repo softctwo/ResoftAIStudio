@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.101.0",
+  "version": "0.103.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -27,6 +27,7 @@
     "test:team": "npm run build && node scripts/smoke-team.cjs",
     "test:composite": "npm run build && node scripts/smoke-composite.cjs",
     "test:extract-groups": "python3 -m unittest server.test_extracts server.test_extract_groups && python3 scripts/bench-extract-groups.py && npm run build && node scripts/smoke-extract-groups.cjs",
+    "test:extract-merge": "python3 -m unittest server.test_extract_groups server.test_extract_merge server.test_extract_trace server.test_extract_stage && python3 scripts/bench-extract-groups.py --merge && npm run build && node scripts/smoke-extract-merge.cjs",
     "test:extract": "npm run build && node scripts/smoke-extract.cjs",
     "test:trace": "npm run build && node scripts/smoke-trace.cjs",
     "test:intake": "npm run build && node scripts/smoke-intake.cjs",

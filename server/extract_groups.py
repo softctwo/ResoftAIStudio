@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 import json
 import re
+import tempfile
 import time
 from uuid import uuid4
 
@@ -125,7 +126,8 @@ def inspect(service, project, body, db, plan):
                 next(rows)
                 cache[path_key] = headers
         headers = cache[path_key]
-        cols = {f: checked(values[f], 128) for f in s["fields"]}
+        available = {h.casefold(): h for h in headers}
+        cols = {f: available.get(checked(values[f], 128).casefold(), "") for f in s["fields"]}
         if any(c not in headers for c in cols.values()) or len(set(cols.values())) != len(cols):
             raise ValueError(f"{s['table']} · 缺少对应列或多个源字段使用了相同的文件列")
         clean[key] = dict(
@@ -167,14 +169,23 @@ def translate(design, owners, source):
     return bindings
 
 
-def run(service, project, keys):
+def run(service, project, keys, plan=None, bindings=None):
+    from . import extract_stage
+
     # Preserve ordered execution and the existing six-slot concurrency limit.
-    for key in keys:
-        try:
-            extracts.execute(service, project, key)
-        except Exception:
-            # An unexpected error in cleanup must not strand later siblings.
-            mark_failed(service, project, [key])
+    try:
+        folder = service.root / project / "extracts"
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix=".group-", dir=folder) as tmp:
+            shared = extract_stage.Shared(service, project, tmp, plan, bindings) if plan else None
+            for key in keys:
+                try:
+                    extracts.execute(service, project, key, shared=shared)
+                except Exception:
+                    # An unexpected error in cleanup must not strand later siblings.
+                    mark_failed(service, project, [key])
+    except Exception:
+        mark_failed(service, project, keys)
 
 
 def mark_failed(service, project, keys):
@@ -237,7 +248,7 @@ def start(service, project, body, person, book, designs, owners, plan, check):
             extracts.enqueue(db, project, person, key, actor, book, d, items, group=details)
             keys.append(key)
     try:
-        service.workers.submit(run, service, project, keys)
+        service.workers.submit(run, service, project, keys, plan, check["bindings"])
     except RuntimeError:
         mark_failed(service, project, keys)
         raise ValueError("联调工作队列已停止，请核实组内记录后重试") from None
@@ -257,6 +268,9 @@ def status(db, project, group):
     for i, r in enumerate(records, 1):
         cfg = json.loads(r["config"])
         row = extracts._view(db, r)
+        sources = json.loads(r["summary"]).get("sources", [])
+        row["cached"] = sum(1 for s in sources if s.get("stage") == "reuse")
+        row["loaded"] = len(sources) - row["cached"]
         g = row["group"]
         if g["index"] != i or g["count"] != len(records) or (first and first["token"] != g["token"]):
             raise ValueError("联调组记录不完整，请核对备份")

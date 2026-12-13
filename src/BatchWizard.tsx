@@ -737,9 +737,29 @@ export function BatchWizard({ project, actor, parent, copy, files, preset, close
   }
   const doc = (s: Side) => docs.find((d) => d.id === cfg[s].id)
   const title = parent ? '导入复测' : copy ? '复用批次口径' : '新建交付批次'
+  const fromEtl =
+    cfg.mode === 'detail' && cfg.left.header === 1 && cfg.left.delimiter === ','
+      ? doc('left')?.etlKeys
+      : undefined
+  const etlKeys = fromEtl?.length ? fromEtl : undefined
+  const differentKeys =
+    !!etlKeys && (cfg.keys.length !== etlKeys.length || cfg.keys.some((k, i) => k.left !== etlKeys[i]))
   function identify() {
     if (!samples.left || !samples.right) return
-    set(infer(samples.left, samples.right, cfg.mode))
+    const inferred = infer(samples.left, samples.right, cfg.mode)
+    if (etlKeys) {
+      const right = samples.right.headers
+      inferred.keys =
+        etlKeys.length <= 10
+          ? etlKeys.map((left) => ({
+              left,
+              right: right.find((h) => h.toLowerCase() === left.toLowerCase()) || '',
+            }))
+          : [{ left: '', right: '' }]
+      const day = doc('left')?.etlDate
+      if (day) inferred.date = day
+    }
+    set(inferred)
     flag(true)
   }
   function advance() {
@@ -940,6 +960,19 @@ export function BatchWizard({ project, actor, parent, copy, files, preset, close
                 重新匹配
               </button>
             </div>
+            {etlKeys && (
+              <div className="bw-footnote em-pairs">
+                <Info size={14} />
+                <span>
+                  联调主键　{etlKeys.join(' + ')}。
+                  {etlKeys.length > 10
+                    ? '超过 10 列上限，请另行确认可唯一定位的配对。'
+                    : differentKeys
+                      ? '当前配对已偏离联调主键，请复核粒度。'
+                      : '已按原顺序带入，仅匹配同名列。请核实基准对应关系。'}
+                </span>
+              </div>
+            )}
             <div className="bw-fields">
               <div className="bw-pair bw-captions">
                 <span>核对口径</span>

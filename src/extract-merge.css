@@ -1,0 +1,140 @@
+.em-entry,
+.em-release,
+.em-range {
+  border: 1px solid #dbe5f0;
+  border-radius: 7px;
+  padding: 11px 14px;
+}
+.em-entry select {
+  max-width: 100%;
+  min-width: 0;
+  padding: 6px 9px;
+  border: 1px solid #c3d4e7;
+  background: white;
+  color: inherit;
+  border-radius: 5px;
+}
+.em-entry {
+  color: #20589e;
+  background: #f7faff;
+}
+.em-entry span,
+.em-title span {
+  color: #47627c;
+}
+.em-body .em-warning,
+.em-body .em-warning svg,
+.em-omit summary {
+  color: #9b480d;
+}
+.em-body .em-warning {
+  background: #fff8ed;
+  border-color: #f3d5aa;
+}
+.em-body .em-good,
+.em-body .em-good svg {
+  color: #0e705c;
+}
+.em-body .em-good {
+  background: #edf9f4;
+  border-color: #c2e6d9;
+}
+.em-body .em-range[open] > * + *,
+.em-release > * + * {
+  margin-top: 9px;
+}
+.em-body .em-counts button:disabled {
+  opacity: 0.65;
+  cursor: default;
+}
+.em-entries {
+  margin-bottom: 8px;
+}
+.em-entries form input[type='search'] {
+  max-width: 125px;
+  min-height: 29px;
+  padding: 5px 8px;
+}
+.em-details {
+  max-height: 34vh;
+}
+.em-details table {
+  width: max-content;
+}
+.em-details td {
+  min-width: 100px;
+  white-space: pre-wrap;
+  font-variant-numeric: tabular-nums;
+}
+.em-details td:first-child,
+.em-details td:nth-child(2) {
+  min-width: 146px;
+}
+.em-details td:nth-child(3) {
+  min-width: 173px;
+}
+.em-details tr td.em-diff,
+.em-details tr:hover td.em-diff {
+  background: #fff0db;
+  color: #95430d;
+  font-weight: 600;
+}
+.em-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 16px;
+}
+.em-values b {
+  font-size: 12px;
+  color: #526983;
+}
+.em-body .em-title h3 {
+  font-size: 16px;
+}
+@media (max-width: 650px) {
+  .em-body .eg-field {
+    display: grid;
+    grid-template-columns: 1fr;
+  }
+  .em-entry > button {
+    width: 100%;
+    justify-content: center;
+  }
+  .em-entry > span {
+    width: 100%;
+  }
+}
+
+.em-path {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr auto 1fr;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  background: #f1f6fc;
+  border-radius: 8px;
+}
+.em-path svg {
+  color: #3975b6;
+}
+.em-trace .em-details table {
+  width: 100%;
+}
+.em-trace .em-details td {
+  padding: 9px 13px;
+}
+.em-trace .em-details td:nth-child(3) {
+  min-width: 216px;
+}
+.em-trace-action {
+  margin-top: 5px;
+}
+@media (max-width: 620px) {
+  .em-path {
+    grid-template-columns: 1fr;
+    gap: 7px;
+  }
+  .em-path svg {
+    display: none;
+  }
+}

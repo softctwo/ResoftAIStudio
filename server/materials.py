@@ -68,6 +68,11 @@ def is_exercise(db, project, digest):
     return (
         digest in _example_digests()
         or db.execute(
+            """SELECT 1 FROM materials WHERE project=? AND sha=? AND json_extract(meta,'$.mergeDemo')=1 LIMIT 1""",
+            (project, digest),
+        ).fetchone()
+        is not None
+        or db.execute(
             """SELECT 1 FROM ledger_releases l JOIN ledger_books b ON b.id=l.ledger
                    WHERE b.project=? AND l.sha=? AND b.demo=1 LIMIT 1""",
             (project, digest),

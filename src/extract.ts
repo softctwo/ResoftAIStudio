@@ -121,6 +121,7 @@ export type RunDetail = RunHead & {
       table: string
       rows: number
       matched: number
+      stage?: 'first' | 'reuse'
       join?: string[]
       missingKey?: number
       noMatch?: number
@@ -177,7 +178,7 @@ export const status = (key: string) =>
 export const activeRun = (run: RunHead) => ['running', 'queued', 'stopping'].includes(run.state)
 export async function exportFile(
   project: string,
-  op: 'package' | 'download' | 'pgPackage' | 'pgReview' | 'groupLab',
+  op: 'package' | 'download' | 'pgPackage' | 'pgReview' | 'groupLab' | 'mergeFile',
   body: object,
 ) {
   const response = await fetch('/api/extract', {
