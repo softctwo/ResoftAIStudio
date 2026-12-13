@@ -134,6 +134,14 @@ def _load(archive, name, expected, location):
 
 
 def _install(temp: Path, destination: Path):
+    if os.name == "nt":
+        # On Windows rename refuses an existing target, including an empty
+        # directory. Avoid creating a reservation that would block installation.
+        try:
+            temp.rename(destination)
+        except FileExistsError:
+            raise Invalid("恢复目录已存在，请指定全新目录") from None
+        return
     # Reserve an absent name exclusively. The data-bearing directory replaces
     # only our own empty reservation, on the same filesystem.
     try:

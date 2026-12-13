@@ -129,6 +129,17 @@ async function run() {
     assert.deepEqual(errors, [])
     console.log('Passed workspace recovery, bad passphrase and three isolated desktop launches')
   } catch (e) {
+    if (page && !page.isClosed()) {
+      const messages = await page
+        .locator('.vt-error[role="alert"]')
+        .allTextContents()
+        .catch(() => [])
+      if (messages.length)
+        console.error(
+          'Synthetic vault check:',
+          messages.map((s) => s.replaceAll(password, '***').slice(0, 110)),
+        )
+    }
     if (page && process.env.REGPILOT_SCREENSHOTS)
       await page
         .screenshot({ path: path.join(process.env.REGPILOT_SCREENSHOTS, 'ui-vault-error.png') })

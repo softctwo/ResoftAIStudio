@@ -124,7 +124,7 @@ def exercise(path):
         code = """
 import sys,sqlite3,ssl,tempfile
 from pathlib import Path
-from server import app,deploy
+from server import app,deploy,vault_io,workbench
 assert sys.flags.isolated and sys.flags.utf8_mode
 assert Path(app.__file__).resolve().is_relative_to(Path(sys.executable).resolve().parents[1]/'app')
 assert sqlite3.connect(':memory:').execute("select json_valid('{}')").fetchone()[0]==1
@@ -136,6 +136,16 @@ with tempfile.TemporaryDirectory() as d:
     assert deploy.preview(Path(d))['version']=='1.0.0'
     assert not deploy.run('ssh',{'target':'uat'},ctx)['canConfirm']
 print('Embedded runtime, JSON, deployment, rollback and SSH boundary passed',sys.version,flush=True)
+with tempfile.TemporaryDirectory() as d:
+    root=Path(d)/'projects'
+    w=workbench.Workbench(root)
+    w.workers.shutdown()
+    file=Path(d)/'fixture.zip'
+    with file.open('wb') as out:
+        result=vault_io.backup(root,out)
+    assert vault_io.restore(file)['counts']==result['counts']
+    assert vault_io.restore(file,Path(d)/'restored')['counts']==result['counts']
+print('Native database inventory and restoration passed',flush=True)
 """
         subprocess.run(
             [folder / "resources/python/python.exe", "-B", "-Es", "-X", "utf8", "-c", code],
