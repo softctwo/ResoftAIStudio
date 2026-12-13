@@ -121,10 +121,10 @@ export function XmlLayout({
             change={change}
             columns={group.columns}
           />
-          <small>仅比较选定路径下的明细。文件头尾可选单值控制项，提交后核对全量。</small>
+          <small>读取选定路径下的明细。可指定文件头尾的单值控制项，整份读取后核对。</small>
         </>
       ) : (
-        <small>共 {info.groups.length} 个候选层级。重复子组请按更细的业务键分别比对。</small>
+        <small>共 {info.groups.length} 个候选层级。重复子组请按更细的业务键分别检查。</small>
       )}
       {info.groups.some((g) => !!g.absent) && (
         <small className="wm-warn">有记录缺少标签或属性。请按相同结构提供明细，空元素可保留。</small>

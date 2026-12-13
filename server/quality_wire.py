@@ -6,7 +6,7 @@ from contextlib import contextmanager
 from itertools import islice
 import json
 
-from . import batches, materials, wire_engine, wire_formats
+from . import batches, materials, wire_engine, wire_formats, quality_direct
 from .standard_spec import digest
 
 
@@ -115,6 +115,8 @@ def resolve(db, project, spec):
 
 
 def compatible(old, cfg):
+    if "single" in old or "single" in cfg:
+        return "single" in old and "single" in cfg and old["single"] == cfg["single"]
     prev = old.get("wire")
     current = cfg.get("wire")
     if not prev or not current:
@@ -129,7 +131,11 @@ def compatible(old, cfg):
 
 
 def validate(cfg, previous, day):
+    if cfg.get("single") and day and cfg["single"]["date"] != day:
+        raise ValueError("单份报文报告日与测试计划报告日不同")
     if previous is not None and not compatible(previous, cfg):
+        if "single" in cfg or "single" in previous:
+            raise ValueError("单份报文复测必须沿用原文件结构、编码、解析方式与报告日")
         raise ValueError(
             "报文复测必须沿用同一送测侧、结构、报告日与单位。本次选同批后续版本，基准更正选同口径新批次。"
         )
@@ -149,7 +155,13 @@ def _all(records, header, info):
 
 
 @contextmanager
-def table(service, project, doc, cfg):
+def table(service, project, doc, cfg, *, profile=None, index=None):
+    if "single" in cfg:
+        with wire_formats.table(
+            service, project, doc, cfg["source"], date=cfg["single"]["date"], profile=profile, index=index
+        ) as (header, rows):
+            yield header, quality_direct.counted(rows, profile)
+        return
     if not cfg.get("wire"):
         with materials.table(service, project, doc, cfg["source"]) as value:
             yield value

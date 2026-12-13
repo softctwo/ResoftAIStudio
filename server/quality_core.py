@@ -175,7 +175,9 @@ def _align(db, previous, prior, keys, total, unknown):
     return report
 
 
-def execute(path, headers, records, plan, progress, previous=None, prior=None, day="", expected=""):
+def execute(
+    path, headers, records, plan, progress, previous=None, prior=None, day="", expected="", locations=None
+):
     rules = normalize(plan["rules"], headers)
     keys = plan["keys"]
     checks = validate_rules(rules, [dict.fromkeys(headers, "")])
@@ -206,6 +208,8 @@ def execute(path, headers, records, plan, progress, previous=None, prior=None, d
 
     with closing(sqlite3.connect(path.resolve().as_uri(), uri=True)) as db:
         db.executescript(SCHEMA)
+        if locations is not None:
+            locations.bind(db)
         db.set_progress_handler(interrupt, 50000)
         guard = None
         if plan.get("population"):

@@ -15,6 +15,7 @@ from . import (
     materials,
     quality_cases,
     quality_wire,
+    quality_direct,
     quality_plan,
     quality_population as population,
     quality_roster,
@@ -88,7 +89,7 @@ def records(service, row, parent, body):
     return dict(items=cells, page=page, total=total, size=size)
 
 
-def detail(service, row, parent, body):
+def detail(service, row, parent, body, *, show_original=False):
     with evidence(service, row, parent) as db:
 
         def fetch(schema, run, line, key=None):
@@ -103,11 +104,19 @@ def detail(service, row, parent, body):
                 return None
             config = json.loads(run["config"])
             headers = config["headers"]
+            values = json.loads(found["raw"])
             return dict(
+                **(
+                    quality_direct.original(
+                        service, run["project"], db, schema, config, found["line"], values
+                    )
+                    if show_original
+                    else {}
+                ),
                 **({"wire": config["wire"]} if config.get("wire") else {}),
                 line=found["line"],
                 identity=found["k"],
-                values=dict(zip(headers, json.loads(found["raw"]), strict=True)),
+                values=dict(zip(headers, values, strict=True)),
             )
 
         if "condition" in body:
@@ -161,7 +170,11 @@ def download(service, row, parent, body):
                 ("轮次", row["revision"]),
                 ("输入材料", cfg["name"]),
                 ("输入工作表", cfg["source"].get("sheet") or "无"),
-                *quality_wire.evidence(cfg),
+                *(
+                    quality_direct.evidence(cfg, summary["singleReport"])
+                    if "single" in cfg
+                    else quality_wire.evidence(cfg)
+                ),
                 ("输入 SHA-256", cfg["sha"]),
                 ("底稿 SHA-256", row["sha"]),
                 ("上轮底稿 SHA-256", parent["sha"] if parent else ""),

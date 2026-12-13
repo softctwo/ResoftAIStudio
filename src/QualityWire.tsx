@@ -98,7 +98,6 @@ export function QualityWire({
   const [attempt, reload] = useState(0)
   const [query, search] = useState('')
   const [error, fail] = useState('')
-  const [index, set] = useState(1)
   useEffect(() => {
     let live = true
     fail('')
@@ -144,7 +143,6 @@ export function QualityWire({
   const select = (v: string) => {
     reset()
     pick(v)
-    set(1)
     fail('')
   }
   const retry = () => {
@@ -163,7 +161,6 @@ export function QualityWire({
           .includes(query.trim().toLowerCase()),
     ) || []
   const sample = value?.sample
-  const limit = 8
   return (
     <div className="qw-pick">
       {previous && (
@@ -228,49 +225,7 @@ export function QualityWire({
       {value && sample && (
         <>
           <WireBasis wire={value.wire} />
-          <div className="qw-sample-title">
-            <span>
-              <ListFilter size={14} />
-              原件试读 · {value.doc.name}
-            </span>
-            <span>
-              第 {index} / {Math.ceil(sample.headers.length / limit)} 页
-              <button className="link" disabled={index <= 1} onClick={() => set(index - 1)}>
-                前 8 列
-              </button>
-              <button
-                className="link"
-                disabled={index * limit >= sample.headers.length}
-                onClick={() => set(index + 1)}
-              >
-                后 8 列
-              </button>
-            </span>
-          </div>
-          <div className="qw-scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>{value.wire.record ? '记录' : '原行'}</th>
-                  {sample.headers.slice((index - 1) * limit, index * limit).map((v) => (
-                    <th key={v}>{v}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {sample.rows.map((r) => (
-                  <tr key={r.line}>
-                    <td>{r.line}</td>
-                    {r.values.slice((index - 1) * limit, index * limit).map((v, i) => (
-                      <td title={JSON.stringify(v)} key={i}>
-                        {JSON.stringify(v)}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <SourceSample key={key} name={value.doc.name} xml={!!value.wire.record} sample={sample} />
           <small>
             前 {sample.rows.length} 笔，每值最多展示 240
             字。检查按原件解析值执行，包含未配对或比对相同的记录，不沿用跨文件金额换算。请核对本次所用业务键与规则单位。
@@ -344,6 +299,58 @@ export function WireLocate({
           close={() => select(undefined)}
         />
       )}
+    </>
+  )
+}
+
+export function SourceSample({ sample, name, xml }: { sample: Sample; name: string; xml: boolean }) {
+  const [index, set] = useState(1)
+  const limit = 8
+  return (
+    <>
+      <div className="qw-sample-title">
+        <span>
+          <ListFilter size={14} />
+          原件试读 · {name}
+        </span>
+        <span>
+          第 {index} / {Math.ceil(sample.headers.length / limit)} 页
+          <button className="link" disabled={index <= 1} onClick={() => set(index - 1)}>
+            前 8 列
+          </button>
+          <button
+            className="link"
+            disabled={index * limit >= sample.headers.length}
+            onClick={() => set(index + 1)}
+          >
+            后 8 列
+          </button>
+        </span>
+      </div>
+      <div className="qw-scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>{xml ? '记录' : '原行'}</th>
+              {sample.headers.slice((index - 1) * limit, index * limit).map((v) => (
+                <th key={v}>{v}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {sample.rows.map((r) => (
+              <tr key={r.line}>
+                <td>{r.line}</td>
+                {r.values.slice((index - 1) * limit, index * limit).map((v, i) => (
+                  <td title={JSON.stringify(v)} key={i}>
+                    {JSON.stringify(v)}
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
     </>
   )
 }

@@ -14,6 +14,7 @@ from . import (
     operations,
     quality_plan,
     quality_wire,
+    quality_direct,
     quality_core,
     quality_cases,
     quality_evidence,
@@ -119,6 +120,8 @@ def _material(service, project, body):
     spec = body.get("source")
     if not isinstance(spec, dict):
         raise ValueError("请选择项目材料")
+    if "single" in spec:
+        return quality_direct.read(service, project, spec)
     if "wire" in spec:
         return quality_wire.read(service, project, spec)
     with service.db() as db:
@@ -169,7 +172,9 @@ def _review(db, project, body, cfg):
     if cfg["plan"].get("population"):
         day = population.effective(cfg["plan"]["population"], day) or day
     quality_wire.validate(cfg, old if parent else None, day)
-    materials.require_current(db, project, cfg["source"], day or cfg.get("wire", {}).get("date", ""))
+    materials.require_current(
+        db, project, cfg["source"], day or cfg.get("wire", cfg.get("single", {})).get("date", "")
+    )
     return hashlib.sha256(dump([parent, cfg]).encode()).hexdigest()
 
 
@@ -191,7 +196,10 @@ def preflight(service, project, body, cfg):
             scope_returns.validate(db, project, body, cfg)
             fingerprint = bind(fingerprint, body["scopeRetry"].get("token"))
     result = dict(digest=fingerprint, config=cfg)
-    stats = population.inspect(service, project, cfg)
+    profile = {} if "single" in cfg else None
+    stats = population.inspect(service, project, cfg, profile=profile)
+    if profile is not None:
+        result["singleReport"] = profile
     if stats:
         if stats["blocks"] and not cfg["demo"]:
             result["returnToken"] = scope_returns.token(project, body, cfg, stats)
@@ -309,6 +317,8 @@ def _receipt(row, cfg, result):
     coverage = result["coverage"]
     issues = result["issues"]
     text = f"检查 {result['rows']:,} 条，{result['bad']:,} 条记录触发 {issues:,} 项异常，阻断 {result['blockers']:,} 项。"
+    if single := cfg.get("single"):
+        text += f" 单份报文 · 报告日 {single['date']} · 共 {result['singleReport']['rows']:,} 笔，未与历史报送比对。"
     if wire := cfg.get("wire"):
         side = "本次" if wire["side"] == "left" else "基准"
         text += f" 报文核对 V{wire['revision']} · {side}原件 {wire['rows']:,} 笔，按原始单位取值。"
@@ -377,7 +387,12 @@ def execute(service, project, key):
 
             result = cross_core.execute(temp, service, project, cfg, progress, prior)
         else:
-            with quality_wire.table(service, project, doc, cfg) as (headers, records):
+            profile = {} if "single" in cfg else None
+            locations = quality_direct.Locations() if cfg.get("single", {}).get("method") == "xml" else None
+            with quality_wire.table(service, project, doc, cfg, profile=profile, index=locations) as (
+                headers,
+                records,
+            ):
                 if doc["sha"] != cfg["sha"] or headers != cfg["headers"]:
                     raise ValueError("材料版本或表头已变化，请重新预检")
                 result = quality_core.execute(
@@ -390,7 +405,10 @@ def execute(service, project, key):
                     json.loads(previous["summary"]) if previous else None,
                     cfg.get("book", {}).get("day", ""),
                     cfg.get("populationProof", ""),
+                    locations,
                 )
+            if profile is not None:
+                result["singleReport"] = profile
         progress("建立台账索引", result["rows"])
         sha = batches.digest(temp)
         receipt = cross_exchange.receipt(row, cfg, result) if matrix else _receipt(row, cfg, result)
@@ -529,11 +547,15 @@ def handle(service, body, person=None, *, matrix=False):
     if op == "rows":
         return quality_evidence.records(service, run, parent, body)
     if op == "inspect":
-        return quality_evidence.detail(service, run, parent, body)
+        return quality_evidence.detail(
+            service, run, parent, body, show_original=not person or "batch" in person.rights(project)
+        )
     if op == "download":
         return quality_evidence.download(service, run, parent, body)
     if op == "demo":
         return quality_plan.demo(service, project, body)
+    if op == "singlePreview" and not matrix:
+        return quality_direct.read(service, project, body.get("source"), preview=True)
     if op == "wirePreview" and not matrix:
         return quality_wire.read(service, project, body.get("source"), preview=True)
     if op in ("check", "submit", "suggest", "import"):

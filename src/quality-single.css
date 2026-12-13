@@ -1,0 +1,70 @@
+.qs-source {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  min-width: 0;
+  max-width: 100%;
+}
+.qs-top {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.qs-top label {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.qs-top > div {
+  font-size: 12px;
+  color: #526784;
+  line-height: 1.7;
+  flex: 1 1 230px;
+  overflow-wrap: anywhere;
+}
+.qs-top svg {
+  vertical-align: middle;
+}
+.qs-source .wm-source {
+  margin: 0;
+  max-width: 100%;
+}
+.qs-file .qa-bar {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.qs-file .qa-bar small {
+  overflow-wrap: anywhere;
+}
+.qs-basis .qw-labels .qs-attn {
+  color: #84530b;
+  background: #fff5db;
+}
+.qa-scroll td small.qs-location {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  margin-top: 5px;
+  color: #536986;
+  line-height: 1.5;
+  font-weight: 400;
+}
+.qs-location code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  color: #30547a;
+}
+@media (max-width: 520px) {
+  .qs-top {
+    gap: 8px;
+  }
+  .qs-file .wm-source {
+    padding: 9px;
+  }
+  .qa .qw-mode button {
+    padding: 7px 8px;
+  }
+}

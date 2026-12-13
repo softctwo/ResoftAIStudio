@@ -45,7 +45,10 @@ class Writer:
 class Reader:
     """One window per request. Validate the source digest before accessing the snapshot."""
 
-    def __init__(self, db, side, spec):
+    def __init__(self, db, side, spec, *, schema="main"):
+        if schema not in ("main", "old"):
+            raise ValueError("无法关联 XML 原件位置")
+        self.schema = schema
         self.db = db
         self.side = int(side == "right")
         self.spec = spec
@@ -56,7 +59,7 @@ class Reader:
     def at(self, n):
         if not self.first <= n <= self.last:
             row = self.db.execute(
-                "SELECT first,last,records FROM xml_locations WHERE side=? AND first<=? ORDER BY first DESC LIMIT 1",
+                f"SELECT first,last,records FROM {self.schema}.xml_locations WHERE side=? AND first<=? ORDER BY first DESC LIMIT 1",
                 (self.side, n),
             ).fetchone()
             if not row or not row[0] <= n <= row[1] or row[1] - row[0] >= BATCH:

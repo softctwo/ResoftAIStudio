@@ -1,3 +1,4 @@
+import { SingleBasis, SingleSource, type SinglePreview } from './QualitySingle'
 import { QualityWire, WireBasis, type WirePreview } from './QualityWire'
 import ScopeFile from './ScopeFile'
 import type { ScopeInfo } from './ScopeRecord'
@@ -52,7 +53,12 @@ export function QualityWizard({
   const original = retry?.selected
   const locked = parent || published || original
   const previous = original?.config || parent?.config
-  const [fromBatch, from] = useState(!!start.wire || !!previous?.wire)
+  type InputMode = 'table' | 'wire' | 'single'
+  const [mode, from] = useState<InputMode>(
+    start.wire || previous?.wire ? 'wire' : previous?.single || copy?.config.single ? 'single' : 'table',
+  )
+  const [single, pin] = useState<SinglePreview>()
+  const fromBatch = mode === 'wire'
   const [pickedWire, wire] = useState<WirePreview>()
   const reference = parent?.config.book || published?.book || original?.config.book
   const [docs, list] = useState<Material[]>(start.source ? [start.source] : [])
@@ -101,14 +107,15 @@ export function QualityWizard({
   }, [project])
   const clearInput = () => {
     wire(undefined)
+    pin(undefined)
     pick(blankSource())
     preview(undefined)
     review(undefined)
     fail('')
     if (!locked && !copy && !plan.rules.length) update({ keys: [] })
   }
-  const setMethod = (next: boolean) => {
-    if (next === fromBatch) return
+  const setMethod = (next: InputMode) => {
+    if (next === mode) return
     clearInput()
     from(next)
   }
@@ -296,20 +303,53 @@ export function QualityWizard({
                 上轮材料　{parent.file}
                 {parent.config.source.sheet && ' / ' + parent.config.source.sheet}　·　{parent.rules}{' '}
                 条规则　·　{parent.issues} 项异常。
-                {previous?.wire ? '本轮锁定报文结构与单位。' : '仅允许调整列顺序，请保留完整业务范围。'}
+                {previous?.single
+                  ? '本轮锁定单份报文解析约定。'
+                  : previous?.wire
+                    ? '本轮锁定报文结构与单位。'
+                    : '仅允许调整列顺序，请保留完整业务范围。'}
               </div>
             )}
             {!previous && (
               <div className="mt-tabs qw-mode">
-                <button disabled={lock} className={fromBatch ? '' : 'on'} onClick={() => setMethod(false)}>
+                <button
+                  disabled={lock}
+                  className={mode === 'table' ? 'on' : ''}
+                  onClick={() => setMethod('table')}
+                >
                   表格材料
                 </button>
-                <button disabled={lock} className={fromBatch ? 'on' : ''} onClick={() => setMethod(true)}>
+                <button
+                  disabled={lock}
+                  className={mode === 'single' ? 'on' : ''}
+                  onClick={() => setMethod('single')}
+                >
+                  单份报文
+                </button>
+                <button disabled={lock} className={fromBatch ? 'on' : ''} onClick={() => setMethod('wire')}>
                   已核对报文
                 </button>
               </div>
             )}
-            {fromBatch ? (
+            {mode === 'single' ? (
+              <SingleSource
+                project={project}
+                previous={previous}
+                copy={copy?.config}
+                day={reference?.day}
+                docs={docs}
+                value={single}
+                reset={clearInput}
+                loading={transfer}
+                remember={add}
+                receive={(v) => {
+                  pin(v)
+                  add(v.doc)
+                  pick(v.sample.source)
+                  preview(v.sample)
+                }}
+              />
+            ) : fromBatch ? (
               <QualityWire
                 project={project}
                 previous={previous?.wire}
@@ -341,9 +381,11 @@ export function QualityWizard({
             )}
             <div className="qa-bar">
               <small>
-                {fromBatch
-                  ? '重新读取原件并全量执行。请先确认当前用户有权限处理该侧数据。'
-                  : '可从项目材料中选择联调输出。检查在项目沙箱内运行。'}
+                {mode === 'single'
+                  ? '单份报文检查不产生历史比对或历史差异结论。'
+                  : fromBatch
+                    ? '重新读取原件并全量执行。请先确认当前用户有权限处理该侧数据。'
+                    : '可从项目材料中选择联调输出。检查在项目沙箱内运行。'}
               </small>
               {!locked && !copy && (
                 <button
@@ -354,7 +396,7 @@ export function QualityWizard({
                   下载应报组合演练表
                 </button>
               )}
-              {fromBatch ? null : parent?.demo && !parent.config.source.sheet ? (
+              {mode !== 'table' ? null : parent?.demo && !parent.config.source.sheet ? (
                 <div className="qa-line">
                   {[1, 2, 3].map((stage, i) => (
                     <button key={stage} className="link" disabled={lock} onClick={() => demo(stage)}>
@@ -423,6 +465,7 @@ export function QualityWizard({
                 </p>
               </div>
             </div>
+            <SingleBasis cfg={checked.config} report={checked.singleReport} />
             {checked.config.wire && <WireBasis wire={checked.config.wire} />}
             <PopulationReview report={checked.population} value={checked.config.plan.population} />
             {denied && checked.returnToken && registered && access.can('issue') && (

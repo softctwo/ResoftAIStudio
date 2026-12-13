@@ -234,15 +234,19 @@ def proof(stats):
     return sha256(dump(stats).encode()).hexdigest()
 
 
-def inspect(service, project, cfg):
+def inspect(service, project, cfg, *, profile=None):
     rule = cfg["plan"].get("population")
-    if not rule:
+    if not rule and profile is None:
         return None
     with service.db() as db:
         doc = materials.get(db, project, cfg["source"]["id"])
-    with quality_wire.table(service, project, doc, cfg) as (headers, rows):
+    with quality_wire.table(service, project, doc, cfg, profile=profile) as (headers, rows):
         if doc["sha"] != cfg["sha"] or headers != cfg["headers"]:
             raise ValueError("材料版本或表头已变化，请重新预检")
+        if not rule:
+            for _ in rows:
+                pass
+            return None
         counter = Population(headers, rule, cfg.get("book", {}).get("day", ""))
         for line, cells in rows:
             counter.check(line, cells)

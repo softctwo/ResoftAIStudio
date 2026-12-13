@@ -10,14 +10,17 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from server import materials, test_wire as tests, batches  # noqa:E402
 
 
-def verify_quality(t, run_id, n):
+def verify_quality(t, run_id, n, direct=None):
     from server import test_quality as qa
 
     q = qa.Quality()
     q.service, q.project = t.s, t.p
     start = perf_counter()
-    choices = q.call("wireChoices")["items"]
-    src = next(c["source"] for c in choices if c["wire"]["run"] == run_id and c["wire"]["side"] == "left")
+    if direct:
+        src = q.call("singlePreview", source=direct)["sample"]["source"]
+    else:
+        choices = q.call("wireChoices")["items"]
+        src = next(c["source"] for c in choices if c["wire"]["run"] == run_id and c["wire"]["side"] == "left")
     plan = qa.config(
         qa.rule("enum", "grade", "甲"),
         qa.rule("unique_with", "unit", "id", id="B"),
@@ -44,16 +47,27 @@ def verify_quality(t, run_id, n):
     assert hits.keys() == expected
     last = max(expected)
     record = q.call("inspect", id=ident, hit=hits[last])["current"]
-    raw = t.call("wireRecord", id=record["wire"]["run"], side=record["wire"]["side"], line=record["line"])
+    if direct:
+        raw = record["original"]
+        assert raw["number"] == last
+        grade = next(v for v in raw["fields"] if v["name"] == "grade")
+        assert (
+            grade["line"] == raw["start"] and grade["col"] > raw["col"] and record["values"]["grade"] == "乙"
+        )
+        assert report["summary"]["singleReport"]["controls"]["count"]["value"] == str(n)
+        with t.s.db() as db:
+            assert not db.execute("SELECT 1 FROM batch_runs WHERE project=?", (t.p,)).fetchone()
+    else:
+        raw = t.call("wireRecord", id=record["wire"]["run"], side=record["wire"]["side"], line=record["line"])
+        assert {c["name"]: c["value"] for c in raw["fields"]} == record["values"]
     assert raw["start"] == (last - 1) // 100 + 2
-    assert {c["name"]: c["value"] for c in raw["fields"]} == record["values"]
     print(
         f"质量问题 {page} 页全量核对正确 · 末项原件第 {raw['start']:,} 行 · 合计 {perf_counter() - end:.3f}s",
         flush=True,
     )
 
 
-def run(t, n, parent=False, quality=False):
+def run(t, n, parent=False, quality=False, direct=False):
     plan = t.plan(
         columns=[
             tests.column("unit", "key"),
@@ -91,16 +105,22 @@ def run(t, n, parent=False, quality=False):
             raw.write(
                 f'<R id="{key}"{unit}><amt>{amount + delta}</amt><grade>{category}</grade><code>CNY</code></R>{ending}'.encode()
             )
-            base.write(f"{group},{key},{amount},甲,CNY\n".encode())
+            if not direct:
+                base.write(f"{group},{key},{amount},甲,CNY\n".encode())
         raw.write(f"<Total>{n}</Total></F>".encode())
         size = raw.tell()
         start = perf_counter()
         for stream, side, filename in [(raw, "left", "test.xml"), (base, "right", "baseline.csv")]:
+            if direct and side == "right":
+                break
             length = stream.tell()
             stream.seek(0)
             doc = materials.store(t.s, t.p, filename, length, stream)
             plan[side]["id"] = doc["id"]
     staged = perf_counter()
+    if direct:
+        print(f"XML {size:,} B · 仅一份报文识别与保存 {staged - start:.2f}s", flush=True)
+        return verify_quality(t, None, n, plan["left"] | dict(single=dict(date=plan["date"])))
     print(f"XML {size:,} B · 两份材料识别与保存 {staged - start:.2f}s", flush=True)
     form = t.call("wireCheck", plan=plan)
     args = t.call("wireSubmit", plan=plan, stamp=form["stamp"], confirmed=True)
@@ -152,12 +172,15 @@ if __name__ == "__main__":
     parser.add_argument(
         "--quality", action="store_true", help="同一份 XML 再跑三条质量规则并核对全部命中位置"
     )
+    parser.add_argument("--direct", action="store_true", help="项目首期，直接检查单一 XML 报文")
     cfg = parser.parse_args()
+    if cfg.direct and cfg.quality:
+        parser.error("请选择单份报文或基于比对结果送测")
     if not 1 <= cfg.rows <= 1000000:
         parser.error("行数限 1 至 1,000,000")
     test = tests.WireTest()
     try:
         test.setUp()
-        run(test, cfg.rows, cfg.parent, cfg.quality)
+        run(test, cfg.rows, cfg.parent, cfg.quality, cfg.direct)
     finally:
         test.doCleanups()

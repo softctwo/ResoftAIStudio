@@ -14,6 +14,33 @@ export type RuleRecord = RulePin & {
   clauses: { id: string; ref: string; article: string; line: number; text: string }[]
 }
 export type RuleLaunch = { book: RuleRecord; plan: Plan }
+export type SingleFile = {
+  date: string
+  method: import('./wire').WireSource['method']
+  encoding: string
+  record: string
+  contract: string
+}
+export type SingleReport =
+  | { rows: number; controls?: never }
+  | import('./wire').XmlProfile
+  | import('./fixed').Totals
+export type SingleOriginal = { sha: string; encoding: string } & (
+  | {
+      method: 'fixed'
+      unit: 'chars' | 'bytes'
+      fields: { name: string; start: number; end: number; raw: string; pad: import('./fixed').Pad }[]
+    }
+  | {
+      method: 'xml'
+      start: number
+      col: number
+      end: number
+      record: string
+      namespaces: Record<string, string>
+      fields: { name: string; line: number; col: number; path: string }[]
+    }
+)
 export type WirePick = { run: string; side: 'left' | 'right' }
 export type WireDetails = WirePick & {
   sha: string
@@ -111,6 +138,7 @@ export type Plan = {
 export type Suggestion = { label: string; keys: string[]; rules: CheckRule[]; warnings: string[] }
 export type Example = { doc: Material; preview: Sample; plan: Plan }
 export type Config = {
+  single?: SingleFile
   wire?: WireDetails
   book?: RuleRecord
   source: Source
@@ -121,6 +149,7 @@ export type Config = {
   demo: boolean
 }
 export type Checked = {
+  singleReport?: SingleReport
   returnToken?: string
   config: Config
   digest: string
@@ -168,6 +197,7 @@ export type ConditionStats = {
   pending: { line: number; reason: string }[]
 }
 export type Summary = {
+  singleReport?: SingleReport
   conditions?: ConditionStats[]
   population?: PopulationStats
   rows: number
@@ -225,7 +255,13 @@ export type Hit = {
   prior: number | null
 }
 export type Page = { items: Hit[]; size: number; page: number; total: number }
-export type Snapshot = { wire?: WireDetails; line: number; identity: string; values: Record<string, string> }
+export type Snapshot = {
+  original?: SingleOriginal
+  wire?: WireDetails
+  line: number
+  identity: string
+  values: Record<string, string>
+}
 export type Inspection = {
   held?: boolean
   condition?: string

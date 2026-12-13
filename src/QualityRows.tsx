@@ -1,3 +1,4 @@
+import { SinglePosition } from './QualitySingle'
 import { WireLocate } from './QualityWire'
 import { triggers } from './trigger-fields'
 import { useEffect, useState } from 'react'
@@ -116,13 +117,17 @@ export function Inspect({
                     {run.parent && (
                       <th>
                         {previous
-                          ? (previous.wire?.record ? '上轮 · 记录 ' : '上轮 · 源行 ') + previous.line
+                          ? (previous.wire?.record || run.config.single?.method === 'xml'
+                              ? '上轮 · 记录 '
+                              : '上轮 · 源行 ') + previous.line
                           : '上轮无对应记录'}
                       </th>
                     )}
                     <th>
                       {current
-                        ? (current.wire?.record ? '本轮 · 记录 ' : '本轮 · 源行 ') + current.line
+                        ? (current.wire?.record || run.config.single?.method === 'xml'
+                            ? '本轮 · 记录 '
+                            : '本轮 · 源行 ') + current.line
                         : '本轮无对应记录'}
                     </th>
                   </tr>
@@ -134,13 +139,19 @@ export function Inspect({
                         {k} {run.config.plan.keys.includes(k) && <small>业务键</small>}
                         {refs.includes(k) && <small>{except?.includes(k) ? '例外字段' : '触发字段'}</small>}
                       </td>
-                      {run.parent && <td>{previous ? showValue(previous.values[k]) : '—'}</td>}
+                      {run.parent && (
+                        <td>
+                          {previous ? showValue(previous.values[k]) : '—'}
+                          <SinglePosition original={previous?.original} field={k} />
+                        </td>
+                      )}
                       <td
                         className={
                           current && previous && current.values[k] !== previous.values[k] ? 'qa-diff' : ''
                         }
                       >
                         {current ? showValue(current.values[k]) : '—'}
+                        <SinglePosition original={current?.original} field={k} />
                       </td>
                     </tr>
                   ))}
@@ -148,6 +159,9 @@ export function Inspect({
               </table>
             </div>
             <small>
+              {(current?.original || previous?.original) && (
+                <>下方注明字段在原件中的位置，原文中的空格用 ␠ 标识。</>
+              )}
               空单元格显示为 ∅。首尾空白加引号标记。改变列顺序不会影响按名称比对。记录仅在当前项目内可查。
             </small>
           </>

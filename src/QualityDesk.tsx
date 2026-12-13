@@ -20,6 +20,7 @@ import { GovernBoard } from './GovernBoard'
 import { checks, type Detail, type QualityProps, type Governance } from './quality'
 import { QualityWizard, type Start } from './QualityWizard'
 import { TestShell, TestTickets } from './TestShell'
+import { SingleBasis } from './QualitySingle'
 import { WireBasis } from './QualityWire'
 import { EvidenceRows } from './QualityRows'
 
@@ -134,6 +135,7 @@ function Outcome({
           )}
         </div>
       </div>
+      <SingleBasis cfg={run.config} report={run.summary?.singleReport} />
       {run.config.wire && <WireBasis wire={run.config.wire} open={showWire} />}
       {run.config.book && (
         <div className="qa-note">
