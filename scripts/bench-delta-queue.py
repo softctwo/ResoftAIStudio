@@ -10,7 +10,28 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from server import batches, materials, test_delta_queue as queue, test_batches as common  # noqa:E402
 
 
-def run(t, n):
+def check_pairs(t, run, data, n):
+    (g,) = data["items"]
+    start = perf_counter()
+    res = t.op("patternPairs", **t.args(run), pattern=g["stamp"], state="todo")
+    after = perf_counter()
+    assert res["population"] == n and res["combinations"] == 4
+    assert res["merges"] == res["splits"] == 1 and res["missing"] == n // 4
+    (pair,) = [item for item in res["items"] if item["left"] == "1"]
+    assert pair["right"] == "01" and pair["n"] == n // 4
+    print(f"整组统计 {after - start:.3f}s · 4 种变化 · 其中前导零不同 {pair['n']:,} 笔", flush=True)
+    subset = t.rows(run, g, state="todo", pair=pair, pick=300)
+    picked = perf_counter()
+    assert subset["total"] == n // 4 and subset["keys"] == [f'["{i * 4 + 1:07d}"]' for i in range(300)]
+    t.op("save", **t.work(dict(run=run["id"], view="results", keys=subset["keys"])))
+    next_set = t.rows(run, g, state="todo", pair=pair, pick=300)
+    assert next_set["total"] == n // 4 - 300 and next_set["keys"] == [
+        f'["{i * 4 + 1:07d}"]' for i in range(300, 600)
+    ]
+    print(f"按实际值取 300 笔 {picked - after:.3f}s · 研判、保存和核对下一批 {perf_counter() - picked:.3f}s")
+
+
+def run(t, n, pairs=False):
     cfg = t.config("t,1", "t,3")
     cfg["groups"] = [common.pair("org")]
     cfg["fields"] = [common.pair("status")]
@@ -21,6 +42,9 @@ def run(t, n):
             for i in range(n):
                 delta = (1, 1, 1, 1, -1, -1, 0, 3)[i % 8] if side == "left" else 0
                 flag = "B" if side == "left" and i % 8 >= 6 else "A"
+                if pairs:
+                    delta = 0
+                    flag = (["02", "1", "02", ""] if side == "left" else ["01", "01", "03", "02"])[i % 4]
                 stream.write(f"{i:07d},{50 + i + delta},U{i % 83:03d},{flag}\n".encode())
             size = stream.tell()
             stream.seek(0)
@@ -37,6 +61,8 @@ def run(t, n):
         flush=True,
     )
     data = t.overview(result)
+    if pairs:
+        return check_pairs(t, result, data, n)
     read = perf_counter()
     a, b, c = data["items"]
     assert data["total"] == data["todo"] == n and data["verified"] == 0
@@ -65,12 +91,14 @@ def run(t, n):
 if __name__ == "__main__":
     opts = ArgumentParser()
     opts.add_argument("--rows", type=int, default=16000)
-    n = opts.parse_args().rows
+    opts.add_argument("--pairs", action="store_true")
+    args = opts.parse_args()
+    n = args.rows
     if not 2400 <= n <= 1000000 or n % 8:
         opts.error("使用 2,400 到 1,000,000 之间的 8 的倍数")
     t = queue.Queue()
     try:
         t.setUp()
-        run(t, n)
+        run(t, n, args.pairs)
     finally:
         t.doCleanups()

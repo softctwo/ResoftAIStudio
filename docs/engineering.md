@@ -84,6 +84,8 @@ python3 scripts/bench-rule-reading.py --model
 npm run test:rulebook
 npm run test:delta
 npm run test:queue
+npm run test:pairs
+python3 scripts/bench-delta-queue.py --pairs --rows 1000000
 python3 scripts/bench-delta-queue.py --rows 1000000
 npm run test:parts
 npm run test:lookup

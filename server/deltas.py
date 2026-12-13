@@ -310,7 +310,7 @@ def _handle(service, body, person):
                 replacement=required(body.get("retest", ""), 40, "请选择新批次"),
                 proof=d["proof"],
             )
-        if op in ("patterns", "patternRows"):
+        if op in ("patterns", "patternRows", "patternPairs"):
             from . import delta_queue
 
             return delta_queue.handle(service, db, project, body)

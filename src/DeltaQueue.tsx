@@ -1,4 +1,6 @@
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
+import { usePage } from './delta-page'
+import { PairPicker, PairValue, type Transition } from './DeltaPairs'
 import { ArrowLeft, ArrowRight, ArrowUpRight, ListChecks, RefreshCw, Search, Sparkles } from 'lucide-react'
 import { Spinner } from './common'
 import { Pager } from './BatchRecords'
@@ -56,26 +58,6 @@ const size = 12
 
 function request({ run, view }: Context) {
   return { run: run.id, sha: run.sha, view }
-}
-function usePage<T>(call: Call, op: string, data: object) {
-  const [refresh, reload] = useState(0)
-  const query = JSON.stringify(data)
-  const [reply, set] = useState<{ query: string; refresh: number; data?: T; error?: string }>()
-  useEffect(() => {
-    let live = true
-    call<T>(op, JSON.parse(query))
-      .then((data) => {
-        if (live) set({ query, refresh, data })
-      })
-      .catch((e) => {
-        if (live) set({ query, refresh, error: e.message })
-      })
-    return () => {
-      live = false
-    }
-  }, [call, op, query, refresh])
-  const current = reply?.query === query && reply.refresh === refresh ? reply : undefined
-  return { value: current?.data, error: current?.error, retry: () => reload((i) => i + 1) }
 }
 function Status({ status, change, label }: { status: string; change: (s: string) => void; label: string }) {
   return (
@@ -185,12 +167,14 @@ function Members({
     page: 1,
   })
   const [focus, inspect] = useState(0)
+  const [matrix, show] = useState(false)
+  const [pair, narrow] = useState<Transition>()
   const [picked, choose] = useState<string[]>([])
   const [limit, change] = useState(100)
   const [busy, block] = useState(false)
   const [warning, warn] = useState('')
   const { run, call } = ctx
-  const body = { ...request(ctx), pattern: group.stamp, ...filters, size, focus }
+  const body = { ...request(ctx), pattern: group.stamp, ...filters, size, focus, pair }
   const { value: data, error, retry } = usePage<Items>(call, 'patternRows', body)
   const g = data?.pattern || group
   const choices = [...g.fields.map(([f, t]) => f + ' · ' + t), ...g.rules.map((r) => '规则 ' + r)]
@@ -216,6 +200,30 @@ function Members({
     }
   }
   const editable = !run.reviewed
+  const range = [
+    states[filters.state as keyof typeof states],
+    directions[filters.direction as keyof typeof directions] || '全部方向',
+  ].join(' · ')
+  const removePair = () => {
+    narrow(undefined)
+    reset({})
+  }
+  if (matrix)
+    return (
+      <PairPicker
+        call={call}
+        title={choices[focus]}
+        scope={range}
+        body={body}
+        choose={(item) => {
+          if (item) {
+            narrow(item)
+            reset({})
+          }
+          show(false)
+        }}
+      />
+    )
   return (
     <section className="dq-group">
       <div className="dq-facts">
@@ -295,7 +303,7 @@ function Members({
           <select
             aria-label="组内核对列"
             value={focus}
-            disabled={busy}
+            disabled={busy || !!pair}
             onChange={(e) => inspect(Number(e.target.value))}
           >
             {choices.map((c, i) => (
@@ -304,15 +312,44 @@ function Members({
               </option>
             ))}
           </select>
+          {data?.focus && data.focus.kind !== 'rule' && !pair && (
+            <button
+              className="secondary"
+              disabled={busy || !!picked.length || !data.total}
+              title={picked.length ? '请先清空已选项' : ''}
+              onClick={() => show(true)}
+            >
+              查看取值分布
+            </button>
+          )}
           {data?.focus && (
             <small>
               {data.focus.kind === 'rule'
                 ? '仅展示当前业务键首个命中行的摘录'
                 : '本次 ' + data.focus.left + ' / 基准 ' + data.focus.right}
-              　·　展开取值可查{data.focus.kind === 'wire' ? '文件记录号与比较值' : '底稿位置'}
-              。切换核对列保留选择。
+              　·　展开取值可查{data.focus.kind === 'wire' ? '文件记录号与比较值' : '底稿位置'}。
+              {!pair && (picked.length ? '清空已选后可查看分布。' : '切换核对列保留选择。')}
             </small>
           )}
+        </div>
+      )}
+      {!!pair && (
+        <div className="dp-applied">
+          <span>
+            仅看基准 <PairValue v={pair.right} />
+          </span>
+          <span>
+            本次 <PairValue v={pair.left} />
+          </span>
+          {data && <strong>{count(data.total)} 项</strong>}
+          <button
+            className="link"
+            onClick={removePair}
+            disabled={busy || !!picked.length}
+            title={picked.length ? '请先清空已选项' : ''}
+          >
+            取消取值筛选
+          </button>
         </div>
       )}
       {editable && (

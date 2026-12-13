@@ -103,6 +103,16 @@ def members(db, project, key, table, body, cfg):
             " AND "
             + dict(todo="o.token IS NULL", active="o.state<>'已验证'", verified="o.state='已验证'")[status]
         )
+    descriptor = unpack(group)
+    focus = delta_focus.column(cfg, descriptor, body.get("focus", 0))
+    if body["op"] == "patternPairs" or body.get("pair") is not None:
+        from . import delta_pairs
+
+        if body["op"] == "patternPairs":
+            if pick:
+                raise ValueError("查看分布时不能直接选取业务键")
+            return delta_pairs.profile(db, cfg, table, descriptor, focus, source, args, body)
+        source = delta_pairs.narrow(db, cfg, table, descriptor, focus, source, args, body["pair"])
     total = db.execute("SELECT count(*) " + source, args).fetchone()[0]
     fields = "m.member,m.token,m.direction,o.report,o.state,o.high,o.title"
     rows = db.execute(
@@ -113,8 +123,6 @@ def members(db, project, key, table, body, cfg):
     """,
         (*args, pick or size, 0 if pick else offset),
     )
-    descriptor = unpack(group)
-    focus = delta_focus.column(cfg, descriptor, body.get("focus", 0))
     keys = []
     items = []
     for row in rows:

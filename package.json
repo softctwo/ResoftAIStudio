@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.80.0",
+  "version": "0.81.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -83,6 +83,7 @@
     "test:rollup": "npm run build && node scripts/smoke-rollup.cjs",
     "test:lookup": "npm run build && node scripts/smoke-lookup.cjs",
     "test:parts": "npm run build && node scripts/smoke-delta.cjs --parts",
+    "test:pairs": "python3 -m unittest server.test_delta_pairs server.test_delta_queue && npm run build && node scripts/smoke-delta-queue.cjs && python3 scripts/bench-delta-queue.py --pairs",
     "test:queue": "python3 -m unittest server.test_delta_queue && python3 scripts/queue-example.py --verify docs/delta-queue-example.zip && npm run build && node scripts/smoke-delta-queue.cjs && python3 scripts/bench-delta-queue.py",
     "test:delta": "npm run build && node scripts/smoke-delta.cjs",
     "test:conditions": "npm run build && node scripts/smoke-conditions.cjs && node scripts/smoke-batch-conditions.cjs && node scripts/smoke-compound.cjs",

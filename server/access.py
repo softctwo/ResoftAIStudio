@@ -137,7 +137,16 @@ LEDGERS = {
 DELTAS = {
     **{
         v: ("read", "")
-        for v in ("index", "list", "detail", "assigned", "corrected", "patterns", "patternRows")
+        for v in (
+            "index",
+            "list",
+            "detail",
+            "assigned",
+            "corrected",
+            "patterns",
+            "patternRows",
+            "patternPairs",
+        )
     },
     "advise": ("analysis", "差异调查优先级建议"),
     "analyze": ("analysis", "核对差异原始依据"),
