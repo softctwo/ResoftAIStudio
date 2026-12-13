@@ -291,6 +291,12 @@ def handle(service, body, person=None):
             return _inbox(db, project)
         if op == "versions":
             return versions(db, body)
+        if op in ("products", "export", "trialOptions", "trialRecord"):
+            db.execute("BEGIN")
+        if op == "trialRecord":
+            return product.project_record(db, project, body)
+        if op == "trialOptions":
+            return product.candidates(db, project, body)
         if op == "products":
             return product.dashboard(db, project)
         if op == "export":
@@ -305,9 +311,9 @@ def handle(service, body, person=None):
         if op == "signal":
             product.signal(db, project, body)
         elif op == "move":
-            product.move(db, body)
+            product.move(service, db, body)
         elif op == "feedback":
-            product.feedback(db, project, body)
+            product.feedback(service, db, project, body)
         else:
             raise ValueError("未知协作动作")
         return dict(ok=True)

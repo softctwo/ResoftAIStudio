@@ -22,6 +22,15 @@ import { Overlay, Spinner } from './common'
 import { collab, memberName, ReviewQueue, Versions } from './Sharing'
 import { batchApi, type BatchHead } from './batch'
 import './product.css'
+import {
+  Coverage,
+  PolicyEditor,
+  TrialDialog,
+  TrialRecord,
+  TrialDownload,
+  type Round,
+  type Trial,
+} from './ProductAcceptance'
 
 type EventRow = {
   version: number
@@ -35,6 +44,7 @@ type EventRow = {
   created: number
 }
 type Reply = {
+  trial: Trial | null
   cycle: number
   actor: string
   state: string
@@ -43,7 +53,8 @@ type Reply = {
   kind: string
   ref: string
 }
-type Item = {
+export type Item = {
+  round: Round
   id: string
   version: number
   title: string
@@ -82,7 +93,7 @@ type Props = {
   batch: (id: string) => void
   cases: () => void
 }
-type FormProps = {
+export type FormProps = {
   state: State
   item: Item
   options: Pool
@@ -181,11 +192,30 @@ function ProjectIssues({
   )
 }
 
-function Action({ state, item, options, op, cancel, saved }: FormProps) {
+function Action(props: FormProps) {
+  return props.op === 'feedback' && props.item.round.policy === 'proof' ? (
+    <TrialDialog {...props} />
+  ) : (
+    <ProjectForm {...props} />
+  )
+}
+function ProjectForm({ state, item, options, op, cancel, saved }: FormProps) {
+  const [policy, choosePolicy] = useState(
+    item.round.policy === 'proof' ? 'proof' : item.projects > 1 ? 'all' : 'any',
+  )
+  const [lines, updateLines] = useState(
+    item.round.criteria.length
+      ? item.round.criteria.map((c) => c.title).join('\n')
+      : item.acceptance
+          .split(/[。\n]+/)
+          .map((t) => t.trim())
+          .filter(Boolean)
+          .join('\n'),
+  )
   const access = useAccess()
   const [priority, rank] = useState(item.priority)
   const [status, move] = useState(
-    item.status === '待验收' && (!item.passed || item.failed) ? '研发中' : item.next.at(-1) || item.status,
+    item.status === '待验收' && !item.round.ready ? '研发中' : item.next.at(-1) || item.status,
   )
   const [owner, assign] = useState(item.owner)
   const [release, plan] = useState(item.release)
@@ -217,7 +247,28 @@ function Action({ state, item, options, op, cancel, saved }: FormProps) {
         id: item.id,
         version: item.version,
         ...(isMove
-          ? { priority, status, owner, release, due, note, confirmed }
+          ? {
+              priority,
+              status,
+              owner,
+              release,
+              due,
+              note,
+              confirmed,
+              ...(status === '待验收'
+                ? {
+                    policy,
+                    criteria:
+                      policy === 'proof'
+                        ? lines
+                            .split('\n')
+                            .map((s) => s.trim())
+                            .filter(Boolean)
+                        : [],
+                  }
+                : {}),
+              ...(status === '已验收' ? { roundStamp: item.round.stamp } : {}),
+            }
           : feedback
             ? {
                 state: result,
@@ -251,7 +302,7 @@ function Action({ state, item, options, op, cancel, saved }: FormProps) {
             className="primary"
             disabled={
               busy ||
-              (!feedback && isMove && !confirmed) ||
+              (isMove && (!confirmed || (status === '已验收' && !item.round.ready))) ||
               (!isMove && !feedback && item.involved && !ticket)
             }
             onClick={save}
@@ -277,7 +328,9 @@ function Action({ state, item, options, op, cancel, saved }: FormProps) {
                 <select value={status} onChange={(e) => move(e.target.value)}>
                   {[...item.next, ...(['待验收', '已验收'].includes(item.status) ? [] : [item.status])].map(
                     (v) => (
-                      <option key={v}>{v}</option>
+                      <option key={v} disabled={v === '已验收' && !item.round.ready}>
+                        {v}
+                      </option>
                     ),
                   )}
                 </select>
@@ -313,11 +366,14 @@ function Action({ state, item, options, op, cancel, saved }: FormProps) {
                 <input type="date" value={due} onChange={(e) => schedule(e.target.value)} />
               </label>
             </div>
+            {status === '待验收' && (
+              <PolicyEditor value={policy} change={choosePolicy} lines={lines} set={updateLines} />
+            )}
             {item.status === '待验收' && (
               <div className="bw-note">
-                第 {item.cycle} 轮回访 · 通过 {item.passed} 个，未通过 {item.failed} 个，未反馈{' '}
-                {item.projects - item.passed - item.failed}{' '}
-                个。至少一个项目通过且无未通过项可验收。重新进入待验收会启动新一轮回访。
+                第 {item.cycle} 轮 · {item.round.label} · 通过 {item.passed} / {item.round.scope}，未通过{' '}
+                {item.failed}，待重验 {item.round.stale}，未反馈 {item.round.pending}。
+                {item.round.ready ? '已满足回访条件。' : '尚未满足验收条件。'}退回研发后再次提验将重新计数。
               </div>
             )}
             <label>
@@ -464,7 +520,7 @@ function ItemView({
         </div>
         <div>
           <b>
-            {item.passed} / {item.projects}
+            {item.passed} / {item.round.scope}
           </b>
           <small>本轮通过</small>
         </div>
@@ -489,7 +545,8 @@ function ItemView({
           </button>
         )}
       </div>
-      {item.failed > 0 && (
+      {item.cycle > 0 && <Coverage item={item} />}
+      {item.failed > 0 && !item.round.closed && (
         <div className="pd-warning">{item.failed} 个项目回访未通过，需退回研发或复测确认。</div>
       )}
       <div className="pd-section">
@@ -525,6 +582,9 @@ function ItemView({
       {(item.involved || item.comments.length > 0) && (
         <div className="pd-section">
           <h3>本项目证据</h3>
+          {!!item.comments.length && access.can('internal') && (
+            <TrialDownload project={state.project} item={item} />
+          )}
           {!!item.tickets.length && (
             <div className="rp-buttons">
               {item.tickets.map((id) => (
@@ -545,6 +605,7 @@ function ItemView({
                 {r.actor} · {formatTime(r.created)}
               </small>
               <p>{r.note}</p>
+              {r.trial && <TrialRecord trial={r.trial} />}
               {r.ref && (
                 <button className="link" onClick={() => (r.kind === 'batch' ? batch(r.ref) : open(r.ref))}>
                   查看验证证据
@@ -583,6 +644,7 @@ export function ProductDesk(props: Props) {
   const [q, search] = useState('')
   const [stage, choose] = useState('')
   const [mine, limit] = useState(false)
+  const [acceptance, focus] = useState('')
   const [sort, order] = useState('优先级')
   const [key, set] = useState(props.initial || '')
   const [modal, show] = useState('')
@@ -618,6 +680,15 @@ export function ProductDesk(props: Props) {
     (r) =>
       (!stage || r.status === stage) &&
       (!mine || r.involved) &&
+      (!acceptance ||
+        (r.status === '待验收' &&
+          (acceptance === '待我回访'
+            ? r.involved && r.response !== '通过'
+            : acceptance === '可验收'
+              ? r.round.ready
+              : acceptance === '待重验'
+                ? r.round.stale > 0
+                : r.failed > 0))) &&
       [r.title, r.area, r.solution, r.context, r.release, r.owner, 'REQ-' + r.id.slice(0, 8)]
         .join(' ')
         .toLowerCase()
@@ -685,13 +756,20 @@ export function ProductDesk(props: Props) {
               <input type="checkbox" checked={mine} onChange={(e) => limit(e.target.checked)} />
               本项目涉及
             </label>
-            {(stage || mine || q) && (
+            <select aria-label="验收筛选" value={acceptance} onChange={(e) => focus(e.target.value)}>
+              <option value="">全部验收进度</option>
+              {['待我回访', '可验收', '待重验', '未通过'].map((v) => (
+                <option key={v}>{v}</option>
+              ))}
+            </select>
+            {(stage || mine || q || acceptance) && (
               <button
                 className="link"
                 onClick={() => {
                   search('')
                   choose('')
                   limit(false)
+                  focus('')
                 }}
               >
                 重置
@@ -745,7 +823,11 @@ export function ProductDesk(props: Props) {
                         </td>
                         <td>
                           <b>{v.projects} 个项目</b>
-                          <small>{v.evidence} 个问题</small>
+                          <small>
+                            {v.status === '待验收'
+                              ? '通过 ' + v.passed + ' / ' + v.round.scope
+                              : v.evidence + ' 个问题'}
+                          </small>
                         </td>
                         <td>
                           {v.release || '待排期'}
@@ -784,6 +866,7 @@ export function ProductDesk(props: Props) {
                 show('')
                 void reload()
                 choose('')
+                focus('')
                 set(selected.id)
                 message('需求记录已更新')
               }}

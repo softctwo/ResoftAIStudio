@@ -223,25 +223,17 @@ def _find(db, project, q, person, inbox):
                     r["created"],
                     2,
                 )
-        products = db.execute(
-            """SELECT k.id,k.updated,json_extract(k.content,'$.title') title,json_extract(k.content,'$.release') rel, (
-           SELECT state FROM product_feedback f WHERE item=k.id AND f.project=? AND f.cycle=p.cycle ORDER BY version DESC LIMIT 1) verdict
-           FROM knowledge k JOIN product_plans p ON p.item=k.id WHERE json_extract(k.content,'$.status')='待验收'
-           AND EXISTS (SELECT 1 FROM product_signals s WHERE s.item=k.id AND s.project=?)
-           AND coalesce(verdict,'')!='通过'
-           AND (?='' OR instr(lower(json_extract(k.content,'$.title')||' '||k.id||' '||json_extract(k.content,'$.release')),?)>0)
-           ORDER BY k.updated DESC LIMIT ?""",
-            (project, project, q, q, limit),
-        )
-        for r in products:
+        from . import product_round
+
+        for r, action in product_round.waiting(db, project, q, limit):
             append(
                 "product",
                 r["id"],
                 r["title"],
                 "产品版本 · " + r["rel"],
-                "回访未通过" if r["verdict"] else "项目回访",
+                action,
                 r["updated"],
-                1 if r["verdict"] else 2,
+                1 if r["state"] else 2,
             )
     else:
         for r in db.execute(

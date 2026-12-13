@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-import base64
 import datetime as dt
 import json
 import time
 
-from . import knowledge, mapping_excel
+from . import knowledge, product_exports, product_round
 from .reconciliation import required
 from .workbench import checked
 
-SCHEMA = """
+SCHEMA = (
+    """
 CREATE TABLE IF NOT EXISTS product_plans(
  item TEXT PRIMARY KEY REFERENCES knowledge(id),priority TEXT,owner TEXT,due TEXT,cycle INTEGER,updated INTEGER
 );
@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS product_events(
  priority TEXT,owner TEXT,due TEXT,release TEXT,note TEXT,PRIMARY KEY(item,version)
 );
 """
+    + product_round.SCHEMA
+)
 OWNERS = ("待分派", "报送平台组", "ETL 研发组", "制度研发组", "数据质量组", "测试工具组", "部署运维组")
 NEXT = {
     "待评估": ("已排期",),
@@ -70,19 +72,16 @@ def backfill(db):
         initialize(db, row["id"], row["project"], row["ticket"], row["created"])
 
 
-def _feedback(db, key, cycle):
-    return list(
-        db.execute(
-            """SELECT f.* FROM product_feedback f JOIN (
-          SELECT project,max(version) version FROM product_feedback WHERE item=? AND cycle=? GROUP BY project
-        ) v USING(project,version) WHERE f.item=? AND f.cycle=?""",
-            (key, cycle, key, cycle),
-        )
+def candidates(db, project, body):
+    old, plan = _product(db, body)
+    return product_round.candidates(
+        db, project, old["id"], plan["cycle"], json.loads(old["content"])["status"]
     )
 
 
 def dashboard(db, project):
     result = []
+    inventory = product_round.Evidence(db)
     # Only aggregate participation leaves the source projects.
     products = db.execute("""SELECT p.*,k.content,k.version,k.updated changed,k.project origin FROM product_plans p
         JOIN knowledge k ON p.item=k.id ORDER BY p.priority ASC,k.updated DESC,k.rowid DESC""")
@@ -99,8 +98,9 @@ def dashboard(db, project):
                 "SELECT ticket FROM product_signals WHERE item=? AND project=?", (key, project)
             )
         ]
-        feedback = _feedback(db, key, r["cycle"])
-        local = next((f for f in feedback if f["project"] == project), None)
+        rule = product_round.policy(db, key, r["cycle"])
+        feedback = product_round.latest(db, key, r["cycle"])
+        counts = product_round.tally(db, key, r["cycle"], rule, feedback, inventory, project)
         notes = [
             dict(e)
             for e in db.execute(
@@ -109,8 +109,10 @@ def dashboard(db, project):
         ]
         own_replies = [
             {k: f[k] for k in ("cycle", "version", "actor", "note", "ref", "kind", "state", "created")}
+            | dict(trial=json.loads(f["record"]) if f["record"] else None)
             for f in db.execute(
-                "SELECT * FROM product_feedback WHERE item=? AND project=? ORDER BY cycle DESC,version DESC LIMIT 50",
+                """SELECT f.*,t.record FROM product_feedback f LEFT JOIN product_trials t USING(item,cycle,project,version)
+                   WHERE f.item=? AND f.project=? ORDER BY f.cycle DESC,f.version DESC LIMIT 50""",
                 (key, project),
             )
         ]
@@ -127,10 +129,11 @@ def dashboard(db, project):
             evidence=totals[1],
             involved=bool(mine),
             tickets=[t for t in mine if t],
-            passed=sum(f["state"] == "通过" for f in feedback),
-            failed=sum(f["state"] == "未通过" for f in feedback),
-            response=local["state"] if local else "",
-            feedbackVersion=local["version"] if local else 0,
+            passed=counts["passed"],
+            failed=counts["failed"],
+            response=counts["response"],
+            feedbackVersion=counts["feedbackVersion"],
+            round=product_round.public(rule, counts),
             comments=own_replies,
             events=notes,
             next=NEXT.get(src["status"], ()),
@@ -143,31 +146,12 @@ def dashboard(db, project):
 
 
 def export(db, project):
-    rows = [list(TITLES)]
-    for item in dashboard(db, project)["items"]:
-        rows.append(
-            [
-                str(item[k])
-                for k in (
-                    "title",
-                    "area",
-                    "priority",
-                    "status",
-                    "owner",
-                    "release",
-                    "due",
-                    "projects",
-                    "evidence",
-                    "passed",
-                    "failed",
-                    "acceptance",
-                )
-            ]
-        )
-    if len(rows) > 25000:
-        raise ValueError("需求清单超过单表 25000 行上限，请缩小导出范围")
-    data = mapping_excel.write_workbook([dict(name="产品迭代清单", rows=rows, freeze="C2", headerRow=1)])
-    return dict(encoded=base64.b64encode(data).decode())
+    return product_exports.company(db, dashboard(db, project)["items"], TITLES)
+
+
+def project_record(db, project, body):
+    old, _ = _product(db, body)
+    return product_exports.private(db, project, old)
 
 
 def _product(db, body):
@@ -196,7 +180,7 @@ def signal(db, project, body):
     db.execute("INSERT INTO product_signals VALUES(?,?,?,?)", (key, project, ticket, int(time.time())))
 
 
-def move(db, body):
+def move(service, db, body):
     if body.get("confirmed") is not True:
         raise ValueError("请确认进度说明可在公司共享")
     old, plan = _product(db, body)
@@ -226,12 +210,12 @@ def move(db, body):
     cycle = plan["cycle"]
     if next_state == "待验收":
         cycle += 1
-    if next_state == "已验收":
-        replies = _feedback(db, old["id"], cycle)
-        if not replies or any(e["state"] != "通过" for e in replies):
-            raise ValueError("当前轮次需要项目回访通过，存在失败项时请退回研发")
-        if release != src["release"]:
+        product_round.start(db, old["id"], cycle, release, body)
+    if previous == "待验收":
+        accepted = next_state == "已验收"
+        if accepted and release != src["release"]:
             raise ValueError("验收时不能更换已回访的目标版本")
+        product_round.finish(service, db, old["id"], cycle, accepted, body)
     now = int(time.time())
     db.execute(
         "UPDATE product_plans SET priority=?,owner=?,due=?,cycle=?,updated=? WHERE item=?",
@@ -244,7 +228,7 @@ def move(db, body):
     knowledge.revision(db, old, src | dict(status=next_state, release=release), now)
 
 
-def feedback(db, project, body):
+def feedback(service, db, project, body):
     old, plan = _product(db, body)
     if json.loads(old["content"])["status"] != "待验收":
         raise ValueError("仅待验收的版本接受回访")
@@ -295,6 +279,8 @@ def feedback(db, project, body):
             int(time.time()),
         ),
     )
+
+    product_round.trial(service, db, project, old["id"], plan["cycle"], version + 1, state, body)
 
 
 def report_rows(service, project):

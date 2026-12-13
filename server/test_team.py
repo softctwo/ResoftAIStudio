@@ -501,6 +501,10 @@ class TeamTests(unittest.TestCase):
         self.http("collaboration", move | dict(project="huadong"), lead, 403)
         self.http("collaboration", move | dict(project=self.p), reader, 403)
         self.http("collaboration", move | dict(project=self.p), product)
+        for op in ("trialOptions", "trialRecord"):
+            self.http("collaboration", dict(project=self.p, op=op, id=link, version=2), reader, 403)
+            self.http("collaboration", dict(project="huadong", op=op, id=link, version=2), product, 403)
+        self.http("collaboration", dict(project=self.p, op="trialRecord", id=link, version=2), product, 403)
         info = self.http("collaboration", dict(project=self.p, op="products"), reader)
         self.assertEqual(info["items"][0]["status"], "已排期")
         for name in ("提报人", "复核人", "内部记录", "huadong", "伪造"):

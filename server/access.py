@@ -228,6 +228,8 @@ COLLABORATION = {
     "signal": ("share", "关联产品需求"),
     "move": ("product", "推进研发状态"),
     "feedback": ("issue", "登记产品回访"),
+    "trialOptions": ("issue", ""),
+    "trialRecord": ("internal", "导出项目回访底稿"),
 }
 
 
