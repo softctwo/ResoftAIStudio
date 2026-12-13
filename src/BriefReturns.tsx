@@ -57,6 +57,16 @@ function Documents({ files, names }: { files: Config[]; names?: Incoming[] }) {
                     <strong className="bret-warn">{f.error}</strong>
                   ) : f.duplicate ? (
                     '同文件 ' + f.duplicate + '，跳过'
+                  ) : f.dispatch ? (
+                    <details>
+                      <summary>分岗批次 · {f.versions?.length || 0} 场</summary>
+                      <small>#{f.dispatch.slice(0, 10)}</small>
+                      {f.versions?.map((v) => (
+                        <small key={v.code}>
+                          {v.code}　R{v.base} → R{v.revision}
+                        </small>
+                      ))}
+                    </details>
                   ) : (
                     '发出 R' + f.base + ' · 当前 R' + f.revision
                   )}
@@ -464,7 +474,7 @@ export function BriefReturns({ call, open, close, changed, dirty }: Props) {
               <FileSpreadsheet size={34} />
               <strong>{allowed ? '把各岗位回传的 Excel 放在同一批核对' : '查看项目的回收记录'}</strong>
               <span>
-                支持多个提纲和岗位。只认「会前提纲」发出的原始题号及核对标识。
+                支持「分岗发放」的多场答复表和「会前提纲」的单场答复表。请先解压 ZIP。
                 <br />
                 每份文件整表校验，同一题的不同答复需要人工取舍。
               </span>

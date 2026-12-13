@@ -5,6 +5,7 @@ import {
   Check,
   ChevronRight,
   FileClock,
+  FolderOutput,
   ListChecks,
   Inbox,
   FlaskConical,
@@ -35,6 +36,7 @@ import { blocked as rangeBlock } from './boundary'
 import { blocked as caseBlock } from './trial-cases'
 import { MeetingTrial } from './MeetingTrial'
 import { blocked as trialBlock } from './trial'
+import { BriefDispatch } from './BriefDispatch'
 import { BriefReturns } from './BriefReturns'
 import { BriefSurvey } from './BriefSurvey'
 import { MeetingBrief } from './MeetingBrief'
@@ -74,6 +76,7 @@ export default function MeetingDesk({
   const call = useMemo(() => service(project, name), [project, name])
   const { can } = useAccess()
   const [data, index] = useState<Index>()
+  const [dispatching, dispatch] = useState(false)
   const [returns, receive] = useState(false)
   const [survey, organize] = useState(false)
   const [brief, planBrief] = useState<'index' | 'new' | { id: string }>()
@@ -430,12 +433,31 @@ export default function MeetingDesk({
           <FileClock size={15} />
           会前提纲
         </button>
+        <button disabled={busy} onClick={() => dispatch(true)}>
+          <FolderOutput size={15} />
+          分岗发放
+        </button>
         <button disabled={busy} onClick={() => receive(true)}>
           <Inbox size={15} />
           答复回收
         </button>
         <small>项目内部　·　{data.team ? '团队独立复核' : '本机工作区'}</small>
       </div>
+      {dispatching && (
+        <BriefDispatch
+          {...{ project, call, dirty }}
+          day={data.day}
+          close={() => dispatch(false)}
+          open={(id) => {
+            dispatch(false)
+            planBrief({ id })
+          }}
+          receive={() => {
+            dispatch(false)
+            receive(true)
+          }}
+        />
+      )}
       {returns && (
         <BriefReturns
           call={call}

@@ -160,6 +160,13 @@ RULEBOOKS = {
 }
 MEETINGS = {
     "briefList": ("read", ""),
+    "briefPool": ("read", ""),
+    "briefDispatchPlan": ("analysis", "预检跨场分岗范围"),
+    "briefDispatchSave": ("analysis", "冻结访谈分岗批次"),
+    "briefDispatchFile": ("internal", "导出分岗答复工作簿"),
+    "briefDispatches": ("read", ""),
+    "briefDispatch": ("read", ""),
+    "briefDispatchStop": ("analysis", "停止分发并停用该批回收"),
     "briefReceive": ("analysis", "预检多份访谈答复表"),
     "briefAdopt": ("analysis", "批量采纳访谈答复与登记依据"),
     "briefReceipts": ("read", ""),

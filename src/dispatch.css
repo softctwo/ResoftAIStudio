@@ -1,0 +1,224 @@
+.bd-head,
+.bd-pick,
+.bd-roles .bd-k > span,
+.bd-stop > div {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.bd-popup .bd-head {
+  justify-content: space-between;
+  border-bottom: 1px solid #e4eaf2;
+  padding-bottom: 13px;
+}
+.bd-head > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bd-head h3 {
+  font-size: 18px;
+  margin: 4px 0;
+}
+.bd-head p,
+.bd-stop p {
+  font-size: 13px;
+  color: #526989;
+  line-height: 1.55;
+}
+.bd-head > strong {
+  color: #2163bb;
+  font-size: 16px;
+}
+.bd-setup {
+  display: grid;
+  grid-template-columns: 2fr 1.2fr 1fr;
+  gap: 14px;
+}
+.bd-popup .bd-setup label {
+  display: grid;
+  gap: 5px;
+  font-size: 13px;
+  min-width: 0;
+  color: #395371;
+}
+.bd-pick {
+  padding: 10px 14px;
+  gap: 16px;
+  border-radius: 9px;
+  background: #f2f6fc;
+}
+.bd-popup .bd-pick select {
+  margin-left: auto;
+  width: auto;
+}
+.bd-popup .bd-pick label {
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+}
+.bd-pick label small {
+  color: #1d60bf;
+  background: white;
+  padding: 1px 5px;
+  border-radius: 4px;
+  min-width: 20px;
+  text-align: center;
+}
+.bd-popup .bd-grid {
+  max-height: min(44dvh, 470px);
+}
+.bd-grid th small {
+  display: block;
+  color: #667f9f;
+  font-weight: 400;
+}
+.bd-grid .bd-current {
+  background: #f1f7ff;
+}
+.bd-grid .bd-muted {
+  color: #9caec3;
+}
+.bd-popup .bs-tools > span {
+  min-width: 0;
+}
+.bd-roles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+  gap: 10px;
+}
+.bd-roles section {
+  border-radius: 10px;
+  border: 1px solid #dce5f1;
+  display: flex;
+  flex-flow: column;
+  align-items: stretch;
+  min-width: 0;
+}
+.bd-roles section.picked {
+  border-color: #528feb;
+  background: #f6f9ff;
+}
+.bd-roles section:hover {
+  border-color: #aacbfa;
+}
+.bd-roles .bd-k {
+  padding: 13px 15px;
+  text-align: left;
+  display: grid;
+  width: 100%;
+  min-width: 0;
+  gap: 7px;
+  color: #223f63;
+  font-size: 13px;
+}
+.bd-roles .bd-k > span {
+  justify-content: space-between;
+  gap: 5px;
+}
+.bd-roles .bd-k strong {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.bd-roles .bd-k .bd-meter {
+  height: 5px;
+  display: flex;
+  justify-content: flex-start;
+  gap: 0;
+  background: #e5ecf6;
+  overflow: hidden;
+  border-radius: 3px;
+  flex-wrap: nowrap;
+}
+.bd-meter i {
+  background: #1caa86;
+  height: 100%;
+}
+.bd-meter i + i {
+  background: #eda441;
+}
+.bd-roles section > .link {
+  border-top: 1px solid #e5ecf6;
+  height: 34px;
+  font-size: 12px;
+  justify-content: flex-start;
+  padding-left: 15px;
+}
+.bd-stop {
+  padding: 12px 14px;
+  background: #fff6ed;
+  border-radius: 9px;
+}
+.bd-stop > div {
+  margin-top: 8px;
+}
+.bd-popup .bd-stop input:not([type='checkbox']) {
+  flex: 1;
+  min-width: 145px;
+}
+@media (max-width: 780px) {
+  .bd-setup {
+    grid-template-columns: 1fr 1fr;
+  }
+  .bd-setup label:first-child {
+    grid-column: 1/-1;
+  }
+  .bd-pick {
+    gap: 8px;
+  }
+  .bd-popup .bd-pick select {
+    margin-left: 0;
+  }
+  .bd-roles {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .bd-roles .bd-k {
+    padding: 11px;
+  }
+}
+@media (max-width: 510px) {
+  .bd-setup {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .bd-roles section > .link {
+    padding-left: 6px;
+  }
+  .bd-popup .modal-header h2 small {
+    display: none;
+  }
+}
+
+.bd-popup .bd-roles section .bd-k {
+  grid-template-columns: minmax(0, 1fr);
+  justify-content: stretch;
+  align-items: center;
+}
+.bd-popup .bd-roles .bd-k strong small {
+  display: inline;
+}
+.mt-work .bd-popup .bd-pick select {
+  width: auto;
+  max-width: 100%;
+}
+.bd-again {
+  padding: 12px 14px;
+  display: grid;
+  gap: 12px;
+  background: #edf5ff;
+  border-radius: 8px;
+}
+.bd-popup .bd-again .bs-tools {
+  gap: 10px;
+}
+.bd-head small,
+.bd-head h3 {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 525px) {
+  .bd-popup .bd-head h3 {
+    font-size: 16px;
+  }
+  .bd-popup .bd-roles {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

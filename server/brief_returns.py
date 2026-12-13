@@ -9,6 +9,7 @@ import zlib
 
 from . import (
     brief_forms as forms,
+    brief_dispatch as dispatch,
     brief_alignment,
     brief_names,
     briefings,
@@ -63,8 +64,16 @@ def unpack(body):
         seen[sha] = i
         try:
             checked(file.get("name"), 240)
-            data, _ = forms.load(dict(file=file))
-            if any(len(rows) > 530 for rows in data.values()):
+            data, _ = forms.opened(dict(file=file))
+            if set(data) == dispatch.SHEETS:
+                intro = data[dispatch.INTRO]
+                if len(intro) < 4 or any(len(r) < 2 for r in intro[:4]):
+                    raise ValueError("答复表缺少分发标识")
+                cap = dispatch.LIMIT + 1
+            else:
+                forms.validate(data)
+                cap = 530
+            if any(len(rows) > cap for rows in data.values()):
                 raise ValueError("超出单份访谈提纲题量，请使用原版答复表")
         except ValueError as e:
             result.append((row | dict(error=str(e)[:240]), None))
@@ -95,6 +104,8 @@ def active(db, project, base, cache):
 
 
 def inspect(db, project, data, file, cache):
+    if dispatch.INTRO in data:
+        return dispatch.inspect(db, project, data, file, cache)
     base = briefings.load(db, project, data[forms.INTRO][1][1])
     old = briefings.read(base)
     row, packet = active(db, project, base, cache)
@@ -113,7 +124,7 @@ def inspect(db, project, data, file, cache):
         answers=len(review["items"]),
         total=review["total"],
     )
-    return out, review["items"]
+    return out, [(out, i) for i in review["items"]]
 
 
 def preview(db, project, files):
@@ -134,18 +145,18 @@ def preview(db, project, files):
         replies += len(items)
         if replies > MAX_ROWS:
             raise ValueError(f"本批已填答复超过 {MAX_ROWS:,} 行，请分批核对")
-        for item in items:
-            slot = file["brief"], item["key"]
+        for ref, item in items:
+            slot = ref["brief"], item["key"]
             cid = spec.digest([slot, item["incoming"]])
             by_value = groups[slot]
             option = by_value.setdefault(
                 cid,
                 dict(
                     id=cid,
-                    brief=file["brief"],
-                    current=file["id"],
-                    title=file["title"],
-                    revision=file["revision"],
+                    brief=ref["brief"],
+                    current=ref["id"],
+                    title=ref["title"],
+                    revision=ref["revision"],
                     key=item["key"],
                     subject=item["subject"],
                     prior=item["prior"],
@@ -153,7 +164,10 @@ def preview(db, project, files):
                     sources=[],
                 ),
             )
-            option["sources"].append(dict(file=file["index"], line=item["line"]))
+            source = dict(file=file["index"], line=item["line"])
+            if file.get("dispatch"):
+                source.update(label=item["label"], dispatch=file["dispatch"])
+            option["sources"].append(source)
     items = []
     conflicts = identical = fresh = changes = 0
     for slot, choices in groups.items():

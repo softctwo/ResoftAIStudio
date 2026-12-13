@@ -47,6 +47,7 @@ npm test
 npm run test:desk
 npm run test:survey
 npm run test:brief-returns
+npm run test:dispatch
 npm run test:diagnosis
 npm run test:issues
 npm run test:issue-volume

@@ -6,6 +6,8 @@ export type Config = {
   size: number
   error?: string
   duplicate?: number
+  dispatch?: string
+  versions?: { code: string; base: number; revision: number }[]
   role?: string
   title?: string
   answers?: number
@@ -24,7 +26,7 @@ export type Item = {
   subject: string
   status: string
   conflict: boolean
-  sources: { file: number; line: number }[]
+  sources: { file: number; line: number; label?: string }[]
 }
 export type Claim = Item & { prior?: Answer; incoming: Answer }
 export type Group = { key: string; items: Claim[] }
@@ -79,5 +81,7 @@ export function grouped(review?: Preview) {
   return Array.from(map.values())
 }
 export const sources = (r: Item) =>
-  r.sources.map((v) => '文件 ' + v.file + ' 第 ' + v.line + ' 行').join('、')
+  r.sources
+    .map((v) => '文件 ' + v.file + ' 第 ' + v.line + ' 行' + (v.label ? ' · ' + v.label : ''))
+    .join('、')
 export const disputed = (r: Item) => r.status === '多方冲突' || r.status === '与存档不同'

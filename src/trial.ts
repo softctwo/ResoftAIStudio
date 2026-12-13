@@ -120,7 +120,14 @@ export function inputValue(packet: TrialData, table: number, id: string, index: 
 }
 export async function workbook(
   project: string,
-  op: 'briefSurveySheet' | 'briefForm' | 'rangeExcel' | 'trialTemplate' | 'trialReport' | 'trialData',
+  op:
+    | 'briefDispatchFile'
+    | 'briefSurveySheet'
+    | 'briefForm'
+    | 'rangeExcel'
+    | 'trialTemplate'
+    | 'trialReport'
+    | 'trialData',
   args: object,
   name: string,
 ) {
@@ -131,7 +138,10 @@ export async function workbook(
   })
   if (response.status === 401) requireLogin()
   if (!response.ok) throw Error((await response.json()).error || '导出工作簿失败')
-  if (op === 'briefSurveySheet' && response.headers.get('Content-Type')?.includes('application/zip')) {
+  if (
+    (op === 'briefSurveySheet' || op === 'briefDispatchFile') &&
+    response.headers.get('Content-Type')?.includes('application/zip')
+  ) {
     saveBlob(await response.blob(), name + '.zip')
     return
   }

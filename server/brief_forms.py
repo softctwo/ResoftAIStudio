@@ -114,7 +114,7 @@ def download(row, packet, role):
     )
 
 
-def load(body):
+def opened(body):
     file = body.get("file")
     if not isinstance(file, dict):
         raise ValueError("请选择会前答复文件")
@@ -123,15 +123,22 @@ def load(body):
     if set(book["warnings"]) - {xls._WARNING_VALUES}:
         raise ValueError("答复表存在公式、链接或格式异常，请检查后以纯文本回传")
     data = {s["name"]: s["rows"] for s in book["sheets"]}
-    if (
-        set(data) != {INTRO, FORM, GUIDE}
-        or len(book["sheets"]) != 3
-        or any(s.get("hidden") or s.get("merges") for s in book["sheets"])
-    ):
+    if len(data) != len(book["sheets"]) or any(s.get("hidden") or s.get("merges") for s in book["sheets"]):
+        raise ValueError("请保留发出的可见工作表和原有结构")
+    return data, sha256(xls._decode_file(file["encoded"], 16 * 1024 * 1024)).hexdigest()
+
+
+def validate(data):
+    if set(data) != {INTRO, FORM, GUIDE}:
         raise ValueError("请保留发出的三张可见工作表和原有结构")
     if len(data[INTRO]) < 4 or any(len(row) < 2 for row in data[INTRO][:4]):
         raise ValueError("答复表缺少发放标识")
-    return data, sha256(xls._decode_file(file["encoded"], 16 * 1024 * 1024)).hexdigest()
+
+
+def load(body):
+    data, sha = opened(body)
+    validate(data)
+    return data, sha
 
 
 def inspect(sheet, base, packet, latest, sha):
@@ -140,16 +147,27 @@ def inspect(sheet, base, packet, latest, sha):
     expected = sheets(base, packet, role)
     if intro != expected[0]["rows"] or sheet[GUIDE] != expected[2]["rows"]:
         raise ValueError("说明或核验提示发生变化，请确认发放范围及原文件")
-    if not sheet[FORM] or sheet[FORM][0] != HEADER:
-        raise ValueError("会前答复的列名或顺序发生变化")
-    template = {r[0]: r for r in expected[1]["rows"][1:]}
+    items = entries(sheet[FORM], expected[1]["rows"], FORM)
+    for item in items:
+        prior = latest.get(item["key"])
+        item["status"] = "新增" if not prior else "相同" if prior == item["incoming"] else "需核实"
+        item["prior"] = prior
+    return dict(
+        items=items, sha=sha, role=role, fromRevision=base["revision"], total=len(expected[1]["rows"]) - 1
+    )
+
+
+def entries(rows, original, name):
+    if not rows or rows[0] != original[0]:
+        raise ValueError(f"{name}的列名或顺序发生变化")
+    template = {r[0]: r for r in original[1:]}
     seen = set()
     items = []
-    for i, row in enumerate(sheet[FORM][1:], 2):
+    for i, row in enumerate(rows[1:], 2):
         if not any(row):
             continue
         key = row[0]
-        line = f"会前答复第 {i} 行 · "
+        line = f"{name}第 {i} 行 · "
         if key in seen or key not in template or row[:4] != template[key][:4] or row[9:] != template[key][9:]:
             raise ValueError(line + "问题、核对标识或原表范围变化")
         seen.add(key)
@@ -159,14 +177,12 @@ def inspect(sheet, base, packet, latest, sha):
             incoming = parse(dict(zip(FIELDS, row[4:9], strict=True)))
         except ValueError as exc:
             raise ValueError(line + str(exc)) from None
-        prior = latest.get(key)
-        status = "新增" if not prior else "相同" if prior == incoming else "需核实"
-        items.append(dict(key=key, line=i, subject=row[2], status=status, incoming=incoming, prior=prior))
+        items.append(dict(key=key, line=i, subject=row[2], incoming=incoming))
     if set(template) != seen:
         raise ValueError("请保留全部原问题，未答复行的填报区留空")
     if not items:
-        raise ValueError("未发现答复内容，请填写「会前答复」的五格")
-    return dict(items=items, sha=sha, role=role, fromRevision=base["revision"], total=len(seen))
+        raise ValueError(f"未发现答复内容，请填写「{name}」的五格")
+    return items
 
 
 def chosen(preview, body):
