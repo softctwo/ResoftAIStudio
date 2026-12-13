@@ -302,6 +302,10 @@ RELEASES = {
     "export": ("internal", "导出发布记录"),
 }
 QUALITY = {
+    "scopePack": ("internal", "导出送测退回核对底稿"),
+    "scopeFile": ("issue", "登记送测退回"),
+    "scopeDetail": ("read", ""),
+    "scopeResolve": ("accept", "核验重送范围或撤回约定"),
     **{name: ("read", "") for name in ("govList", "govDetail", "govRows")},
     "govAudit": ("accept", "预检整改复测依据"),
     "govSign": ("accept", "批量核验分组整改"),

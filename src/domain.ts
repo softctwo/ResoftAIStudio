@@ -171,6 +171,7 @@ export type Ticket = {
     round?: string
     opened?: string
   }
+  scopeRef?: { id: string; revision: number; kind: string }
   trialRef?: { id: string; number: number; topic: string; trial: string }
   pgRef?: { id: string; scene: string }
   policyRef?: { baseline: string; current: string; group: string; source: number; target: number }

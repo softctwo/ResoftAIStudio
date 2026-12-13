@@ -35,4 +35,4 @@ python3 scripts/check-windows.py --lite
 
 在 Windows 主机上运行 `python -X utf8 scripts/check-windows.py --lite --launch`，检查内置解释器、SQLite、发布和回滚、真实桌面重启、加密备份恢复、临时 HTTPS 团队登录与本机隔离。该测试还需要安装开发依赖和 OpenSSL。仓库提供仅手动触发的「Windows x64 verification」验证任务，使用标准 Windows 执行器、只读仓库权限和临时合成数据。不会发布安装包。
 
-[Windows x64 实机工作流记录](https://github.com/softctwo/ResoftAIStudio/actions/runs/49058659159)覆盖提交 `c04d476` 的轻量版，包含桌面启动、重启、恢复、HTTPS 登录和 45 项自动化测试。该结果只对应所选提交与运行环境。现场电脑的安全软件、签名策略、Ollama 与真实网络需要单独验收。
+[Windows x64 实机工作流记录](https://github.com/softctwo/ResoftAIStudio/actions/runs/49092746160)覆盖提交 `a15bb65` 的轻量版，包含桌面启动、重启、恢复、HTTPS 登录、3 项进程管理测试和 53 项数据与桌面测试。该结果只对应所选提交与运行环境。现场电脑的安全软件、签名策略、Ollama 与真实网络需要单独验收。

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { lazy, useEffect, useState } from 'react'
 import {
   Check,
   CircleAlert,
@@ -23,6 +23,7 @@ import { cross, type CrossRun } from './cross'
 import type { ComponentType } from 'react'
 import type { Material } from './batch'
 import './quality.css'
+const ScopeRecord = lazy(() => import('./ScopeRecord'))
 function Confirm({
   project,
   actor,
@@ -175,10 +176,12 @@ export type Launch<R> = {
 }
 export type WizardProps<R> = Pick<QualityProps, 'project' | 'actor' | 'kind'> & {
   start: Launch<R>
+  registered?: (id: string) => void
   close: () => void
   done: (id: string) => void
 }
 export type OutcomeProps<R> = QualityProps & {
+  showScope?: (ticket: string) => void
   run: R
   start: (s: Launch<R>) => void
   prompt: (s: string) => void
@@ -237,6 +240,7 @@ export function TestShell<R extends TestRun>({
   const [runs, list] = useState<Omit<Run, 'kind'>[]>()
   const [id, choose] = useState(focus?.id || '')
   const [current, select] = useState<R>()
+  const [scope, showScope] = useState('')
   const [start, wizard] = useState<Launch<R> | undefined>(
     focus?.published && !matrix
       ? { published: focus.published }
@@ -442,6 +446,7 @@ export function TestShell<R extends TestRun>({
                   key={run.id}
                   run={run}
                   {...props}
+                  showScope={showScope}
                   start={wizard}
                   prompt={prompt}
                   choose={open}
@@ -482,12 +487,31 @@ export function TestShell<R extends TestRun>({
           )}
         </>
       )}
+      {scope && !matrix && (
+        <ScopeRecord
+          project={project}
+          actor={actor}
+          ticket={scope}
+          close={() => showScope('')}
+          changed={changed}
+          open={(v) => {
+            showScope('')
+            open(v)
+            changed()
+          }}
+        />
+      )}
       {start && (
         <Wizard
           project={project}
           actor={actor}
           kind={kind}
           start={start}
+          registered={(key) => {
+            wizard(undefined)
+            showScope(key)
+            changed()
+          }}
           close={() => wizard(undefined)}
           done={(v) => {
             wizard(undefined)

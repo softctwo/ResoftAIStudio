@@ -559,3 +559,73 @@ class TeamTests(unittest.TestCase):
         batch = self.exercise(user)
         pending = self.http("worklist", body, user)["items"]
         self.assertTrue(any(i["id"] == batch["id"] and i["kind"] == "batch" for i in pending))
+
+    def test_team_return_independent_signoff_and_private_timeline(self):
+        from . import materials, test_quality_population as exercise
+        import io
+
+        _, lead = self.member("测试组长", "owner", self.p)
+        _, reviewer = self.member("独立复核", "reviewer", self.p)
+        _, read = self.member("项目观察", "reader", self.p)
+        _, remote = self.member("另一项目负责人", "owner", "huadong")
+
+        def send(op, credential=lead, status=200, **args):
+            return self.http(
+                "quality", dict(project=self.p, op=op, actor="请求中的姓名") | args, credential, status
+            )
+
+        def put(text):
+            b = text.encode()
+            item = materials.store(self.s, self.p, "临时样本.csv", len(b), io.BytesIO(b))
+            return dict(id=item["id"])
+
+        data = dict(source=put(exercise.BAD), plan=exercise.plan())
+        checked = send("check", **data)
+        request = dict(
+            **data,
+            token=checked["returnToken"],
+            owner="取数岗",
+            note="需核实机构清单和报告日",
+            due="2026-11-30",
+            confirmed=True,
+        )
+        send("scopeFile", read, 403, **request)
+        key = send("scopeFile", **request)["id"]
+        send("scopeDetail", remote, 403, id=key)
+        before = send("scopeDetail", read, id=key)
+        self.assertEqual(before["selected"]["actor"], "测试组长")
+        pack = dict(id=key, token=before["token"], confirmed=True, revision=1)
+        send("scopePack", read, 403, **pack)
+        self.assertTrue(send("scopePack", **pack).startswith(b"PK"))
+        retry = dict(
+            plan=data["plan"], source=put(exercise.GOOD), scopeRetry=dict(ticket=key, token=before["token"])
+        )
+        verified = send("check", **retry)
+        run = send(
+            "submit",
+            **retry,
+            digest=verified["digest"],
+            populationProof=verified["populationProof"],
+            confirmed=True,
+        )
+        deadline = time.monotonic() + 12
+        while time.monotonic() < deadline:
+            after = send("scopeDetail", reviewer, id=key)
+            if not after["active"]:
+                break
+            time.sleep(0.03)
+        self.assertEqual(after["verified"], run["id"])
+        sign = dict(
+            decision=after["decision"],
+            id=key,
+            token=after["token"],
+            confirmed=True,
+            category="实施问题",
+            note="已核实同一批次和原送测范围",
+            basis="SIT-119",
+        )
+        send("scopeResolve", lead, 403, **sign)
+        send("scopeResolve", read, 403, **sign)
+        closed = send("scopeResolve", reviewer, **sign)
+        self.assertEqual(closed["history"][0]["actor"], "独立复核")
+        self.assertEqual(len(send("detail", id=run["id"])["tickets"]), 1)

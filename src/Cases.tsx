@@ -33,6 +33,7 @@ import { dx, shortId, type Suggestion } from './diagnosis'
 import type { Action, Filters } from './issues'
 import './cases.css'
 
+const ScopeRecord = lazy(() => import('./ScopeRecord'))
 const DiagnosisDesk = lazy(() => import('./DiagnosisDesk'))
 const categories = ['数据问题', '产品问题', '口径问题', '实施问题']
 const statuses = ['待处理', '修复中', '待复测', '已关闭']
@@ -129,6 +130,7 @@ function Register({
   message,
 }: CaseProps) {
   const access = useAccess()
+  const [scopeTicket, showReturn] = useState('')
   const [filters, setFilters] = useState(blankFilters)
   const [panel, expand] = useState(false)
   const [picked, select] = useState<Ticket[]>([])
@@ -319,6 +321,7 @@ function Register({
                 <option value="local">项目内登记与检测</option>
                 <option value="pg">工程回执</option>
                 <option value="trial">访谈验算</option>
+                <option value="scope">送测退回</option>
                 <option value="policy">发文比对</option>
                 <option value="product">已关联研发需求</option>
               </select>
@@ -460,6 +463,11 @@ function Register({
                                 {item.externalRef.tracker} · {item.externalRef.external}
                                 {item.externalRef.area ? ' · ' + item.externalRef.area : ''}
                               </span>
+                            </button>
+                          ) : item.scopeRef ? (
+                            <button className="cs-source" onClick={() => showReturn(item.id)}>
+                              <Link2 size={12} />
+                              <span>送测退回 · 第 {item.scopeRef.revision} 次</span>
                             </button>
                           ) : item.trialRef ? (
                             <button className="cs-source" onClick={() => meeting(item.trialRef!.id)}>
@@ -638,6 +646,22 @@ function Register({
           </div>
         )}
       </section>
+      {scopeTicket && (
+        <ScopeRecord
+          project={state.project}
+          actor={actor}
+          ticket={scopeTicket}
+          close={() => showReturn('')}
+          changed={() => {
+            setReload((n) => n + 1)
+            changed('送测退回单已更新')
+          }}
+          open={(id) => {
+            showReturn('')
+            open(id)
+          }}
+        />
+      )}
       {action && (
         <IssueActions
           project={state.project}
@@ -672,6 +696,8 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
   const access = useAccess()
   const existing = !!item.id
   const [seeSource, viewSource] = useState(false)
+  const [returnView, showReturn] = useState(false)
+  const [returnChanged, changed] = useState(false)
   const [fields, setFields] = useState({
     title: item.title || '',
     category: item.category || categories[0],
@@ -724,6 +750,17 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
     }
   }
 
+  if (returnView && item.scopeRef && item.id)
+    return (
+      <ScopeRecord
+        project={state.project}
+        actor={actor}
+        ticket={item.id}
+        close={() => (returnChanged ? saved(item as Ticket) : showReturn(false))}
+        changed={() => changed(true)}
+        open={open}
+      />
+    )
   return (
     <Overlay
       title={
@@ -804,7 +841,9 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
           <select {...field('status')}>
             <Options
               items={
-                item.trialRef && item.status !== '已关闭' ? statuses.filter((v) => v !== '已关闭') : statuses
+                (item.trialRef || item.scopeRef) && item.status !== '已关闭'
+                  ? statuses.filter((v) => v !== '已关闭')
+                  : statuses
               }
             />
           </select>
@@ -818,11 +857,20 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
             来源任务{existing ? '（已锁定）' : ''}
             <select {...field('task')} disabled={existing || !access.can('issue')}>
               <option value="">
-                {item.trialRef ? '访谈验算 · 第 ' + item.trialRef.number + ' 轮' : '手工登记'}
+                {item.scopeRef
+                  ? '送测退回 · 第 ' + item.scopeRef.revision + ' 次'
+                  : item.trialRef
+                    ? '访谈验算 · 第 ' + item.trialRef.number + ' 轮'
+                    : '手工登记'}
               </option>
               <TaskOptions state={state} value={fields.task} />
             </select>
           </label>
+          {item.scopeRef && (
+            <button className="link" type="button" onClick={() => showReturn(true)}>
+              查看退回与重送记录 <ArrowUpRight size={14} />
+            </button>
+          )}
           {item.trialRef && <small>请在「需求访谈 → 验算问题」核对复测或变更依据后关单。</small>}
           {fields.task && (
             <button type="button" className="link" onClick={() => open(fields.task)}>
@@ -856,7 +904,7 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
         <div className="cs-full cs-task-label">
           <label>
             关联复测任务
-            <select {...field('retest')}>
+            <select {...field('retest')} disabled={!!item.scopeRef || !access.can('issue')}>
               <option value="">未关联</option>
               <TaskOptions state={state} value={fields.retest} retest />
             </select>

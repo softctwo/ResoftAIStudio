@@ -67,6 +67,7 @@
   z-index: 1;
 }
 .qp-box .qc-grid table td {
+  white-space: pre-wrap;
   border-top: 1px solid #ebeff4;
 }
 .qp-box .qc-grid p {

@@ -1,3 +1,5 @@
+import ScopeFile from './ScopeFile'
+import type { ScopeInfo } from './ScopeRecord'
 import { PopulationRead, PopulationScope, PopulationReview } from './PopulationScope'
 import { useEffect, useState } from 'react'
 import { Check, ChevronRight, FlaskConical, LockKeyhole, Play, ShieldCheck } from 'lucide-react'
@@ -18,6 +20,7 @@ import {
 } from './quality'
 
 export type Start = {
+  retry?: ScopeInfo
   parent?: Detail
   copy?: Detail
   example?: boolean
@@ -32,6 +35,7 @@ export function QualityWizard({
   start,
   close,
   done,
+  registered,
 }: {
   project: string
   actor: string
@@ -39,16 +43,19 @@ export function QualityWizard({
   start: Start
   close: () => void
   done: (id: string) => void
+  registered?: (id: string) => void
 }) {
   const access = useAccess()
-  const { parent, copy, published } = start
-  const locked = parent || published
-  const reference = parent?.config.book || published?.book
+  const { parent, copy, published, retry } = start
+  const original = retry?.selected
+  const locked = parent || published || original
+  const reference = parent?.config.book || published?.book || original?.config.book
   const [docs, list] = useState<Material[]>(start.source ? [start.source] : [])
   const [selection, pick] = useState(() => (start.source ? sourceFor(start.source) : blankSource()))
   const [sample, preview] = useState<Sample>()
   const [plan, setPlan] = useState<Plan>(
     () =>
+      original?.config.plan ||
       published?.plan ||
       parent?.config.plan ||
       (copy
@@ -105,6 +112,19 @@ export function QualityWizard({
   useEffect(() => {
     if (start.example || published?.book.demo) void demo(1)
   }, [])
+  const sourcePlan = () => {
+    const parentId = original?.parent || parent?.id
+    return {
+      source: sample?.source,
+      plan,
+      parent: parentId,
+      book:
+        !parentId && reference
+          ? { id: reference.id, day: reference.day, digest: reference.digest }
+          : undefined,
+      scopeRetry: retry ? { ticket: retry.ticket.id, token: retry.token } : undefined,
+    }
+  }
   async function advance() {
     if (lock || !sample) return
     fail('')
@@ -118,12 +138,7 @@ export function QualityWizard({
     }
     wait(true)
     try {
-      const args = {
-        source: sample.source,
-        plan,
-        parent: parent?.id,
-        book: published && { id: published.book.id, day: published.book.day, digest: published.book.digest },
-      }
+      const args = sourcePlan()
       if (step === 1) {
         const d = await qa<Checked>(project, 'check', args)
         review(d)
@@ -158,7 +173,7 @@ export function QualityWizard({
       title={
         <>
           <FlaskConical size={19} />
-          {parent ? '发起复测' : copy ? '复用测试计划' : '新建' + scope}
+          {retry ? '按原范围重送' : parent ? '发起复测' : copy ? '复用测试计划' : '新建' + scope}
         </>
       }
       onClose={() => {
@@ -181,7 +196,15 @@ export function QualityWizard({
             onClick={advance}
           >
             {lock ? <Spinner /> : step === 2 ? <Play size={15} /> : null}
-            {step === 0 ? stages[1] : step === 1 ? '预检计划' : parent ? '开始复测' : '开始测试'}
+            {step === 0
+              ? stages[1]
+              : step === 1
+                ? '预检计划'
+                : retry
+                  ? '确认重送并测试'
+                  : parent
+                    ? '开始复测'
+                    : '开始测试'}
             {step !== 2 && <ChevronRight size={15} />}
           </button>
         </>
@@ -232,6 +255,14 @@ export function QualityWizard({
                 />
               </label>
             </div>
+            {original && (
+              <div className="qa-note">
+                <LockKeyhole size={14} />
+                退回材料　{original.config.name}
+                {original.config.source.sheet && ' / ' + original.config.source.sheet} ·
+                请提交修正后的新文件或另一工作表，保留原列定义。
+              </div>
+            )}
             {parent && (
               <div className="qa-note">
                 上轮材料　{parent.file}
@@ -278,6 +309,7 @@ export function QualityWizard({
                 </div>
               ) : (
                 !parent &&
+                !retry &&
                 !published &&
                 !copy &&
                 !selection.id && (
@@ -296,9 +328,11 @@ export function QualityWizard({
             <>
               <div className="qa-note">
                 <LockKeyhole size={15} />{' '}
-                {published
-                  ? '从已发布的质量规则运行，不能调整条件、业务键或级别。'
-                  : '本次沿用初测计划。变更口径需另建独立计划。'}
+                {retry
+                  ? '按本单原计划重送，只能替换材料。本次范围满足后仍须核对数据质量。'
+                  : published
+                    ? '从已发布的质量规则运行，不能调整条件、业务键或级别。'
+                    : '本次沿用初测计划。变更口径需另建独立计划。'}
               </div>
               <strong>
                 {plan.name}　·　{plan.keys.join(' + ') || '无业务键'}
@@ -335,6 +369,19 @@ export function QualityWizard({
               </div>
             </div>
             <PopulationReview report={checked.population} value={checked.config.plan.population} />
+            {denied && checked.returnToken && registered && access.can('issue') && (
+              <ScopeFile
+                key={checked.returnToken}
+                project={project}
+                actor={person}
+                payload={sourcePlan()}
+                token={checked.returnToken}
+                again={!!retry}
+                busy={busy}
+                wait={wait}
+                registered={registered}
+              />
+            )}
             <div className="qa-info">
               <div>
                 测试计划 <b>{checked.config.plan.name}</b>

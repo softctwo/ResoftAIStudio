@@ -33,12 +33,14 @@ function Outcome({
   prompt,
   choose,
   download,
+  showScope,
 }: Pick<QualityProps, 'project' | 'actor' | 'model' | 'focus' | 'visit' | 'open' | 'showRulebook'> & {
   run: Detail
   start: (s: Start) => void
   prompt: (s: string) => void
   choose: (s: string) => void
   download: () => void
+  showScope?: (ticket: string) => void
 }) {
   const [tab, view] = useState(focus?.govern && focus.id === run.id ? 'govern' : 'rules')
   const [rule, select] = useState('')
@@ -93,6 +95,11 @@ function Outcome({
           </small>
         </div>
         <div className="qa-line">
+          {run.scopeTicket && showScope && (
+            <button className="secondary" onClick={() => showScope(run.scopeTicket!)}>
+              核验送测退回
+            </button>
+          )}
           {access.can('batch') && (
             <button className="secondary" onClick={() => start({ copy: run })}>
               <Copy size={15} />

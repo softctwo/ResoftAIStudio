@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 import datetime as dt
-from . import schedule, implementation_history, govern_progress, scope_progress, brief_progress
+from . import (
+    schedule,
+    implementation_history,
+    govern_progress,
+    scope_progress,
+    brief_progress,
+    return_progress,
+)
 from .report import CST, _table_block
 
 
@@ -14,6 +21,7 @@ def events(service, project):
             governance=govern_progress.events(db, project),
             register=scope_progress.events(db, project),
             briefs=brief_progress.events(db, project),
+            scopeReturns=return_progress.events(db, project),
             trialCases=[
                 dict(row)
                 for row in db.execute(
@@ -195,6 +203,7 @@ def append(records, start, end, blocks, sections, stats):
     brief_progress.append(records.get("briefs", []), start, end, blocks, stats)
     trials(records.get("trials", []), start, end, blocks, stats)
     trial_tickets(records.get("trialCases", []), start, end, blocks, stats)
+    return_progress.append(records.get("scopeReturns", []), start, end, blocks, stats)
     forms, active = _at(records.get("interviews", []), "id", start, end)
     edits = [r for r in records.get("accepted", []) if start <= _day(r) <= end]
     active.update(r["form"] for r in edits if r["form"])

@@ -366,10 +366,12 @@ export function PopulationReview({
   report: r,
   value: v,
   history = false,
+  returned,
 }: {
   report?: PopulationStats
   value?: Perimeter
   history?: boolean
+  returned?: number
 }) {
   if (!r || !v) return null
   const blocked = r.blocks.length > 0
@@ -415,7 +417,9 @@ export function PopulationReview({
       <Samples v={r.examples.outside} label="范围外" />
       <small>
         {blocked
-          ? '检查尚未启动，不产生通过结论或质量工单。'
+          ? returned
+            ? '此处为该次退回时的预检记录，未执行规则。重送情况在上方单独列出。'
+            : '检查尚未启动，不产生通过结论或质量工单。'
           : '质量指标以参检记录为分母。每条范围外记录只计一次，不参与规则或业务键检查。'}
       </small>
     </>
@@ -424,7 +428,15 @@ export function PopulationReview({
     <>
       <span className="qp-row">
         {blocked ? <ShieldAlert size={17} /> : <FileCheck2 size={17} />}
-        <strong>{blocked ? '送测范围未通过' : history ? '范围核对记录' : '送测范围已核对'}</strong>
+        <strong>
+          {returned
+            ? '第 ' + returned + ' 次退回时的范围差异'
+            : blocked
+              ? '送测范围未通过'
+              : history
+                ? '范围核对记录'
+                : '送测范围已核对'}
+        </strong>
         <span>
           {modes[v.mode]}
           {v.field ? ' · ' + v.field + ' · ' + r.day : ''}

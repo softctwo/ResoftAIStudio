@@ -226,3 +226,11 @@ class Tests(TestCase):
             self.assertEqual(s["roster"]["totals"]["ok"], 4 if i else 0)
             self.assertEqual(s["roster"]["totals"]["short"], 0 if i else 2)
             self.assertEqual(s["roster"]["totals"]["over"], 0 if i else 2)
+
+
+def test_adjacent_spaces_are_distinct_code_values_in_excel(self):
+    from . import handover, quality_roster
+
+    sample = spec(("A B", "CNY"), ("A  B", "CNY"), ("=17", "USD"))
+    rows = extract(mapping_excel.write_workbook([quality_roster.sheet(handover._sheet, sample)]))
+    self.assertEqual([r[0] for r in rows[1:]], ["A B", "A  B", "=17"])

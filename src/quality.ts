@@ -98,6 +98,7 @@ export type Config = {
   demo: boolean
 }
 export type Checked = {
+  returnToken?: string
   config: Config
   digest: string
   populationProof?: string
@@ -166,6 +167,7 @@ export type Card = {
 }
 export type Governance = { run: string; total: number; pending: number }
 export type Detail = Run & {
+  scopeTicket?: string
   govern?: Governance | null
   config: Config
   summary: Summary | null
@@ -211,14 +213,21 @@ export const qa = <T>(project: string, op: string, data: object = {}) =>
   api<T>('quality', { ...data, op, project })
 export async function downloadQa(
   project: string,
-  op: 'rules' | 'download' | 'template' | 'rosterSample',
+  op: 'rules' | 'download' | 'template' | 'rosterSample' | 'scopePack',
   id?: string,
   matrix = false,
+  evidence?: { revision: number; token: string },
 ) {
   const res = await fetch(matrix ? '/api/cross' : '/api/quality', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ project, op: matrix && op === 'rules' ? 'plan' : op, id, confirmed: true }),
+    body: JSON.stringify({
+      ...evidence,
+      project,
+      op: matrix && op === 'rules' ? 'plan' : op,
+      id,
+      confirmed: true,
+    }),
   })
   if (!res.ok) {
     if (res.status === 401) requireLogin()

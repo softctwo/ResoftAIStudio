@@ -132,6 +132,7 @@ class Population:
         self.total = self.included = self.outside = self.invalid = 0
         self.examples = {"outside": [], "invalid": []}
         self.conditions = Counter()
+        self.last_error = ""
 
     def check(self, line, cells):
         self.total += 1
@@ -154,6 +155,7 @@ class Population:
             outside, error = self.roster.check(cells, mask == 0)
             mask |= outside
         if error:
+            self.last_error = error
             self.invalid += 1
             if len(self.examples["invalid"]) < 12:
                 self.examples["invalid"].append(dict(line=line, reason=error))

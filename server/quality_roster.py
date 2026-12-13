@@ -118,6 +118,13 @@ class Roster:
         return dict(totals=totals, counts=counts)
 
 
+def coverage_sheet(header, name, columns, rows, widths):
+    # Reconciliation keys are exact text. Narrative formatting collapses distinct "A B" and "A  B".
+    tab = header(name, columns, [], widths)
+    tab["rows"].extend([[str(cell) for cell in row] for row in rows])
+    return tab
+
+
 def sheet(header, spec, report=None):
     columns = [f"维度 {i} · {k}" for i, k in enumerate(spec["fields"], 1)] + ["应报行数"]
     widths = [26] * len(spec["fields"]) + [18]
@@ -131,7 +138,7 @@ def sheet(header, spec, report=None):
             result = report["counts"][i]
             row += [result["rows"], STATUS[result["state"]]]
         rows.append(row)
-    return header("应报组合", columns, rows, widths)
+    return coverage_sheet(header, "应报组合", columns, rows, widths)
 
 
 def example():

@@ -26,7 +26,12 @@ def _items(db, rows):
             item["pgRef"] = dict(returned)
         if item["task"] or returned:
             continue
-        from . import trial_cases
+        from . import trial_cases, scope_returns
+
+        returned_scope = scope_returns.link(db, item["id"])
+        if returned_scope:
+            item["scopeRef"] = returned_scope
+            continue
 
         trial = trial_cases.link(db, item["id"])
         if trial:
@@ -89,7 +94,7 @@ def _items(db, rows):
     return items
 
 
-def write_ticket(db, key, d, now, create=False, project=None, *, trial_review=None):
+def write_ticket(db, key, d, now, create=False, project=None, *, trial_review=None, scope_review=None):
     if not create and d["status"] == "已关闭":
         from . import delta_store
 
@@ -99,6 +104,9 @@ def write_ticket(db, key, d, now, create=False, project=None, *, trial_review=No
             from . import trial_cases
 
             trial_cases.guard(db, key, trial_review)
+            from . import scope_returns
+
+            scope_returns.guard(db, key, scope_review)
     log = {
         k: d[k]
         for k in ("actor", "owner", "status", "note", "priority", "due", "retest", "title", "category")
@@ -205,6 +213,8 @@ def filters(project, body):
     if channel:
         if channel == "external":
             cond.append("k.ticket IS NOT NULL")
+        elif channel == "scope":
+            cond.append("EXISTS(SELECT 1 FROM scope_returns r WHERE r.ticket=c.id AND r.project=c.project)")
         elif channel == "trial":
             cond.append("EXISTS(SELECT 1 FROM trial_case_keys r WHERE r.ticket=c.id AND r.project=c.project)")
         elif channel == "pg":
@@ -351,7 +361,15 @@ def record(service, body):
                 from . import trial_cases
 
                 trial_cases.guard(db, key)
+                from . import scope_returns
+
+                scope_returns.guard(db, key)
             before = json.loads(old["content"])
+            if before["retest"] != data["retest"]:
+                from . import scope_returns
+
+                if scope_returns.link(db, key):
+                    raise ValueError("请通过送测退回记录提交新材料，不能改挂其他任务")
             if before["task"] != data["task"] or before["evidence"] != data["evidence"]:
                 raise ValueError("原始任务证据不可修改")
             log = before["history"]

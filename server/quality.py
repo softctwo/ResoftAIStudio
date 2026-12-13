@@ -17,6 +17,7 @@ from . import (
     quality_cases,
     quality_evidence,
     quality_population as population,
+    scope_returns,
 )
 from .analysis_tools import _md, _report
 from .etl_runtime import dump
@@ -43,6 +44,7 @@ def init(db):
     from . import govern_store, govern_packets
 
     db.executescript(SCHEMA)
+    db.executescript(scope_returns.SCHEMA)
     db.executescript(govern_store.SCHEMA)
     db.executescript(govern_packets.SCHEMA)
     db.execute(
@@ -91,6 +93,9 @@ def _view(db, r, detail=False):
     )
     if detail:
         if cfg["plan"]["kind"] != "cross":
+            ref = db.execute("SELECT ticket FROM scope_rechecks WHERE run=?", (r["id"],)).fetchone()
+            if ref:
+                data["scopeTicket"] = ref[0]
             data["govern"] = quality_cases.governed(db, r["project"], r["family"])
         data.update(
             config=cfg,
@@ -178,9 +183,14 @@ def preflight(service, project, body, cfg):
     with service.db() as db:
         db.execute("BEGIN")
         fingerprint = _review(db, project, body, cfg)
+        if "scopeRetry" in body:
+            scope_returns.validate(db, project, body, cfg)
+            fingerprint = bind(fingerprint, body["scopeRetry"].get("token"))
     result = dict(digest=fingerprint, config=cfg)
     stats = population.inspect(service, project, cfg)
     if stats:
+        if stats["blocks"] and not cfg["demo"]:
+            result["returnToken"] = scope_returns.token(project, body, cfg, stats)
         snapshot = population.proof(stats)
         result.update(
             population=stats,
@@ -207,6 +217,9 @@ def submit(service, project, body, cfg, person, *, inline=None):
             if materials.get(db, project, cfg["source"]["id"])["sha"] != cfg["sha"]:
                 raise ValueError("材料已变化，请重新预检")
             fingerprint = _review(db, project, body, cfg)
+            if "scopeRetry" in body:
+                ref = body["scopeRetry"]
+                fingerprint = bind(fingerprint, ref.get("token") if isinstance(ref, dict) else None)
             if cfg["plan"].get("population"):
                 fingerprint = bind(fingerprint, body.get("populationProof"))
                 cfg["populationProof"] = body["populationProof"]
@@ -275,6 +288,8 @@ def submit(service, project, body, cfg, person, *, inline=None):
                 [(d["source"]["id"], key, "勾稽-" + a) for a, d in cfg["inputs"].items()],
             )
         else:
+            if "scopeRetry" in body:
+                scope_returns.attach(db, project, body, cfg, key, person)
             db.execute("INSERT INTO material_uses VALUES(?,?,?)", (cfg["source"]["id"], key, "quality"))
         if inline:
             inline(db, key)
@@ -376,6 +391,8 @@ def execute(service, project, key):
             if _get(db, project, key)["state"] != "running":
                 raise batches.Cancelled
             quality_cases.capture(db, row, cfg, result, now)
+            if not matrix:
+                scope_returns.capture(db, row, cfg, result, now)
             pending = (
                 result["issues"]
                 or result["unchecked"]
@@ -440,12 +457,23 @@ def report_rows(service, project):
 def handle(service, body, person=None, *, matrix=False):
     op = checked(body.get("op"), 20)
     project = checked(body.get("project"), 50)
+    if not matrix and op == "scopePack":
+        from . import return_pack
+
+        return return_pack.download(service, project, body, person)
+    if not matrix and op == "scopeFile":
+        return scope_returns.register(service, project, body, person)
+    if not matrix and op == "scopeResolve":
+        return scope_returns.resolve(service, project, body, person)
     if not matrix and op.startswith("gov"):
         from . import govern
 
         return govern.handle(service, project, body, person)
     with service.db() as db:
         operations._require_project(db, project)
+        if not matrix and op == "scopeDetail":
+            db.execute("BEGIN")
+            return scope_returns.detail(db, project, body.get("id"), person, body.get("revision"))
         if op == "choices":
             return quality_plan.choices(db, project, body)
         if op == "rosterSample" and not matrix:

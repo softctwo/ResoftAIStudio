@@ -201,7 +201,8 @@ def download(service, row, parent, body):
             )
         if bounds["groups"]:
             sheets.append(
-                handover._sheet(
+                quality_roster.coverage_sheet(
+                    handover._sheet,
                     "范围代码覆盖",
                     ["范围字段", "代码", "当前参检行数", "覆盖要求"],
                     [
