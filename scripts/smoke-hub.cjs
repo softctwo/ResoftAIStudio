@@ -285,7 +285,16 @@ async function run() {
     hub = await fromMenu()
     await text(hub, '已打开')
     assert(await button(hub, '管理').isDisabled())
-    await Promise.all([hub.waitForEvent('close'), hit(hub, '切回团队')])
+    // Switching to an already-open team closes the hub inside its click handler.
+    // Windows may deliver the close before Playwright acknowledges the click.
+    await Promise.all([
+      hub.waitForEvent('close'),
+      hit(hub, '切回团队').catch((e) => {
+        if (!hub.isClosed() || !e.message.includes('has been closed')) throw e
+      }),
+    ])
+    assert(!remote.isClosed() && !local.isClosed())
+    await text(remote, '项目总览')
     assert.equal(app.windows().length, 2)
     await remote.close()
     hub = await fromMenu()
