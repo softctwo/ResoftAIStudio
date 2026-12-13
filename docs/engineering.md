@@ -99,6 +99,8 @@ python3 scripts/bench-replay.py --rows 1000000
 python3 scripts/bench-fields.py --rows 1000000
 python3 scripts/bench-wire.py --rows 1000 --columns 512
 npm run test:dialogue
+npm run test:seed
+python3 scripts/bench-seed.py --fields 512 --model
 python3 scripts/check-dialogue.py
 python3 scripts/bench-dialogue.py  # 可选 --model 核对本机建议限制
 python3 scripts/check-reuse.py  # 已安装本机模型时

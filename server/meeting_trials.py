@@ -14,6 +14,7 @@ from . import (
     trial_compute,
     trial_sheet,
     trial_example,
+    trial_seed,
     trial_cases,
     team,
 )
@@ -30,7 +31,7 @@ CREATE TABLE IF NOT EXISTS meeting_trials(
 CREATE INDEX IF NOT EXISTS trial_project ON meeting_trials(project,created);
 """
 BASIC = "id,series,number,revision,created,actor,state,demo,digest"
-DESIGN = {"trialTemplate", "trialInspect", "trialRun"}
+DESIGN = {"trialTemplate", "trialInspect", "trialRun"} | trial_seed.OPS
 ARCHIVE = {"trialDetail", "trialList", "trialData", "trialReport", "trialGuide"}
 
 
@@ -177,6 +178,11 @@ def handle(service, db, project, person, body, series, revision, book, impact, p
 
     op = body["op"]
     analysis = packet["analysis"]
+    if op in trial_seed.OPS:
+        design = trial_compute.design_for(db, project, book, impact, body.get("day"))
+        schema = trial_sheet.schema(project, series, analysis, design)
+        db.rollback()
+        return trial_seed.plan(design, schema, impact, analysis, body)
     schema = _schema(db, project, book, impact, analysis, series)
     if op == "trialTemplate":
         return standards.download(

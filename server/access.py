@@ -233,6 +233,8 @@ MEETINGS = {
     "trialResolve": ("accept", "核实验算问题并登记复测或变更"),
     "rangeReview": ("analysis", "核对访谈取数范围"),
     "rangeExcel": ("internal", "导出筛选范围差异底稿"),
+    "trialSeed": ("analysis", "规划验算输入"),
+    "trialSeedFile": ("internal", "导出验算输入方案"),
     "trialTemplate": ("internal", "导出业务验算模板"),
     "trialInspect": ("analysis", "核对业务验算样例"),
     "trialRun": ("analysis", "验算待审映射并留存访谈草稿"),

@@ -10,6 +10,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { Overlay, Spinner } from './common'
+import TrialSeed from './TrialSeed'
 import { TrialCases } from './TrialCases'
 import { useAccess } from './Access'
 import { formatTime } from './domain'
@@ -380,6 +381,7 @@ function TrialWindow({
                     <small>每个目标独立复算，保留前导零。用【空】标识空值。只用合成或脱敏数据。</small>
                   </li>
                 </ol>
+                <TrialSeed {...{ project, session, call, model }} />
                 {can('internal') && (
                   <button
                     disabled={busy}
