@@ -1,12 +1,16 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.30 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
+RegPilot 0.31 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
 
-[多系统智能对源](docs/sources.md) · [产品版本联合验收](docs/acceptance.md) · [标准接口与跨项目复用](docs/standards.md) · [示例模板](docs/标准接口模板.xlsx) · [法规修订影响](docs/changes.md) · [加密备份与恢复](docs/vault.md) · [PDF 发文与原页核对](docs/pdf.md) · [项目研判与晨会简报](docs/assistant.md) · [批量复测](docs/reruns.md) · [计划与多项目管理](docs/schedule.md) · [项目交接与回执](docs/dossier.md) · [Excel 访谈与回填](docs/interviews.md) · [离线知识交换](docs/exchange.md) · [多表勾稽](docs/cross.md) · [问题归因与复用](docs/diagnosis.md) · [导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
+[需求访谈与追问回收](docs/meetings.md) · [多系统智能对源](docs/sources.md) · [产品版本联合验收](docs/acceptance.md) · [标准接口与跨项目复用](docs/standards.md) · [示例模板](docs/标准接口模板.xlsx) · [法规修订影响](docs/changes.md) · [加密备份与恢复](docs/vault.md) · [PDF 发文与原页核对](docs/pdf.md) · [项目研判与晨会简报](docs/assistant.md) · [批量复测](docs/reruns.md) · [计划与多项目管理](docs/schedule.md) · [项目交接与回执](docs/dossier.md) · [Excel 访谈与回填](docs/interviews.md) · [离线知识交换](docs/exchange.md) · [多表勾稽](docs/cross.md) · [问题归因与复用](docs/diagnosis.md) · [导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
 
 ![RegPilot 项目总览](docs/overview.png)
 
 ## 本版工作流
+
+在「需求访谈」导入业务纪要，选择目标接口和客户字典，按原话核对每个字段的来源和加工。将未决问题导成 Excel，回收答复并完成独立复核后生成新版 IT-Mapping。联调通过真实文件验证筛选、换算、主键与空值。[逐步演练](docs/meetings.md)
+
+![访谈逐项核实](docs/meeting.png)
 
 在「ETL 开发 → 智能对源」比较不同业务系统的候选表，批选低风险字段，对歧义逐项比选，暂存草稿并在预检后归档新版 Mapping。见[智能对源操作手册](docs/sources.md)。
 
@@ -191,6 +195,7 @@ npm run test:dossier
 npm run test:interview
 npm run test:standards
 npm run test:acceptance
+npm run test:meeting
 npm run test:source
 npm run test:source-volume
 npm run test:standards-volume

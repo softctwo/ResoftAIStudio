@@ -84,6 +84,21 @@ STANDARDS = {
     "download": ("internal", "下载标准接口"),
     "report": ("internal", "导出标准对照表"),
 }
+MEETINGS = {
+    **{name: ("read", "") for name in ("index", "list", "detail", "sample", "tables", "template")},
+    **{name: ("analysis", "") for name in ("file", "target", "analyze", "preview")},
+    "questions": ("internal", "导出限本轮范围的追问表"),
+    "answers": ("analysis", "校核追问答复"),
+    "append": ("analysis", "归档追问答复为补访草稿"),
+    "advise": ("analysis", "请求本机访谈取证"),
+    "draft": ("analysis", "归档需求访谈草稿"),
+    "submit": ("mapping", "提交访谈取数复核"),
+    "withdraw": ("mapping", "撤回访谈取数"),
+    "sign": ("accept", "独立复核访谈并生成工作簿"),
+    "return": ("accept", "退回访谈取数"),
+    "word": ("internal", "导出需求确认纪要"),
+    "excel": ("internal", "导出需求核实表"),
+}
 INTERVIEWS = {
     **{name: ("read", "") for name in ("sourceTables", "sourceFields", "sourceCheck")},
     "sourceImpact": ("mapping", ""),
@@ -291,6 +306,8 @@ def action(path, body):
         return DOSSIERS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/standards":
         return STANDARDS.get(checked(body.get("op"), 20), ("", ""))
+    if path == "/api/meetings":
+        return MEETINGS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/interviews":
         return INTERVIEWS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/library":
@@ -340,6 +357,7 @@ def guard(service, person, path, body):
             "/api/knowledge",
             "/api/library",
             "/api/standards",
+            "/api/meetings",
             "/api/interviews",
             "/api/schedule",
             "/api/assistant",

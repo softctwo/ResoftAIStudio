@@ -28,6 +28,10 @@ def date_text(value):
     raise ValueError("请指定有效的报送日期 YYYY-MM-DD")
 
 
+def interview_question(scene, field):
+    return "MI-" + hashlib.sha256(json.dumps([scene, field], ensure_ascii=False).encode()).hexdigest()[:20]
+
+
 def _values(sheet):
     width = len(blueprint.LAYOUT[sheet["name"]].split())
     for i, raw in enumerate(sheet["rows"][1:], 2):
@@ -105,6 +109,7 @@ class Workbook:
         self.sources = {}
         self.issues = []
         self.pending = 0
+        self.interview_blocks = {}
         data = {}
         names = list(blueprint.LAYOUT)[:6]
         for i, name in enumerate(names):
@@ -119,6 +124,12 @@ class Workbook:
             data[name] = list(_values(sheet))
         for sheet in book["sheets"]:
             if sheet["name"] == "访谈问题":
+                self.interview_blocks = {
+                    row[0]: n
+                    for n, row in _values(sheet)
+                    if row[0].startswith("MI-")
+                    and row[5] not in ("已解决", "已关闭", "已确认", "关闭", "完成")
+                }
                 self.pending = sum(
                     row[5] not in ("已解决", "已关闭", "已确认", "关闭", "完成") for _, row in _values(sheet)
                 )
@@ -196,6 +207,18 @@ class Workbook:
             issues.append(_issue("取数场景", n, "未连接有效的目标表和字段", "核实目标表目录及目标字段表"))
         if not 2 <= len(fields) <= 512:
             issues.append(_issue("取数场景", n, "联调要求 2 至 512 个目标字段", "检查映射范围并按主题拆分"))
+        if self.interview_blocks:
+            for fid, (_, field) in fields.items():
+                line = self.interview_blocks.get(interview_question(key, fid))
+                if line:
+                    issues.append(
+                        _issue(
+                            "访谈问题",
+                            line,
+                            "业务口径尚未确认 · " + field[2],
+                            "核对访谈原话、处理结论和映射后重新确认",
+                        )
+                    )
         systems = defaultdict(set)
         for i, v in links:
             target = fields.get(v[1])

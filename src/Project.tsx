@@ -184,10 +184,10 @@ export function Overview({
             },
             { title: '客户元数据', label: '归档字典并核对变更', Icon: Database, action: customer },
             {
-              title: '设计取数映射',
-              label: '新建或导入 Excel 工作簿',
+              title: '需求访谈',
+              label: '从原话核实取数映射',
               Icon: Workflow,
-              action: () => goto('ETL 开发'),
+              action: () => goto('需求访谈'),
             },
             {
               title: '核对历史报送',

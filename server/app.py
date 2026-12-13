@@ -176,6 +176,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/mapping/read",
                     "/api/mapping/save",
                     "/api/mapping/export",
+                    "/api/meetings",
                     "/api/interviews",
                     "/api/standards",
                 }
@@ -284,6 +285,10 @@ class Handler(BaseHTTPRequestHandler):
                 from . import standards
 
                 return standards.handle(service, body, self.person)
+            if path == "/api/meetings":
+                from . import meetings
+
+                return meetings.handle(service, body, self.person)
             if path == "/api/interviews":
                 from . import interviews
 

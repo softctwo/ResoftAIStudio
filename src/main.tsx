@@ -32,6 +32,7 @@ import {
   GitCompareArrows,
   House,
   Layers3,
+  MessagesSquare,
   Menu,
   Paperclip,
   Plus,
@@ -72,6 +73,7 @@ import './batches.css'
 import './style.css'
 import './studio.css'
 
+const MeetingDesk = lazy(() => import('./MeetingDesk'))
 const StandardsDesk = lazy(() => import('./StandardsDesk'))
 const VaultDesk = lazy(() => import('./VaultDesk'))
 const ReleaseDesk = lazy(() => import('./ReleaseDesk'))
@@ -103,7 +105,7 @@ const pages = [
   '产品需求池',
 ]
 navIcons.push(CircleAlert, LibraryBig, ListTodo, GitCompareArrows)
-navIcons.push(UsersRound)
+navIcons.push(UsersRound, MessagesSquare)
 const includes = (q: string, ...fields: string[]) =>
   fields.join(' ').toLowerCase().includes(q.trim().toLowerCase())
 function App() {
@@ -112,6 +114,8 @@ function App() {
   const [ticket, setTicket] = useState<Partial<Ticket>>({})
   const [publication, publish] = useState<Publish>({})
   const [libraryRevision, bump] = useState(0)
+  const [meetingMounted, showMeeting] = useState(false)
+  const [meetingDirty, markMeeting] = useState(false)
   const [mappingMounted, mount] = useState(false)
   const [mappingKey, remountMapping] = useState(0)
   const [standardLink, setStandardLink] = useState<{ id: string; review: boolean }>()
@@ -202,6 +206,7 @@ function App() {
       setPlanning(false)
     }
     close()
+    if (key === '需求访谈') showMeeting(true)
     if (key === 'ETL 开发') mount(true)
     setPage(key === '待处理任务' ? '任务中心' : key)
     setStatus(key === '待处理任务' ? 'open' : '')
@@ -272,7 +277,9 @@ function App() {
     setAgent(undefined)
   }
   async function switchProject(id: string) {
-    if (dirty && !window.confirm('切换项目会丢弃尚未保存的工作簿修改。')) return
+    if ((dirty || meetingDirty) && !window.confirm('切换项目将丢弃尚未保存的访谈或工作簿修改。')) return
+    showMeeting(false)
+    markMeeting(false)
     setDirty(false)
     mount(false)
     sendMapping(undefined)
@@ -573,6 +580,8 @@ function App() {
         locate({ kind: 'requirement', id: '', term: id })
         bump((v) => v + 1)
         return
+      case 'meeting':
+        return goto('需求访谈')
       case 'source':
         sendMapping({ sourceDesign: true })
         return goto('ETL 开发')
@@ -694,7 +703,9 @@ function App() {
               <span>实施空间</span>
               <i />
             </div>
-            {pages.slice(3, 10).map((p, i) => nav(p, i + 3))}
+            {nav(pages[3], 3)}
+            {nav('需求访谈', 15)}
+            {pages.slice(4, 10).map((p, i) => nav(p, i + 4))}
             <div className="nav-divider">
               <span>组织协作</span>
               <i />
@@ -785,6 +796,21 @@ function App() {
                   <button className="link" onClick={() => load(project)}>
                     重新连接
                   </button>
+                </div>
+              )}
+              {meetingMounted && (
+                <div hidden={page !== '需求访谈'}>
+                  <MeetingDesk
+                    project={project}
+                    name={name}
+                    active={page === '需求访谈'}
+                    model={model}
+                    message={message}
+                    dirty={dirty}
+                    changed={markMeeting}
+                    refresh={refresh}
+                    open={(kind, id = '') => void followAdvice({ kind, id })}
+                  />
                 </div>
               )}
               {mappingMounted && (
@@ -995,7 +1021,7 @@ function App() {
                   consumed={() => sendBatch(undefined)}
                   caseRefresh={caseRefresh}
                 />
-              ) : page === 'ETL 开发' ? null : page === '项目资产' ? (
+              ) : page === 'ETL 开发' || page === '需求访谈' ? null : page === '项目资产' ? (
                 <Assets
                   key={libraryRevision}
                   focus={focus?.kind === 'field' ? focus : undefined}
@@ -1524,7 +1550,7 @@ function App() {
               </Overlay>
             }
           >
-            <VaultDesk close={close} unsaved={dirty} />
+            <VaultDesk close={close} unsaved={dirty || meetingDirty} />
           </Suspense>
         )}
         {modal === '服务端沙箱' && (
