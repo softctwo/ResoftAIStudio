@@ -72,6 +72,7 @@ import './batches.css'
 import './style.css'
 import './studio.css'
 
+const VaultDesk = lazy(() => import('./VaultDesk'))
 const ReleaseDesk = lazy(() => import('./ReleaseDesk'))
 const Assets = lazy(async () => ({ default: (await import('./Assets')).Assets }))
 const ProductDesk = lazy(async () => ({ default: (await import('./ProductDesk')).ProductDesk }))
@@ -1440,6 +1441,17 @@ function App() {
             </button>
           </Overlay>
         )}
+        {modal === '备份与恢复' && (
+          <Suspense
+            fallback={
+              <Overlay title="工作区备份与恢复" onClose={close}>
+                <Spinner />
+              </Overlay>
+            }
+          >
+            <VaultDesk close={close} unsaved={dirty} />
+          </Suspense>
+        )}
         {modal === '服务端沙箱' && (
           <Overlay
             title={
@@ -1450,9 +1462,16 @@ function App() {
             }
             onClose={close}
             footer={
-              <button className="secondary" onClick={() => load(project)}>
-                刷新状态
-              </button>
+              <>
+                {(!state.session?.team || state.session.admin) && (
+                  <button className="secondary" onClick={() => show('备份与恢复')}>
+                    备份与恢复
+                  </button>
+                )}
+                <button className="secondary" onClick={() => load(project)}>
+                  刷新状态
+                </button>
+              </>
             }
           >
             <div className="hint">
@@ -1466,7 +1485,7 @@ function App() {
                 ['运行中任务', state.tasks.filter((t) => t.status === 'running').length + ' 项'],
                 ['可用工具', kinds.length + ' 个'],
                 ['模型服务', model ? state.model.model : '内置意图识别'],
-                ['执行环境', 'Python · SQLite 内存库'],
+                ['执行环境', 'Python · SQLite 项目库与独立证据库'],
                 ['远程发布', 'SSH 本地预检后人工确认'],
               ].map(([l, v]) => (
                 <div key={l}>
@@ -1476,7 +1495,7 @@ function App() {
               ))}
             </dl>
             <p className="sub">
-              支持 DOCX、XLSX、CSV 与 UTF-8 文本材料。项目文件及输入快照保存在服务端，未接入银行生产库。
+              项目材料、核对文字与输入快照保存在沙箱。PDF 原件由项目组自行保管，未接入银行生产库。
             </p>
             <button className="link" onClick={() => choose('ssh')}>
               进入 SSH 预检 <ArrowRight size={15} />

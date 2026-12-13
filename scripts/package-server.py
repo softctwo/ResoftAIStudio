@@ -44,6 +44,7 @@ with TemporaryDirectory(dir=release) as temp:
             "docs/*.png",
             "README.md",
             "desktop/README.md",
+            "desktop/vault.cjs",
             "scripts/fetch-model.py",
             "scripts/verify-delivery.py",
             "scripts/bench-batch.py",

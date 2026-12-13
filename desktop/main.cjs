@@ -1,10 +1,11 @@
-const { app, BrowserWindow, dialog, Menu, session } = require('electron')
+const { app, BrowserWindow, dialog, Menu, session, shell } = require('electron')
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const { createInterface } = require('node:readline')
 const { localOptions, pythonPath, remoteConnection, requestHeaders, trustedURL } = require('./connection.cjs')
 const { copyModel } = require('./bundled-model.cjs')
+const { bindVault, currentWorkspace } = require('./workspaces.cjs')
 const { bindOCR } = require('./ocr.cjs')
 const { bindPreferences } = require('./preferences.cjs')
 
@@ -16,6 +17,7 @@ fs.mkdirSync(userData, { recursive: true, mode: 0o700 })
 app.setPath('userData', userData)
 
 let win, sandbox
+let vaultActive = () => false
 let quitting = false
 let failed = false
 
@@ -30,23 +32,23 @@ async function startLocal() {
   if (!fs.existsSync(path.join(root, 'dist/index.html'))) {
     throw Error('未找到客户端页面。请运行 npm run build 后再启动。')
   }
-  const { directory, token } = localOptions(process.env, userData)
+  const { directory: base, token } = localOptions(process.env, userData)
+  const space = await currentWorkspace(userData, base, !!process.env.RESOFT_DATA_DIR, dialog)
+  if (!space) return null
+  const { directory } = space
+  const python = pythonPath(process.env)
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 })
   const env = { ...process.env, RESOFT_TOKEN: token, RESOFT_DATA_DIR: directory }
   if (app.isPackaged && !env.RESOFT_MODEL && !env.RESOFT_OLLAMA_PORT && !env.RESOFT_MODELS_DIR) {
     const dest = path.join(userData, 'models')
     if (copyModel(path.join(process.resourcesPath, 'models'), dest)) env.RESOFT_MODELS_DIR = dest
   }
-  sandbox = spawn(
-    pythonPath(process.env),
-    ['-B', '-Es', '-u', '-m', 'server.app', '--port', '0', '--host', '127.0.0.1'],
-    {
-      cwd: root,
-      windowsHide: true,
-      stdio: ['ignore', 'pipe', 'inherit'],
-      env,
-    },
-  )
+  sandbox = spawn(python, ['-B', '-Es', '-u', '-m', 'server.app', '--port', '0', '--host', '127.0.0.1'], {
+    cwd: root,
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'inherit'],
+    env,
+  })
   // Only use the port assigned to our own child after bind. Do not scan ports or
   // connect to an existing service that happens to be running on localhost.
   const port = await new Promise((resolve, reject) => {
@@ -75,7 +77,7 @@ async function startLocal() {
   }).catch(() => null)
   if (!reply?.ok) throw Error('无法连接本机沙箱，请检查启动日志。')
   await reply.body?.cancel()
-  return { origin, token }
+  return { origin, token, space, python }
 }
 
 function secureSession(conn) {
@@ -166,6 +168,7 @@ async function launch() {
   const remote = remoteConnection(process.env)
   delete process.env.RESOFT_TOKEN
   const conn = remote || (await startLocal())
+  if (!conn) return app.quit()
   if (quitting) return
   setMenus()
   win = new BrowserWindow({
@@ -193,6 +196,19 @@ async function launch() {
     const ocr = process.platform === 'darwin' && fs.existsSync(helper)
     bindPreferences(win.webContents, conn.origin, userData, ocr)
     if (ocr) bindOCR(win.webContents, conn.origin, helper)
+    vaultActive = bindVault({
+      win,
+      origin: conn.origin,
+      appRoot: root,
+      python: conn.python,
+      space: conn.space,
+      userData,
+      dialog,
+      shell,
+    })
+    win.on('close', (event) => {
+      if (vaultActive()) event.preventDefault()
+    })
   }
   win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
   win.webContents.on('will-attach-webview', (event) => event.preventDefault())
@@ -222,7 +238,8 @@ if (!app.requestSingleInstanceLock()) {
     win?.focus()
   })
   app.on('window-all-closed', () => app.quit())
-  app.on('before-quit', () => {
+  app.on('before-quit', (event) => {
+    if (vaultActive()) return event.preventDefault()
     quitting = true
     if (sandbox && sandbox.exitCode == null && !sandbox.killed) sandbox.kill()
   })

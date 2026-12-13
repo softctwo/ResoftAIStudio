@@ -82,6 +82,8 @@ try {
     'preferences.cjs',
     'preload.cjs',
     'ocr.cjs',
+    'vault.cjs',
+    'workspaces.cjs',
   ]) {
     fs.copyFileSync(path.join(__dirname, name), path.join(app, 'desktop', name))
   }

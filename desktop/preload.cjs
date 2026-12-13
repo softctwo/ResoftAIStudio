@@ -8,6 +8,17 @@ if (process.isMainFrame && location.protocol === 'http:' && location.hostname ==
     contextBridge.exposeInMainWorld('regpilotOCR', {
       page: (bytes) => ipcRenderer.invoke('regpilot:ocr', bytes),
     })
+  contextBridge.exposeInMainWorld('regpilotVault', {
+    run: (op, password) => ipcRenderer.invoke('regpilot:vault', op, password),
+    workspaces: () => ipcRenderer.invoke('regpilot:vault', 'list'),
+    select: (id) => ipcRenderer.invoke('regpilot:vault', 'select', id),
+    reveal: (id) => ipcRenderer.invoke('regpilot:vault', 'reveal', id),
+    subscribe: (notify) => {
+      const handler = (_, step) => notify(step)
+      ipcRenderer.on('regpilot:vault-progress', handler)
+      return () => ipcRenderer.removeListener('regpilot:vault-progress', handler)
+    },
+  })
   const channel = 'regpilot:preferences'
   const saved = ipcRenderer.sendSync(channel, 'read')
   if (saved) {
