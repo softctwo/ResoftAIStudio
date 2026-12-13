@@ -234,7 +234,7 @@ def _catalogue(db, project, source):
     )
 
 
-def build(db, project, inputs, *, require_current=True, preparing=False, preview_book=None):
+def build(db, project, inputs, *, require_current=True, preparing=False, preview_book=None, prepared=None):
     if not isinstance(inputs, dict):
         raise ValueError("请填写访谈范围")
     # An internal preview can use the candidate version before the transaction commits it.
@@ -250,7 +250,13 @@ def build(db, project, inputs, *, require_current=True, preparing=False, preview
     head = dict(title=title, owner=owner, participants=people, day=when, version=version)
     scene = checked(inputs.get("scene", ""), 96)
     new = not scene
-    original = etl_design.Workbook(raw, version, when)
+    # A project survey may prepare several existing scenes from the very same
+    # validated in-transaction workbook. Never reuse it when adding a target.
+    if prepared is not None and (
+        not preparing or not preview_book or new or prepared.version != version or prepared.date != when
+    ):
+        raise ValueError("请刷新访谈工作簿")
+    original = prepared or etl_design.Workbook(raw, version, when)
     if new:
         table = new_table(inputs.get("table"))
         head.update(scene="", table=table)
@@ -261,7 +267,7 @@ def build(db, project, inputs, *, require_current=True, preparing=False, preview
         head.update(scene=scene)
     if len(raw["sheets"]) < 8 or [s["name"] for s in raw["sheets"][:8]] != list(blueprint.LAYOUT):
         raise ValueError("请先保存完整的八页标准映射工作簿")
-    book = etl_design.Workbook(mapping_store._validate(raw), version, when)
+    book = prepared or etl_design.Workbook(mapping_store._validate(raw), version, when)
     form.collect(book, [scene])
     _, s = book.scenes[scene]
     tid = s[1]

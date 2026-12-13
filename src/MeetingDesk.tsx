@@ -5,6 +5,7 @@ import {
   Check,
   ChevronRight,
   FileClock,
+  ListChecks,
   FlaskConical,
   Plus,
   RefreshCw,
@@ -33,6 +34,7 @@ import { blocked as rangeBlock } from './boundary'
 import { blocked as caseBlock } from './trial-cases'
 import { MeetingTrial } from './MeetingTrial'
 import { blocked as trialBlock } from './trial'
+import { BriefSurvey } from './BriefSurvey'
 import { MeetingBrief } from './MeetingBrief'
 import { MeetingPrep } from './MeetingPrep'
 import { MeetingAgenda } from './MeetingAgenda'
@@ -70,6 +72,7 @@ export default function MeetingDesk({
   const call = useMemo(() => service(project, name), [project, name])
   const { can } = useAccess()
   const [data, index] = useState<Index>()
+  const [survey, organize] = useState(false)
   const [brief, planBrief] = useState<'index' | 'new' | { id: string }>()
   const [input, fill] = useState<Inputs>()
   const [epoch, reset] = useState(0)
@@ -414,12 +417,38 @@ export default function MeetingDesk({
           记录与复核 <span>{data.total}</span>
           {data.reviews > 0 && <em>{data.reviews} 待复核</em>}
         </button>
+        {allow && (
+          <button disabled={busy} onClick={() => organize(true)}>
+            <ListChecks size={16} />
+            访谈统筹
+          </button>
+        )}
         <button onClick={() => planBrief('index')}>
           <FileClock size={15} />
           会前提纲
         </button>
         <small>项目内部　·　{data.team ? '团队独立复核' : '本机工作区'}</small>
       </div>
+      {survey && (
+        <BriefSurvey
+          {...{ project, call, model, dirty }}
+          day={data.day}
+          version={data.version}
+          close={() => organize(false)}
+          open={(kind, id) => {
+            organize(false)
+            if (kind === 'brief') planBrief({ id })
+            else {
+              switchView(true)
+              view(id)
+            }
+          }}
+          changed={async () => {
+            await reload()
+            await refresh()
+          }}
+        />
+      )}
       {brief && (
         <MeetingBrief
           {...{ project, call, model }}

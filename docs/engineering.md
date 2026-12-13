@@ -45,6 +45,7 @@ npm run server
 ```sh
 npm test
 npm run test:desk
+npm run test:survey
 npm run test:diagnosis
 npm run test:issues
 npm run test:issue-volume

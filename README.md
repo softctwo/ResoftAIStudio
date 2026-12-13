@@ -1,6 +1,6 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.57 帮助已有监管报送产品的团队完成现场实施。把业务原话落实到 IT-Mapping，把发文落实到可测试的规则，再用同一批业务键追查新旧报送差异。已有产品继续负责正式报送。
+RegPilot 0.58 帮助已有监管报送产品的团队完成现场实施。把业务原话落实到 IT-Mapping，把发文落实到可测试的规则，再用同一批业务键追查新旧报送差异。已有产品继续负责正式报送。
 
 [空白项目上手](docs/intake.md) · [分环节操作与截图](docs/workflows.md) · [团队版](docs/team.md) · [桌面版](desktop/README.md) · [开发与验证](docs/engineering.md)
 
@@ -31,7 +31,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 
 ## 先核对三个关键结果
 
-1. **业务口径是否编对。** 在「需求访谈」载入访谈示例，从会前提纲走到逐项核实，查看每项来源、原话、单位、过滤和默认值。进入[业务验算](docs/meeting-trials.md)，用应纳入、应排除和应拦截的例子核实取数结果，再交给另一位同事复核。[Excel 模板](docs/IT-Mapping.xlsx)和[合成工作簿](docs/IT-Mapping-Example.xlsx)可离线填写。
+1. **业务口径是否编对。** 已有项目工作簿时先用[访谈统筹](docs/brief-survey.md)筛出同名但定义、来源或加工配置不同的字段。初次体验可在「需求访谈」载入访谈示例，从会前提纲走到逐项核实，查看每项来源、原话、单位、过滤和默认值。进入[业务验算](docs/meeting-trials.md)，用应纳入、应排除和应拦截的例子核实取数结果，再交给另一位同事复核。[Excel 模板](docs/IT-Mapping.xlsx)和[合成工作簿](docs/IT-Mapping-Example.xlsx)可离线填写。
 2. **规则能否检出预期错误。** 在「质量规则」打开贷款明细演练，对照原文和触发条件，查看[规则改动前后的实际命中](docs/rule-impact.md)。按日期、机构和业务维度确认[送测范围](docs/quality-population.md)，再按责任组整改，核实原出错业务键有无复测、是否换了范围。
 3. **差异为什么发生。** 在「交付批次」按[分轮比对演练](docs/batch-delivery.md)从汇总下钻到原始行。结合源账、加工重算、历史回执和审批凭据，分别调查历史错报、加工偏差、人工调整和手工台账缺口。证据不足时保留待查，涉及调整时走专项核查。缺失项通过[补录台账](docs/ledgers.md)单独审核并保留原始基线。
 
@@ -43,7 +43,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 | --- | --- |
 | 项目启动 | [实施手册](docs/implementation.md) · [计划和多项目管理](docs/schedule.md) · [报表范围与逐表核验](docs/report-scope.md) · [晨会简报](docs/assistant.md) |
 | 法规分析 | [PDF 原页核对](docs/pdf.md) · [监管要求追踪](docs/requirements.md) · [修订影响](docs/changes.md) |
-| 访谈与业务确认 | [会前提纲和分岗答复](docs/briefings.md) · [核名和新版衔接](docs/brief-continuity.md) · [逐项核实](docs/meetings.md) · [Excel 发放回填](docs/interviews.md) |
+| 访谈与业务确认 | [跨场景访谈统筹](docs/brief-survey.md) · [会前提纲和分岗答复](docs/briefings.md) · [核名和新版衔接](docs/brief-continuity.md) · [逐项核实](docs/meetings.md) · [Excel 发放回填](docs/interviews.md) |
 | 元数据与取数 | [客户字典](docs/customer.md) · [只读采集](docs/collection.md) · [标准接口](docs/standards.md) · [多系统对源](docs/sources.md) · [联调、组合键与离线工程](docs/etl.md) |
 | 数据工程 | [PostgreSQL 工程](docs/postgres.md) · [结果回执](docs/pg-receipts.md) |
 | 映射准确性 | [取数范围反例](docs/meeting-boundary.md) · [业务样例](docs/meeting-trials.md) · [问题和复测](docs/trial-cases.md) |
