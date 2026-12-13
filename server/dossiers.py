@@ -8,7 +8,7 @@ import time
 from uuid import uuid4
 import zlib
 
-from . import dossier_sources as sources, knowledge, operations, dossier_receipt
+from . import dossier_sources as sources, knowledge, operations, dossier_receipt, folio_plan
 from .etl_runtime import dump
 from .reconciliation import required
 from .workbench import checked
@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS dossier_events (
 CREATE INDEX IF NOT EXISTS dossier_history ON dossier_events(record,seq);
 """
     + dossier_receipt.SCHEMA
+    + folio_plan.SCHEMA
 )
 PROFILES = {
     "联调移交": [["mapping"], ["extract"]],
@@ -128,7 +129,9 @@ def _outline(stage, items, counts):
 def _public(data):
     """Allow-list of fields. Never pass through source record names, identifiers, operators or ledger text."""
     counts = Counter(sources.TYPES[x["kind"]] for x in data["items"])
+    docs = data.get("folio", {}).get("client", [])
     return dict(
+        **({"documents": docs} if docs else {}),
         ref=sources.signature(
             [
                 data["project"],
@@ -138,6 +141,7 @@ def _public(data):
                 data["outward"],
                 data["counts"]["digest"],
                 [i["digest"] for i in data["items"]],
+                *([docs] if docs else []),
             ]
         )[:20],
         stage=data["stage"],
@@ -191,6 +195,10 @@ def _prepare(db, project, body):
         items=items,
         **checks,
     )
+    if body.get("folio") is not None:
+        from . import folio
+
+        info["folio"] = folio.compile_set(db, info, opened, body["folio"])
     errors = []
     if scope == "client":
         if checks["blocks"]:
@@ -253,6 +261,11 @@ def _index(db, project):
         open=opened[:100],
         records=archive,
         labels=sources.TYPES,
+        writing=dict(
+            day=folio_plan.requirements.today(),
+            styles=folio_plan.FORMATS,
+            documents=folio_plan.options(list(items.values()), counts),
+        ),
         profiles=PROFILES,
     )
 
@@ -337,6 +350,10 @@ def _assert_current(db, project, info):
 def handle(service, body, person=None):
     project = checked(body.get("project"), 50)
     op = checked(body.get("op"), 20)
+    from . import folio_drafts
+
+    if op in folio_drafts.OPS:
+        return folio_drafts.handle(service, body, person, project, op)
     # Do not keep a write lock while hashing large customer files or compressing the deliverable.
     with service.db() as db:
         db.execute("BEGIN")

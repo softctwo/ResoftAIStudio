@@ -182,6 +182,7 @@ def build(service, db, row, info, events, scope):
         projection = _public(info)
         doc, book = _customer(projection)
         digest = signature(projection)
+    docs = info.get("folio", {}).get("internal", []) if internal else projection.get("documents", [])
     handle = tempfile.TemporaryFile(dir=service.root)
     try:
         with zipfile.ZipFile(handle, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as out:
@@ -190,8 +191,17 @@ def build(service, db, row, info, events, scope):
             archive.data(BOOK, book)
             if internal:
                 _append(db, archive, info, events)
+            if docs:
+                from . import folio_word
+
+                folio_word.attach(archive, docs, digest if internal else projection["ref"])
             manifest = dict(
-                format=FORMAT, scope=scope, exercise=info["sample"], digest=digest, files=archive.manifest
+                **({"volumes": [v["code"] for v in docs]} if docs else {}),
+                format="regpilot.dossier.v2" if docs else FORMAT,
+                scope=scope,
+                exercise=info["sample"],
+                digest=digest,
+                files=archive.manifest,
             )
             out.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False, indent=2))
         size = handle.tell()

@@ -146,6 +146,11 @@ def _docx(blocks, running_title):
     body = "".join(
         _word_table(*value) if style == "table" else _paragraph(style, value) for style, value in blocks
     )
+    return base64.b64encode(word_package(body, running_title)).decode("ascii")
+
+
+def word_package(body, running_title, *, header=None, footer=None):
+    """Package fixed Word XML parts. All free text must be escaped before rendering."""
     namespace = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
     relations = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
     package = "http://schemas.openxmlformats.org/package/2006"
@@ -190,11 +195,19 @@ def _docx(blocks, running_title):
             'w:header="540" w:footer="540" w:gutter="0"/></w:sectPr></w:body></w:document>'
         ),
     }
+    if header:
+        files["word/header.xml"] = f'<w:hdr xmlns:w="{namespace}">{header}</w:hdr>'
+    if footer:
+        files["word/footer.xml"] = f'<w:ftr xmlns:w="{namespace}">{footer}</w:ftr>'
     binary = io.BytesIO()
     with zipfile.ZipFile(binary, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for name, xml in files.items():
-            archive.writestr(name, '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + xml)
-    return base64.b64encode(binary.getvalue()).decode("ascii")
+            archive.writestr(
+                zipfile.ZipInfo(name),
+                '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + xml,
+                compress_type=zipfile.ZIP_DEFLATED,
+            )
+    return binary.getvalue()
 
 
 def _release_at(events, start, end):

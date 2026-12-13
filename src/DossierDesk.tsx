@@ -13,6 +13,8 @@ import {
 import { useAccess } from './Access'
 import { formatTime } from './domain'
 import { Overlay, Spinner } from './common'
+import { FolioEditor } from './FolioEditor'
+import { resetShares } from './folio'
 import { DossierReview, IssueRows } from './DossierReview'
 import {
   badge,
@@ -226,6 +228,7 @@ export default function DossierDesk({ project, actor, model, focus, message, vis
   const [error, fail] = useState('')
   const [layer, open] = useState<Layer>()
   const [settings, configure] = useState(false)
+  const [books, compose] = useState(false)
   const [suggestion, suggest] = useState<Suggestion>()
   const [search, find] = useState('')
   const [pending, only] = useState(false)
@@ -318,6 +321,7 @@ export default function DossierDesk({ project, actor, model, focus, message, vis
       scope: d.info.scope,
       stage: d.info.stage,
       parent: d.id,
+      folio: resetShares(d.info.folio?.config),
       title: d.info.title,
       selected,
       note: d.info.note,
@@ -418,6 +422,10 @@ export default function DossierDesk({ project, actor, model, focus, message, vis
               <button className="secondary" disabled={!can || busy} onClick={advise}>
                 <Sparkles size={15} />
                 智能整理
+              </button>
+              <button className="secondary" disabled={!can || busy} onClick={() => compose(true)}>
+                <FileStack size={15} />
+                {form.folio ? '成套文档 · ' + form.folio.volumes.length : '成套文档'}
               </button>
             </div>
             <div className="qa-line">
@@ -601,6 +609,20 @@ export default function DossierDesk({ project, actor, model, focus, message, vis
           )}
         </>
       )}
+      {books && (
+        <FolioEditor
+          project={project}
+          actor={actor}
+          model={model}
+          data={data}
+          initial={form}
+          finish={(next, checked) => {
+            if (next) change(next)
+            compose(false)
+            if (next && checked) open({ checked, form: next })
+          }}
+        />
+      )}
       {settings && (
         <Overlay
           title="编制交接单"
@@ -671,6 +693,25 @@ export default function DossierDesk({ project, actor, model, focus, message, vis
                 />
               </label>
             )}
+            {form.folio && (
+              <div className="qa-note">
+                已附 {form.folio.volumes.length} 份内部文档 ·{' '}
+                {form.folio.volumes.filter((v) => v.share).length} 份客户分册　
+                <button
+                  className="link"
+                  onClick={() => {
+                    configure(false)
+                    compose(true)
+                  }}
+                >
+                  调整编排
+                </button>
+                　
+                <button className="link" onClick={() => change({ ...form, folio: undefined })}>
+                  移除全部分册
+                </button>
+              </div>
+            )}
             <small>提交后锁定成果、问题版本和意见。确认前仍可返回调整，系统不会自动外发。</small>
             {errorLine}
           </div>
@@ -685,7 +726,10 @@ export default function DossierDesk({ project, actor, model, focus, message, vis
           labels={data.labels}
           current={layer}
           close={() => {
-            if ('checked' in layer) configure(true)
+            if ('checked' in layer) {
+              if (layer.form.folio) compose(true)
+              else configure(true)
+            }
             open(undefined)
           }}
           reload={(id) => {

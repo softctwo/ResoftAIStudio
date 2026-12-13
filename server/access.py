@@ -60,6 +60,12 @@ SCHEDULE = {
     "export": ("internal", "导出实施计划"),
 }
 DOSSIERS = {
+    "volumePlan": ("analysis", "研判交付文档范围"),
+    "volumeRead": ("analysis", "核对文档编排模板"),
+    "volumeExcel": ("internal", "导出内部编排模板"),
+    "draftZip": ("internal", "导出待审内部文档校样"),
+    "draft": ("analysis", ""),
+    "saveDraft": ("analysis", "保存个人文档草稿"),
     "receipt": ("handover", "登记客户回执"),
     "advise": ("analysis", "研判交接范围"),
     "index": ("read", ""),

@@ -3,6 +3,8 @@ import { ArrowLeft, FileCheck2, LockKeyhole, CopyPlus, Download, FileBadge2 } fr
 import { DossierReceipt } from './DossierReceipt'
 import { Overlay, Spinner } from './common'
 import { useAccess } from './Access'
+import { FolioReader } from './FolioReader'
+import { getOffice } from './folio'
 import { formatTime } from './domain'
 import {
   badge,
@@ -137,6 +139,7 @@ function Overview({ data, labels }: { data: Checked | Detail; labels: Listing['l
           <p>{s.note}</p>
         </div>
       )}
+      {s.folio && <FolioReader data={s.folio} stamp={'digest' in data ? data.digest : undefined} />}
       <div className="qa-tabs">
         <div>
           <button className={section === 0 ? 'selected' : ''} onClick={() => view(0)}>
@@ -307,6 +310,22 @@ export function DossierReview({ project, actor, labels, current, close, reload, 
       wait(false)
     }
   }
+  async function proofCopy() {
+    if (saved || busy) return
+    wait(true)
+    fail('')
+    try {
+      await getOffice(project, actor, 'draftZip', {
+        ...current.form,
+        token: current.checked.token,
+        confirmed: true,
+      })
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
   function act(name: string) {
     action(name)
     type('')
@@ -329,6 +348,11 @@ export function DossierReview({ project, actor, labels, current, close, reload, 
           <ArrowLeft size={14} />
           返回调整
         </button>
+        {prep.info.folio && access.can('internal') && (
+          <button className="secondary" disabled={busy} onClick={proofCopy}>
+            下载内部校样
+          </button>
+        )}
         <button
           className="primary"
           disabled={busy || !!prep.errors.length || !agree || (!!prep.public && !publicAck)}

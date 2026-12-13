@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.35.0",
+  "version": "0.36.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -37,6 +37,7 @@
     "test:exchange": "npm run build && node scripts/smoke-exchange.cjs",
     "test:cross-volume": "python3 scripts/bench-cross.py",
     "test:interview": "npm run build && node scripts/smoke-interview.cjs",
+    "test:folio": "npm run build && node scripts/smoke-folio.cjs",
     "test:dossier": "npm run build && node scripts/smoke-dossier.cjs",
     "test:assistant": "npm run build && node scripts/smoke-assistant.cjs",
     "test:rerun": "npm run build && node scripts/smoke-rerun.cjs",

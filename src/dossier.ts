@@ -1,5 +1,6 @@
 import { api, saveBlob } from './domain'
 import { requireLogin } from './Access'
+import type { Compiled, Profile, Writing, Book } from './folio'
 
 export type DataKind =
   | 'policy'
@@ -56,6 +57,7 @@ export type Row = Header & {
   receipt: string
 }
 export type Listing = {
+  writing: Writing
   labels: Record<DataKind, string>
   profiles: Record<string, DataKind[][]>
   items: Item[]
@@ -63,7 +65,7 @@ export type Listing = {
   open: Issue[]
   records: Row[]
 }
-export type Form = Header & { selected: string[]; note: string; outward: string }
+export type Form = Header & { folio?: Profile; selected: string[]; note: string; outward: string }
 export type Suggestion = {
   mode: string
   selected: string[]
@@ -73,6 +75,7 @@ export type Suggestion = {
   skipped: number
 }
 type Info = Header & {
+  folio?: Compiled
   counts: Totals
   sample: boolean
   warnings: string[]
@@ -82,6 +85,7 @@ type Info = Header & {
   note: string
 }
 type Public = {
+  documents?: Book[]
   ref: string
   stage: string
   sample: boolean
