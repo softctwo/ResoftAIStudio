@@ -1,5 +1,6 @@
 const { BrowserWindow, session } = require('electron')
 const path = require('node:path')
+const { realpathSync } = require('node:fs')
 const { pathToFileURL } = require('node:url')
 const { readProfiles, updateProfiles, probeTeam } = require('./endpoints.cjs')
 
@@ -15,12 +16,13 @@ function hub({ directory, active, local, remote }) {
   let center,
     acting = false,
     warning = ''
-  const page = path.join(__dirname, 'hub.html')
-  const url = pathToFileURL(page).href
+  // Canonicalize an 8.3 parent path before Chromium resolves local asset URLs.
+  const base = realpathSync.native(__dirname)
+  const url = pathToFileURL(path.join(base, 'hub.html')).href
   const required = new Set([
     url,
-    pathToFileURL(path.join(__dirname, 'hub.css')).href,
-    pathToFileURL(path.join(__dirname, '../dist/mark.svg')).href,
+    pathToFileURL(path.join(base, 'hub.css')).href,
+    pathToFileURL(path.join(base, '../dist/mark.svg')).href,
   ])
   const audits = session.fromPartition('regpilot-check-team', { cache: false })
   const ui = session.fromPartition('regpilot-address-book', { cache: false })
@@ -133,7 +135,7 @@ function hub({ directory, active, local, remote }) {
     })
     win.once('ready-to-show', () => win.show())
     try {
-      await win.loadFile(page)
+      await win.loadURL(url)
     } catch {
       if (!win.isDestroyed()) win.destroy()
       throw Error('连接中心页面不完整，请重新安装桌面端。')

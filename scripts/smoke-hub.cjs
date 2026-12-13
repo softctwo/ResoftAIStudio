@@ -131,9 +131,16 @@ async function run() {
         path.resolve(__dirname, '../desktop/release/RegPilot.app/Contents/MacOS/RegPilot')
       : undefined
     app = await _electron.launch({ env: { ...env, ...options }, args, executablePath, timeout: 40000 })
+    app.process().stderr?.on('data', (b) => {
+      for (const line of b.toString().split('\n'))
+        if (line.includes('packaged UI load')) console.error(line.slice(0, 120))
+    })
     const start = firstPage(await app.firstWindow())
     await app.evaluate(({ BrowserWindow, app }) => {
       app.on('browser-window-created', (_, w) => {
+        w.webContents.on('did-fail-load', (_, code, why, url, main) => {
+          if (main && url.startsWith('file:')) console.error('packaged UI load', code, why)
+        })
         w.show = () => {}
       })
       BrowserWindow.getAllWindows().forEach((w) => w.hide())
