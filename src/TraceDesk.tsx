@@ -1,5 +1,5 @@
 import { ReusePlans } from './TraceReuse'
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import {
   ArrowUpRight,
   BookOpenCheck,
@@ -31,6 +31,8 @@ import {
 } from './trace'
 import { TraceForm } from './TraceForm'
 import './trace.css'
+
+const PolicyDesk = lazy(() => import('./PolicyDesk'))
 
 const tabs = [
   ['total', '全部要求'],
@@ -180,7 +182,7 @@ export default function TraceDesk(props: TraceProps) {
   const [type, scope] = useState('')
   const [checked, mark] = useState<string[]>([])
   const [page, move] = useState(1)
-  const [dialog, show] = useState('')
+  const [dialog, show] = useState(focus?.baseline ? 'delta' : '')
   const [key, visit] = useState(focus?.id || '')
   const [error, fail] = useState('')
   const [note, info] = useState('')
@@ -336,6 +338,11 @@ export default function TraceDesk(props: TraceProps) {
               >
                 <RefreshCw size={14} />
               </button>
+              {!!earlier.length && (
+                <button className="secondary" disabled={busy} onClick={() => show('delta')}>
+                  修订比对
+                </button>
+              )}
               {!!earlier.length && assign && (
                 <button className="secondary" disabled={busy} onClick={() => show('reuse')}>
                   沿用方案
@@ -540,7 +547,26 @@ export default function TraceDesk(props: TraceProps) {
                 done={changed}
               />
             )}
-            {dialog && dialog !== 'reuse' && (
+            {dialog === 'delta' && !!earlier.length && (
+              <Suspense fallback={<Spinner />}>
+                <PolicyDesk
+                  {...props}
+                  doc={doc}
+                  options={earlier}
+                  close={() => show('')}
+                  openClause={(item, asset) => {
+                    show('')
+                    select(asset)
+                    reset()
+                    filter('total')
+                    scope('')
+                    search('')
+                    visit(item)
+                  }}
+                />
+              </Suspense>
+            )}
+            {dialog && dialog !== 'delta' && dialog !== 'reuse' && (
               <Action
                 doc={doc}
                 download={dialog === 'export'}

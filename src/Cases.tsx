@@ -57,6 +57,7 @@ type CaseProps = {
   publish: (p: Publish) => void
   message: (s: string) => void
   changed: (s: string) => void
+  policy: (ref: NonNullable<Ticket['policyRef']>) => void
   customer: (ref: NonNullable<Ticket['customerRef']>) => void
   batch: (id: string) => void
   state: State
@@ -112,6 +113,7 @@ function Register({
   share,
   reuse,
   batch,
+  policy,
   customer,
   actor,
   revision,
@@ -309,6 +311,7 @@ function Register({
                 <option value="">全部来源</option>
                 <option value="external">外部台账</option>
                 <option value="local">项目内登记与检测</option>
+                <option value="policy">发文比对</option>
                 <option value="product">已关联研发需求</option>
               </select>
               <select
@@ -449,6 +452,10 @@ function Register({
                                 {item.externalRef.tracker} · {item.externalRef.external}
                                 {item.externalRef.area ? ' · ' + item.externalRef.area : ''}
                               </span>
+                            </button>
+                          ) : item.policyRef ? (
+                            <button className="cs-source" onClick={() => policy(item.policyRef!)}>
+                              发文比对 V{item.policyRef.source} → V{item.policyRef.target}
                             </button>
                           ) : item.customerRef ? (
                             <button className="cs-source" onClick={() => customer(item.customerRef!)}>

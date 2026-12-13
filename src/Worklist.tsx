@@ -52,7 +52,15 @@ const icons = {
   agent: Sparkles,
 }
 type Type = keyof typeof types
-export type Target = { kind: Type; id: string; term?: string; task?: string; removed?: boolean }
+export type Target = {
+  baseline?: string
+  group?: string
+  kind: Type
+  id: string
+  term?: string
+  task?: string
+  removed?: boolean
+}
 type Item = Target & { title: string; meta: string; action: string; updated: number; rank: number }
 type Result = { items: Item[]; limit: number }
 type Props = { state: State; inbox: boolean; close: () => void; onSelect: (item: Target) => Promise<void> }

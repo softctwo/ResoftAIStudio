@@ -1,8 +1,8 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.21 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
+RegPilot 0.22 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
 
-[加密备份与恢复](docs/vault.md) · [PDF 发文与原页核对](docs/pdf.md) · [项目研判与晨会简报](docs/assistant.md) · [批量复测](docs/reruns.md) · [计划与多项目管理](docs/schedule.md) · [项目交接与回执](docs/dossier.md) · [Excel 访谈与回填](docs/interviews.md) · [离线知识交换](docs/exchange.md) · [多表勾稽](docs/cross.md) · [问题归因与复用](docs/diagnosis.md) · [导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
+[法规修订影响](docs/changes.md) · [加密备份与恢复](docs/vault.md) · [PDF 发文与原页核对](docs/pdf.md) · [项目研判与晨会简报](docs/assistant.md) · [批量复测](docs/reruns.md) · [计划与多项目管理](docs/schedule.md) · [项目交接与回执](docs/dossier.md) · [Excel 访谈与回填](docs/interviews.md) · [离线知识交换](docs/exchange.md) · [多表勾稽](docs/cross.md) · [问题归因与复用](docs/diagnosis.md) · [导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
 
 ![RegPilot 项目总览](docs/overview.png)
 
@@ -31,6 +31,8 @@ RegPilot 0.21 面向已有监管报送产品的实施团队。用一个项目串
 在「数据测试 → 单表批量测试」导入待测文件或复用联调结果。选择项目字典、工作簿或共享规则，预检后执行。按业务键定位复发、缺行和跳过的异常，核实修复后确认关单。见[单表测试手册](docs/quality.md)。
 
 ![单表规则与复测覆盖](docs/quality.png)
+
+「法规与需求 → 要求追踪 → 修订比对」可并排查看新旧口径、查回取数字段与证据、调整拆分合并、批量登记问题和导出内部底稿。参见[发文修订手册](docs/changes.md)。
 
 「法规与需求 → 导入 PDF 发文」可按页提取、核对并追溯原文。Mac 本地桌面端还可以识别扫描件。原文件留在本机，确认文字和页码进入[要求追踪与底稿](docs/pdf.md)。
 
@@ -166,6 +168,7 @@ npm run test:schedule
 npm run test:rerun
 npm run test:assistant
 npm run test:pdf
+npm run test:changes
 npm run test:vault
 npm run test:dossier
 npm run test:interview

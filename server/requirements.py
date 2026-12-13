@@ -109,7 +109,10 @@ def register(db, project, task, kind, payload, result, created):
 
 
 def init(db):
+    from . import policy_changes
+
     db.executescript(SCHEMA)
+    db.executescript(policy_changes.SCHEMA)
     # Old databases may contain readable tasks without a traceability register.
     for r in db.execute("""SELECT id,project,kind,payload,result,created FROM tasks t WHERE kind IN ('policy','metadata')
         AND status IN ('waiting','done') AND json_array_length(result,'$.clauses')>0
@@ -364,6 +367,10 @@ def change(db, row, body, proof, actor, person):
 def handle(service, body, person=None):
     project = checked(body.get("project"), 50)
     op = checked(body.get("op"), 20)
+    if op in ("delta", "deltaSave", "deltaExport", "deltaAdvice"):
+        from . import policy_changes
+
+        return policy_changes.handle(service, body, person)
     with service.db() as db:
         db.execute("BEGIN IMMEDIATE" if op in WRITES else "BEGIN")
         operations._require_project(db, project)

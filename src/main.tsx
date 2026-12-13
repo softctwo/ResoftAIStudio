@@ -1014,6 +1014,15 @@ function App() {
                     void refresh()
                     updatedIssue((n) => n + 1)
                   }}
+                  policy={(ref) =>
+                    void locateTarget({
+                      kind: 'requirement',
+                      id: '',
+                      term: ref.current,
+                      baseline: ref.baseline,
+                      group: ref.group,
+                    })
+                  }
                   customer={(ref) =>
                     void locateTarget({
                       kind: 'customer',
@@ -1178,6 +1187,7 @@ function App() {
                           actor: name,
                           tasks: state.tasks,
                           open,
+                          model,
                           focus: focus?.kind === 'requirement' ? focus : undefined,
                           changed: () => {
                             refresh().catch((e) => message(e.message))

@@ -95,6 +95,10 @@ KNOWLEDGE = {
     "adopt": ("share", "引用知识版本"),
 }
 REQUIREMENTS = {
+    "delta": ("read", ""),
+    "deltaSave": ("analysis", "记录发文修订研判"),
+    "deltaAdvice": ("analysis", ""),
+    "deltaExport": ("internal", "导出发文修订底稿"),
     **{op: ("read", "") for op in ("index", "matrix", "detail", "snapshot", "mappings", "options")},
     "check": ("analysis", ""),
     "suggest": ("analysis", ""),

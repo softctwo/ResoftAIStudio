@@ -28,6 +28,17 @@ def _items(db, rows):
         if link:
             item["externalRef"] = dict(link)
             continue
+        comparison = db.execute(
+            """SELECT d.baseline,d.current,d.item AS 'group',a.version source,b.version target
+           FROM policy_comparison_events d JOIN cases c ON d.ticket=c.id AND c.project=d.project
+           JOIN catalog_assets a ON a.id=d.baseline AND a.project=d.project
+           JOIN catalog_assets b ON b.id=d.current AND b.project=d.project
+           WHERE d.ticket=? ORDER BY d.seq DESC LIMIT 1""",
+            (item["id"],),
+        ).fetchone()
+        if comparison:
+            item["policyRef"] = dict(comparison)
+            continue
         definition = db.execute(
             """SELECT h.asset id,f.address term,v.version,f.status FROM customer_cases h
            JOIN customer_versions v ON v.id=h.asset JOIN customer_fields f ON f.asset=v.id AND f.address=h.address
@@ -145,6 +156,10 @@ def filters(project, body):
     if channel:
         if channel == "external":
             cond.append("k.ticket IS NOT NULL")
+        elif channel == "policy":
+            cond.append(
+                "EXISTS(SELECT 1 FROM policy_comparison_events d WHERE d.project=c.project AND d.ticket=c.id)"
+            )
         elif channel == "local":
             cond.append("k.ticket IS NULL")
         elif channel == "product":

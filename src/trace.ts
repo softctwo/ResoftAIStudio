@@ -17,7 +17,8 @@ export type TraceProps = {
   project: string
   actor: string
   tasks: Task[]
-  focus?: { id: string; term?: string; task?: string }
+  model?: boolean
+  focus?: { id: string; term?: string; task?: string; baseline?: string; group?: string }
   visit: (book: number, row: number) => void
   open: (id: string) => void
   follow: (kind: string, id: string) => Promise<void>
