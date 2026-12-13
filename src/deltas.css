@@ -1,0 +1,361 @@
+.dt-desk {
+  font-variant-numeric: tabular-nums;
+}
+.dt-desk .mt-card-header,
+.dt-origin,
+.dt-desk .dt-doc,
+.dt-desk .dt-bar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.dt-desk .dt-origin {
+  justify-content: space-between;
+  font-size: 13px;
+  background: #f3f7fd;
+  color: #435e81;
+  line-height: 1.6;
+  padding: 10px 14px;
+  border-radius: 7px;
+  gap: 9px;
+}
+.dt-origin span {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.dt-origin b {
+  color: #195ac0;
+  font-weight: 600;
+}
+.dt-desk .dt-bar {
+  align-items: end;
+}
+.dt-bar > label {
+  flex: 1 1 280px;
+}
+.dt-desk .mt-card-head > select {
+  width: auto;
+  max-width: min(460px, 100%);
+}
+.dt-bar > .link {
+  min-height: 35px;
+}
+.dt-bar .mt-tabs button {
+  padding: 5px 12px;
+}
+.dt-empty {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 16px;
+  padding: 55px 12px 66px;
+  color: var(--muted);
+}
+.dt-empty svg {
+  color: #3275ea;
+}
+.dt-empty h3 {
+  font-size: 18px;
+  color: #294564;
+}
+.dt-empty p {
+  max-width: 480px;
+  line-height: 1.8;
+}
+.dt-desk .dt-pick {
+  min-width: 787px;
+}
+.dt-pick b {
+  font-weight: 570;
+}
+.dt-pick :is(td, th):is(:nth-child(4), :nth-child(5), :nth-child(6)) {
+  text-align: right;
+}
+.dt-desk .dt-pick :is(th, td):first-child {
+  width: 35px;
+  padding-left: 14px;
+}
+.dt-desk .dt-pick :is(th, td):nth-child(3) {
+  min-width: 100px;
+}
+.dt-desk .dt-pick :is(th, td):nth-child(7) {
+  padding-left: 20px;
+}
+.dt-desk .dt-pick td {
+  padding-block: 9px;
+}
+.dt-desk :is(.dt-pick, .dt-register) td > small {
+  font-size: 12px;
+  color: #617a99;
+}
+.dt-desk .dt-difference {
+  color: #b95917;
+  font-weight: 600;
+}
+.dt-dim {
+  color: #6982a2;
+  font-size: 12px;
+}
+.dt-desk .bc-pager input {
+  min-height: 28px;
+  height: 28px;
+  padding: 2px 5px;
+  text-align: center;
+}
+.dt-desk .mt-card input[type='checkbox'] {
+  accent-color: #175fea;
+}
+.dt-desk .mt-card .dt-amounts,
+.dt-desk .dt-equation {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+}
+.dt-desk .mt-card .dt-amounts > div {
+  border-right: 1px solid var(--line);
+  display: grid;
+  gap: 6px;
+  padding: 3px 8px 3px 0;
+  align-content: start;
+}
+.dt-desk .mt-card .dt-amounts > div:last-child {
+  border-right: none;
+}
+.dt-desk .dt-amounts b,
+.dt-desk .dt-bridge b {
+  font-size: 16px;
+  color: #243e61;
+  font-weight: 600;
+}
+.dt-desk .dt-amounts > div:nth-child(3) b {
+  color: #a84c0b;
+}
+.dt-desk .dt-amounts > div:last-child b {
+  color: var(--blue);
+}
+.dt-desk .dt-entry,
+.dt-desk .dt-pair,
+.dt-desk .dt-ref-head,
+.dt-desk .dt-cause,
+.dt-desk .dt-stack,
+.dt-desk .dt-choices {
+  display: grid;
+  gap: 13px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+}
+.dt-desk .dt-entry,
+.dt-desk .dt-pair,
+.dt-desk .dt-choices {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+.dt-desk .dt-entry {
+  gap: 11px;
+}
+.dt-desk .dt-raw {
+  padding-bottom: 9px;
+  border-bottom: 1px solid var(--line);
+}
+.dt-raw-line {
+  padding: 9px 0;
+  border-top: 1px dashed #d1deef;
+  margin-top: 10px;
+}
+.dt-raw-line b {
+  font-size: 15px;
+}
+.dt-desk .rb-list button em {
+  color: #587292;
+}
+.dt-desk .dt-bridge {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 10px;
+  align-items: center;
+  padding: 14px;
+  border-radius: 8px;
+  background: #f4f9ff;
+  color: #315681;
+}
+.dt-desk .dt-bridge .mt-subhead {
+  width: 100%;
+}
+.dt-desk .dt-bridge small {
+  display: block;
+  line-height: 1.55;
+}
+.dt-desk .dt-bridge > small {
+  width: 100%;
+}
+.dt-desk .dt-equation {
+  width: 100%;
+  padding: 5px 0;
+  grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
+}
+.dt-desk .dt-equation > div {
+  position: relative;
+  padding-left: 20px;
+}
+.dt-desk .dt-equation > div:first-child {
+  padding-left: 0;
+}
+.dt-desk .dt-equation > div:last-child b {
+  color: var(--blue);
+}
+.dt-desk .dt-equation i {
+  position: absolute;
+  left: -4px;
+  top: 2px;
+  font-weight: 550;
+  font-size: 17px;
+  color: #4872ab;
+  font-style: normal;
+}
+.dt-desk .dt-cause {
+  grid-template-columns: minmax(0, 1fr) minmax(285px, 32%);
+  align-items: start;
+}
+.dt-desk .dt-choices {
+  gap: 8px;
+}
+.dt-desk .dt-choices .mt-check {
+  padding: 10px 12px;
+  border: 1px solid #dde6f1;
+  border-radius: 7px;
+  cursor: pointer;
+  color: #284366;
+  font-weight: 550;
+}
+.dt-desk .dt-choices .dt-selected {
+  background: #edf4ff;
+  border-color: #9bc2ff;
+  color: #1558c8;
+}
+.dt-desk .dt-choices small {
+  font-size: 12px;
+  font-weight: 400;
+}
+.dt-desk .dt-warning {
+  background: #fffbf2;
+  border-color: #f6d59a;
+}
+.dt-tip {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  line-height: 1.7;
+}
+.dt-tip strong,
+.dt-tip p,
+.dt-tip small {
+  display: block;
+  margin-bottom: 5px;
+}
+.dt-tip p {
+  color: #455e7a;
+  white-space: pre-line;
+}
+.dt-desk .dt-ref-head {
+  grid-template-columns: 143px minmax(0, 1fr) 34px;
+  align-items: end;
+}
+.dt-desk .dt-doc > select {
+  flex: 1 1 160px;
+}
+.dt-desk .dt-doc .mt-file {
+  flex: none;
+}
+.dt-desk .dt-lines {
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+.dt-desk .dt-lines > div {
+  display: grid;
+  grid-template-columns: 110px minmax(0, 1fr);
+  line-height: 1.75;
+  gap: 12px;
+}
+.dt-lines dd {
+  margin: 0;
+  white-space: pre-line;
+  color: #2e4865;
+}
+.dt-lines dt {
+  color: #657d98;
+}
+.dt-desk .dt-register {
+  min-width: 830px;
+}
+.dt-desk .dt-register td:nth-child(1) {
+  min-width: 180px;
+}
+.dt-desk .dt-currencies {
+  padding: 11px 15px;
+}
+.dt-desk .mt-alert p {
+  padding: 4px 0;
+}
+.dt-desk .dt-metrics {
+  grid-template-columns: 1fr 1fr 1fr 1.5fr 1.5fr;
+}
+.dt-desk .dt-metrics > div {
+  align-content: start;
+}
+.dt-desk .dt-metrics b {
+  font-size: 21px;
+}
+.dt-desk .mt-stack {
+  gap: 13px;
+}
+@media (max-width: 1120px) {
+  .dt-desk .dt-cause {
+    grid-template-columns: minmax(0, 1fr) minmax(239px, 31%);
+  }
+  .dt-desk .mt-card .dt-amounts,
+  .dt-desk .dt-bridge .dt-equation {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .dt-desk .dt-metrics > div {
+    padding: 0 7px;
+  }
+  .dt-desk .dt-metrics b {
+    font-size: 18px;
+  }
+}
+@media (max-width: 915px) {
+  .dt-desk .dt-cause {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dt-desk .dt-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 670px) {
+  .dt-desk .dt-metrics {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .dt-desk .dt-pair,
+  .dt-desk .dt-entry,
+  .dt-desk .dt-ref-head,
+  .dt-desk .dt-lines > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dt-desk .dt-choices .mt-check {
+    padding: 7px;
+  }
+  .dt-desk .dt-lines > div {
+    gap: 3px;
+  }
+  .dt-desk .dt-ref-head button {
+    justify-self: end;
+  }
+  .dt-desk .dt-metrics b {
+    font-size: 16px;
+  }
+  .dt-desk .dt-raw .dt-pair {
+    display: grid;
+  }
+}

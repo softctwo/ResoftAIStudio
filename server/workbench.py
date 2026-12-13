@@ -110,6 +110,7 @@ class Workbench:
             interviews,
             meetings,
             rulebooks,
+            delta_store,
             dossiers,
             schedule,
             reruns,
@@ -172,6 +173,7 @@ class Workbench:
             db.executescript(interviews.SCHEMA)
             db.executescript(meetings.SCHEMA)
             db.executescript(rulebooks.SCHEMA)
+            db.executescript(delta_store.SCHEMA)
             db.executescript(dossiers.SCHEMA)
             db.executescript(schedule.SCHEMA)
             db.executescript(issues.SCHEMA)

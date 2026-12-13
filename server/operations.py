@@ -72,10 +72,24 @@ def _items(db, rows):
         ).fetchone()
         if batch:
             item["batchRun"] = dict(batch)
+            studies = db.execute(
+                """SELECT d.id,d.state,d.title,d.control FROM delta_issues i JOIN delta_reports d
+               ON d.id=i.report JOIN cases c ON c.id=i.ticket AND d.project=c.project WHERE i.ticket=? AND d.state<>'已作废'
+               ORDER BY d.control DESC,d.updated DESC""",
+                (item["id"],),
+            ).fetchall()
+            if studies:
+                item["deltaRefs"] = [dict(d) for d in studies]
     return items
 
 
 def write_ticket(db, key, d, now, create=False, project=None):
+    if not create and d["status"] == "已关闭":
+        from . import delta_store
+
+        owner = db.execute("SELECT project FROM cases WHERE id=?", (key,)).fetchone()
+        if owner:
+            delta_store.require_clear(db, owner[0], ticket=key)
     log = {
         k: d[k]
         for k in ("actor", "owner", "status", "note", "priority", "due", "retest", "title", "category")
@@ -310,6 +324,10 @@ def record(service, body):
             old = db.execute("SELECT * FROM cases WHERE id=? AND project=?", (key, project)).fetchone()
             if not old or type(body.get("version")) is not int or body["version"] != old["version"]:
                 raise ValueError("此问题已更新，请刷新后重试")
+            if data["status"] == "已关闭":
+                from . import delta_store
+
+                delta_store.require_clear(db, project, ticket=key)
             before = json.loads(old["content"])
             if before["task"] != data["task"] or before["evidence"] != data["evidence"]:
                 raise ValueError("原始任务证据不可修改")

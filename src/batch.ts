@@ -127,6 +127,7 @@ export type Evidence = {
   prior: ResultRow | null
 }
 export type BatchesProps = {
+  investigate?: (input: import('./deltas').Origin) => void
   project: string
   actor: string
   message: (s: string) => void

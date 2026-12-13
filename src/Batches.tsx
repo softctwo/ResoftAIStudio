@@ -455,6 +455,15 @@ export function Batches(
           {!!run?.demo && <span>合成演练</span>}
         </div>
         <div className="rp-buttons">
+          {props.investigate && (
+            <button
+              className="secondary"
+              onClick={() => props.investigate!({ run: ready ? run.id : undefined })}
+            >
+              <Sparkles size={15} />
+              差异调查
+            </button>
+          )}
           <button className="secondary" onClick={() => open('reruns')}>
             <ListRestart size={16} />
             批量复测

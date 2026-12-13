@@ -174,6 +174,7 @@ export type Ticket = {
   pgRef?: { id: string; scene: string }
   policyRef?: { baseline: string; current: string; group: string; source: number; target: number }
   customerRef?: { id: string; term: string; version: number; status: string; collection?: string }
+  deltaRefs?: { id: string; title: string; state: string; control: number }[]
   batchRun?: { id: string; revision: number }
   category: string
   title: string

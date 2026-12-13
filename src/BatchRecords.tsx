@@ -36,7 +36,10 @@ import {
 
 export type View = 'results' | 'rollups' | 'checks' | 'changes' | 'accept'
 export type Focus = { view: View; filter?: string; group?: string }
-type Props = { run: Batch; focus: Focus; move: (v: Focus) => void } & Pick<BatchesProps, 'project' | 'edit'>
+type Props = { run: Batch; focus: Focus; move: (v: Focus) => void } & Pick<
+  BatchesProps,
+  'project' | 'edit' | 'investigate'
+>
 type Page = { items: ResultRow[]; total: number }
 type Analysis = {
   mode: string
@@ -75,6 +78,7 @@ export function Badge({ text }: { text: string }) {
 }
 const rowId = (r: ResultRow) => JSON.stringify([r.k, r.line, r.rule])
 function EvidencePanel({
+  investigate,
   project,
   run,
   focus,
@@ -169,6 +173,15 @@ function EvidencePanel({
                 </small>
               )}
             </div>
+            {investigate && (row.flag === 1 || row.reason === '已移除') && (
+              <button
+                className="secondary"
+                onClick={() => investigate({ run: run.id, k: row.k, view: rollup ? 'rollups' : 'results' })}
+              >
+                <FileSearch size={15} />
+                调查这笔差异
+              </button>
+            )}
             {link && (row.flag === 1 || row.reason === '已移除') && (
               <button className="bc-ticket-link" onClick={() => edit(link.ticket)}>
                 <Link2 size={15} />

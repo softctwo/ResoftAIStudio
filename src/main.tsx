@@ -12,7 +12,7 @@ import { Worklist, useBadge, type Target } from './Worklist'
 import { Team, TeamLogin, logout } from './Team'
 import { AccessContext } from './Access'
 import type { Ticket, Values, Job } from './domain'
-import { CircleAlert, LibraryBig, ListTodo, ListChecks } from 'lucide-react'
+import { CircleAlert, LibraryBig, ListTodo, ListChecks, FileSearch2 } from 'lucide-react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight,
@@ -73,6 +73,7 @@ import './batches.css'
 import './style.css'
 import './studio.css'
 
+const DeltaDesk = lazy(() => import('./DeltaDesk'))
 const RuleDesk = lazy(() => import('./RuleDesk'))
 const MeetingDesk = lazy(() => import('./MeetingDesk'))
 const StandardsDesk = lazy(() => import('./StandardsDesk'))
@@ -106,7 +107,7 @@ const pages = [
   '产品需求池',
 ]
 navIcons.push(CircleAlert, LibraryBig, ListTodo, GitCompareArrows)
-navIcons.push(UsersRound, MessagesSquare, ListChecks)
+navIcons.push(UsersRound, MessagesSquare, ListChecks, FileSearch2)
 const includes = (q: string, ...fields: string[]) =>
   fields.join(' ').toLowerCase().includes(q.trim().toLowerCase())
 function App() {
@@ -115,6 +116,13 @@ function App() {
   const [ticket, setTicket] = useState<Partial<Ticket>>({})
   const [publication, publish] = useState<Publish>({})
   const [libraryRevision, bump] = useState(0)
+  const [deltaMounted, showDelta] = useState(false)
+  const [deltaDirty, markDelta] = useState(false)
+  const [deltaFocus, chooseDelta] = useState<import('./deltas').Origin>()
+  function deltaLink(link: import('./deltas').Origin) {
+    goto('差异调查')
+    chooseDelta(link)
+  }
   const [ruleMounted, showRule] = useState(false)
   const [ruleDirty, markRule] = useState(false)
   const [ruleFocus, setRuleFocus] = useState<{ id?: string; asset?: string }>()
@@ -214,6 +222,7 @@ function App() {
       setPlanning(false)
     }
     close()
+    if (key === '差异调查') showDelta(true)
     if (key === '质量规则') showRule(true)
     if (key === '需求访谈') showMeeting(true)
     if (key === 'ETL 开发') mount(true)
@@ -287,10 +296,13 @@ function App() {
   }
   async function switchProject(id: string) {
     if (
-      (dirty || meetingDirty || ruleDirty) &&
-      !window.confirm('切换项目将丢弃尚未保存的访谈、规则或工作簿修改。')
+      (dirty || meetingDirty || ruleDirty || deltaDirty) &&
+      !window.confirm('切换项目将丢弃尚未保存的访谈、规则、调查或工作簿修改。')
     )
       return
+    markDelta(false)
+    showDelta(false)
+    chooseDelta(undefined)
     markRule(false)
     showRule(false)
     setRuleFocus(undefined)
@@ -596,6 +608,8 @@ function App() {
         locate({ kind: 'requirement', id: '', term: id })
         bump((v) => v + 1)
         return
+      case 'delta':
+        return goto('差异调查')
       case 'rulebook':
         return goto('质量规则')
       case 'meeting':
@@ -725,7 +739,10 @@ function App() {
             {nav('需求访谈', 15)}
             {nav(pages[4], 4)}
             {nav('质量规则', 16)}
-            {pages.slice(5, 10).map((p, i) => nav(p, i + 5))}
+            {nav(pages[5], 5)}
+            {nav(pages[6], 6)}
+            {nav('差异调查', 17)}
+            {pages.slice(7, 10).map((p, i) => nav(p, i + 7))}
             <div className="nav-divider">
               <span>组织协作</span>
               <i />
@@ -816,6 +833,25 @@ function App() {
                   <button className="link" onClick={() => load(project)}>
                     重新连接
                   </button>
+                </div>
+              )}
+              {deltaMounted && (
+                <div hidden={page !== '差异调查'}>
+                  <DeltaDesk
+                    project={project}
+                    actor={name}
+                    active={page === '差异调查'}
+                    model={model}
+                    focus={deltaFocus}
+                    changed={markDelta}
+                    message={message}
+                    refresh={refresh}
+                    issue={(id) => void locateTarget({ kind: 'case', id }).catch((e) => message(e.message))}
+                    batch={(id) => {
+                      sendBatch(id ? { id } : undefined)
+                      goto('交付批次')
+                    }}
+                  />
                 </div>
               )}
               {ruleMounted && (
@@ -1043,6 +1079,7 @@ function App() {
                 <Team state={state} message={message} />
               ) : page === '交付批次' ? (
                 <Batches
+                  investigate={deltaLink}
                   key={project}
                   openCheck={(kind, id) => {
                     goto(kind === 'test' ? '数据测试' : '合规校验')
@@ -1063,8 +1100,10 @@ function App() {
                   consumed={() => sendBatch(undefined)}
                   caseRefresh={caseRefresh}
                 />
-              ) : page === 'ETL 开发' || page === '需求访谈' || page === '质量规则' ? null : page ===
-                '项目资产' ? (
+              ) : page === 'ETL 开发' ||
+                page === '需求访谈' ||
+                page === '质量规则' ||
+                page === '差异调查' ? null : page === '项目资产' ? (
                 <Assets
                   key={libraryRevision}
                   focus={focus?.kind === 'field' ? focus : undefined}
@@ -1097,6 +1136,7 @@ function App() {
                 />
               ) : page === '问题台账' ? (
                 <CaseDesk
+                  inquiry={deltaLink}
                   key={focus?.kind === 'diagnosis' ? focus.id + libraryRevision : project}
                   focus={focus?.kind === 'diagnosis' ? focus.id : undefined}
                   actor={name}
@@ -1595,7 +1635,7 @@ function App() {
               </Overlay>
             }
           >
-            <VaultDesk close={close} unsaved={dirty || meetingDirty || ruleDirty} />
+            <VaultDesk close={close} unsaved={dirty || meetingDirty || ruleDirty || deltaDirty} />
           </Suspense>
         )}
         {modal === '服务端沙箱' && (

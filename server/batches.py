@@ -191,7 +191,9 @@ def detail(service, project, key):
         docs = _docs(db, project, info["config"])
         snapshot = json.loads(row["review"])
         links = snapshot["links"] if "links" in snapshot else batch_cases.linked(db, row)
-        checks = _checks(row, info["config"], info["summary"], links)
+        from . import delta_store
+
+        checks = delta_store.gate(db, row, _checks(row, info["config"], info["summary"], links))
         events = [
             dict(r)
             for r in db.execute(
@@ -391,6 +393,9 @@ def transition(service, project, body, op):
         if json.loads(run["review"]):
             raise ValueError("本版已签收，验收记录已锁定")
         summary = json.loads(run["summary"])
+        from . import delta_store
+
+        delta_store.require_clear(db, project, family=run["family"])
         if op == "close":
             n = batch_cases.close_verified(db, run, body, summary)
             log(db, key, actor, "确认复测", f"已核实并关闭 {n} 个问题")

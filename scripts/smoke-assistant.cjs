@@ -64,6 +64,7 @@ run('assistant', async ({ p, server, hit, go, text, dialog, fit, assert, shot, c
     ['工程回执', '.pgr-root'],
     ['需求访谈', '.mt-work'],
     ['质量规则', '.rb-desk'],
+    ['差异调查', '.dt-desk'],
     ['访谈协同', '.iv-desk'],
     ['智能对源', '.sd-intro'],
     ['源表联调', '.ex-root'],

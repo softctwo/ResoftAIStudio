@@ -60,6 +60,7 @@ type CaseProps = {
   pg: (id: string) => void
   policy: (ref: NonNullable<Ticket['policyRef']>) => void
   customer: (ref: NonNullable<Ticket['customerRef']>) => void
+  inquiry?: (input: import('./deltas').Origin) => void
   batch: (id: string) => void
   state: State
   open: (taskId: string) => void
@@ -113,6 +114,7 @@ function Register({
   edit,
   share,
   reuse,
+  inquiry,
   batch,
   pg,
   policy,
@@ -469,10 +471,18 @@ function Register({
                               </span>
                             </button>
                           ) : item.batchRun ? (
-                            <button className="cs-source" onClick={() => batch(item.batchRun!.id)}>
-                              <Link2 size={12} />
-                              <span>交付批次 · V{item.batchRun.revision}</span>
-                            </button>
+                            <>
+                              <button className="cs-source" onClick={() => batch(item.batchRun!.id)}>
+                                <Link2 size={12} />
+                                <span>交付批次 · V{item.batchRun.revision}</span>
+                              </button>
+                              {inquiry && !!item.deltaRefs?.length && (
+                                <button className="cs-source" onClick={() => inquiry({ ticket: item.id })}>
+                                  <Link2 size={12} />
+                                  <span>差异调查 · {item.deltaRefs.length} 份</span>
+                                </button>
+                              )}
+                            </>
                           ) : (
                             <span className="cs-source">手工登记 · {formatTime(item.created)}</span>
                           )}

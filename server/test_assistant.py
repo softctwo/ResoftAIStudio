@@ -50,6 +50,7 @@ class Assistant(unittest.TestCase):
             self.assertFalse(self.call("ask", prompt=prompt)["handled"], prompt)
         for prompt, tool in [
             ("请批量复测一下", "rerun"),
+            ("历史错报差异调查", "delta"),
             ("根据发文生成质量校验规则", "rulebook"),
             ("根据访谈纪要整理IT-Mapping", "meeting"),
             ("帮我发放访谈表", "interview"),

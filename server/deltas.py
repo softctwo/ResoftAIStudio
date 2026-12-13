@@ -1,0 +1,249 @@
+"""From an observed reconciliation discrepancy to a controlled resolution, scoped to one project."""
+
+from __future__ import annotations
+
+import json
+from . import (
+    batches,
+    delta_facts as evidence,
+    delta_review as review,
+    delta_store as store,
+    materials,
+    operations,
+    team,
+)
+from .reconciliation import required
+
+
+DECISIONS = {"approve", "reject", "withdraw", "void", "verify"}
+WRITES = DECISIONS | {"save", "submit"}
+
+
+def candidates(db, project):
+    items = []
+    for r in db.execute(
+        "SELECT * FROM batch_runs WHERE project=? AND state='ready' ORDER BY created DESC,rowid DESC",
+        (project,),
+    ):
+        info = batches._info(r)
+        summary = json.loads(r["summary"])
+        info.update(
+            groupDiff=summary.get("groupDiff", 0), removed=summary.get("changes", {}).get("已移除", 0)
+        )
+        if info["diff"] or info["groupDiff"] or info["removed"]:
+            items.append(info)
+    return items
+
+
+def package(service, db, project, row, body):
+    original = store.packet(db, row["id"], row["current"])
+    frozen = original["facts"]
+    run = frozen["run"]
+    src = dict(run=run["id"], view=run["view"], keys=[v["k"] for v in frozen["items"]])
+    facts = evidence.prepare(service, db, project, src, verify=True)
+    if facts["stamp"] != frozen["stamp"]:
+        raise ValueError("原始比对证据已有变化，请核实")
+    # Never validate an edited decision, only the stored file, text and explicit evidence.
+    proof = original["proof"]
+    if body["op"] == "approve":
+        test = review.inspect(
+            service, db, project, facts, proof["form"], verify=True, prior_alert=row["high"]
+        )
+        if test["missing"] or test["digest"] != proof["digest"]:
+            raise ValueError("调查依据或预检条件变化，请退回重提")
+    else:
+        review.references(service, db, project, proof["form"]["references"], True)
+    return original
+
+
+def finalize(service, db, project, row, person, body):
+    op = body["op"]
+    if not row or row["state"] in store.CLOSED:
+        raise ValueError("调查已结束，不能重复操作")
+    if body.get("confirmed") is not True:
+        raise ValueError("请核实范围后确认处理")
+    required(body.get("note", ""), 1200, "请留下处理意见和核实依据")
+    state = row["state"]
+    if (
+        op in ("approve", "reject", "withdraw")
+        and state not in store.PENDING
+        and not (op == "reject" and state == "待验证")
+    ):
+        raise ValueError("请先提交复核")
+    if op == "verify" and state != "待验证":
+        raise ValueError("仅能对已经复核的调查进行验证")
+    if op == "withdraw" or op == "void" and not row["control"]:
+        if person and person.id != row["editor"]:
+            raise team.Denied("仅当前编制人可以撤回或取消草稿")
+    elif not store.independent(db, row["id"], person):
+        raise team.Denied("请由未参与撰写的其他授权成员核实")
+    if op in ("approve", "verify") or op == "void" and row["control"]:
+        if row["high"] or op == "void":
+            required(body.get("receipt", ""), 240, "请登记专项核查结论或作废批准凭据的存放位置")
+        if op == "void" and person:
+            person.require(project, "accept")
+    if op in ("approve", "verify"):
+        data = package(service, db, project, row, body)
+        store.available(db, project, data["facts"]["run"])
+    else:
+        data = store.packet(db, row["id"], row["current"])
+    if op == "verify":
+        facts = data["facts"]
+        route = data["proof"]["form"]["route"]
+        replacement = ""
+        if route == review.ROUTES[3]:
+            replacement = required(body.get("retest", ""), 40, "请选择更正后的新批次")
+            required(body.get("receipt", ""), 240, "请记录历史更正凭证")
+        later = evidence.compare_later(
+            service, db, project, facts, verify=True, replacement=replacement, proof=data["proof"]
+        )
+        if route in (review.ROUTES[0], review.ROUTES[3]):
+            if not later or not later["clear"]:
+                raise ValueError("最新复测尚未覆盖并消除全部调查项，或仍偏离独立复算。记录移除不作为修复")
+            if later["id"] != body.get("retest") or later["sha"] != body.get("sha"):
+                raise ValueError("复测依据已更新，请刷新后核对最新结果")
+            latest = batches._run(db, project, later["id"], True)
+            for doc in batches._docs(db, project, json.loads(latest["config"])).values():
+                materials.verify(service, project, doc)
+        else:
+            required(body.get("receipt", ""), 240, "请填写正式更正回执或经批准的例外凭据位置")
+        data["verification"] = dict(route=route, later=later)
+    stage = {
+        "withdraw": "已撤回",
+        "reject": "已退回",
+        "approve": "待验证",
+        "verify": "已验证",
+        "void": "已作废",
+    }[op]
+    return store.write(db, project, row, data, body, person, stage, op)
+
+
+def start(service, db, project, body, person):
+    op = body["op"]
+    row = store.old_version(db, project, body)
+    if op in DECISIONS:
+        return finalize(service, db, project, row, person, body)
+    if op not in ("analyze", "preview", "save", "submit", "template", "import", "advise"):
+        raise ValueError("未知差异调查操作")
+    facts = evidence.prepare(service, db, project, body, verify=op in ("analyze", "save", "submit"))
+    if op == "analyze":
+        return dict(
+            facts=facts,
+            proof=review.inspect(
+                service,
+                db,
+                project,
+                facts,
+                {"title": (facts["run"]["name"] + " · " + facts["items"][0]["reason"] + "调查")[:120]},
+            ),
+        )
+    if facts["stamp"] != body.get("stamp"):
+        raise ValueError("所选差异或核对证据已变化，请重新研判")
+    if row:
+        original = store.packet(db, row["id"], row["current"])
+        if facts["stamp"] != original["facts"]["stamp"]:
+            raise ValueError("修订时不可替换原调查的差异明细")
+        if row["state"] not in ("草稿", "已退回", "已撤回"):
+            raise ValueError("当前阶段不支持改写调查")
+        if person and person.id != row["editor"]:
+            raise team.Denied("请由原编制人继续编辑本次调查")
+    if op in ("template", "import"):
+        from . import delta_files
+
+        if op == "import":
+            return delta_files.parse(facts, body)
+        return delta_files.template(facts, body)
+    proof = review.inspect(
+        service,
+        db,
+        project,
+        facts,
+        body.get("form"),
+        verify=op in ("save", "submit"),
+        prior_alert=bool(row and row["high"]),
+    )
+    if op == "advise":
+        from . import delta_advice
+
+        prior = delta_advice.similar(db, project, facts)
+        db.rollback()
+        return delta_advice.rank(facts, proof, prior, body.get("model") is True)
+    if op == "preview":
+        return proof
+    store.available(db, project, facts["run"])
+    stage = "草稿"
+    if op == "submit":
+        if proof["missing"]:
+            raise ValueError(proof["missing"][0])
+        if proof["digest"] != body.get("proof") or body.get("confirmed") is not True:
+            raise ValueError("请重新查看复算与归因依据并确认提报")
+        stage = "待专项核查" if proof["high"] or row and row["high"] else "待复核"
+    return store.write(db, project, row, dict(facts=facts, proof=proof), body, person, stage, op)
+
+
+def handle(service, body, person=None):
+    op = required(body.get("op"), 20)
+    project = required(body.get("project"), 50)
+    if op != body["op"]:
+        raise ValueError("无效的调查请求")
+    with service.db() as db:
+        db.execute("BEGIN IMMEDIATE" if op in WRITES else "BEGIN")
+        operations._require_project(db, project)
+        if op in ("index", "list"):
+            result = store.inbox(db, project, body, person)
+            if op == "list":
+                return result
+            docs = [
+                dict(r)
+                for r in db.execute(
+                    "SELECT id,name,sha FROM materials WHERE project=? ORDER BY created DESC,rowid DESC",
+                    (project,),
+                )
+            ]
+            return dict(
+                **result,
+                **review.guide(),
+                team=bool(person),
+                materials=docs,
+                runs=candidates(db, project),
+                states=store.STATES,
+            )
+        if op in ("detail", "excel", "word"):
+            row = store.get(db, project, body.get("id"))
+            detail = store.detail(service, db, project, row, person, body)
+            if op == "detail":
+                return detail
+            from . import delta_files
+
+            name = db.execute("SELECT name FROM projects WHERE id=?", (project,)).fetchone()[0]
+            return delta_files.export(name, detail, op)
+        if op == "corrected":
+            row = store.get(db, project, body.get("id"))
+            d = store.packet(db, row["id"], row["current"])
+            if d["proof"]["form"]["route"] != review.ROUTES[3]:
+                raise ValueError("当前为其他验证方式")
+            return evidence.compare_later(
+                service,
+                db,
+                project,
+                d["facts"],
+                replacement=required(body.get("retest", ""), 40, "请选择新批次"),
+                proof=d["proof"],
+            )
+        if op == "assigned":
+            run = batches._run(db, project, body.get("run"), True)
+            table, _ = evidence.where(json.loads(run["config"]), body.get("view", "results"))
+            from .standard_spec import digest
+
+            result = {}
+            for k in evidence.source(body):
+                ref = digest([project, run["id"], table, k])[:18].upper()
+                old = db.execute(
+                    """SELECT d.id,d.state,d.title FROM delta_items i JOIN delta_reports d ON i.report=d.id
+                  WHERE d.project=? AND i.run=? AND i.token=? AND d.state<>'已作废'""",
+                    (project, run["id"], ref),
+                ).fetchone()
+                if old:
+                    result[k] = dict(old)
+            return dict(items=result)
+        return start(service, db, project, body, person)

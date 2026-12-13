@@ -84,6 +84,23 @@ STANDARDS = {
     "download": ("internal", "下载标准接口"),
     "report": ("internal", "导出标准对照表"),
 }
+DELTAS = {
+    **{v: ("read", "") for v in ("index", "list", "detail", "assigned", "corrected")},
+    "advise": ("analysis", "差异调查优先级建议"),
+    "analyze": ("analysis", "核对差异原始依据"),
+    "preview": ("analysis", "分解本次与基准差额"),
+    "import": ("analysis", "核对调查回填表"),
+    "save": ("issue", "保存差异调查"),
+    "submit": ("issue", "提交差异调查"),
+    "withdraw": ("issue", "撤回差异调查"),
+    "void": ("issue", "作废差异调查"),
+    "approve": ("accept", "复核差异调查"),
+    "verify": ("accept", "验证差异处置"),
+    "reject": ("accept", "退回差异调查"),
+    "template": ("internal", "导出内部调查回填表"),
+    "excel": ("internal", "导出差异调查底稿"),
+    "word": ("internal", "导出差异调查说明"),
+}
 RULEBOOKS = {
     **{k: ("read", "") for k in ("index", "list", "detail", "tables")},
     "analyze": ("analysis", ""),
@@ -322,6 +339,8 @@ def action(path, body):
         return DOSSIERS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/standards":
         return STANDARDS.get(checked(body.get("op"), 20), ("", ""))
+    if path == "/api/deltas":
+        return DELTAS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/rulebooks":
         return RULEBOOKS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/meetings":
@@ -376,6 +395,7 @@ def guard(service, person, path, body):
             "/api/library",
             "/api/standards",
             "/api/meetings",
+            "/api/deltas",
             "/api/rulebooks",
             "/api/interviews",
             "/api/schedule",
