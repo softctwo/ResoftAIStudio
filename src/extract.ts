@@ -67,6 +67,7 @@ export type Binding = {
   name: string
 }
 export type RunHead = {
+  group?: { id: string; index: number; count: number; note: string }
   id: string
   family: string
   parent: string
@@ -176,7 +177,7 @@ export const status = (key: string) =>
 export const activeRun = (run: RunHead) => ['running', 'queued', 'stopping'].includes(run.state)
 export async function exportFile(
   project: string,
-  op: 'package' | 'download' | 'pgPackage' | 'pgReview',
+  op: 'package' | 'download' | 'pgPackage' | 'pgReview' | 'groupLab',
   body: object,
 ) {
   const response = await fetch('/api/extract', {

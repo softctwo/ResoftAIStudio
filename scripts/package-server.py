@@ -47,6 +47,7 @@ with TemporaryDirectory(dir=release) as temp:
             "docs/Condition-Example.zip",
             "docs/Compound-Example.zip",
             "docs/delta-queue-example.zip",
+            "docs/RegPilot-Loan-Practice.zip",
             "docs/*.png",
             "README.md",
             "desktop/README.md",

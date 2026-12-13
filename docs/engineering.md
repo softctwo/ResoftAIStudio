@@ -151,6 +151,8 @@ python3 scripts/check-atlas.py --fields 20000
 npm run test:source
 npm run test:source-volume
 npm run test:standards-volume
+npm run test:extract-groups
+python3 scripts/bench-extract-groups.py --scenes 50 --rows 1000
 npm run test:extract
 npm run test:batch
 npm run test:indicator

@@ -1,0 +1,262 @@
+.overlay.eg-box {
+  width: min(1110px, 96vw);
+  color: #203b56;
+}
+.eg-box .dialog-panel {
+  max-height: 94dvh;
+}
+.eg-review {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.eg-review > * {
+  min-width: 0;
+  flex-shrink: 0;
+}
+.eg-review p,
+.eg-review h3,
+.eg-review small {
+  margin: 0;
+}
+.eg-review h3 {
+  font-size: 14px;
+  font-weight: 650;
+}
+.eg-review p,
+.eg-review small {
+  color: #4b6680;
+}
+.eg-review small {
+  font-size: 12px;
+  display: block;
+  line-height: 1.65;
+}
+.eg-row,
+.eg-note,
+.eg-ack,
+.eg-field,
+.eg-stats button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.eg-row,
+.eg-note {
+  flex-wrap: wrap;
+}
+.eg-note,
+.eg-input {
+  padding: 13px 16px;
+  background: #eff6ff;
+  border: 1px solid #e0edff;
+  border-radius: 7px;
+}
+.eg-input {
+  font-size: 13px;
+  line-height: 1.65;
+  color: #203b56;
+  overflow-wrap: anywhere;
+}
+.eg-input span {
+  margin-left: 10px;
+  color: #486582;
+}
+.eg-input summary,
+.eg-box summary {
+  cursor: pointer;
+  color: #2064b6;
+}
+.eg-note > div {
+  flex: 1 1 340px;
+}
+.eg-note > svg {
+  color: #246bd5;
+}
+.eg-end {
+  margin-left: auto;
+}
+.eg-box .eg-warn,
+.eg-review small.eg-warn {
+  color: #ab4a16;
+}
+.eg-box .modal-footer .eg-warn {
+  margin-right: auto;
+  max-width: 480px;
+  overflow-wrap: anywhere;
+}
+.eg-box .eg-stop {
+  margin-right: auto;
+  color: #af421a;
+}
+.eg-review .eg-ack {
+  color: inherit;
+  cursor: pointer;
+  gap: 7px;
+  align-items: baseline;
+}
+.eg-review input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  accent-color: #246ed9;
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+.eg-review input[type='search'],
+.eg-review .eg-field input {
+  padding: 8px 10px;
+  min-height: 34px;
+  border: 1px solid #d2dfee;
+  border-radius: 6px;
+  color: #223c55;
+  font-size: 13px;
+}
+.eg-review input[type='search'] {
+  width: min(264px, 100%);
+}
+.eg-review .eg-field input {
+  flex: 1;
+  min-width: 0;
+}
+.eg-scroll {
+  max-height: 34dvh;
+  overflow: auto;
+  border: 1px solid #dfe8f2;
+  border-radius: 7px;
+}
+.eg-scroll.eg-runs {
+  max-height: 54dvh;
+}
+.eg-scroll table {
+  min-width: 680px;
+  width: 100%;
+  border-collapse: separate;
+  border-spacing: 0;
+  font-size: 13px;
+}
+.eg-scroll td,
+.eg-scroll th {
+  text-align: left;
+  padding: 11px 13px;
+  line-height: 1.5;
+}
+.eg-scroll td {
+  max-width: 310px;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  border-top: 1px solid #e6edf5;
+}
+.eg-scroll th {
+  position: sticky;
+  top: 0;
+  background: #f4f8fd;
+  color: #4b6680;
+  font-size: 12px;
+  white-space: nowrap;
+  z-index: 1;
+}
+.eg-scroll td button {
+  white-space: nowrap;
+}
+.eg-scroll tr:hover td {
+  background: #f7faff;
+}
+.eg-scroll tr.eg-on td {
+  background: #eff6ff;
+}
+.eg-scroll i {
+  font-style: normal;
+  margin-left: 8px;
+  font-size: 12px;
+  color: #a85605;
+}
+.eg-scroll code {
+  font-size: 12px;
+}
+.eg-scroll .eg-empty {
+  padding: 24px;
+  text-align: center;
+}
+.eg-binding {
+  padding: 10px 13px;
+  min-width: 0;
+}
+.eg-binding + .eg-binding {
+  border-top: 1px solid #e1e9f1;
+}
+.eg-alias {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(220px, 100%), 1fr));
+  gap: 4px 10px;
+  color: #395b7b;
+  padding-top: 8px;
+  font-size: 12px;
+}
+.eg-stats {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.eg-stats button {
+  padding: 9px 11px;
+  justify-content: space-between;
+  border: 1px solid #dbe6ef;
+  border-radius: 7px;
+  background: #fff;
+  color: #44617d;
+  font-size: 13px;
+  white-space: normal;
+  text-align: left;
+}
+.eg-stats button[aria-pressed='true'] {
+  border-color: #4286de;
+  background: #f2f8ff;
+  color: #0d5fbd;
+}
+.eg-stats b {
+  font-size: 18px;
+}
+.eg-status {
+  color: #3368ac;
+  font-weight: 600;
+}
+.eg-status.ready {
+  color: #087c60;
+}
+.eg-status.failed,
+.eg-status.blocked {
+  color: #ac5411;
+}
+@media (max-width: 850px) {
+  .eg-stats {
+    grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  }
+  .eg-box .modal-footer {
+    flex-wrap: wrap;
+  }
+  .eg-end {
+    margin-left: 0;
+  }
+}
+@media (max-width: 520px) {
+  .eg-stats button {
+    padding: 6px 8px;
+    font-size: 12px;
+  }
+  .eg-stats {
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .eg-review .eg-field {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .eg-input span {
+    display: block;
+    margin: 0;
+  }
+}

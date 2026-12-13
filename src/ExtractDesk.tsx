@@ -15,6 +15,7 @@ import {
   History,
   KeyRound,
   ListChecks,
+  Layers,
   ReceiptText,
   Search,
   ShieldCheck,
@@ -26,6 +27,7 @@ import { today } from './domain'
 import { count } from './batch'
 import { pairsLabel } from './MappingJoin'
 import { extract, exportFile, type Design, type Plan, type DeskProps, type RunDetail } from './extract'
+import ExtractGroups, { LoanPractice } from './ExtractGroups'
 import PgReceipts from './PgReceipts'
 import PostgresDesk from './PostgresDesk'
 import { Condition, ExtractSource } from './ExtractSource'
@@ -652,6 +654,10 @@ export function ExtractDesk(props: DeskProps) {
                   onChange={(e) => chooseDate(e.target.value)}
                 />
               </label>
+              <button className="secondary" disabled={!book || busy} onClick={() => show('groups')}>
+                <Layers size={14} />
+                批量联调
+              </button>
               {access.can('internal') && (
                 <button
                   className="secondary"
@@ -710,6 +716,7 @@ export function ExtractDesk(props: DeskProps) {
           ) : (
             <small>请联系项目实施人员归档工作簿。</small>
           )}
+          <LoanPractice {...{ project, fail }} />
         </div>
       ) : (
         <>
@@ -820,6 +827,22 @@ export function ExtractDesk(props: DeskProps) {
             </>
           )}
         </>
+      )}
+      {modal === 'groups' && book && (
+        <ExtractGroups
+          {...{
+            project,
+            actor,
+            book,
+            date,
+            current,
+            result,
+            close: () => show(''),
+            refresh: () => {
+              void refresh().catch(() => message('请刷新任务列表'))
+            },
+          }}
+        />
       )}
       {modal === 'postgres' && book && plan && (
         <PostgresDesk

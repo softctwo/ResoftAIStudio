@@ -67,7 +67,7 @@ export function RunHistory({ project, pick }: { project: string; pick: (id: stri
     }
   }, [project])
   const rows = items?.filter((r) =>
-    [r.id, r.family, r.name, r.target, r.actor, r.date, r.scene, 'V' + r.version]
+    [r.id, r.family, r.name, r.target, r.actor, r.date, r.scene, r.group?.id, r.group?.note, 'V' + r.version]
       .join(' ')
       .toLowerCase()
       .includes(q.trim().toLowerCase()),
@@ -117,6 +117,13 @@ export function RunHistory({ project, pick }: { project: string; pick: (id: stri
                     <small>
                       {r.demo ? '合成演练 · ' : ''}
                       {r.scene} · {r.name}
+                      {r.group &&
+                        ' · 组 ' +
+                          r.group.id.slice(0, 8).toUpperCase() +
+                          ' ' +
+                          r.group.index +
+                          '/' +
+                          r.group.count}
                     </small>
                   </td>
                   <td>
@@ -497,6 +504,11 @@ export function ExtractResult({
               </h3>
               <small>
                 {run.scene} · {run.name}　{run.family.slice(0, 8).toUpperCase()} · 第 {run.round} 轮
+                {run.group && (
+                  <span title={run.group.note}>
+                    　联调组 {run.group.id.slice(0, 8).toUpperCase()} · {run.group.index}/{run.group.count}
+                  </span>
+                )}
               </small>
             </div>
             <div className="rp-buttons">

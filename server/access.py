@@ -453,6 +453,13 @@ CROSS = {
     "download": ("internal", "导出勾稽底稿"),
 }
 EXTRACTS = {
+    "groupLab": ("read", ""),
+    "groupPlan": ("read", ""),
+    "groupCheck": ("batch", "预检多场景来源"),
+    "groupStart": ("batch", "执行多场景联调"),
+    "groupStop": ("batch", "停止整组联调"),
+    "groupList": ("read", ""),
+    "groupStatus": ("read", ""),
     "review": ("read", ""),
     "plan": ("read", ""),
     "runs": ("read", ""),

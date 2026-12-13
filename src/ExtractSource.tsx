@@ -9,6 +9,12 @@ import {
   ShieldCheck,
   TriangleAlert,
 } from 'lucide-react'
+import ExtractGroupReview, {
+  type Check as GroupCheck,
+  type SharedPlan,
+  basis,
+  GroupInput,
+} from './ExtractGroupReview'
 import { MaterialSide } from './BatchWizard'
 import { useAccess } from './Access'
 import { Overlay, Spinner } from './common'
@@ -21,7 +27,7 @@ type Props = {
   project: string
   actor: string
   book: Design
-  scene: Plan
+  scene: Plan | SharedPlan
   date: string
   close: () => void
   started: (id: string) => void
@@ -49,6 +55,8 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
   const [pending, busy] = useState('')
   const [accepted, ack] = useState(false)
   const [details, expand] = useState(false)
+  const [checked, review] = useState<GroupCheck>()
+  const group = 'scope' in scene ? scene : undefined
   const [operator, who] = useState(actor)
   const [day, setDate] = useState(date)
   const [history, baseline] = useState(reuse?.config.history || '')
@@ -57,6 +65,7 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
   const done = scene.sources.filter((s) => complete(s, choices[s.key])).length
   const firstMissing = scene.sources.findIndex((s) => !complete(s, choices[s.key]))
   const sample =
+    !('scope' in scene) &&
     (!reuse || reuse.demo) &&
     scene.sources.length === 1 &&
     source.key === 't_ledger' &&
@@ -131,6 +140,19 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
     fail('')
     busy('submit')
     try {
+      if ('scope' in scene) {
+        const proof = await extract<GroupCheck>(project, 'groupCheck', {
+          ...basis(scene),
+          bindings: scene.sources.map(({ key }) => ({
+            key,
+            source: choices[key].source,
+            columns: choices[key].columns,
+          })),
+        })
+        review(proof)
+        busy('')
+        return
+      }
       const res = await extract<{ id: string }>(project, 'submit', {
         parent: reuse && ['ready', 'blocked'].includes(reuse.state) ? reuse.id : '',
         actor: operator,
@@ -153,13 +175,26 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
       busy('')
     }
   }
+  if (group && checked)
+    return (
+      <ExtractGroupReview
+        {...{
+          project,
+          actor: operator,
+          plan: group,
+          check: checked,
+          close: () => review(undefined),
+          started,
+        }}
+      />
+    )
   const count = source.fields.filter((f) => !!selected.columns[f]).length
   return (
     <Overlay
       title={
         <>
           <Database size={19} />
-          {title}
+          {group ? '批量绑定源表' : title}
         </>
       }
       size="results ex-bind"
@@ -172,7 +207,7 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
             已核对 {done} / {scene.sources.length} 张源表
           </span>
           <button className="secondary" disabled={!!pending} onClick={close}>
-            取消
+            {group ? '返回选场' : '取消'}
           </button>
           {firstMissing >= 0 && firstMissing !== index ? (
             <button className="primary" disabled={!!pending} onClick={() => choose(firstMissing)}>
@@ -182,10 +217,11 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
           ) : (
             <button
               className="primary"
-              disabled={!!pending || firstMissing !== -1 || !accepted || !operator.trim()}
+              disabled={!!pending || firstMissing !== -1 || (!group && !accepted) || !operator.trim()}
               onClick={run}
             >
-              {pending === 'submit' ? <Spinner /> : <Play size={15} />}开始联调
+              {pending === 'submit' ? <Spinner /> : <Play size={15} />}
+              {group ? '预检整组来源' : '开始联调'}
             </button>
           )}
         </>
@@ -195,7 +231,14 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
         <div className="ex-heading">
           <div>
             <strong>
-              {scene.target} · {scene.name}
+              {'scope' in scene
+                ? scene.scenes.length +
+                  ' 个场景 · ' +
+                  scene.references +
+                  ' 次引用 → ' +
+                  scene.sources.length +
+                  ' 张源表'
+                : scene.target + ' · ' + scene.name}
             </strong>
             <small>
               工作簿 V{book.version}　·　{scene.total} 个字段　·　{day}
@@ -251,6 +294,7 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
             </button>
           </div>
         )}
+        {group && <GroupInput plan={group} index={index} />}
         <MaterialSide
           key={source.key}
           project={project}
@@ -311,7 +355,7 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
             。仅提示变化，执行仍采用归档工作簿。
           </div>
         )}
-        {scene.warnings > 0 && (
+        {!group && scene.warnings > 0 && (
           <div className="ex-where">
             <b>有 {scene.warnings} 项提示，请核实后执行。</b>
             {scene.issues.slice(0, 4).map((v, i) => (
@@ -321,19 +365,23 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
             ))}
           </div>
         )}
-        <p className="ex-where">
-          取数范围　{scene.where || '全部主表记录'}
-          {source.join.length > 0 && '　·　关联 ' + pairsLabel(source.join)}
-        </p>
-        <label className="bw-check">
-          <input
-            type="checkbox"
-            disabled={firstMissing !== -1 || !!pending}
-            checked={accepted}
-            onChange={(e) => ack(e.target.checked)}
-          />
-          已核实材料授权、字段对应、取数范围与报送日，同意保留项目内联调证据
-        </label>
+        {!('scope' in scene) && (
+          <>
+            <p className="ex-where">
+              取数范围　{scene.where || '全部主表记录'}
+              {source.join.length > 0 && '　·　关联 ' + pairsLabel(source.join)}
+            </p>
+            <label className="bw-check">
+              <input
+                type="checkbox"
+                disabled={firstMissing !== -1 || !!pending}
+                checked={accepted}
+                onChange={(e) => ack(e.target.checked)}
+              />
+              已核实材料授权、字段对应、取数范围与报送日，同意保留项目内联调证据
+            </label>
+          </>
+        )}
         <small className="ex-msg">
           <ShieldCheck size={15} />
           空单元格按 NULL 处理。仅通过校验的输出可用于交付批次，异常会按原因和字段自动登记。

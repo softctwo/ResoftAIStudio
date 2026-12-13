@@ -26,6 +26,8 @@ CREATE TABLE IF NOT EXISTS extract_runs(
  config TEXT NOT NULL, summary TEXT DEFAULT '{}',sha TEXT DEFAULT '',output TEXT DEFAULT '',fingerprint TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS extract_project ON extract_runs(project,created);
+CREATE INDEX IF NOT EXISTS extract_group ON extract_runs(project,json_extract(config,'$.group.id'))
+ WHERE json_extract(config,'$.group.id') IS NOT NULL;
 """
 ACTIVE = ("queued", "running", "stopping")
 
@@ -74,6 +76,8 @@ def _view(db, row, full=False):
         rows=summary.get("rows", 0),
         issues=summary.get("issues", 0),
     )
+    if cfg.get("group"):
+        data["group"] = cfg["group"]
     if full:
         data.update(
             summary=summary,
@@ -121,98 +125,124 @@ def _sql(design):
     )
 
 
+def checked_book(service, project, body):
+    book = etl_design.Workbook.load(service, project, body)
+    if body.get("metaTag", "") != book.meta_tag:
+        raise ValueError("客户字典已更新，请返回全簿检查重新核实来源定义")
+    if body.get("digest") != book.digest:
+        raise ValueError("工作簿校验值不一致，请刷新后重试")
+    return book
+
+
+def queue_slot(db, project, book):
+    # Each multi-scene group is a single sequential worker, even when it contains many queued children.
+    active = db.execute("""SELECT count(DISTINCT coalesce(json_extract(config,'$.group.id'),id))
+        FROM extract_runs WHERE state IN ('queued','running','stopping')""").fetchone()[0]
+    if active >= 6:
+        raise ValueError("联调队列已满，请稍后重试")
+    from . import meta_lineage
+
+    if meta_lineage.editions(db, project, book) != book.metadata:
+        raise ValueError("客户字典已更新，请重新核实来源定义")
+
+
+def enqueue(db, project, person, key, actor, book, design, items, *, parent="", history="", group=None):
+    scene = design.info["id"]
+    now = int(time.time())
+    bindings = bind(db, project, design, items)
+    for binding in bindings:
+        materials.require_current(db, project, binding["source"], book.date)
+    demo = any(materials.is_exercise(db, project, b["sha"]) for b in bindings)
+    ledger_sample = len(bindings) == 1 and bindings[0]["sha"] in {
+        hashlib.sha256(_sample(flag)[0]).hexdigest() for flag in (True, False)
+    }
+    history = checked(history, 40)
+    if history:
+        doc = materials.get(db, project, history)
+        if not ledger_sample or doc["sha"] != hashlib.sha256(_sample(False)[1]).hexdigest():
+            raise ValueError("仅合成总账可预绑定随附的历史演练基准")
+    cfg = dict(
+        scene=scene,
+        version=book.version,
+        date=book.date,
+        name=design.info["name"],
+        target=design.info["target"],
+        digest=book.digest,
+        bindings=bindings,
+        sql=_sql(design),
+        where=design.where,
+        demo=demo,
+        history=history,
+        workbook=book.name,
+        warningCount=design.info["warnings"],
+        metadata=book.metadata,
+    )
+    fingerprint = hashlib.sha256(dump(cfg).encode()).hexdigest()
+    if db.execute(
+        """SELECT 1 FROM extract_runs WHERE project=? AND fingerprint=?
+            AND state IN ('queued','running','stopping')""",
+        (project, fingerprint),
+    ).fetchone():
+        raise ValueError("相同联调已在执行，请在联调记录中查看")
+    etl_regression.attach(db, project, cfg, key, checked(parent, 40))
+    if group:
+        cfg["group"] = group
+    payload = {
+        "联调轮次": f"{cfg['family'][:8].upper()} · 第 {cfg['round']} 轮",
+        "工作簿": f"{book.name} · V{book.version}",
+        "场景": scene + " · " + design.info["name"],
+        "报送日": book.date,
+        "输入材料": "\n".join(f"{b['key']} ← {b['name']} · {b['sha'][:16]}" for b in bindings),
+        "取数条件": design.where or "全部主表记录",
+        "extractId": key,
+    }
+    if group:
+        payload["联调组"] = f"{group['id'][:8]} · {group['index']}/{group['count']} · {group['note']}"
+    title = (
+        ("合成演练 · " if demo else "") + f"源表联调 · {cfg['target']} · V{book.version} · {cfg['date']}"
+    )[:100]
+    db.execute(
+        """INSERT INTO tasks(id,project,batch,kind,title,created,status,prompt,payload)
+       VALUES(?,?,?,'etl',?,?,'running','归档版本联调',?)""",
+        (key, project, key, title, now, dump(payload)),
+    )
+    if person:
+        db.execute("INSERT INTO team_submission VALUES(?,?,?)", (key, person.id, project))
+    db.execute(
+        """INSERT INTO extract_runs(id,project,actor,created,state,step,config,fingerprint)
+       VALUES(?,?,?,?,'queued','排队中',?,?)""",
+        (key, project, actor, now, dump(cfg), fingerprint),
+    )
+    db.executemany(
+        "INSERT INTO material_uses VALUES(?,?,?)",
+        [(b["source"]["id"], key, "source:" + b["key"]) for b in bindings],
+    )
+    if history:
+        db.execute("INSERT INTO material_uses VALUES(?,?,?)", (history, key, "demo-history"))
+
+
 def submit(service, project, body, person=None, *, inline=None):
     if body.get("confirmed") is not True:
         raise ValueError("请确认报送日期、来源、过滤条件与授权范围")
     key = uuid4().hex
     actor = required(body.get("actor"), 40, "请填写联调经办人")
-    scene = checked(body.get("scene"), 200)
-    book = etl_design.Workbook.load(service, project, body)
-    design = book.scene(scene).require()
-    if body.get("metaTag", "") != book.meta_tag:
-        raise ValueError("客户字典已更新，请返回全簿检查重新核实来源定义")
-    if body.get("digest") != book.digest:
-        raise ValueError("工作簿校验值不一致，请刷新后重试")
-    now = int(time.time())
+    book = checked_book(service, project, body)
+    design = book.scene(checked(body.get("scene"), 200)).require()
     with service.db() as db:
         db.execute("BEGIN IMMEDIATE")
-        if (
-            db.execute(
-                "SELECT count(*) FROM extract_runs WHERE state IN ('queued','running','stopping')"
-            ).fetchone()[0]
-            >= 6
-        ):
-            raise ValueError("联调队列已满，请稍后重试")
-        from . import meta_lineage
-
-        if meta_lineage.editions(db, project, book) != book.metadata:
-            raise ValueError("客户字典已更新，请重新核实来源定义")
-        bindings = bind(db, project, design, body.get("bindings"))
-        for binding in bindings:
-            materials.require_current(db, project, binding["source"], book.date)
-        demo = any(materials.is_exercise(db, project, b["sha"]) for b in bindings)
-        ledger_sample = len(bindings) == 1 and bindings[0]["sha"] in {
-            hashlib.sha256(_sample(flag)[0]).hexdigest() for flag in (True, False)
-        }
-        history = checked(body.get("history", ""), 40)
-        if history:
-            doc = materials.get(db, project, history)
-            if not ledger_sample or doc["sha"] != hashlib.sha256(_sample(False)[1]).hexdigest():
-                raise ValueError("仅合成总账可预绑定随附的历史演练基准")
-        cfg = dict(
-            scene=scene,
-            version=book.version,
-            date=book.date,
-            name=design.info["name"],
-            target=design.info["target"],
-            digest=book.digest,
-            bindings=bindings,
-            sql=_sql(design),
-            where=design.where,
-            demo=demo,
-            history=history,
-            workbook=book.name,
-            warningCount=design.info["warnings"],
-            metadata=book.metadata,
+        queue_slot(db, project, book)
+        enqueue(
+            db,
+            project,
+            person,
+            key,
+            actor,
+            book,
+            design,
+            body.get("bindings"),
+            parent=body.get("parent", ""),
+            history=body.get("history", ""),
         )
-        fingerprint = hashlib.sha256(dump(cfg).encode()).hexdigest()
-        if db.execute(
-            """SELECT 1 FROM extract_runs WHERE project=? AND fingerprint=?
-                AND state IN ('queued','running','stopping')""",
-            (project, fingerprint),
-        ).fetchone():
-            raise ValueError("相同联调已在执行，请在联调记录中查看")
-        etl_regression.attach(db, project, cfg, key, checked(body.get("parent", ""), 40))
-        payload = {
-            "联调轮次": f"{cfg['family'][:8].upper()} · 第 {cfg['round']} 轮",
-            "工作簿": f"{book.name} · V{book.version}",
-            "场景": scene + " · " + design.info["name"],
-            "报送日": book.date,
-            "输入材料": "\n".join(f"{b['key']} ← {b['name']} · {b['sha'][:16]}" for b in bindings),
-            "取数条件": design.where or "全部主表记录",
-            "extractId": key,
-        }
-        title = (
-            ("合成演练 · " if demo else "") + f"源表联调 · {cfg['target']} · V{book.version} · {cfg['date']}"
-        )[:100]
-        db.execute(
-            """INSERT INTO tasks(id,project,batch,kind,title,created,status,prompt,payload)
-           VALUES(?,?,?,'etl',?,?,'running','归档版本联调',?)""",
-            (key, project, key, title, now, dump(payload)),
-        )
-        if person:
-            db.execute("INSERT INTO team_submission VALUES(?,?,?)", (key, person.id, project))
-        db.execute(
-            """INSERT INTO extract_runs(id,project,actor,created,state,step,config,fingerprint)
-           VALUES(?,?,?,?,'queued','排队中',?,?)""",
-            (key, project, actor, now, dump(cfg), fingerprint),
-        )
-        db.executemany(
-            "INSERT INTO material_uses VALUES(?,?,?)",
-            [(b["source"]["id"], key, "source:" + b["key"]) for b in bindings],
-        )
-        if history:
-            db.execute("INSERT INTO material_uses VALUES(?,?,?)", (history, key, "demo-history"))
         if inline:
             inline(db, key)
     if inline:
@@ -531,6 +561,10 @@ def handle(service, body, person=None):
                 ).rowcount:
                     raise ValueError("任务状态已变化，请刷新后重试")
                 return dict(ok=True)
+    if op.startswith("group"):
+        from . import extract_groups
+
+        return extract_groups.handle(service, project, body, person)
     if op in ("pgCheck", "pgRegister", "pgDetail", "pgList", "pgIssue", "pgReview"):
         from . import pg_registry
 
