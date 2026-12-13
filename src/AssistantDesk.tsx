@@ -164,7 +164,7 @@ export default function AssistantDesk({ project, actor, model, initial, request,
     run('正在核实项目数据', async () => {
       const value = await queryAssistant(project, actor, model, req)
       if (!value)
-        throw Error('这里可以询问项目风险、逾期问题、测试、交付和经验。执行其他任务请回到首页输入框。')
+        throw Error('这里可以询问项目风险、逾期问题、测试、整改、交付和经验。执行其他任务请回到首页输入框。')
       display(value)
       last(req)
     })

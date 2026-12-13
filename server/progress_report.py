@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 import datetime as dt
-from . import schedule, implementation_history
+from . import schedule, implementation_history, govern_progress
 from .report import CST, _table_block
 
 
@@ -11,6 +11,7 @@ def events(service, project):
         db.execute("BEGIN")
         return dict(
             implementation=implementation_history.events(db, project),
+            governance=govern_progress.events(db, project),
             plans=schedule.records(db, project),
             interviews=[
                 dict(r)
@@ -91,6 +92,7 @@ def _at(events, key, start, end):
 def append(records, start, end, blocks, sections, stats):
     schedule.progress(records.get("plans", []), end, blocks, sections, stats)
     implementation_history.append(records.get("implementation", {}), start, end, blocks, sections, stats)
+    govern_progress.append(records.get("governance", {}), start, end, blocks, sections, stats)
     forms, active = _at(records.get("interviews", []), "id", start, end)
     edits = [r for r in records.get("accepted", []) if start <= _day(r) <= end]
     active.update(r["form"] for r in edits if r["form"])

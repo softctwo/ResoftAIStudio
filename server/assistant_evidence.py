@@ -597,8 +597,12 @@ def collect(db, project, plan, who):
     elif scope == "knowledge":
         result["term"] = plan["term"]
         _search(result, db, project)
-    else:
+    elif scope != "governance":
         _status(result, db, project)
+    if scope in ("overview", "tests", "governance"):
+        from . import govern_progress
+
+        govern_progress.advise(result, db, project)
     result["actions"].sort(key=lambda a: a["rank"])
     result["digest"] = dossier_sources.signature(result)
     return result

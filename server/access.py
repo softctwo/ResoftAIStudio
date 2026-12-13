@@ -253,6 +253,8 @@ RELEASES = {
 }
 QUALITY = {
     **{name: ("read", "") for name in ("govList", "govDetail", "govRows")},
+    "govAudit": ("accept", "预检整改复测依据"),
+    "govSign": ("accept", "批量核验分组整改"),
     "govPackPlan": ("internal", ""),
     "govPack": ("internal", "导出整改反馈表"),
     "govInbox": ("read", ""),

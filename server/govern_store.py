@@ -17,6 +17,11 @@ CREATE TABLE IF NOT EXISTS govern_boards(
  creator TEXT NOT NULL, created INTEGER NOT NULL, updated INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS govern_project ON govern_boards(project,updated);
+CREATE TABLE IF NOT EXISTS govern_rounds(
+ run TEXT PRIMARY KEY REFERENCES quality_runs(id),family TEXT NOT NULL REFERENCES govern_boards(family),
+ applied INTEGER NOT NULL, actor TEXT NOT NULL,member TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS govern_applied ON govern_rounds(family,applied);
 CREATE TABLE IF NOT EXISTS govern_tasks(
  family TEXT NOT NULL REFERENCES govern_boards(family),
  code TEXT NOT NULL, ticket TEXT NOT NULL REFERENCES cases(id),
@@ -30,6 +35,7 @@ CREATE TABLE IF NOT EXISTS govern_events(
  note TEXT NOT NULL,run TEXT NOT NULL REFERENCES quality_runs(id),snapshot TEXT NOT NULL,
  PRIMARY KEY(family,code,version),FOREIGN KEY(family,code) REFERENCES govern_tasks(family,code)
 );
+CREATE INDEX IF NOT EXISTS govern_history_run ON govern_events(run,at);
 """
 CAUSES = [
     "源数据问题",
@@ -366,6 +372,7 @@ def sync(db, latest, proposal, body, person):
         db.execute(
             "UPDATE govern_boards SET run=?,updated=? WHERE family=? AND project=?", (run["id"], at, *args)
         )
+    db.execute("INSERT INTO govern_rounds VALUES(?,?,?,?,?)", (run["id"], run["family"], at, *who))
     tickets = dict(db.execute("SELECT rule,ticket FROM quality_hits WHERE run=?", (run["id"],)))
     old = items(db, run)
     live = {t["code"]: t for t in proposal["rows"] if t["count"]}

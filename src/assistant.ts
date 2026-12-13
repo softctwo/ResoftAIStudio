@@ -4,6 +4,7 @@ export const modes = {
   overview: '项目风险',
   issues: '问题盘点',
   tests: '测试复盘',
+  governance: '整改跟进',
   delivery: '交付缺口',
   knowledge: '经验检索',
   tools: '实施工具',

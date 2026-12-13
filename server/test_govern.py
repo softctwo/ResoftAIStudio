@@ -302,3 +302,182 @@ class Governance(unittest.TestCase):
                 "govSync", id=p["id"], dimension="机构号", confirmed=True, digest=confirm["digest"][:-1]
             )
         self.assertIsNone(self.call("govList", id=p["id"])["board"])
+
+    # New keys introduced after the first dispatch must be retained even after a transfer.
+    def test_intervening_keys_and_merged_retest(self):
+        a, tasks = self.open()
+        b = self.start("id,amt,机构号\n001,x,01\n002,1,1\n003,0,2\n004,x,01", parent=a["id"])
+        current = self.sync(b)
+        for t in current["rows"]:
+            self.reply(b, t)
+        c = self.start("id,机构号,amt\n001,01,2\n002,1,1\n003,2,0\n004,02,bad", parent=b["id"])
+        self.sync(c)
+
+        def versions(r):
+            return {
+                t["code"]: t["version"]
+                for t in self.call("govList", id=r["id"])["rows"]
+                if t["status"] == "待复测"
+            }
+
+        v = versions(c)
+        from . import quality_evidence
+        from unittest.mock import patch
+
+        with patch.object(quality_evidence, "path_for", wraps=quality_evidence.path_for) as evidence:
+            review = self.call("govAudit", id=c["id"], versions=v)
+            self.assertEqual(evidence.call_count, 3)
+        self.assertEqual(review["ready"], 1)
+        p = next(t for t in review["rows"] if t["item"]["unit"] == "01")["proof"]
+        self.assertEqual(p, self.task(c, tasks[0])["proof"])
+        self.assertEqual((p["initial"], p["total"], p["added"], p["live"]), (1, 2, 1, 0))
+        self.assertEqual(p["counts"]["persisting"], 1)
+        self.assertEqual(p["counts"]["moved"], 1)
+        self.assertEqual(
+            p["examples"], [dict(original=5, round=2, current=5, reason="persisting", moved=True)]
+        )
+
+        def signoff(r, records):
+            return dict(
+                id=r["id"],
+                versions=versions(r),
+                note="按分行变更清单逐笔核实",
+                confirmed=True,
+                proofs={t["item"]["code"]: t["proof"]["digest"] for t in records["rows"]},
+            )
+
+        with self.assertRaisesRegex(ValueError, "本批未写入"):
+            self.call("govSign", **signoff(c, review))
+        self.assertEqual(versions(c), v)
+        d = self.start(CLEAN + "004,02,2\n", parent=c["id"])
+        self.sync(d)
+        result = self.call("govAudit", id=d["id"], versions=versions(d))
+        self.assertEqual(result["ready"], 2)
+        self.assertEqual(result["total"], 3)
+        submission = signoff(d, result)
+        with self.assertRaisesRegex(ValueError, "已变更"):
+            self.call(
+                "govSign", **(submission | dict(proofs=submission["proofs"] | {tasks[0]["code"]: "wrong"}))
+            )
+        self.assertEqual(self.call("govSign", **submission), dict(updated=2, total=3))
+        with self.assertRaisesRegex(ValueError, "变化"):
+            self.call("govSign", **submission)
+        with self.assertRaisesRegex(ValueError, "未核验"):
+            self.close(d)
+
+    def test_mixed_review_permissions_and_partial_accept(self):
+        owner = team.Principal("m", "负责人", False, {self.project: "owner"})
+        reviewer = team.Principal("n", "复核", False, {self.project: "reviewer"})
+        tester = team.Principal("t", "测试员", False, {self.project: "tester"})
+        a, tasks = self.open()
+        self.reply(a, tasks[0], reviewer)
+        self.reply(a, tasks[1], tester)
+        b = self.start(CLEAN, parent=a["id"], member=owner)
+        rows = self.sync(b)["rows"]
+        data = dict(id=b["id"], versions={t["code"]: t["version"] for t in rows})
+        with self.assertRaises(team.Denied):
+            self.call("govAudit", tester, **data)
+        self.assertFalse(self.call("govAudit", owner, **data)["ready"])
+        review = self.call("govAudit", reviewer, **data)
+        self.assertEqual(review["ready"], 1)
+        key = tasks[1]["code"]
+        proof = next(t for t in review["rows"] if t["ready"])["proof"]
+        submission = dict(
+            id=b["id"],
+            versions={key: data["versions"][key]},
+            proofs={key: proof["digest"]},
+            note="已核对原始凭证",
+            confirmed=True,
+        )
+        self.assertEqual(self.call("govSign", reviewer, **submission)["updated"], 1)
+        self.assertEqual(self.task(b, tasks[1])["item"]["reviewer"], reviewer.name)
+        self.assertEqual(self.task(b, tasks[0])["item"]["status"], "待复测")
+
+    # Summary records carry counts and fixed causes only, never personal answers.
+    def test_worklist_brief_and_week_end_reconstruction(self):
+        import datetime as dt
+        from zipfile import ZipFile
+        from . import assistant, progress_report, worklist, report
+
+        def query(p=None, q=""):
+            return [
+                x
+                for x in worklist.handle(self.service, dict(op="inbox", project=p or self.project, q=q))[
+                    "items"
+                ]
+                if x["kind"] == "govern"
+            ]
+
+        def ask():
+            return assistant.handle(
+                self.service, dict(op="ask", project=self.project, actor="测试", prompt="哪些机构整改逾期")
+            )["answer"]
+
+        def weekly(end):
+            stats, blocks, sections = {}, [], []
+            progress_report.append(
+                progress_report.events(self.service, self.project),
+                dt.date(2000, 1, 1),
+                end,
+                blocks,
+                sections,
+                stats,
+            )
+            self.assertNotIn(FEEDBACK["reference"], str(blocks))
+            return stats["governance"]
+
+        a, tasks = self.open()
+        self.assertEqual(query(q="数据组甲")[0]["id"], a["id"])
+        self.assertFalse(query(p=self.other))
+        result = ask()
+        self.assertEqual(result["scope"], "governance")
+        self.assertEqual(result["metrics"][-1]["value"], 2)
+        self.assertEqual(result["sections"][0]["total"], 2)
+        self.assertEqual(result["actions"][0]["kind"], "govern-test")
+        for t in tasks:
+            self.reply(a, t)
+        b = self.start(CLEAN, parent=a["id"])
+        self.assertEqual(query()[0]["action"], "待同步")
+        self.assertNotIn(FEEDBACK["analysis"], str(ask()))
+        response = ask()
+        self.assertEqual(response["metrics"][0]["value"], 1)
+        saved = assistant.handle(self.service, response | dict(op="save"))
+        with (
+            assistant.handle(
+                self.service, dict(op="export", id=saved["id"], project=self.project)
+            ).stream as f,
+            ZipFile(f) as z,
+        ):
+            content = z.read("word/document.xml").decode()
+            self.assertIn("整改待同步", content)
+            self.assertNotIn(FEEDBACK["reference"], content)
+        self.sync(b)
+        for t in tasks:
+            self.sign(b, t)
+        self.assertFalse(query())
+        done = weekly(dt.date.today() + dt.timedelta(days=1))
+        self.assertEqual((done["verified"], done["sent"], done["pending"], done["stale"]), (2, 2, 0, 0))
+        self.assertEqual(done["causes"], {"源数据问题": 2})
+
+        # Move the three phases into different weeks, simulating a backlog.
+        def date(day):
+            return int(dt.datetime(2025, 12, day, 12, tzinfo=report.CST).timestamp())
+
+        with self.service.db() as db:
+            db.execute(
+                "UPDATE govern_events SET at=CASE WHEN run=? THEN ? WHEN event='核验通过' THEN ? ELSE ? END",
+                (a["id"], date(3), date(20), date(15)),
+            )
+            db.execute(
+                "UPDATE govern_rounds SET applied=CASE WHEN run=? THEN ? ELSE ? END",
+                (a["id"], date(3), date(15)),
+            )
+            db.execute(
+                "UPDATE quality_runs SET completed=CASE WHEN id=? THEN ? ELSE ? END",
+                (a["id"], date(3), date(9)),
+            )
+        one = weekly(dt.date(2025, 12, 5))
+        self.assertEqual((one["verified"], one["pending"], one["stale"], one["causes"]), (0, 2, 0, {}))
+        self.assertEqual(weekly(dt.date(2025, 12, 11))["stale"], 1)
+        self.assertEqual(weekly(dt.date(2025, 12, 15))["stale"], 0)
+        self.assertEqual(weekly(dt.date(2025, 12, 21))["verified"], 2)

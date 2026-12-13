@@ -310,3 +310,26 @@
 .gp .qa-note p + p {
   margin-top: 5px;
 }
+
+.gv .gv-verify {
+  max-height: 40vh;
+}
+.gv .gv-verify tbody td {
+  max-width: 340px;
+  vertical-align: top;
+}
+.gv .gv-verify tbody td:nth-child(2) {
+  min-width: 128px;
+}
+.gv .gv-verify tbody td:nth-child(3) {
+  min-width: 200px;
+}
+.gv .gv-verify td:last-child {
+  min-width: 155px;
+}
+.gv .gv-verify td[colspan] {
+  max-width: none;
+}
+.gv select.gv-part {
+  max-width: 205px;
+}

@@ -58,6 +58,22 @@ run('govern', async (ctx) => {
   assert.equal(await button('确认复测', panel).count(), 0)
   await panel.getByLabel('筛选整改清单').fill('源数据问题')
   assert.equal(await grid.count(), 1)
+  await hit('搜索项目与知识')
+  await dialog.getByLabel('搜索项目').fill('信贷数据组')
+  await dialog.locator('.wl-rows button').filter({ hasText: '分组整改' }).first().click()
+  await text('整改清单', panel)
+  await ctx.go('工作台')
+  await p.locator('.prompt textarea').fill('分组整改进度')
+  await hit('发送任务')
+  await dialog.locator('.as-head').waitFor()
+  await dialog
+    .getByText(/另有 1 个演练计划/)
+    .first()
+    .waitFor()
+  await shot('govern-brief')
+  await fit()
+  await dialog.locator('.as-table button').first().click()
+  await text('整改清单', panel)
   console.log(
     '10 findings assigned across ' +
       n +

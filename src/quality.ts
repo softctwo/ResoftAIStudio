@@ -13,7 +13,13 @@ export type RuleRecord = RulePin & {
   clauses: { id: string; ref: string; article: string; line: number; text: string }[]
 }
 export type RuleLaunch = { book: RuleRecord; plan: Plan }
-export type Request = { matrix?: boolean; id?: string; source?: Material; published?: RuleLaunch }
+export type Request = {
+  govern?: boolean
+  matrix?: boolean
+  id?: string
+  source?: Material
+  published?: RuleLaunch
+}
 export type QualityProps = {
   project: string
   actor: string

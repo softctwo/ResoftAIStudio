@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import time
-from . import govern_assist, govern_evidence as proof, govern_store as store, quality
+from . import govern_cohort, govern_assist, govern_evidence as proof, govern_store as store, quality
 from .workbench import checked
 
 
@@ -22,7 +22,7 @@ def detail(service, db, r, body, op):
         return proof.rows(service, selected, field, item, body) | dict(
             run=selected["id"], revision=selected["revision"]
         )
-    check = proof.reconcile(service, anchor, r, field, item, item["current"])
+    check = govern_cohort.reconcile(service, db, r, field, [item])[item["code"]]
     if op == "govReview":
         return dict(proof=check)
     cfg = json.loads(r["config"])
@@ -134,12 +134,14 @@ def review(db, r, item, body, who, verification):
 
 
 def handle(service, project, body, person):
-    from . import govern_returns
+    from . import govern_returns, govern_review
 
     op = body["op"]
     with service.db() as db:
         db.execute("BEGIN")
         r = proof.latest(db, project, body.get("id"), current=op != "govList")
+        if op in ("govAudit", "govSign"):
+            return govern_review.handle(service, db, r, body, person)
         if op in govern_returns.OPS:
             return govern_returns.handle(service, db, r, body, person)
         if op == "govList":

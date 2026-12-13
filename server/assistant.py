@@ -33,7 +33,7 @@ CREATE INDEX IF NOT EXISTS brief_project ON assistant_briefs(project,created);
 """
 # A selection may only be archived from a result returned by this server process.
 _SEAL = secrets.token_bytes(32)
-ARCHIVE = ("overview", "issues", "delivery", "tests")
+ARCHIVE = ("overview", "issues", "delivery", "tests", "governance")
 
 
 def _token(digest, who, member, choice):

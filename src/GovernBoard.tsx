@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileSpreadsheet,
+  ShieldCheck,
   ListFilter,
   RefreshCw,
   Search,
@@ -17,6 +18,7 @@ import { qa, type Governance, type Detail, type QualityProps } from './quality'
 import { assignable, overdue, tone, unitName, type Board, type Group, type Proposal } from './govern'
 import { DispatchDialog } from './GovernDispatch'
 import { GovernTask } from './GovernTask'
+import { GovernReview } from './GovernReview'
 import { GovernExchange } from './GovernExchange'
 import './govern.css'
 
@@ -29,6 +31,7 @@ type Dialog =
   | { kind: 'preview'; proposal: Proposal }
   | { kind: 'dispatch'; groups: Group[] }
   | { kind: 'task'; code: string }
+  | { kind: 'review'; groups: Group[] }
   | { kind: 'exchange'; groups: Group[]; selected: boolean }
 
 export function GovernBoard({ project, actor, run, visit, model, choose, update }: Props) {
@@ -212,7 +215,16 @@ export function GovernBoard({ project, actor, run, visit, model, choose, update 
       )}
       {ready && <List state={state} visit={visit} open={open} />}
       {modal &&
-        (modal.kind === 'exchange' ? (
+        (modal.kind === 'review' ? (
+          <GovernReview
+            project={project}
+            actor={actor}
+            state={state}
+            groups={modal.groups}
+            close={() => open(undefined)}
+            refresh={refresh}
+          />
+        ) : modal.kind === 'exchange' ? (
           <GovernExchange
             project={project}
             actor={actor}
@@ -281,6 +293,7 @@ function List({
         )),
   )
   const options = rows.filter(assignable)
+  const review = rows.filter((g) => g.status === '待复测')
   const active = new Set(selected)
   const chosen = options.filter((t) => active.has(t.code))
   const reset = () => {
@@ -341,7 +354,13 @@ function List({
           </button>
           {can && (
             <>
-              <small>选中 {chosen.length} 组</small>
+              {rights.can('accept') && review.length > 0 && (
+                <button className="primary" onClick={() => open({ kind: 'review', groups: review })}>
+                  <ShieldCheck size={15} />
+                  批量核验 {review.length} 组
+                </button>
+              )}
+              {!!options.length && <small>选中 {chosen.length} 组</small>}
               <button
                 className="secondary"
                 disabled={!chosen.length}

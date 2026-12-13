@@ -23,6 +23,7 @@ function Outcome({
   project,
   actor,
   model,
+  focus,
   run,
   showRulebook,
   visit,
@@ -31,14 +32,14 @@ function Outcome({
   prompt,
   choose,
   download,
-}: Pick<QualityProps, 'project' | 'actor' | 'model' | 'visit' | 'open' | 'showRulebook'> & {
+}: Pick<QualityProps, 'project' | 'actor' | 'model' | 'focus' | 'visit' | 'open' | 'showRulebook'> & {
   run: Detail
   start: (s: Start) => void
   prompt: (s: string) => void
   choose: (s: string) => void
   download: () => void
 }) {
-  const [tab, view] = useState('rules')
+  const [tab, view] = useState(focus?.govern && focus.id === run.id ? 'govern' : 'rules')
   const [rule, select] = useState('')
   const [viewKey, reset] = useState(0)
   const [change, filter] = useState('')

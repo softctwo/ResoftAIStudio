@@ -2,10 +2,8 @@
 
 from __future__ import annotations
 
-from contextlib import closing
 import json
 import re
-import sqlite3
 from . import quality_evidence as evidence, quality_cases, interview_form
 
 LIMIT = 2500
@@ -117,74 +115,3 @@ def rows(service, run, field, item, body):
             (*params, size, (page - 1) * size),
         )
         return dict(total=total, page=page, size=size, items=[dict(row) for row in found])
-
-
-def reconcile(service, base, now, field, item, current):
-    """Every original rule/key must appear once, be tested, and pass even if it changed unit."""
-    old = json.loads(base["config"])
-    new = json.loads(now["config"])
-    if base["project"] != now["project"] or base["family"] != now["family"] or old["plan"] != new["plan"]:
-        raise ValueError("复测计划或项目与原分派不一致")
-    rule = next(t for t in new["plan"]["rules"] if t["id"] == item["rule"])
-    col = dimension(old, field)
-    skipped = new["headers"].index(rule["field"]) if rule["skipBlank"] else -1
-    coverage = json.loads(now["summary"])["coverage"]
-    first = base["id"] == now["id"]
-    counts = dict(unknown=0, missing=0, skipped=0, persisting=0, passed=0, moved=0)
-    examples = []
-    path = evidence.path_for(service, base)
-    if not first:
-        recent = evidence.path_for(service, now)
-        with closing(sqlite3.connect(path.as_uri() + "?mode=ro&immutable=1", uri=True)) as db:
-            db.execute("ATTACH DATABASE ? AS cur", (recent.as_uri() + "?mode=ro&immutable=1",))
-            db.execute("PRAGMA query_only=ON")
-            moved = dimension(new, field).replace("r.raw", "c.raw")
-            sql = f"""SELECT r.line,r.k,c.line,x.rule,{moved} unit,
-             {"json_extract(c.raw,?)" if skipped >= 0 else "NULL"},c.k
-             FROM hits h JOIN records r ON h.line=r.line
-             LEFT JOIN cur.records c ON c.k = r.k AND c.k IS NOT NULL
-             LEFT JOIN cur.hits x ON x.line=c.line AND x.rule=h.rule
-             WHERE h.rule=? AND {col}=?"""
-            args = ([f"$[{skipped}]"] if skipped >= 0 else []) + [item["rule"], item["unit"]]
-            for line, key, new_line, triggered, unit, actual, new_key in db.execute(sql, args):
-                if not key:
-                    reason = "unknown"
-                elif not new_key:
-                    reason = "missing"
-                elif triggered:
-                    reason = "persisting"
-                elif skipped >= 0 and not (actual or "").strip():
-                    reason = "skipped"
-                else:
-                    reason = "passed"
-                counts[reason] += 1
-                changed = bool(new_key and unit != item["unit"])
-                if changed:
-                    counts["moved"] += 1
-                if reason != "passed" and len(examples) < 8:
-                    examples.append(dict(original=line, current=new_line, reason=reason, moved=changed))
-        if sum(n for k, n in counts.items() if k != "moved") != item["initial"]:
-            raise ValueError("原分派范围与底稿不符，暂停核验")
-    flags = []
-    if first:
-        flags.append("尚未提交后续复测")
-    if not coverage["chain"]:
-        flags.append("测试序列缺失业务键、存在重复、缺行或跳过旧异常")
-    if current:
-        flags.append("本轮同组仍有异常")
-    if not first and counts["passed"] != item["initial"]:
-        flags.append("原派发业务键未全部通过")
-    proof = dict(
-        base=base["id"],
-        revision=base["revision"],
-        total=item["initial"],
-        live=current,
-        run=now["id"],
-        latest=now["revision"],
-        counts=counts,
-        examples=examples,
-        blocks=flags,
-        eligible=not flags,
-    )
-    proof["digest"] = interview_form.digest([base["sha"], now["sha"], item["code"], item["version"], proof])
-    return proof

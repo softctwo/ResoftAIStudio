@@ -7,6 +7,7 @@ SCOPES = {
     "overview": "项目风险",
     "issues": "问题盘点",
     "tests": "测试复盘",
+    "governance": "整改跟进",
     "delivery": "交付缺口",
     "knowledge": "经验检索",
     "tools": "实施工具",
@@ -174,6 +175,10 @@ def plan(prompt, scope="", selected="", term=""):
             "案例|经验|有没有.*(方案|可复用|知识)|搜索知识|查找知识|以往项目|别的项目|其他项目.*(怎么|如何|处理|解决)"
         ):
             scope = "knowledge"
+        elif has(
+            r"分组整改|整改(反馈|清单|情况|任务|跟进|计划|复测|状态|分派|进度|逾期|工作簿)|数据(质量)?治理(情况|问题|进度|简报|跟进|复盘)|哪些(支行|机构|部门).*整改"
+        ):
+            scope = "governance"
         elif has("批量复测|一键复测|批量回归|批量重跑|成组复测|复测一组") and not has("结果|情况|进度"):
             scope = "tools"
         elif has(

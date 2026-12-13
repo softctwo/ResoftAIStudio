@@ -603,6 +603,9 @@ function App() {
   const foundAgents = kinds.filter((k) => includes(search, agents[k][0], agents[k][1]))
   async function followAdvice({ kind, id }: Destination) {
     switch (kind) {
+      case 'govern-test':
+      case 'govern-compliance':
+        return locateTarget({ kind: 'govern', id, group: kind === 'govern-test' ? 'test' : 'compliance' })
       case 'rerun':
         sendBatch({ rerun: id })
         return goto('交付批次')
@@ -667,6 +670,12 @@ function App() {
   }
   async function locateTarget(item: Target) {
     if (item.kind === 'task') return open(item.id)
+    if (item.kind === 'govern') {
+      goto(item.group === 'compliance' ? '合规校验' : '数据测试')
+      sendQuality({ id: item.id, govern: true })
+      bumpQuality((v) => v + 1)
+      return
+    }
     if (item.kind === 'diagnosis') {
       goto('问题台账')
       locate(item)

@@ -30,8 +30,13 @@ export function Coverage({ proof: p }: Pick<Dispatch, 'proof'>) {
         </span>
       </div>
       <p>
-        第 {p.revision} 轮分派 {count(p.total)} 笔　·　第 {p.latest} 轮同组异常 {count(p.live)} 笔
+        第 {p.revision} 轮分派 {count(p.initial)} 笔　·　第 {p.latest} 轮同组异常 {count(p.live)} 笔
       </p>
+      {p.added > 0 && (
+        <small>
+          整改中新增 {count(p.added)} 笔，按业务键去重后共核对 {count(p.total)} 笔，涉及 {p.rounds} 轮。
+        </small>
+      )}
       {!first && (
         <>
           <div className="gv-tally">
@@ -52,9 +57,9 @@ export function Coverage({ proof: p }: Pick<Dispatch, 'proof'>) {
         <details>
           <summary>未通过的原行示例 · {p.examples.length} 笔</summary>
           {p.examples.map((v) => (
-            <p key={v.original}>
-              原行 {v.original} → {v.current ? '本轮第 ' + v.current + ' 行' : '未找到唯一记录'}　
-              {labels[v.reason]}
+            <p key={v.round + '-' + v.original}>
+              第 {v.round} 轮原行 {v.original} →{' '}
+              {v.current ? '本轮第 ' + v.current + ' 行' : '未找到唯一记录'}　{labels[v.reason]}
               {v.moved ? ' · 已换组' : ''}
             </p>
           ))}

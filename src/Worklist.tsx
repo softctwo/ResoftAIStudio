@@ -21,6 +21,7 @@ import './worklist.css'
 
 const types = {
   case: '问题',
+  govern: '分组整改',
   diagnosis: '归因复盘',
   requirement: '监管要求',
   meeting: '需求访谈',
@@ -44,6 +45,7 @@ const types = {
 }
 const icons = {
   case: TicketCheck,
+  govern: CheckCheck,
   diagnosis: GitPullRequest,
   requirement: FileText,
   meeting: ClipboardList,
