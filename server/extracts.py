@@ -31,7 +31,9 @@ ACTIVE = ("queued", "running", "stopping")
 
 
 def init(db):
-    db.executescript(SCHEMA + etl_regression.SCHEMA)
+    from . import pg_registry
+
+    db.executescript(SCHEMA + etl_regression.SCHEMA + pg_registry.SCHEMA)
     # Workspaces created by a pre-release build may have individual runs without a series.
     for r in db.execute(
         "SELECT id,config,summary FROM extract_runs WHERE json_extract(config,'$.family') IS NULL"
@@ -498,6 +500,10 @@ def handle(service, body, person=None):
                 ).rowcount:
                     raise ValueError("任务状态已变化，请刷新后重试")
                 return dict(ok=True)
+    if op in ("pgCheck", "pgRegister", "pgDetail", "pgList", "pgIssue", "pgReview"):
+        from . import pg_registry
+
+        return pg_registry.handle(service, project, op, body)
     if op == "records":
         return records(service, project, run, body)
     if op == "submit":
@@ -509,7 +515,16 @@ def handle(service, body, person=None):
         if op in ("pgPreview", "pgPackage"):
             from . import etl_pg_package
 
-            return etl_pg_package.handle(book, project, body, op)
+            result = etl_pg_package.handle(book, project, body, op)
+            if op == "pgPackage":
+                from . import pg_registry
+
+                try:
+                    pg_registry.remember(service, project, book, body)
+                except Exception:
+                    result.stream.close()
+                    raise
+            return result
         if op == "review":
             return book.review()
         if op == "plan":

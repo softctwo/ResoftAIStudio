@@ -48,6 +48,10 @@ python3 run.py --source-schema approved_views --date 2026-11-30 --out result-02
 
 回执记录工程版本、数据库版本、报告日、输入模式、来源文件或视图快照摘要、行数、检查统计及输出摘要。issues.csv 按引擎记录异常，不输出原始交易值。triage.csv 按来源表、来源行、核查项与原因合并，两边重复发现不重复计项。组合主键不完整且同笔主键列转换失败时标注关联，仍须核对其他主键列。来源行位置数不等于客户数或缺陷数。output.csv 保留未经保护的接口值，只以文本列方式使用，避免直接执行公式型内容。
 
+## 回到项目
+
+在「ETL 开发 → 源表联调 → 工程回执」选择本次执行的回执和对应 CSV。详见[回收结果和复核差异](pg-receipts.md)。
+
 ## 复现验证
 
 执行 python3 -m unittest server.test_postgres 和 npm run test:postgres。原生验证还需把 PostgreSQL 16+ 的 initdb、pg_ctl、psql 加入 PATH，在非 root 的 Unix 环境运行以下命令。

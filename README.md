@@ -1,6 +1,6 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.24 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
+RegPilot 0.25 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
 
 [法规修订影响](docs/changes.md) · [加密备份与恢复](docs/vault.md) · [PDF 发文与原页核对](docs/pdf.md) · [项目研判与晨会简报](docs/assistant.md) · [批量复测](docs/reruns.md) · [计划与多项目管理](docs/schedule.md) · [项目交接与回执](docs/dossier.md) · [Excel 访谈与回填](docs/interviews.md) · [离线知识交换](docs/exchange.md) · [多表勾稽](docs/cross.md) · [问题归因与复用](docs/diagnosis.md) · [导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
 
@@ -51,6 +51,8 @@ RegPilot 0.24 面向已有监管报送产品的实施团队。用一个项目串
 在「ETL 开发 → 源表联调」保存首个工作簿版本，选择 S03 绑定合成总账。先运行异常样例，查看原始行和工单，再换源复测。通过后直接发起历史核对。可下载独立运行的 Python / SQLite 工程、取数 SQL 和 Excel 整改清单。详见[联调手册](docs/etl.md)。
 
 在就绪场景中打开「PostgreSQL 工程」。客户可用 CSV 或获批只读视图执行，按报告日生成结果，与 SQLite 独立复算后逐行核对。详见[工程与复算手册](docs/postgres.md)。
+
+在「工程回执」回收执行结果，匹配同源联调、沿用已有问题、跟进差异，或直接发起历史比对。周报和交接清单引用回执登记记录。[现场操作手册](docs/pg-receipts.md)。
 
 ![工作簿全量检查和源表联调](docs/etl.png)
 
@@ -175,6 +177,8 @@ npm run test:pdf
 npm run test:changes
 npm run test:collection
 npm run test:postgres
+# 另需 PostgreSQL 16+ 命令行，使用临时 Unix 本地实例
+npm run test:receipts
 npm run test:vault
 npm run test:dossier
 npm run test:interview

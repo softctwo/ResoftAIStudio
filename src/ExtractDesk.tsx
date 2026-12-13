@@ -15,6 +15,7 @@ import {
   History,
   KeyRound,
   ListChecks,
+  ReceiptText,
   Search,
   ShieldCheck,
   TriangleAlert,
@@ -24,6 +25,7 @@ import { Overlay, Spinner } from './common'
 import { today } from './domain'
 import { count } from './batch'
 import { extract, exportFile, type Design, type Plan, type DeskProps, type RunDetail } from './extract'
+import PgReceipts from './PgReceipts'
 import PostgresDesk from './PostgresDesk'
 import { Condition, ExtractSource } from './ExtractSource'
 import { ExtractResult, RunHistory } from './ExtractResult'
@@ -494,8 +496,9 @@ export function ExtractDesk(props: DeskProps) {
   const [error, fail] = useState('')
   const [modal, show] = useState('')
   const [busy, wait] = useState(false)
-  const [view, mode] = useState(request ? 'result' : 'review')
+  const [view, mode] = useState(request?.startsWith('pg:') ? 'receipts' : request ? 'result' : 'review')
   const [id, select] = useState(request || '')
+  const [receipt, pickReceipt] = useState(request?.startsWith('pg:') ? request.slice(3) : '')
   const [reuse, prior] = useState<RunDetail>()
   const [ok, ack] = useState(false)
   const reviewing = ['review', 'fixes'].includes(view)
@@ -506,8 +509,13 @@ export function ExtractDesk(props: DeskProps) {
   }, [latest])
   useEffect(() => {
     if (request) {
-      select(request)
-      mode('result')
+      if (request.startsWith('pg:')) {
+        pickReceipt(request.slice(3))
+        mode('receipts')
+      } else {
+        select(request)
+        mode('result')
+      }
       complete()
     }
   }, [request])
@@ -603,6 +611,16 @@ export function ExtractDesk(props: DeskProps) {
               <History size={15} />
               联调记录
             </button>
+            <button
+              aria-pressed={view === 'receipts'}
+              onClick={() => {
+                fail('')
+                mode('receipts')
+              }}
+            >
+              <ReceiptText size={15} />
+              工程回执
+            </button>
           </div>
           {reviewing && !!latest && (
             <div className="ex-filters">
@@ -655,7 +673,9 @@ export function ExtractDesk(props: DeskProps) {
           {error}
         </div>
       )}
-      {view === 'history' ? (
+      {view === 'receipts' ? (
+        <PgReceipts {...props} selected={receipt} choose={pickReceipt} result={result} />
+      ) : view === 'history' ? (
         <RunHistory project={project} pick={result} />
       ) : view === 'result' ? (
         <ExtractResult
@@ -802,6 +822,7 @@ export function ExtractDesk(props: DeskProps) {
       )}
       {modal === 'postgres' && book && plan && (
         <PostgresDesk
+          actor={actor}
           locate={
             current
               ? (rowNo) => {

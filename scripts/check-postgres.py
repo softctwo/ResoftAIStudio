@@ -241,6 +241,7 @@ def main(temp, env, admin, size):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--rows", type=int, default=0)
+    parser.add_argument("--browser", action="store_true", help="在同一隔离实例核实浏览器回执交接流程")
     args = parser.parse_args()
     if not 0 <= args.rows <= 1_000_000:
         parser.error("请使用 0 至 1000000 行")
@@ -248,3 +249,7 @@ if __name__ == "__main__":
         root = Path(private)
         with cluster(root) as (env, admin):
             main(root, env, admin, args.rows)
+            if args.browser:
+                subprocess.run(
+                    ["node", "scripts/smoke-receipts.cjs"], check=True, env=env, cwd=ROOT, timeout=150
+                )

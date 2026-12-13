@@ -16,7 +16,15 @@ def _ticket(row):
 def _items(db, rows):
     items = [_ticket(r) for r in rows]
     for item in items:
-        if item["task"]:
+        returned = db.execute(
+            """SELECT p.id,json_extract(p.summary,'$.scene') scene FROM pg_cases k
+             JOIN pg_receipts p ON p.id=k.receipt JOIN cases c ON k.ticket=c.id AND p.project=c.project
+             WHERE k.ticket=? ORDER BY p.created DESC,p.rowid DESC LIMIT 1""",
+            (item["id"],),
+        ).fetchone()
+        if returned:
+            item["pgRef"] = dict(returned)
+        if item["task"] or returned:
             continue
         link = db.execute(
             """SELECT k.external,i.label tracker,s.line,json_extract(k.base,'$.area') area,
@@ -165,6 +173,10 @@ def filters(project, body):
     if channel:
         if channel == "external":
             cond.append("k.ticket IS NOT NULL")
+        elif channel == "pg":
+            cond.append(
+                "EXISTS(SELECT 1 FROM pg_cases h JOIN pg_receipts p ON p.id=h.receipt WHERE p.project=c.project AND h.ticket=c.id)"
+            )
         elif channel == "policy":
             cond.append(
                 "EXISTS(SELECT 1 FROM policy_comparison_events d WHERE d.project=c.project AND d.ticket=c.id)"

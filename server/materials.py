@@ -58,6 +58,12 @@ def is_exercise(db, project, digest):
     return (
         digest in _example_digests()
         or db.execute(
+            """SELECT 1 FROM materials m JOIN pg_receipts p ON p.attachment=m.id AND m.project=p.project
+            WHERE m.project=? AND m.sha=? AND json_extract(p.summary,'$.demo')=1 LIMIT 1""",
+            (project, digest),
+        ).fetchone()
+        is not None
+        or db.execute(
             """SELECT 1 FROM extract_runs e JOIN materials m ON m.id=e.output
         AND m.project=e.project WHERE e.project=? AND m.sha=? AND json_extract(e.config,'$.demo')=1""",
             (project, digest),

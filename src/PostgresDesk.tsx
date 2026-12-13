@@ -31,6 +31,7 @@ type Preview = {
   scripts: File[]
 }
 type Props = {
+  actor: string
   project: string
   book: Design
   date: string
@@ -234,6 +235,7 @@ function Guide({ day }: { day: string }) {
         <ShieldCheck size={16} />
         核对结果文件
       </h4>
+      <p>执行后在「源表联调 → 工程回执」中选择回执 JSON 及对应的结果或异常底稿。</p>
       <dl>
         <dt>退出码 0</dt>
         <dd>
@@ -251,7 +253,7 @@ function Guide({ day }: { day: string }) {
   )
 }
 
-export default function PostgresDesk({ project, book, date, plan, close, locate }: Props) {
+export default function PostgresDesk({ actor, project, book, date, plan, close, locate }: Props) {
   const access = useAccess()
   const [preview, set] = useState<Preview>()
   const [mode, show] = useState<Mode>('SQL 预览')
@@ -283,7 +285,7 @@ export default function PostgresDesk({ project, book, date, plan, close, locate 
     wait(true)
     fail('')
     try {
-      await exportFile(project, 'pgPackage', { ...args, confirmed, program: preview.program })
+      await exportFile(project, 'pgPackage', { ...args, actor, confirmed, program: preview.program })
       done(true)
       show('执行说明')
       accept(false)

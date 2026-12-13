@@ -1014,6 +1014,10 @@ function App() {
                     void refresh()
                     updatedIssue((n) => n + 1)
                   }}
+                  pg={(id) => {
+                    sendMapping({ extractId: 'pg:' + id })
+                    goto('ETL 开发')
+                  }}
                   policy={(ref) =>
                     void locateTarget({
                       kind: 'requirement',
@@ -1129,8 +1133,9 @@ function App() {
                                 goto('应用部署')
                                 beginRelease(id)
                                 break
+                              case 'pg':
                               case 'extract':
-                                sendMapping({ extractId: id })
+                                sendMapping({ extractId: kind === 'pg' ? 'pg:' + id : id })
                                 goto('ETL 开发')
                                 break
                               case 'mapping':

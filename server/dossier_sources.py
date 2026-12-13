@@ -10,6 +10,7 @@ from . import (
     diagnosis,
     extracts,
     materials,
+    meta_lineage,
     quality_evidence,
     requirements,
     trace_proof,
@@ -24,6 +25,7 @@ TYPES = {
     "interview": "业务访谈",
     "mapping": "取数设计",
     "extract": "源表联调",
+    "pg": "取数工程回执",
     "test": "数据测试",
     "compliance": "合规校验",
     "cross": "跨表勾稽",
@@ -336,6 +338,53 @@ def _closing(db, project):
         )
 
 
+def _pg_returns(db, project, proof):
+    # A replacement for the same reporting date, input mode and scene invalidates an old handover.
+    rows = db.execute(
+        """SELECT * FROM (SELECT *,row_number() OVER (
+          PARTITION BY json_extract(summary,'$.date'),json_extract(summary,'$.scene'),json_extract(summary,'$.sourceMode')
+          ORDER BY created DESC,rowid DESC) AS slot
+          FROM pg_receipts WHERE project=?) WHERE slot=1""",
+        (project,),
+    )
+    current = None
+    for row in rows:
+        x = json.loads(row["summary"])
+        if current is None:
+            current = meta_lineage.editions(db, project, proof.book) if proof.book else []
+        cohort = signature([x["date"], x["scene"], x["sourceMode"]])
+        mode = "文件" if x["sourceMode"] == "files" else "授权视图"
+        blocks = []
+        warnings = []
+        if x["state"] == "blocked":
+            blocks.append("异常拦截，需提供新的通过回执")
+        if x["status"] == "同源不符":
+            blocks.append("本地结果与外部回执有差异")
+        if x["status"] == "仅核对附件":
+            warnings.append("缺少同源联调核对，复核时请确认外部执行依据")
+        if (
+            proof.version != x["version"]
+            or not proof.book
+            or proof.book.digest != json.loads(row["receipt"])["workbook"]
+        ):
+            blocks.append("工作簿已更新，请按当前版本重新执行")
+        if x["metadata"] != current:
+            blocks.append("客户字典已更新，请核对映射基线")
+        yield _entry(
+            "pg",
+            cohort,
+            row["id"],
+            f"{x['name'] or x['scene']} · {x['date']} · {mode}",
+            "V" + str(x["version"]),
+            f"{x['scene']} · 结果 {x['projected']:,} 行 · {x['items']:,} 项异常 · {x['status']}",
+            row["created"],
+            raw=[dict(row), current, proof.version],
+            blocks=blocks,
+            warnings=warnings,
+            sample=x["demo"],
+        )
+
+
 def inventory(db, project, selected=None):
     p = trace_proof.Proof(db, project)
     groups = {k.split(":", 1)[0] for k in selected} if selected is not None else set(TYPES)
@@ -348,6 +397,8 @@ def inventory(db, project, selected=None):
         for kind in ["extract", "quality", "batch"]:
             if kind in groups or kind == "quality" and groups & {"test", "compliance", "cross"}:
                 yield from _runs(db, project, kind, p)
+        if "pg" in groups:
+            yield from _pg_returns(db, project, p)
         if "diagnosis" in groups:
             for row in diagnosis._all(db, project):
                 h = diagnosis._head(row)
@@ -375,13 +426,13 @@ def check_files(service, db, project, items):
     for item in items:
         kind = item["kind"]
         key = item["id"]
-        if kind not in {"batch", "test", "cross", "compliance", "extract", "dictionary", "release"}:
+        if kind not in {"batch", "test", "cross", "compliance", "extract", "dictionary", "release", "pg"}:
             continue
         if kind == "release":
             if not item["blocks"]:
                 release_proof.verify(db, releases._get(db, project, key), service)
             continue
-        if kind != "dictionary":
+        if kind not in ("dictionary", "pg"):
             group = kind if kind in HEADS else "quality"
             row = db.execute(
                 f"SELECT * FROM {HEADS[group]} WHERE project=? AND id=?", (project, key)

@@ -7,6 +7,7 @@ export type DataKind =
   | 'interview'
   | 'mapping'
   | 'extract'
+  | 'pg'
   | 'test'
   | 'compliance'
   | 'cross'

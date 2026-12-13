@@ -27,6 +27,18 @@ def events(service, project):
                     (project,),
                 )
             ],
+            pgReturns=[
+                dict(r)
+                for r in db.execute(
+                    """SELECT created,json_extract(summary,'$.date') AS day,
+                     json_extract(summary,'$.state') AS state,json_extract(summary,'$.status') AS status,
+                     json_extract(summary,'$.scene') AS scene,json_extract(summary,'$.version') AS edition,
+                     json_extract(summary,'$.projected') AS amount,json_extract(summary,'$.items') AS issues,
+                     json_extract(summary,'$.demo') AS demo
+                FROM pg_receipts WHERE project=? ORDER BY created DESC,rowid DESC""",
+                    (project,),
+                )
+            ],
             receipts=[
                 dict(r)
                 for r in db.execute(
@@ -119,6 +131,39 @@ def append(records, start, end, blocks, sections, stats):
                 for r in edits
             ],
             [2130, 2350, 1250, 1900, 2070],
+        )
+    returned = [r for r in records.get("pgReturns", []) if start <= _day(r) <= end]
+    if returned:
+        production = [r for r in returned if not r["demo"]]
+        stats.update(
+            pgReturns=len(production),
+            pgBlocked=sum(r["state"] == "blocked" for r in production),
+            pgMismatched=sum(r["status"] == "同源不符" for r in production),
+            pgAttachmentOnly=sum(r["status"] == "仅核对附件" for r in production),
+            pgExercises=len(returned) - len(production),
+        )
+        blocks.append(
+            (
+                "p",
+                f"按登记时间统计，本期 PostgreSQL 工程回执 {stats['pgReturns']} 份，其中异常拦截 {stats['pgBlocked']} 份、同源不符 {stats['pgMismatched']} 份、仅核对附件 {stats['pgAttachmentOnly']} 份。各项可重叠，不计入问题总数。另有合成演练 {stats['pgExercises']} 份。",
+            )
+        )
+        _table_block(
+            blocks,
+            sections,
+            "取数工程回执",
+            ["登记日", "场景及版本", "报送日", "外部结果", "本地核对"],
+            [
+                [
+                    _day(r),
+                    r["scene"] + " · V" + str(r["edition"]),
+                    r["day"],
+                    f"拦截 {r['issues']:,} 项" if r["state"] == "blocked" else f"通过 {r['amount']:,} 行",
+                    r["status"],
+                ]
+                for r in production
+            ],
+            [1750, 1790, 1750, 2050, 2360],
         )
     receipts = [r for r in records.get("receipts", []) if start <= _day(r) <= end]
     if receipts:

@@ -149,6 +149,11 @@ def _append(db, archive, info, events):
     archive.json("底稿/清单快照.json", info)
     archive.json("底稿/复核日志.json", events)
     for n, item in enumerate(info["items"], 1):
+        if item["kind"] == "pg":
+            row = db.execute(
+                "SELECT receipt FROM pg_receipts WHERE project=? AND id=?", (info["project"], item["id"])
+            ).fetchone()
+            archive.data(f"成果/{n:03}_工程回执.json", row["receipt"].encode("utf-8"))
         if item["kind"] == "report":
             data = db.execute(
                 "SELECT result FROM tasks WHERE project=? AND id=? AND kind IN ('weekly','delivery')",
