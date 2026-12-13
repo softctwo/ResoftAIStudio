@@ -181,6 +181,32 @@ def activity(db, project, today):
             flag=bool(jobs["pending"]),
             active=bool(jobs["active"]),
         )
+    # An interview, preparation pack or rule draft starts work even before
+    # the first generic agent task exists. Do not turn these counts into completion.
+    from . import brief_progress, implementation_queue
+
+    for kind, stage, label, page in (
+        ("brief", "etl", "提纲", "需求访谈"),
+        ("meeting", "etl", "访谈设计", "需求访谈"),
+        ("rulebook", "compliance", "规则集", "质量规则"),
+        ("delta", "compare", "差异调查", "差异调查"),
+        ("ledger", "compare", "补录台账", "补录台账"),
+    ):
+        if kind == "brief":
+            row = db.execute(
+                f"""WITH heads AS ({brief_progress.HEADS}) SELECT count(*) n,sum(demo) samples FROM heads""",
+                dict(project=project),
+            ).fetchone()
+        else:
+            row = one("SELECT count(*) n,sum(demo) samples FROM (" + implementation_queue.QUERIES[kind] + ")")
+        if not row["n"]:
+            continue
+        clue = f"{label} {row['n']}" + (f"（含演练 {row['samples']}）" if row["samples"] else "")
+        if stage in result:
+            result[stage]["text"] += " · " + clue
+        else:
+            put(stage, clue, "已登记", active=True)
+            result[stage]["page"] = page
     return result
 
 

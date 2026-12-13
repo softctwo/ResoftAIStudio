@@ -9,10 +9,10 @@ from .report import CST
 MAX_ITEMS = 40
 
 
-def _find(db, project, q, person, inbox):
+def _find(db, project, q, person, inbox, *, cap=MAX_ITEMS):
     items = []
     today = dt.datetime.now(CST).date().isoformat()
-    limit = MAX_ITEMS if q or inbox else 6
+    limit = cap if q or inbox else 6
 
     def append(kind, key, title, meta, action, updated, rank=4, **extra):
         items.append(
@@ -184,6 +184,7 @@ def _find(db, project, q, person, inbox):
             action,
             row["created"],
             1 if row["status"] == "failed" else 3,
+            agent=row["kind"],
         )
     for r in db.execute(
         """SELECT id,revision,created,state,review!='{}' signed,json_extract(config,'$.name') name,
@@ -364,11 +365,17 @@ def handle(service, body, person=None):
     project = checked(body.get("project"), 50)
     op = checked(body.get("op"), 10)
     q = checked(body.get("q", ""), 100).lower().removeprefix("req-")
-    if op not in ("inbox", "search", "badge"):
+    if op not in ("inbox", "search", "badge", "desk"):
         raise ValueError("请选择待办或搜索范围")
     with service.db() as db:
         db.execute("BEGIN")
         _require_project(db, project)
+        if op == "desk":
+            from . import delivery_queue
+
+            today = dt.datetime.now(CST).date().isoformat()
+            items = _find(db, project, q, person, True, cap=MAX_ITEMS + 1)
+            return delivery_queue.snapshot(db, project, items, q, today, MAX_ITEMS)
         if op == "badge":
             if db.execute(
                 """SELECT 1 FROM cases WHERE project=? AND json_extract(content,'$.status')!='已关闭' LIMIT 1""",

@@ -19,7 +19,7 @@ import { agents, api, formatTime, kinds, type State } from './domain'
 import { Overlay, Spinner } from './common'
 import './worklist.css'
 
-const types = {
+export const workTypes = {
   case: '问题',
   govern: '分组整改',
   diagnosis: '归因复盘',
@@ -45,7 +45,8 @@ const types = {
   customer: '客户元数据',
   agent: '智能体',
 }
-const icons = {
+const types = workTypes
+export const workIcons = {
   case: TicketCheck,
   govern: CheckCheck,
   diagnosis: GitPullRequest,
@@ -71,6 +72,7 @@ const icons = {
   customer: Database,
   agent: Sparkles,
 }
+const icons = workIcons
 type Type = keyof typeof types
 export type Target = {
   collection?: string
@@ -82,7 +84,16 @@ export type Target = {
   task?: string
   removed?: boolean
 }
-type Item = Target & { title: string; meta: string; action: string; updated: number; rank: number }
+export type WorkItem = Target & {
+  agent?: string
+  demo?: boolean
+  title: string
+  meta: string
+  action: string
+  updated: number
+  rank: number
+}
+type Item = WorkItem
 type Result = { items: Item[]; limit: number }
 type Props = { state: State; inbox: boolean; close: () => void; onSelect: (item: Target) => Promise<void> }
 

@@ -691,7 +691,7 @@ function App() {
       return
     }
     if (item.kind === 'meeting' || item.kind === 'brief') {
-      if (item.id) pickMeeting({ id: item.id, brief: item.kind === 'brief' })
+      if (item.id || item.kind === 'brief') pickMeeting({ id: item.id, brief: item.kind === 'brief' })
       return goto('需求访谈')
     }
     if (item.kind === 'rulebook') return item.id ? ruleLink({ id: item.id }) : goto('质量规则')
@@ -983,6 +983,8 @@ function App() {
               {page === '工作台' ? (
                 <Overview
                   {...projectProps}
+                  workItem={locateTarget}
+                  inbox={() => show('通知中心')}
                   key={project}
                   switchProject={switchProject}
                   actor={name}

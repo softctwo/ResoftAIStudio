@@ -2,12 +2,30 @@
 
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
+
+
+def check_manuals(package):
+    """A disconnected team must have every referenced local sample and manual."""
+    pages = [package / "README.md", package / "desktop/README.md", *(package / "docs").glob("*.md")]
+    for page in pages:
+        for target in re.findall(r"\]\(([^)\n]+)\)", page.read_text(encoding="utf-8")):
+            path = target.partition("#")[0]
+            if not path or path.startswith(("http://", "https://")):
+                continue
+            linked = (page.parent / path).resolve()
+            if not linked.is_relative_to(package.resolve()) or not linked.is_file():
+                raise ValueError(f"{page.name} 的离线引用无效 {target}")
+            if linked.suffix == ".zip":
+                with ZipFile(linked) as sample:
+                    if sample.testzip():
+                        raise ValueError(f"演练包损坏 {linked.name}")
 
 
 def check():
@@ -31,6 +49,7 @@ def check():
                     raise ValueError("发布包包含意外内容")
                 if "/.data/" not in name:
                     z.extract(name, home)
+        check_manuals(package)
         if (package / "dist" / "index.html").read_bytes() != (root / "dist" / "index.html").read_bytes():
             raise ValueError("发布包与当前页面不一致")
         env = {k: v for k, v in os.environ.items() if not k.startswith(("RESOFT_", "PYTHON", "NODE_"))}

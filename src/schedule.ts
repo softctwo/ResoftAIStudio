@@ -49,7 +49,7 @@ type Urgent = {
   status: string
   late: boolean
 }
-export type Activity = { text: string; label: string; tone: 'ok' | 'live' | 'watch' }
+export type Activity = { page?: string; text: string; label: string; tone: 'ok' | 'live' | 'watch' }
 export type Board = {
   today: string
   plan: Plan

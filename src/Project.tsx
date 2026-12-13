@@ -1,3 +1,5 @@
+import { DeliveryQueue } from './DeliveryQueue'
+import type { Target } from './Worklist'
 import { ids, schedule, label as scheduleLabel, tone as scheduleTone, type Board } from './schedule'
 import type { DeskProps as DossierProps } from './dossier'
 import type { QualityProps } from './quality'
@@ -12,7 +14,6 @@ import {
   CheckCheck,
   ChevronRight,
   CircleAlert,
-  Clock3,
   Database,
   Download,
   FileSearch,
@@ -57,6 +58,8 @@ const pairs: Partial<Record<Kind, [Kind[], string]>> = {
 const ScheduleDesk = lazy(() => import('./ScheduleDesk'))
 export function Overview({
   switchProject,
+  workItem,
+  inbox,
   actor,
   focus,
   dismiss,
@@ -72,6 +75,8 @@ export function Overview({
   outputs,
 }: {
   switchProject: (s: string) => void
+  workItem: (item: Target) => Promise<void>
+  inbox: () => void
   issue: (id: string) => void
   actor: string
   focus?: string
@@ -82,7 +87,6 @@ export function Overview({
   outputs: number
 } & Actions) {
   const { tasks, cases, caseStats: stats } = state
-  const waiting = tasks.filter((t) => t.status === 'waiting' || t.status === 'failed')
   const stages = Object.entries(groups)
   const [board, refresh] = useState<Board>()
   const [dialog, view] = useState('')
@@ -142,9 +146,9 @@ export function Overview({
           )}
         </div>
         <div className="rp-buttons">
-          <button className="secondary" onClick={() => goto('交付批次')}>
-            <GitCompareArrows size={16} />
-            交付批次{state.batchStats?.total ? ' · ' + state.batchStats.total : ''}
+          <button className="secondary" onClick={() => void workItem({ kind: 'brief', id: '' })}>
+            <BookOpenCheck size={16} />
+            会前提纲
           </button>
           <button className="secondary" onClick={() => choose('weekly')}>
             <FileStack size={16} />
@@ -213,18 +217,18 @@ export function Overview({
         <div className="rp-kpis">
           {[
             {
-              title: '实施任务',
+              title: '智能体任务',
               n: tasks.length,
               s: '运行中 ' + tasks.filter((t) => t.status === 'running').length + ' 项',
               icon: Layers,
               go: '任务中心',
             },
             {
-              title: '待处理任务',
-              n: waiting.length,
-              s: '待确认 ' + waiting.filter((t) => t.status === 'waiting').length + ' 项',
-              icon: Clock3,
-              go: '待处理任务',
+              title: '交付批次',
+              n: state.batchStats?.total || 0,
+              s: '已复核 ' + (state.batchStats?.signed || 0) + ' 批',
+              icon: GitCompareArrows,
+              go: '交付批次',
             },
             {
               title: '未关闭问题',
@@ -237,7 +241,7 @@ export function Overview({
               go: '问题台账',
             },
             {
-              title: '交付成果',
+              title: '任务成果',
               n: outputs,
               s: '含 ' + tasks.filter((t) => t.has_word).length + ' 份 Word',
               icon: FileStack,
@@ -258,135 +262,21 @@ export function Overview({
         </div>
       )}
       <div className="rp-home-grid">
-        <section className="card rp-road">
-          <div className="rp-box-title">
-            <h2>项目实施进展</h2>
-            <div className="br-tools">
-              {board?.plan.version ? (
-                <span>
-                  已完成 <b>{board.metrics.done}</b> / {board.metrics.total} 阶段
-                </span>
-              ) : (
-                <span>
-                  已启动 <b>{active}</b> / {stages.length} 个阶段
-                </span>
-              )}
-              <button className="link" disabled={!board} onClick={() => view('plan')}>
-                <CalendarRange size={15} />
-                实施计划
-              </button>
-            </div>
-          </div>
-          <div className="rp-track">
-            {stages.map(([p, k], i) => (
-              <button
-                key={p}
-                title={p}
-                onClick={() => goto(p)}
-                className={
-                  board?.plan.version
-                    ? scheduleTone(board.metrics.items[i])
-                    : board?.activity[ids[i]] || tasks.some((t) => k.includes(t.kind))
-                      ? 'on'
-                      : ''
-                }
-              />
-            ))}
-          </div>
-          {stages.map(([p, ks], i) => {
-            const I = icons[i]
-            const ts = tasks.filter((t) => ks.includes(t.kind))
-            const last = ts[0]
-            const observed = board?.activity[ids[i]]
-            const destination = observed && ids[i] === 'compare' ? '交付批次' : p
-            const milestone = board?.metrics.items[i]
-            const pending = ts.filter((t) => ['failed', 'waiting'].includes(t.status))
-            return (
-              <div className="rp-stage" key={p}>
-                <button onClick={() => goto(p)}>
-                  <span>
-                    <I size={18} />
-                  </span>
-                  <strong>{p}</strong>
-                </button>
-                {milestone ? (
-                  <button
-                    className="rp-activity"
-                    onClick={() => view(milestone.id)}
-                    title={milestone.criterion}
-                  >
-                    <span>
-                      {milestone.owner || '待分派'}　·　{milestone.due || '未排期'}
-                    </span>
-                    <small>{observed?.text || last?.title || milestone.criterion}</small>
-                  </button>
-                ) : observed ? (
-                  <button className="rp-activity" onClick={() => goto(destination)}>
-                    <span>{observed.text}</span>
-                    <small>{last?.title || '查看当前工作项'}</small>
-                  </button>
-                ) : last ? (
-                  <button className="rp-activity" onClick={() => open(last.id)}>
-                    <span>{last.title}</span>
-                    <small>
-                      {formatTime(last.created).slice(5)}　·　{ts.length} 项任务
-                    </small>
-                  </button>
-                ) : (
-                  <button className="rp-activity" onClick={() => goto(p)}>
-                    <small>
-                      {p === 'ETL 开发' ? '设计工作簿与造数验证' : ks.map((k) => agents[k][0]).join(' · ')}
-                    </small>
-                  </button>
-                )}
-                {milestone ? (
-                  <button
-                    className={'rp-stage-tag br-stage ' + scheduleTone(milestone)}
-                    onClick={() => view(milestone.id)}
-                  >
-                    {scheduleLabel(milestone)}
-                  </button>
-                ) : observed ? (
-                  <button
-                    className={'rp-stage-tag br-stage ' + observed.tone}
-                    onClick={() => goto(destination)}
-                  >
-                    {observed.label}
-                  </button>
-                ) : last ? (
-                  <button
-                    className={'rp-stage-tag ' + (pending.length ? 'pending' : last.status)}
-                    onClick={() => open((pending[0] || last).id)}
-                  >
-                    {pending.length ? (
-                      <>
-                        <i />
-                        {pending.length} 项待办
-                      </>
-                    ) : last.status === 'running' ? (
-                      <>
-                        <i />
-                        运行中
-                      </>
-                    ) : (
-                      <>
-                        <CheckCheck size={15} />
-                        已执行
-                      </>
-                    )}
-                  </button>
-                ) : (
-                  <button className="rp-stage-tag" onClick={() => goto(p)}>
-                    未启动
-                  </button>
-                )}
-                <button title={'进入' + p} className="icon-btn" onClick={() => goto(p)}>
-                  <ChevronRight size={16} />
-                </button>
-              </div>
-            )
-          })}
-        </section>
+        <DeliveryQueue
+          project={state.project}
+          revision={[
+            board?.plan.version,
+            state.batchStats?.total,
+            state.batchStats?.running,
+            state.batchStats?.signed,
+            ...tasks
+              .filter((t) => t.status === 'waiting' || t.status === 'failed')
+              .map((t) => t.id + '-' + t.status),
+          ].join('/')}
+          goto={goto}
+          open={workItem}
+          inbox={inbox}
+        />
         <div className="rp-rail">
           {children}
           <section className="card rp-queue">
@@ -413,6 +303,135 @@ export function Overview({
           </section>
         </div>
       </div>
+      <section className="card rp-road dq-road">
+        <div className="rp-box-title">
+          <h2>项目实施进展</h2>
+          <div className="br-tools">
+            {board?.plan.version ? (
+              <span>
+                已完成 <b>{board.metrics.done}</b> / {board.metrics.total} 阶段
+              </span>
+            ) : (
+              <span>
+                有记录 <b>{active}</b> / {stages.length} 个阶段
+              </span>
+            )}
+            <button className="link" disabled={!board} onClick={() => view('plan')}>
+              <CalendarRange size={15} />
+              实施计划
+            </button>
+          </div>
+        </div>
+        <div className="rp-track">
+          {stages.map(([p, k], i) => (
+            <button
+              key={p}
+              title={p}
+              onClick={() => goto(p)}
+              className={
+                board?.plan.version
+                  ? scheduleTone(board.metrics.items[i])
+                  : board?.activity[ids[i]] || tasks.some((t) => k.includes(t.kind))
+                    ? 'on'
+                    : ''
+              }
+            />
+          ))}
+        </div>
+        {stages.map(([p, ks], i) => {
+          const I = icons[i]
+          const ts = tasks.filter((t) => ks.includes(t.kind))
+          const last = ts[0]
+          const observed = board?.activity[ids[i]]
+          const destination = observed?.page || (observed && ids[i] === 'compare' ? '交付批次' : p)
+          const milestone = board?.metrics.items[i]
+          const pending = ts.filter((t) => ['failed', 'waiting'].includes(t.status))
+          return (
+            <div className="rp-stage" key={p}>
+              <button onClick={() => goto(p)}>
+                <span>
+                  <I size={18} />
+                </span>
+                <strong>{p}</strong>
+              </button>
+              {milestone ? (
+                <button
+                  className="rp-activity"
+                  onClick={() => view(milestone.id)}
+                  title={milestone.criterion}
+                >
+                  <span>
+                    {milestone.owner || '待分派'}　·　{milestone.due || '未排期'}
+                  </span>
+                  <small>{observed?.text || last?.title || milestone.criterion}</small>
+                </button>
+              ) : observed ? (
+                <button className="rp-activity" title={observed.text} onClick={() => goto(destination)}>
+                  <span>{observed.text}</span>
+                  <small>{last?.title || '查看当前工作项'}</small>
+                </button>
+              ) : last ? (
+                <button className="rp-activity" title={last.title} onClick={() => open(last.id)}>
+                  <span>{last.title}</span>
+                  <small>
+                    {formatTime(last.created).slice(5)}　·　{ts.length} 项任务
+                  </small>
+                </button>
+              ) : (
+                <button className="rp-activity" onClick={() => goto(p)}>
+                  <small>
+                    {p === 'ETL 开发' ? '设计工作簿与造数验证' : ks.map((k) => agents[k][0]).join(' · ')}
+                  </small>
+                </button>
+              )}
+              {milestone ? (
+                <button
+                  className={'rp-stage-tag br-stage ' + scheduleTone(milestone)}
+                  onClick={() => view(milestone.id)}
+                >
+                  {scheduleLabel(milestone)}
+                </button>
+              ) : observed ? (
+                <button
+                  className={'rp-stage-tag br-stage ' + observed.tone}
+                  onClick={() => goto(destination)}
+                >
+                  {observed.label}
+                </button>
+              ) : last ? (
+                <button
+                  className={'rp-stage-tag ' + (pending.length ? 'pending' : last.status)}
+                  onClick={() => open((pending[0] || last).id)}
+                >
+                  {pending.length ? (
+                    <>
+                      <i />
+                      {pending.length} 项待办
+                    </>
+                  ) : last.status === 'running' ? (
+                    <>
+                      <i />
+                      运行中
+                    </>
+                  ) : (
+                    <>
+                      <CheckCheck size={15} />
+                      已执行
+                    </>
+                  )}
+                </button>
+              ) : (
+                <button className="rp-stage-tag" onClick={() => goto(p)}>
+                  未启动
+                </button>
+              )}
+              <button title={'进入' + p} className="icon-btn" onClick={() => goto(p)}>
+                <ChevronRight size={16} />
+              </button>
+            </div>
+          )
+        })}
+      </section>
       <div className="rp-box-title">
         <h2>常用流程</h2>
         <button className="link" onClick={() => goto('全部智能体')}>

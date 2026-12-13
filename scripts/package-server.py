@@ -41,6 +41,8 @@ with TemporaryDirectory(dir=release) as temp:
             "dist/pdfjs/*/*",
             "docs/*.md",
             "docs/*.xlsx",
+            "docs/Condition-Example.zip",
+            "docs/Compound-Example.zip",
             "docs/*.png",
             "README.md",
             "desktop/README.md",

@@ -121,7 +121,7 @@ export default function MeetingDesk({
     if (!focus || !active || focus === opened.current || busy) return
     if (focus.brief) {
       opened.current = focus
-      planBrief({ id: focus.id })
+      planBrief(focus.id ? { id: focus.id } : 'index')
       return
     }
     let live = true

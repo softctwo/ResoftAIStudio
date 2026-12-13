@@ -79,16 +79,20 @@ def append(rows, start, end, blocks, stats):
         blocks.append(("p", f"另有 {samples} 份会前提纲练习，未计入正式访谈。"))
 
 
+HEADS = f"""SELECT id,brief,title,tab,day,revision,total,answered,resolved,meeting,created,actor,kind,{DEMO} demo
+        FROM brief_versions b WHERE project=:project AND NOT EXISTS (
+            SELECT 1 FROM brief_versions x WHERE x.project=b.project AND x.brief=b.brief AND x.revision>b.revision)"""
+MATCH = """(:q='' OR instr(lower('会前提纲 '||id||' '||brief||' '||title||' '||tab||' '||day||' '||actor||' '||kind),:q)>0)"""
+ATTENTION = (
+    """NOT demo AND meeting='' AND (day<=:soon OR answered>resolved OR kind IN ('核名待复核','核名退回'))"""
+)
+
+
 def collect(db, project, q, inbox, today, limit, append):
     soon = (dt.date.fromisoformat(today) + dt.timedelta(days=7)).isoformat()
     rows = db.execute(
-        f"""WITH heads AS (
-        SELECT id,brief,title,tab,day,revision,total,answered,resolved,meeting,created,actor,kind,{DEMO} demo
-        FROM brief_versions b WHERE project=:project AND NOT EXISTS (
-            SELECT 1 FROM brief_versions x WHERE x.project=b.project AND x.brief=b.brief AND x.revision>b.revision)
-        ) SELECT * FROM heads
-        WHERE (:q='' OR instr(lower('会前提纲 '||id||' '||brief||' '||title||' '||tab||' '||day||' '||actor||' '||kind),:q)>0)
-        AND (NOT :inbox OR (NOT demo AND meeting='' AND (day<=:soon OR answered>resolved OR kind IN ('核名待复核','核名退回'))))
+        f"""WITH heads AS ({HEADS}) SELECT * FROM heads
+        WHERE {MATCH} AND (NOT :inbox OR ({ATTENTION}))
         ORDER BY (:inbox AND kind IN ('核名待复核','核名退回')) DESC,(:inbox AND day<=:today AND resolved<total) DESC,created DESC,id LIMIT :size""",
         dict(q=q, project=project, inbox=inbox, soon=soon, today=today, size=limit),
     )
