@@ -147,7 +147,9 @@ export function RunHistory({ project, pick }: { project: string; pick: (id: stri
     </div>
   )
 }
-type Gap = { index: number; kind: 'missingKey' | 'noMatch'; title: string }
+type Gap =
+  | { index: number; kind: 'missingKey' | 'noMatch'; title: string }
+  | { index: number; kind: 'empty' | 'unknown' | 'unmatched'; title: string; applied: true }
 function Rows({
   gap,
   project,
@@ -178,8 +180,11 @@ function Rows({
           issues,
           page,
           q,
-          gapSource: gap?.index,
-          gapType: gap?.kind,
+          ...(gap
+            ? 'applied' in gap
+              ? { appliedIndex: gap.index, appliedKind: gap.kind }
+              : { gapSource: gap.index, gapType: gap.kind }
+            : {}),
           field: group?.field,
           reason: group?.reason,
           origin: group?.origin,
@@ -455,6 +460,8 @@ export function ExtractResult({
   const latest = run?.id === run?.latest
   const awaiting = run?.tickets.filter((t) => t.status === '待复测').length || 0
   const closable = latest && access.can('issue') && run?.state === 'ready' && changes?.covered && awaiting > 0
+  const applied = run?.summary.substitutions || []
+  const totals = applied.reduce((n, a) => n + a.empty + a.unknown + a.unmatched, 0)
   const links = (run?.rows && run.summary.sources?.slice(1).filter((s) => s.join)) || []
   const gaps = links.reduce((total, s) => total + (s.missingKey || 0) + (s.noMatch || 0), 0)
   const options = run
@@ -463,6 +470,7 @@ export function ExtractResult({
         ...(run.issues ? ['异常分组', '原始异常'] : []),
         ...(run.rows ? ['投影明细'] : []),
         ...(links.length ? ['关联覆盖'] : []),
+        ...(applied.length ? ['默认与备用'] : []),
         '执行依据',
       ]
     : []
@@ -609,11 +617,72 @@ export function ExtractResult({
                     }}
                   >
                     {v}
+                    {v === '默认与备用' && totals > 0 && <b className="mj-gap-count">{count(totals)} 次</b>}
                     {v === '关联覆盖' && gaps > 0 && <b className="mj-gap-count">{count(gaps)} 未命中</b>}
                   </button>
                 ))}
               </div>
-              {view === '关联覆盖' ? (
+              {view === '默认与备用' ? (
+                <div className="ex-grid mj-coverage">
+                  <small className="ex-note">
+                    按实际取值的单元格统计。关联缺失单列，不重复计入源值为空。点击次数可逐笔核对是否符合业务依据。
+                  </small>
+                  <table>
+                    <thead>
+                      <tr>
+                        {[
+                          '目标 / 来源',
+                          '取值方式',
+                          '默认值或备用字段',
+                          '源值为空',
+                          '字典未知码',
+                          '关联缺失',
+                        ].map((t) => (
+                          <th key={t}>{t}</th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {applied.map((item) => (
+                        <tr key={item.index}>
+                          <td>
+                            <b>{item.target}</b>
+                            <small>
+                              {item.source} · 第 {item.row} 行
+                            </small>
+                          </td>
+                          <td>{item.mode}</td>
+                          <td>{item.value}</td>
+                          {(['empty', 'unknown', 'unmatched'] as const).map((kind, i) => {
+                            const title = item.target + ' ' + ['源值为空', '字典未知码', '关联缺失'][i]
+                            return (
+                              <td key={kind}>
+                                {item[kind] ? (
+                                  <button
+                                    type="button"
+                                    className="link"
+                                    aria-label={title}
+                                    onClick={() => {
+                                      filter(undefined)
+                                      focusGap({ applied: true, index: item.index, kind, title })
+                                      show('投影明细')
+                                    }}
+                                  >
+                                    {count(item[kind])}
+                                    <ChevronRight size={14} />
+                                  </button>
+                                ) : (
+                                  '0'
+                                )}
+                              </td>
+                            )
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : view === '关联覆盖' ? (
                 <div className="ex-grid mj-coverage">
                   <small className="ex-note">
                     按过滤后主表的 {count(run.rows)}{' '}

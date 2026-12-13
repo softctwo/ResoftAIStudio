@@ -59,6 +59,33 @@ def summary(project, packet):
     ]
 
 
+def join_rows(packet):
+    a = packet["analysis"]
+    active = {j["origin"]["table"]: j for j in packet.get("impact", {}).get("joins", [])}
+    for j, decision in zip(a.get("joins", []), packet["plan"].get("joins", []), strict=True):
+        o = j["origin"]
+        src = o["table"]
+        status = "待取证" if j["errors"] else "未采用"
+        targets = []
+        if decision["ack"]:
+            status = "已核对" if src in active else "已勾选，待预检"
+        if src in active:
+            targets = [f["field"] for f in a["fields"] if f["id"] in active[src]["fields"]]
+        yield [
+            o["system"],
+            src,
+            "V" + str(o["version"]) if o["id"] else "访谈提供",
+            a["origin"]["table"],
+            j["left"],
+            j["right"],
+            status,
+            "、".join(targets),
+            "P" + str(j["line"]) if j["line"] else "",
+            a["lines"][j["line"] - 1] if j["line"] else "",
+            "；".join([*j["errors"], *j["risk"]]),
+        ]
+
+
 def extract(packet):
     a = packet["analysis"]
     p = packet["plan"]
@@ -67,7 +94,14 @@ def extract(packet):
     for f, d in zip(a["fields"], p["picks"]):
         source, rule, value, codes, table = selection(f, d)
         if source and not table:
-            table = a["origin"].get("table", "")
+            if a.get("joins") and "." in source:
+                table, source = source.rsplit(".", 1)
+            else:
+                table = a["origin"].get("table", "")
+        if rule == "优先级":
+            prev = f["prior"]
+            fallback = prev[6] + "." + prev[7] if d["action"] == "保留原值" else d.get("backup", "")
+            value = "主值为空时取 " + fallback
         level = d["action"]
         if level != "待追问" and not d["ack"]:
             level = "待核 · " + level
@@ -114,6 +148,19 @@ def word(project, packet):
         blocks.append(("p", "本轮未登记待追问项。请按核验方法进行实测。"))
     risks = packet.get("impact", {}).get("risk", a["risk"])
     blocks.extend(("item", v) for v in risks)
+    edges = list(join_rows(packet))
+    if edges:
+        blocks.append(("section", "多源关联与取数依据"))
+        for system, table, version, base, left, right, state, targets, ref, quote, warnings in edges:
+            blocks.append(("item", f"{system} · {table} / {version} / {state} · {ref}"))
+            if left and right:
+                blocks.append(
+                    ("p", f"{base} ({left}) 左关联 {table} ({right}) · 取值字段 {targets or '未采用'}")
+                )
+            if quote:
+                blocks.append(("p", quote))
+            if warnings:
+                blocks.append(("p", warnings))
     blocks.append(("section", "逐项取数结论"))
     compiled = []
     for field, name, level, table, source, rule, value, codes, refs, note, flags in rows:
@@ -194,6 +241,10 @@ def excel(project, packet):
     for f, d in zip(a["fields"], p["picks"]):
         for n in d["refs"]:
             refs[n].append(f["field"])
+    edges = list(join_rows(packet))
+    for j in a.get("joins", []):
+        if j["line"]:
+            refs[j["line"]].append(j["origin"]["table"] + " / 关联条件")
     sources = [["P" + str(i), t, "、".join(refs[i])[:5000]] for i, t in enumerate(a["lines"], 1)]
     history = [
         [
@@ -244,6 +295,31 @@ def excel(project, packet):
                 pending,
                 [24, 24, 64, 18, 18, 50, 24, 18],
                 "C2",
+            ),
+            *(
+                [
+                    sheet(
+                        "多源关联",
+                        [
+                            "来源系统",
+                            "关联表",
+                            "字典版本",
+                            "主表",
+                            "主表键",
+                            "关联表键",
+                            "核对状态",
+                            "取值目标",
+                            "原话段号",
+                            "业务原话",
+                            "复核提示",
+                        ],
+                        edges,
+                        [21, 24, 15, 24, 32, 32, 20, 34, 14, 80, 54],
+                        "C2",
+                    )
+                ]
+                if edges
+                else []
             ),
             sheet("原话索引", ["段号", "原话", "引用字段"], sources, [14, 100, 45]),
             sheet(

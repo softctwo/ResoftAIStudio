@@ -5,6 +5,7 @@ from dataclasses import dataclass
 import datetime as dt
 import re
 
+from . import meeting_links as links
 from . import etl_design, interview_form as form, meta_lineage, source_design, source_rank
 from . import meeting_notes as notes, standard_plan, standard_spec, blueprint, mapping_store
 from .workbench import checked
@@ -56,6 +57,7 @@ class Context:
     stamp: str
     new: bool
     risk: list
+    related: list
 
 
 def _field(i, n, f, previous=None):
@@ -271,6 +273,23 @@ def build(db, project, inputs, *, require_current=True):
     if len(set(cols_names)) != len(fields) or "" in cols_names:
         raise ValueError("请先补齐并去重目标物理字段名")
     origin, columns, source = _catalogue(db, project, inputs.get("source", {}))
+    related = []
+    aux = inputs.get("related", [])
+    if not isinstance(aux, list) or len(aux) > 8 or (aux and not origin):
+        raise ValueError("请先登记主表，单场访谈最多补充 8 张关联表")
+    seen = {origin.get("table", "").casefold()}
+    related_inputs = []
+    for item in aux:
+        other, fields_other, defs = _catalogue(db, project, item)
+        if not other or not fields_other:
+            raise ValueError("关联表需选择字典或登记表名与字段")
+        if other["table"].casefold() in seen:
+            raise ValueError("同一表名只能出现一次，请使用不同库名前缀")
+        seen.add(other["table"].casefold())
+        if len(fields_other) + sum(len(t["columns"]) for t in related) + len(columns) > 8192:
+            raise ValueError("访谈总来源列超过 8192，请按议题拆分")
+        related.append(dict(origin=other, columns=[v | dict(name=v["name"][:180]) for v in fields_other]))
+        related_inputs.append(defs)
     risk = []
     if not origin:
         risk.append("未指定主来源，仅可确认独立取值或记录待追问字段")
@@ -282,6 +301,9 @@ def build(db, project, inputs, *, require_current=True):
     text = "\n".join(lines)
     data = head | dict(source=source, text=text)
     stamp = form.digest([project, version, book.digest, origin, source, lines, head])
+    if related:
+        data["related"] = related_inputs
+        stamp = form.digest([stamp, related_inputs, [v["origin"] for v in related]])
     return Context(
         project,
         version,
@@ -298,6 +320,7 @@ def build(db, project, inputs, *, require_current=True):
         stamp,
         new,
         risk,
+        related,
     )
 
 
@@ -325,7 +348,20 @@ def answer_topics(lines):
 
 
 def analyze(ctx):
-    rows, unmatched = notes.read_fields(ctx.text, ctx.fields, ctx.columns, ctx.origin.get("table", ""))
+    cols = links.columns(ctx)
+    joins = links.analyze(ctx)
+    refs = {n for j in joins for n in j["refs"]}
+    if joins:
+        # A grain statement naming two business keys is not an instruction for sourcing them.
+        refs.update(
+            i
+            for i, s in enumerate(ctx.text, 1)
+            if re.match(r"^(?:记录粒度|业务粒度|数据粒度|粒度)[:：]", s)
+            and not notes.operation(s)[0]
+            and not notes.detail(s)
+        )
+    material = [s if i not in refs else "" for i, s in enumerate(ctx.text, 1)]
+    rows, unmatched = notes.read_fields(material, ctx.fields, cols, ctx.origin.get("table", ""))
     hints, condition = answer_topics(ctx.text)
     return dict(
         stamp=ctx.stamp,
@@ -333,13 +369,14 @@ def analyze(ctx):
         scene=ctx.scene,
         target=ctx.target,
         origin=ctx.origin,
-        columns=ctx.columns,
+        columns=cols,
         lines=ctx.text,
         fields=[f | dict(suggestion=a) for f, a in zip(ctx.fields, rows)],
         risk=ctx.risk,
         topics=hints,
         predicate=condition,
-        unmatched=unmatched,
+        unmatched=[n for n in unmatched if n not in refs],
+        **(dict(joins=joins) if joins else {}),
     )
 
 

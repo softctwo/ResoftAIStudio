@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { ArrowRight, CheckCircle2, FileText, Flag, ShieldCheck, TriangleAlert } from 'lucide-react'
+import { MeetingLinks } from './MeetingLinks'
 import { points, scope, type Analysis, type Plan, type Impact, type Index } from './meeting'
 
 export function MeetingProof({
@@ -30,7 +31,9 @@ export function MeetingProof({
       revision = impact?.decisions[i]
     const result =
       revision?.after ||
-      (d.action === '采用' ? [a.origin.system, a.origin.table, d.field, d.rule, d.value, d.codes] : f.prior)
+      (d.action === '采用'
+        ? [a.origin.system, a.joins?.length ? '' : a.origin.table, d.field, d.rule, d.value, d.codes]
+        : f.prior)
     const detail = result[2] ? [result[1], result[2]].filter(Boolean).join('.') : ''
     const risks = revision?.risks || [...f.suggestion.flags, ...f.suggestion.alerts]
     return { f, d, result, detail, risks, revision }
@@ -154,6 +157,9 @@ export function MeetingProof({
               )}
             </div>
             {!!risks.length && <div className="mt-caution">{risks.join(' · ')}</div>}
+            {d.action !== '待追问' && select.result[3] === '优先级' && (
+              <p>主值为空时取 {d.action === '采用' ? d.backup : f.prior.slice(6, 8).join('.')}</p>
+            )}
             <p>{d.note || '未填写补充依据'}</p>
             {revision && (
               <small>
@@ -233,6 +239,7 @@ export function MeetingProof({
             </div>
           ))}
         </section>
+        <MeetingLinks {...{ a, p, impact }} />
         {children}
       </div>
     </div>

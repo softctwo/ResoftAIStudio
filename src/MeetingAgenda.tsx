@@ -1,4 +1,5 @@
 import { CircleCheck, ClipboardList, ListFilter, NotebookPen } from 'lucide-react'
+import { MeetingLinks } from './MeetingLinks'
 import { scope, type Index, type Plan, type Session } from './meeting'
 
 export function MeetingAgenda({
@@ -23,42 +24,45 @@ export function MeetingAgenda({
   ] as const
   return (
     <div className="mt-prep">
-      <section className="mt-card mt-topics">
-        <div className="mt-card-head">
-          <div>
-            <ClipboardList size={17} />
-            <h2>核实业务口径</h2>
+      <div className="mt-main">
+        <section className="mt-card mt-topics">
+          <div className="mt-card-head">
+            <div>
+              <ClipboardList size={17} />
+              <h2>核实业务口径</h2>
+            </div>
+            <span className="mt-label">{progress} / 5 已填写</span>
           </div>
-          <span className="mt-label">{progress} / 5 已填写</span>
-        </div>
-        {data.topics.map((t) => {
-          const proof = a.topics[t.id]
-          return (
-            <label key={t.id} className="mt-topic">
-              <div>
-                <b>{t.label}</b>
-                {proof?.line && p.topics[t.id] === proof.value ? (
-                  <span className="mt-label good">P{proof.line} 原话</span>
-                ) : p.topics[t.id] ? (
-                  <span className="mt-label">人工补充</span>
-                ) : (
-                  <span className="mt-label warn">待核实</span>
-                )}
-              </div>
-              <small>{t.question}</small>
-              <textarea
-                rows={2}
-                maxLength={600}
-                value={p.topics[t.id] || ''}
-                placeholder={'填写' + t.label + '的确认结论'}
-                onChange={(e) =>
-                  update({ topics: { ...p.topics, [t.id]: e.target.value.replace(/[\r\n]+/g, ' ') } })
-                }
-              />
-            </label>
-          )
-        })}
-      </section>
+          {data.topics.map((t) => {
+            const proof = a.topics[t.id]
+            return (
+              <label key={t.id} className="mt-topic">
+                <div>
+                  <b>{t.label}</b>
+                  {proof?.line && p.topics[t.id] === proof.value ? (
+                    <span className="mt-label good">P{proof.line} 原话</span>
+                  ) : p.topics[t.id] ? (
+                    <span className="mt-label">人工补充</span>
+                  ) : (
+                    <span className="mt-label warn">待核实</span>
+                  )}
+                </div>
+                <small>{t.question}</small>
+                <textarea
+                  rows={2}
+                  maxLength={600}
+                  value={p.topics[t.id] || ''}
+                  placeholder={'填写' + t.label + '的确认结论'}
+                  onChange={(e) =>
+                    update({ topics: { ...p.topics, [t.id]: e.target.value.replace(/[\r\n]+/g, ' ') } })
+                  }
+                />
+              </label>
+            )
+          })}
+        </section>
+        <MeetingLinks {...{ a, p, update }} />
+      </div>
       <div className="mt-scope">
         <section className="mt-card">
           <div className="mt-card-head">

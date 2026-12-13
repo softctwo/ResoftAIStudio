@@ -63,6 +63,14 @@ def validate_target(field, expr):
 
 
 def project(field, source, related, dynamic):
+    expression, check = _project_value(field, source, related, dynamic)
+    if engine.uses_default(field):
+        # Only a NULL input can trigger this branch. A failed cast still has to be reviewed.
+        expression = f"CASE WHEN {source} IS NULL THEN {literal(field.constant)} ELSE {expression} END"
+    return expression, check
+
+
+def _project_value(field, source, related, dynamic):
     op = field.op
     if op == "NULL":
         return "NULL::text", None

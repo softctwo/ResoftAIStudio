@@ -1016,3 +1016,122 @@
     flex: 1 1 125px;
   }
 }
+
+.ml-switch {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(135px, 100%), 1fr));
+  gap: 7px;
+}
+.ml-switch button {
+  display: grid;
+  gap: 5px;
+  width: 100%;
+  min-width: 0;
+  justify-items: start;
+  text-align: left;
+  background: #f8faff;
+  border: 1px solid #dfe6f0;
+  padding: 9px 11px;
+  border-radius: 7px;
+  color: #485e7d;
+  cursor: pointer;
+}
+.ml-switch b {
+  overflow-wrap: anywhere;
+  line-height: 1.4;
+  font:
+    600 12px/1.4 ui-monospace,
+    monospace;
+}
+.ml-switch button[aria-pressed='true'] {
+  border-color: #377add;
+  background: #eef5ff;
+  color: #1757ad;
+}
+.ml-switch button[aria-pressed='true'] small {
+  color: #245eb2;
+}
+.ml-add {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.ml-guide summary,
+.ml-proof summary {
+  cursor: pointer;
+  color: #2c61ab;
+  font-size: 12px;
+}
+.ml-proof .ml-contract {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  font-size: 13px;
+}
+.ml-contract + .ml-contract {
+  border-top: 1px solid #dce5f2;
+  padding-top: 12px;
+}
+.ml-contract,
+.ml-guide p {
+  overflow-wrap: anywhere;
+}
+.ml-guide p,
+.ml-proof p {
+  color: #495f7b;
+  line-height: 1.7;
+  font-size: 12px;
+  margin: 0;
+}
+.ml-guide p {
+  margin: 6px 0;
+}
+.ml-quote {
+  padding: 9px 12px;
+  border-left: 3px solid #b2c8ed;
+  background: #f6f9fe;
+}
+.ml-quote b {
+  color: #2f62ab;
+}
+.ml-edge {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px minmax(0, 1fr);
+  align-items: center;
+  row-gap: 9px;
+  background: #fbfcff;
+  border: 1px solid #dce5f2;
+  border-radius: 7px;
+  padding: 11px;
+  font-size: 12px;
+}
+.ml-edge > b {
+  font:
+    600 12px/1.4 ui-monospace,
+    monospace;
+  color: #1e4f92;
+}
+.ml-match {
+  grid-column: 1/-1;
+  display: grid;
+  grid-template-columns: subgrid;
+  align-items: center;
+  padding-top: 8px;
+  border-top: 1px solid #e7edf6;
+}
+.ml-match code {
+  font-size: 12px;
+  line-height: 1.4;
+  color: #415c7b;
+}
+.ml-match code:last-child,
+.ml-edge > b:nth-child(3) {
+  text-align: right;
+}
+.ml-match span,
+.ml-edge small {
+  text-align: center;
+  color: #476697;
+}

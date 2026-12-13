@@ -50,3 +50,49 @@ def sample(version, day):
 数据日期使用报告日。
 线下调整额来自手工台账，是否已入库待确认。""",
     )
+
+
+def multi(version, day):
+    data = sample(version, day)
+    data["title"] = "贷款与客户信息联合访谈 · 合成练习"
+    target = data["table"]
+    target.update(table="RPT_LOAN_REL", label="贷款及客户分类", sceneName="自营贷款 · 客户分类")
+    target["fields"][1][3] = "Y"
+    target["fields"][-1:] = [
+        ["INDUSTRY", "行业分类", "VARCHAR(16)", "N", "N"],
+        ["CONTACT", "联系电话", "VARCHAR(30)", "N", "N"],
+    ]
+    data["source"]["columns"].extend(
+        [["CUST_ID", "客户号", "VARCHAR(32)", "N", "N"], ["TEL", "联系电话", "VARCHAR(30)", "Y", "N"]]
+    )
+    data["source"]["columns"][0][4] = "Y"
+    data["source"]["columns"][1][4] = "Y"
+    data["source"]["columns"] = [c for c in data["source"]["columns"] if c[0] != "MANUAL_AMT"]
+    data["related"] = [
+        dict(
+            asset="",
+            system="示例客户系统",
+            table="DIM_CLIENT",
+            columns=[
+                ["CLIENT_NO", "客户号", "VARCHAR(32)", "N", "Y"],
+                ["ORG", "机构号", "VARCHAR(12)", "N", "Y"],
+                ["SECTOR", "行业分类", "VARCHAR(16)", "Y", "N"],
+                ["TEL", "联系电话", "VARCHAR(30)", "Y", "N"],
+            ],
+        )
+    ]
+    data["text"] = """记录粒度：按机构、借据编号唯一，一个报告日每笔借据一条。
+统计范围：纳入自营在账贷款，不含委托贷款。
+取数时点：两个系统均为同一报告日日终快照。
+过滤条件：LEDGER_DAY = :date AND BUSINESS_TYPE = 'SELF'
+缺失与例外：客户信息未命中保留贷款，行业留空并核对关联覆盖，仅在电话主值为空时使用客户侧电话。
+核验方法：准备不同机构相同客户编号、主值非空、主值缺失、客户表无匹配的样本，核对笔数与本金合计。
+业务确认：以 ODS_LOAN 为主表，左关联 DIM_CLIENT，ODS_LOAN.BRANCH_ID = DIM_CLIENT.ORG，ODS_LOAN.CUST_ID = DIM_CLIENT.CLIENT_NO，关联表按组合键唯一，未命中保留主表。
+借据编号取自 ODS_LOAN.NOTE_NO，原样报送。
+机构号取自 ODS_LOAN.BRANCH_ID，直取。
+本金余额（元）取自 ODS_LOAN.PRIN_FEN，分转元。
+币种取自 ODS_LOAN.CURRENCY，转大写。
+数据日期使用报告日。
+业务确认：行业分类取自 DIM_CLIENT.SECTOR，去掉首尾空格。
+业务确认：联系电话优先取 ODS_LOAN.TEL，为空时取 DIM_CLIENT.TEL。"""
+    return data

@@ -99,6 +99,8 @@ def opening(a):
     for f in a["fields"]:
         s = f["suggestion"]
         old = f["prior"]
+        if a.get("joins") and old[2]:
+            old = old[:2] + [old[1] + "." + old[2]] + old[3:]
         keep = old[3] and (form.independent(old[3]) or all(old[:3]))
         eligible = s["rule"] and (s["origin"] or form.independent(s["rule"])) and not s["flags"]
         action = (
@@ -117,6 +119,7 @@ def opening(a):
                 action=action,
                 refs=s["lines"][-12:],
                 field=s["origin"],
+                **(dict(backup=s.get("backup", "")) if a.get("joins") else {}),
                 rule=s["rule"],
                 value=s["constant"],
                 codes="",
@@ -129,6 +132,11 @@ def opening(a):
         predicate=a["predicate"] or a["target"]["predicate"],
         allRows=False,
         picks=picks,
+        **(
+            dict(joins=[dict(table=j["origin"]["table"], ack=False) for j in a["joins"]])
+            if a.get("joins")
+            else {}
+        ),
     )
 
 
@@ -339,7 +347,8 @@ def handle(service, body, person=None):
         if op == "template":
             return standards.download(standard_spec.workbook(standard_spec.SAMPLE), "RegPilot-Target")
         if op == "sample":
-            return meeting_sample.sample(meta_lineage.load(db, project)[0], interviews._today())
+            fill = meeting_sample.multi if body.get("multi") is True else meeting_sample.sample
+            return fill(meta_lineage.load(db, project)[0], interviews._today())
         if op in ("detail", "excel", "word", "questions", "answers", "append"):
             row = get(db, project, body)
             packet = detail(db, project, person, row)

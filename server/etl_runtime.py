@@ -18,7 +18,7 @@ MAX_OUTPUT = 128 * 1024 * 1024
 
 PROOF = """
 CREATE TABLE records (
- n INTEGER PRIMARY KEY, line INTEGER, refs TEXT, business_key TEXT, payload TEXT, missing INTEGER, unmatched INTEGER
+ n INTEGER PRIMARY KEY, line INTEGER, refs TEXT, business_key TEXT, payload TEXT, missing INTEGER, unmatched INTEGER, applied TEXT
 );
 CREATE TABLE issues(
  n INTEGER, origin TEXT, line INTEGER, field TEXT, reason TEXT, actual TEXT
@@ -189,6 +189,9 @@ def _source_check(f, value, computed):
         expected = f.codes.get(value, f.constant)
         if computed != expected:
             return "码值转换不一致"
+    elif value is None and engine.uses_default(f):
+        if computed != f.constant:
+            return "默认值与取数定义不一致"
     elif value is not None:
         if f.op == "CENTS":
             if not re.fullmatch("-?[0-9]{1,18}", value):
@@ -262,6 +265,7 @@ def _project(reader, staging, result, design, bindings, output, progress):
     findings = 0
     projected = 0
     skipped = 0
+    uses = {}
 
     def note(n, origin, line, field, reason, actual):
         nonlocal findings
@@ -284,6 +288,7 @@ def _project(reader, staging, result, design, bindings, output, progress):
             rows=projected,
             excluded=skipped,
             sources=info,
+            substitutions=list(uses.values()),
             issues=findings,
             groups=groups,
             affected=result.execute("SELECT count(DISTINCT n) FROM issues WHERE n>0").fetchone()[0],
@@ -339,8 +344,21 @@ def _project(reader, staging, result, design, bindings, output, progress):
     checked_fields = [
         (i, f)
         for i, f in enumerate(plan.fields)
-        if f.op in ("DATE8", "CENTS", "DICT", "TRIM", "UPPER", "LOWER")
+        if f.op in ("DATE8", "CENTS", "DICT", "TRIM", "UPPER", "LOWER", "COALESCE") or engine.uses_default(f)
     ]
+    for i, f in checked_fields:
+        if engine.uses_default(f) or f.op == "COALESCE" or (f.op == "DICT" and f.constant is not None):
+            uses[i] = dict(
+                index=i,
+                target=f.target,
+                row=f.row,
+                source=f.origin + "." + f.source,
+                value=f.related + "." + f.fallback if f.op == "COALESCE" else f.constant,
+                mode="备用字段" if f.op == "COALESCE" else ("字典默认" if f.op == "DICT" else "空值默认"),
+                empty=0,
+                unknown=0,
+                unmatched=0,
+            )
     missing_flags = [
         "(" + _join_missing([f's."{k}"' for k in left.split(",")]) + ")" for left, _ in plan.joins.values()
     ]
@@ -382,7 +400,17 @@ def _project(reader, staging, result, design, bindings, output, progress):
                         info[idx]["examples"].append(dict(record=n, line=lines[0], missing=bool(missing)))
             line = lines[0]
             skip = set()
+            applied = []
             for (idx, field), source in zip(checked_fields, original, strict=True):
+                if (
+                    idx in uses
+                    and values[idx] is not None
+                    and (source is None or field.op == "DICT" and source not in field.codes)
+                ):
+                    relation_gap = field.alias.startswith("j") and lines[int(field.alias[1:])] is None
+                    kind = "unmatched" if relation_gap else "empty" if source is None else "unknown"
+                    uses[idx][kind] += 1
+                    applied.append(f"{idx}:{kind}")
                 reason = _source_check(field, source, values[idx])
                 if reason:
                     origin_i = 0 if field.alias == "s" else int(field.alias[1:])
@@ -404,8 +432,17 @@ def _project(reader, staging, result, design, bindings, output, progress):
                     origin_i = int(field.alias[1:]) if field.alias.startswith("j") else 0
                     note(n, origins[origin_i], lines[origin_i] or line, field.target, reason, value)
             result.execute(
-                "INSERT INTO records VALUES(?,?,?,?,?,?,?)",
-                (n, line, dump(lines), key, dump(values), missing_mask, unmatched_mask),
+                "INSERT INTO records VALUES(?,?,?,?,?,?,?,?)",
+                (
+                    n,
+                    line,
+                    dump(lines),
+                    key,
+                    dump(values),
+                    missing_mask,
+                    unmatched_mask,
+                    ("," + ",".join(applied) + ",") if applied else None,
+                ),
             )
             writer.writerow(values)
         if f.tell() > MAX_OUTPUT:

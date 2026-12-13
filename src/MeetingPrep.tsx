@@ -19,6 +19,7 @@ import {
   type Call,
   type Index,
   type Inputs,
+  type Source,
   type Tab,
 } from './meeting'
 
@@ -39,9 +40,22 @@ export function MeetingPrep({ project, data, value: v, update, open, act, call }
   const [tables, list] = useState<Sources>()
   const [hint, hintFile] = useState('')
   const [problem, fail] = useState('')
-  const manual = !!v.source.columns || !!v.source.system
+  const [index, focus] = useState(0)
+  const related = v.related || []
+  const sources = [v.source, ...related]
+  const c = sources[index] || {}
+  function updateSource(src: Source) {
+    if (!index) update({ source: src })
+    else update({ related: related.map((value, i) => (i === index - 1 ? src : value)) })
+  }
+  function switchTo(n: number) {
+    search('')
+    list(undefined)
+    fail('')
+    focus(n)
+  }
+  const manual = !!c.columns || !!c.system
   const target = data.scenes.find((s) => s.id === v.scene)
-  const c = v.source
   const stale = c.asset && !data.assets.some((src) => src.id === c.asset)
   useEffect(() => {
     let alive = true
@@ -63,7 +77,7 @@ export function MeetingPrep({ project, data, value: v, update, open, act, call }
       alive = false
       window.clearTimeout(timer)
     }
-  }, [c.asset, assetQuery, call, stale])
+  }, [c.asset, assetQuery, call, stale, index])
   function choose(e: ChangeEvent<HTMLInputElement>, type: 'target' | 'text') {
     const file = e.target.files?.[0]
     e.target.value = ''
@@ -273,6 +287,16 @@ export function MeetingPrep({ project, data, value: v, update, open, act, call }
               <ArrowUpRight size={14} />
             </button>
           </div>
+          {related.length > 0 && (
+            <div className="ml-switch">
+              {sources.map((item, i) => (
+                <button type="button" key={i} aria-pressed={i === index} onClick={() => switchTo(i)}>
+                  <small>{i ? '关联 ' + i : '主表'}</small>
+                  <b>{item.table || '待登记'}</b>
+                </button>
+              ))}
+            </div>
+          )}
           <label>
             来源依据
             <select
@@ -280,7 +304,7 @@ export function MeetingPrep({ project, data, value: v, update, open, act, call }
               onChange={(e) => {
                 const val = e.target.value
                 search('')
-                update({ source: val === 'manual' ? { columns: [] } : val ? { asset: val, table: '' } : {} })
+                updateSource(val === 'manual' ? { columns: [] } : val ? { asset: val, table: '' } : {})
               }}
             >
               <option value="">暂不指定，先整理待追问项</option>
@@ -325,10 +349,7 @@ export function MeetingPrep({ project, data, value: v, update, open, act, call }
               </label>
               <label>
                 物理源表
-                <select
-                  value={c.table || ''}
-                  onChange={(e) => update({ source: { ...c, table: e.target.value } })}
-                >
+                <select value={c.table || ''} onChange={(e) => updateSource({ ...c, table: e.target.value })}>
                   <option value="">
                     {tables ? '请选择 / 共 ' + tables.total + ' 张表' : '正在读取字典'}
                   </option>
@@ -350,6 +371,48 @@ export function MeetingPrep({ project, data, value: v, update, open, act, call }
           ) : (
             <small>优先选择项目已归档的客户字典。来源未定时，只能记录追问或确认当期日期等独立取值。</small>
           )}
+          {(v.source.table || related.length > 0) && (
+            <>
+              <div className="ml-add">
+                <button
+                  className="link"
+                  type="button"
+                  disabled={related.length >= 8 || !v.source.table}
+                  onClick={() => {
+                    update({ related: [...related, {}] })
+                    switchTo(sources.length)
+                  }}
+                >
+                  <ListPlus size={15} />
+                  增加关联表
+                </button>
+                {index > 0 && (
+                  <button
+                    className="link"
+                    type="button"
+                    onClick={() => {
+                      update({ related: related.filter((_, i) => index !== i + 1) })
+                      switchTo(0)
+                    }}
+                  >
+                    移除此表
+                  </button>
+                )}
+              </div>
+              {!!related.length && (
+                <details className="ml-guide">
+                  <summary>多源访谈记录示例</summary>
+                  <p>每张关联表单列一段。写清两侧键、关联表唯一性和未命中处理。只使用已核实的原话。</p>
+                  <p>
+                    业务确认，以 A 为主表，左关联 B，A.ORG = B.SITE，A.ID =
+                    B.CID，关联表按组合键唯一，未命中保留主表。
+                  </p>
+                  <p>业务确认，行业分类取自 B.SECTOR，直取。</p>
+                  <p>业务确认，联系电话优先取 A.TEL，为空时取 B.TEL。</p>
+                </details>
+              )}
+            </>
+          )}
           <button className="mt-collab" onClick={() => open('interview')}>
             <FileSpreadsheet size={15} />
             向业务部门发放 Excel 访谈表
@@ -358,7 +421,12 @@ export function MeetingPrep({ project, data, value: v, update, open, act, call }
         </section>
       </div>
       {grid && (
-        <MeetingColumns value={v} target={grid === 'target'} save={update} close={() => setGrid(undefined)} />
+        <MeetingColumns
+          value={{ ...v, source: c }}
+          target={grid === 'target'}
+          save={(patch) => (patch.source ? updateSource(patch.source) : update(patch))}
+          close={() => setGrid(undefined)}
+        />
       )}
     </div>
   )

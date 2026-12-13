@@ -401,6 +401,19 @@ def records(service, project, run, body):
     args = []
     where = ["1"]
     with evidence(service, project, run) as db:
+        if "appliedIndex" in body or "appliedKind" in body:
+            index = body.get("appliedIndex")
+            kind = body.get("appliedKind")
+            fields = json.loads(run["summary"]).get("substitutions", [])
+            if (
+                issue
+                or type(index) is not int
+                or kind not in ("empty", "unknown", "unmatched")
+                or not any(item["index"] == index for item in fields)
+            ):
+                raise ValueError("请选择本轮使用默认值或备用字段的项目")
+            where.append("instr(applied,?)>0")
+            args.append(f",{index}:{kind},")
         if "gapSource" in body or "gapType" in body:
             index = body.get("gapSource")
             reason = body.get("gapType")

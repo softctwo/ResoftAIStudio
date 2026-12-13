@@ -17,6 +17,7 @@ from time import perf_counter
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+from server import test_defaults  # noqa: E402
 from server import collection_sql, etl_design, etl_pg_package, extracts, test_composite, test_extracts  # noqa: E402
 
 
@@ -207,6 +208,19 @@ def main(temp, env, admin, size):
     (joins / "source_2.csv").write_bytes(csv_bytes([related, ["111", "ID1"]]))
     job(joins, "no-code", 2)
 
+    fallback = temp / "defaults"
+    program(fallback, "S03", raw=test_defaults.with_defaults())
+    path = fallback / "source_1.csv"
+    path.write_bytes(
+        csv_bytes([fields, ["001", "", "ab", "", "", ""], ["002", "02", "cd", "cny", "000", "20261130"]])
+    )
+    assert job(fallback, "use-defaults")["verified"] == 2
+    assert rows("use-defaults") == [
+        ["001", "UNK", "AB", "USD", "4.50", "2026-11-29"],
+        ["002", "02", "CD", "CNY", "0.00", "2026-11-30"],
+    ]
+    path.write_bytes(csv_bytes([fields, ["003", " ", "yz", "xxx", "xyz", "20260230"]]))
+    assert len(job(fallback, "defaults-block", 2)) == 3
     pairs = temp / "pairs"
     two = program(pairs, "S01", raw=test_composite.composite())
     h1, h2 = [s["fields"] for s in two["inputs"]]

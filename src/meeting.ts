@@ -11,6 +11,7 @@ export type Inputs = {
   participants: string
   text: string
   source: Source
+  related?: Source[]
   scene: string
   table?: Tab
 }
@@ -21,13 +22,30 @@ export type Choice = {
   action: Outcome
   refs: number[]
   field: string
+  backup?: string
   rule: string
   value: string
   codes: string
   note: string
   ack: boolean
 }
-export type Plan = { topics: Record<string, string>; predicate: string; allRows: boolean; picks: Choice[] }
+export type JoinEvidence = {
+  origin: { table: string; system: string; id: string; version: number }
+  size: number
+  line: number
+  refs: number[]
+  left: string
+  right: string
+  errors: string[]
+  risk: string[]
+}
+export type Plan = {
+  joins?: { table: string; ack: boolean }[]
+  topics: Record<string, string>
+  predicate: string
+  allRows: boolean
+  picks: Choice[]
+}
 export type Field = {
   name: string
   field: string
@@ -46,6 +64,7 @@ export type Field = {
     choices: string[]
     rule: string
     origin: string
+    backup?: string
     risk: string
     constant: string
     quotes: { line: number; fields: string[]; rule: string; flags: string[] }[]
@@ -56,7 +75,16 @@ export type Analysis = {
   source: Inputs
   target: { table: string; label: string; scene: string; predicate: string }
   scene: string
-  columns: { field: string; name: string; type: string; nullable: string; key: string }[]
+  joins?: JoinEvidence[]
+  columns: {
+    table?: string
+    physical?: string
+    field: string
+    name: string
+    type: string
+    nullable: string
+    key: string
+  }[]
   origin: { system?: string; table?: string; version?: number; id?: string }
   lines: string[]
   fields: Field[]
@@ -67,6 +95,7 @@ export type Analysis = {
 }
 export type Session = { series: string; revision: number; analysis: Analysis; plan: Plan }
 export type Impact = {
+  joins?: (JoinEvidence & { fields: string[]; anchors: string[] })[]
   summary: {
     fields: number
     adopted: number
@@ -159,8 +188,11 @@ export const freeRule = (rule: string) => ['常量', '置空', '当期日期'].i
 export const isReady = (d: Choice) =>
   d.action === '待追问'
     ? !!d.note.trim()
-    : d.ack && !!d.refs.length && (d.action === '保留原值' || (!!d.rule && (freeRule(d.rule) || !!d.field)))
-export const eligible = (f: Field, d: Choice) =>
+    : d.ack &&
+      !!d.refs.length &&
+      (d.rule !== '优先级' || !!d.backup || d.action === '保留原值') &&
+      (d.action === '保留原值' || (!!d.rule && (freeRule(d.rule) || !!d.field)))
+export const eligible = (f: Field, d: Choice, main?: string) =>
   !d.ack &&
   d.action === '采用' &&
   d.refs.length > 0 &&
@@ -171,6 +203,8 @@ export const eligible = (f: Field, d: Choice) =>
   d.field === f.suggestion.origin &&
   d.rule === f.suggestion.rule &&
   !d.value &&
+  !d.backup &&
+  (!d.field.includes('.') || d.field.split('.').slice(0, -1).join('.') === main) &&
   !d.codes &&
   !d.note &&
   d.refs.some((n) =>
@@ -190,6 +224,7 @@ export const scope = (a: Analysis) =>
   [
     a.origin.system,
     a.origin.table,
+    a.joins?.length ? a.joins.length + ' 张关联表' : '',
     a.origin.version ? '字典 V' + a.origin.version : a.origin.table ? '访谈提供' : '未定来源',
   ]
     .filter(Boolean)
@@ -201,7 +236,7 @@ export const pickEvidence = (s: Session, k: number) => {
     ? ''
     : p.action === '保留原值'
       ? f.prior.slice(1, 4).filter(Boolean).join(' · ')
-      : [p.field, p.rule, p.value].filter(Boolean).join(' · ')
+      : [p.field, p.rule, p.backup, p.value].filter(Boolean).join(' · ')
 }
 export async function toFile(file: File, limit = 16) {
   if (file.size > limit * 1024 * 1024) throw Error('文件大小限制 ' + limit + ' MiB')
@@ -253,6 +288,7 @@ export function continuePlan(prev: Session, next: Session) {
     a.origin.id !== b.origin.id ||
     a.origin.table !== b.origin.table ||
     a.origin.system !== b.origin.system ||
+    JSON.stringify(a.joins) !== JSON.stringify(b.joins) ||
     a.lines.some((l, i) => b.lines[i] !== l) ||
     JSON.stringify(a.columns.map((c) => [c.name, c.field, c.type, c.key, c.nullable])) !==
       JSON.stringify(b.columns.map((c) => [c.name, c.field, c.type, c.key, c.nullable]))
@@ -290,8 +326,13 @@ export function continuePlan(prev: Session, next: Session) {
       v.suggestion.alerts,
       v.suggestion.origin,
       v.suggestion.rule,
+      v.suggestion.backup,
     ]
-    return old && JSON.stringify(comparable(old)) === JSON.stringify(comparable(f)) ? prior.picks[i] : d
+    return old && JSON.stringify(comparable(old)) === JSON.stringify(comparable(f))
+      ? a.joins?.length
+        ? { ...prior.picks[i], ack: false }
+        : prior.picks[i]
+      : d
   })
   return next
 }

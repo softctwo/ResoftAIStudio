@@ -6,6 +6,7 @@ from collections import Counter
 import re
 from . import (
     meeting_context,
+    meeting_links as relations,
     interview_form as form,
     etl_design,
     etl_runtime,
@@ -68,7 +69,8 @@ def selections(ctx, plan):
                 id=field["id"],
                 action=r["action"],
                 refs=sorted(refs),
-                field=safe(r.get("field", ""), 128),
+                field=safe(r.get("field", ""), 260 if ctx.related else 128),
+                **(dict(backup=safe(r.get("backup", ""), 260)) if ctx.related else {}),
                 rule=safe(r.get("rule", ""), 32),
                 value=safe(r.get("value", ""), 128),
                 codes=safe(r.get("codes", ""), 2000),
@@ -81,6 +83,7 @@ def selections(ctx, plan):
         predicate=safe(plan.get("predicate", ""), 1200),
         allRows=plan.get("allRows") is True,
         picks=answer,
+        **(dict(joins=relations.selections(ctx, plan)) if ctx.related or "joins" in plan else {}),
     )
 
 
@@ -127,12 +130,13 @@ def ensure_column(source_rows, index, origin, c):
     return 0
 
 
-def new_values(ctx, field, pick, insight, origin, cols, output, code_rows):
+def new_values(ctx, field, pick, insight, catalogue, output, code_rows, edge):
     rule = pick["rule"]
-    if not rule or rule not in form.OPS or rule == "优先级":
+    if not rule or rule not in form.OPS or rule == "优先级" and not ctx.related:
         raise ValueError("请选择支持的加工方式。复杂关联请保留为追问，后续在工作簿完善")
-    for tag in ("源字段", "默认值"):
-        form.validate_value(tag, pick["field"] if tag == "源字段" else pick["value"])
+    form.validate_value("默认值", pick["value"])
+    if pick.get("backup") and rule != "优先级":
+        raise ValueError("只有优先级规则可使用备用字段")
     if not pick["refs"]:
         raise ValueError("采用取数时必须关联访谈原话")
     default = pick["value"]
@@ -157,17 +161,29 @@ def new_values(ctx, field, pick, insight, origin, cols, output, code_rows):
         if pick["field"]:
             raise ValueError("常量、置空或当期日期无需来源，请先清空来源字段")
     else:
-        col = cols.get(pick["field"])
-        if not col:
+        if pick["field"] not in catalogue:
             raise ValueError("请从本次来源字段中选择")
+        origin, col = catalogue[pick["field"]]
+        form.validate_value("源字段", col["field"])
         if not col["type"]:
             raise ValueError("请在字典核实来源类型")
         form.validate_value("源类型", col["type"])
         result[:3] = [origin["system"], origin["table"], col["field"]]
-        output[col["field"]] = col
+        output[pick["field"]] = (origin, col)
         risks.extend(source_rank.analyze(field, col)["alerts"])
         if not origin["id"]:
             risks.append("手工来源")
+    if edge:
+        result[6:10] = [edge["origin"]["table"], "", edge["left"], edge["right"]]
+        if rule == "优先级":
+            backup = catalogue[pick["backup"]]
+            result[7] = backup[1]["field"]
+            form.validate_value("关联字段", result[7])
+            form.validate_value("源类型", backup[1]["type"])
+            output[pick["backup"]] = backup
+            risks.extend(source_rank.analyze(field, backup[1])["alerts"])
+    if default and rule != "常量":
+        risks.append("使用默认值需核查业务依据和影响行数")
     result[3:5] = [rule, default]
     if rule == "字典转换":
         pairs = translate(pick["codes"])
@@ -184,7 +200,11 @@ def new_values(ctx, field, pick, insight, origin, cols, output, code_rows):
     suggested = insight["suggestion"]
     if not any(n in pick["refs"] for n in suggested["lines"]):
         risks.append("人工补充依据")
-    if result[2] != suggested["origin"] or rule != suggested["rule"] or default != suggested["constant"]:
+    if (
+        relations.token(ctx, result[1], result[2]) != suggested["origin"]
+        or rule != suggested["rule"]
+        or default != suggested["constant"]
+    ):
         risks.append("人工指定加工或默认值")
     risks.extend(suggested["flags"])
     if any(field["prior"][:10]) and result[:10] != field["prior"][:10]:
@@ -195,11 +215,50 @@ def new_values(ctx, field, pick, insight, origin, cols, output, code_rows):
 def evidence(ctx, field, insight, pick, data):
     """The operator cannot dismiss a disputed statement just by ticking a box."""
     s = insight["suggestion"]
+    selected = relations.token(ctx, data[1], data[2])
+    backup = relations.token(ctx, data[6], data[7])
     danger = {"人工调整", "人工补录", "口径冲突", "需确认", "复杂加工"}
+    if (
+        s["origin"]
+        and s["rule"]
+        and s["lines"]
+        and not danger.intersection(s["flags"])
+        and not any(
+            q["line"] in pick["refs"] and q["fields"] == [s["origin"]] and q["physical"] for q in s["quotes"]
+        )
+    ):
+        raise ValueError("请勾选涉及该目标、包含本次物理取值依据的原话，单独的粒度说明不能代替字段依据")
+    if data[4] and not form.independent(data[3]) and pick["action"] == "采用":
+        ok = False
+        for q in s["quotes"]:
+            if q["line"] not in pick["refs"] or not q["confirmed"] or danger.intersection(q["flags"]):
+                continue
+            if q.get("default") == data[4] and q["fields"] == [selected] and q["rule"] == data[3]:
+                ok = True
+        if not ok:
+            raise ValueError("请提供写明该目标默认值的业务确认原话")
+    if ctx.related and data[1] and (data[1] != ctx.origin.get("table") or data[3] == "优先级"):
+        if not any(
+            q["line"] in pick["refs"]
+            and q["confirmed"]
+            and not danger.intersection(q["flags"])
+            and q["physical"]
+            and q["fields"] == [selected]
+            and q["rule"] == data[3]
+            and q.get("backup", "") == backup
+            and q.get("qualified")
+            for q in s["quotes"]
+        ):
+            raise ValueError(
+                "请引用写明目标、表名.字段和加工方式的业务确认原话，优先级还须说明主值为空时的备用字段"
+            )
     contradiction = (
         (
             s["origin"]
-            and (s["origin"] != data[2] or ctx.origin.get("table", "").casefold() != data[1].casefold())
+            and (
+                s["origin"] != selected
+                or (not ctx.related and ctx.origin.get("table", "").casefold() != data[1].casefold())
+            )
         )
         or (s["rule"] and s["rule"] != data[3])
         or (s["constant"] and s["constant"] != data[4])
@@ -220,12 +279,17 @@ def evidence(ctx, field, insight, pick, data):
             continue
         if not q["confirmed"]:
             continue
-        if q["rule"] != data[3] or (q["rule"] == "常量" and q["constant"] != data[4]):
+        if (
+            q["rule"] != data[3]
+            or (q["rule"] == "常量" and q["constant"] != data[4])
+            or (not form.independent(data[3]) and q.get("default", "") != data[4])
+        ):
             continue
         if form.independent(data[3]) or (
             q["physical"]
-            and q["fields"] == [data[2]]
-            and data[1].casefold() == ctx.origin.get("table", "").casefold()
+            and q["fields"] == [selected]
+            and q.get("backup", "") == backup
+            and (ctx.related or data[1].casefold() == ctx.origin.get("table", "").casefold())
         ):
             return
     raise ValueError(
@@ -271,6 +335,11 @@ def compile_plan(db, ctx, plan, analysis, series):
     cols = {r["field"]: r for r in ctx.columns}
     by_name = {k.casefold(): v for k, v in cols.items()}
     references = {}
+    catalogue = relations.registry(ctx)
+    anchors, trace, joins = relations.allocate(ctx, plan, analysis, catalogue, references)
+    for j in joins:
+        risk.append(j["origin"]["table"] + f" · P{j['line']} 左关联，需核实唯一性和缺失处理")
+        risk.extend(j["risk"])
     if predicate:
         _, filters = etl_runtime.predicate(predicate, "s", ctx.head["day"])
         if cols:
@@ -278,7 +347,7 @@ def compile_plan(db, ctx, plan, analysis, series):
                 item = by_name.get(col.casefold())
                 if not item:
                     raise ValueError("过滤引用了未登记的字段 " + col)
-                references[item["field"]] = item
+                references[relations.token(ctx, ctx.origin["table"], item["field"])] = (ctx.origin, item)
     row = scenes[line - 1]
     row.extend([""] * max(0, 5 - len(row)))
     row[3] = predicate
@@ -306,12 +375,17 @@ def compile_plan(db, ctx, plan, analysis, series):
                     raise ValueError("请关联支持沿用原值的原话")
                 if (
                     insight["suggestion"]["flags"]
-                    or insight["suggestion"]["origin"] != previous[2]
+                    or insight["suggestion"]["origin"] != relations.token(ctx, previous[1], previous[2])
                     or insight["suggestion"]["rule"] != previous[3]
                 ):
                     risks.append("保留现值需业务确认")
             elif action == "采用":
-                data, risks = new_values(ctx, field, pick, insight, ctx.origin, cols, references, codes)
+                data, risks = new_values(
+                    ctx, field, pick, insight, catalogue, references, codes, anchors.get(field["id"])
+                )
+            link = trace.get(field["id"])
+            if link:
+                risks.append("跨表关联 · 核实唯一性和未命中")
             if action != "待追问":
                 evidence(ctx, field, insight, pick, data)
             if action != "待追问" and risks and not pick["note"]:
@@ -321,7 +395,9 @@ def compile_plan(db, ctx, plan, analysis, series):
             if risks:
                 counts["风险"] += 1
             refs = "、".join("P" + str(n) for n in pick["refs"])
-            desc = " · ".join(k for k in (refs, pick["note"]) if k)
+            desc = " · ".join(
+                k for k in (refs, f"关联依据 P{link['line']}" if link else "", pick["note"]) if k
+            )
             mark_issue(questions, issues, ctx, field, pick, topic, desc)
             if action == "采用" or (action == "待追问" and not previous[10]):
                 note = " · ".join(k for k in (topic, action, desc) if k)
@@ -369,7 +445,7 @@ def compile_plan(db, ctx, plan, analysis, series):
             )
         except ValueError as exc:
             raise ValueError(f"{field['field']} · {exc}") from None
-    inserted = sum(ensure_column(source_rows, source_index, ctx.origin, c) for c in references.values())
+    inserted = sum(ensure_column(source_rows, source_index, origin, c) for origin, c in references.values())
     clean = mapping_store._validate(raw)
     updated = etl_design.Workbook(clean, ctx.version + 1, ctx.head["day"])
     meta_lineage.attach(db, ctx.project, updated)
@@ -422,5 +498,7 @@ def compile_plan(db, ctx, plan, analysis, series):
         sql=after.sql if after.info["ready"] else "",
         info=after.info,
     )
+    if joins:
+        impact["joins"] = joins
     impact["proof"] = form.digest([ctx.stamp, plan, updated.digest, updated.meta_tag, impact])
     return clean, impact

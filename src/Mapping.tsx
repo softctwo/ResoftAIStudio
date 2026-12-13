@@ -624,7 +624,18 @@ export function Mapping({
               onChange={(e) => change(5, e.target.value)}
             />
           )}
-          {['常量', '字典转换'].includes(v[5]) && input('默认值', 6)}
+          {['常量', '字典转换'].includes(v[5])
+            ? input(v[5] === '常量' ? '常量值' : '字典默认值', 6)
+            : (v[6] ||
+                (t[5] !== 'Y' &&
+                  operations.includes(v[5]) &&
+                  !['当期日期', '优先级', '置空'].includes(v[5]))) && (
+                <details className="mj-default" open={!!v[6]}>
+                  <summary>空值处理{v[6] ? ' · 已填写默认值' : ' · 保留 NULL'}</summary>
+                  {input('默认值（输出口径）', 6)}
+                  <small>仅当源值为 NULL 时补入，需保留业务依据。错误的日期和金额仍会拦截。</small>
+                </details>
+              )}
           {v[5] === '字典转换' && (
             <>
               {input(

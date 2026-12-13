@@ -105,6 +105,17 @@ export type RunDetail = RunHead & {
     affected: number
     excluded: number
     groups: Group[]
+    substitutions?: {
+      index: number
+      target: string
+      row: number
+      source: string
+      mode: string
+      value: string
+      empty: number
+      unknown: number
+      unmatched: number
+    }[]
     sources: {
       table: string
       rows: number

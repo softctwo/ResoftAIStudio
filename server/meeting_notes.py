@@ -244,6 +244,10 @@ def detail(text):
 
 
 def source_hits(cols):
+    if cols and "physical" in cols[0]:
+        from .meeting_links import multi_reader
+
+        return multi_reader(cols)
     physical = defaultdict(set)
     for i, col in enumerate(cols):
         physical[normalized(col["field"])].add(i)
@@ -260,6 +264,11 @@ def source_hits(cols):
     return hits
 
 
+_DEFAULT = re.compile(
+    r"(?:默认(?:值)?|空值(?:时)?填|为空时填|无匹配时用)\s*(?:为|是|取|[:：=])?\s*(?:[“‘'\"]([^’”'\"]{1,128})[’”'\"]|([a-zA-Z0-9._-]{1,128}))(?=$|[\s。；;，,])"
+)
+
+
 def excerpt(f, cols, fragments, reader, main_table, lookup):
     ids = set()
     quotes = []
@@ -267,13 +276,35 @@ def excerpt(f, cols, fragments, reader, main_table, lookup):
     effects = []
     defaults = set()
     disagreements = set()
+    from . import meeting_links
+
     seen = False
+    multi = bool(cols and "physical" in cols[0])
+    backups = set()
     for line, text, phrase, multiple, confirmed in fragments:
         rule, conflict = operation(text)
-        notes = detail(text) + conflict
+        priority = meeting_links.read_priority(text, cols, reader) if multi else None
+        if priority:
+            # The agreement is narrow: exactly one source, then a second physical field only on NULL.
+            a, b = priority
+            if (
+                normalized(cols[a]["table"]) != main_table
+                or normalized(cols[b]["table"]) == main_table
+                or reader(text.split("优先取")[-1] if "优先取" in text else phrase)[0] != {a, b}
+            ):
+                priority = None
+            elif rule and rule != "直取":
+                conflict.append("口径冲突")
+        if priority:
+            rule = "优先级"
+            backups.add(cols[priority[1]]["field"])
+        notes = detail(text.replace("优先取", "先取") if priority else text) + conflict
         for token in re.findall(r"(?:[a-z_][a-z0-9_]*\.){1,3}[a-z_][a-z0-9_]*", normalized(phrase)):
             table = token.rsplit(".", 1)[0]
-            if table != main_table and not ("." not in table and main_table.endswith("." + table)):
+            if multi:
+                if not reader(token)[0]:
+                    notes.append("口径冲突")
+            elif table != main_table and not ("." not in table and main_table.endswith("." + table)):
                 notes.append("口径冲突")
         if multiple:
             notes.append("口径冲突")
@@ -286,9 +317,24 @@ def excerpt(f, cols, fragments, reader, main_table, lookup):
             )
             if val:
                 defaults.add(val[1])
+        default = ""
+        if (
+            rule
+            and not form.independent(rule)
+            and not priority
+            and re.search(r"默认|空值(?:时)?填|为空时填|无匹配时用", text)
+        ):
+            proposed = [x or y for x, y in _DEFAULT.findall(text)]
+            if len(proposed) != 1 or not confirmed or proposed[0].casefold() in ("null", "none"):
+                notes.append("需确认")
+            else:
+                default = proposed[0]
+                defaults.add(default)
         if rule == "字典转换":
             notes.append("字典")
         fields, physical = reader(phrase) if phrase and not form.independent(rule) else (set(), False)
+        if priority:
+            fields, physical = {priority[0]}, True
         if len(fields) > 1:
             notes.append("口径冲突")
         if fields and not physical:
@@ -313,10 +359,27 @@ def excerpt(f, cols, fragments, reader, main_table, lookup):
                 physical=physical,
                 confirmed=confirmed,
                 flags=list(dict.fromkeys(notes)),
+                **(dict(backup=cols[priority[1]]["field"]) if priority else {}),
+                **(dict(default=default) if default else {}),
+                **(
+                    dict(
+                        qualified=bool(
+                            len(fields) == 1
+                            and re.search(
+                                r"(?<![a-z0-9_$.#])"
+                                + re.escape(normalized(cols[next(iter(fields))]["field"]))
+                                + r"(?![a-z0-9_$.#])",
+                                normalized(phrase),
+                            )
+                        )
+                    )
+                    if multi
+                    else {}
+                ),
             )
         )
         disagreements.update(notes)
-    if len(set(found)) > 1 or len(set(effects)) > 1 or len(defaults) > 1:
+    if len(set(found)) > 1 or len(set(effects)) > 1 or len(defaults) > 1 or len(backups) > 1:
         disagreements.add("口径冲突")
     if not quotes:
         disagreements.add("未覆盖")
@@ -351,6 +414,11 @@ def excerpt(f, cols, fragments, reader, main_table, lookup):
         constant=next(iter(defaults)) if len(defaults) == 1 and not blocking else "",
         origin=cols[source[0]]["field"] if len(source) == 1 and seen and not blocking else "",
         choices=[cols[i]["field"] for i in source[:12]],
+        **(
+            dict(backup=next(iter(backups)))
+            if len(backups) == 1 and not blocking and rule == "优先级"
+            else {}
+        ),
         risk="冲突" if "口径冲突" in flags else "待追问" if flags else "需复核" if alerts else "有依据",
     )
 

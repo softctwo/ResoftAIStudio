@@ -994,3 +994,24 @@
 .mj-coverage tr .link {
   font-variant-numeric: tabular-nums;
 }
+
+.mj-default {
+  padding: 8px 10px;
+  border: 1px solid var(--mp-line);
+  border-radius: 6px;
+  background: #fafcfe;
+}
+.mj-default summary {
+  font-size: 12px;
+  color: #476583;
+  cursor: pointer;
+}
+.mj-default label {
+  margin-top: 8px;
+}
+.mj-default small {
+  display: block;
+  margin-top: 6px;
+  line-height: 1.6;
+  color: #637999;
+}

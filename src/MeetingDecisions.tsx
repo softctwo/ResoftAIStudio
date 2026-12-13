@@ -46,7 +46,7 @@ const filters = ['全部', '待核实', '待追问', '冲突', '需复核', '有
 
 function Multi({ s, set, close }: { s: Session; set: (r: Choice[]) => void; close: () => void }) {
   const p = s.plan.picks
-  const candidates = s.analysis.fields.filter((f, i) => eligible(f, p[i]))
+  const candidates = s.analysis.fields.filter((f, i) => eligible(f, p[i], s.analysis.origin.table))
   const [note, record] = useState('')
   const [marked, check] = useState<Set<string>>(new Set())
   const choose = (id: string, add: boolean) => {
@@ -164,9 +164,17 @@ function RowEditor({
   const suggested = f.suggestion
   const canKeep = !!f.prior[3] && (freeRule(f.prior[3]) || f.prior.slice(0, 3).every(Boolean))
   const from = suggested.choices
-  const options = a.columns.filter((c) =>
-    (c.field + ' ' + c.name).toLowerCase().includes(search.toLowerCase().trim()),
+  const [backupSearch, queryBackup] = useState('')
+  const priority = d.rule === '优先级'
+  const backups = a.columns.filter((c) => c.table && c.table !== a.origin.table)
+  const alternatives = backups.filter(
+    (c) =>
+      c.field === d.backup ||
+      (c.field + ' ' + c.name).toLowerCase().includes(backupSearch.trim().toLowerCase()),
   )
+  const options = a.columns
+    .filter((c) => !priority || c.table === a.origin.table)
+    .filter((c) => (c.field + ' ' + c.name).toLowerCase().includes(search.toLowerCase().trim()))
   const fields = options
     .filter((c) => from.includes(c.field))
     .concat(options.filter((c) => !from.includes(c.field)))
@@ -229,14 +237,19 @@ function RowEditor({
               onChange={(e) =>
                 patch({
                   rule: e.target.value,
-                  field: freeRule(e.target.value) ? '' : d.field,
+                  field:
+                    freeRule(e.target.value) ||
+                    (e.target.value === '优先级' && selected?.table !== a.origin.table)
+                      ? ''
+                      : d.field,
+                  backup: e.target.value === '优先级' ? d.backup || '' : '',
                   codes: e.target.value === '字典转换' ? d.codes : '',
                   value: '',
                 })
               }
             >
               <option value="">选择加工方式</option>
-              {data.operations.map((k) => (
+              {(a.joins?.length ? [...data.operations, '优先级'] : data.operations).map((k) => (
                 <option key={k} value={k}>
                   {k}
                 </option>
@@ -277,6 +290,29 @@ function RowEditor({
               )}
             </>
           )}
+          {priority && (
+            <label>
+              主值为空时取
+              {backups.length > 25 && (
+                <input
+                  placeholder="筛选备用字段"
+                  value={backupSearch}
+                  onChange={(e) => queryBackup(e.target.value)}
+                />
+              )}
+              <select value={d.backup || ''} onChange={(e) => patch({ backup: e.target.value })}>
+                <option value="">选择关联表备用字段</option>
+                {alternatives
+                  .filter((c, i) => i < 120 || c.field === d.backup)
+                  .map((c) => (
+                    <option key={c.field} value={c.field}>
+                      {c.field} · {c.name}
+                    </option>
+                  ))}
+              </select>
+              <small>主字段为 NULL 才取备用值。请一并核对关联原话。</small>
+            </label>
+          )}
           {d.rule === '字典转换' && (
             <label>
               转码对照
@@ -288,17 +324,18 @@ function RowEditor({
               />
             </label>
           )}
-          {!['当期日期', '置空'].includes(d.rule) && (
-            <label>
-              {d.rule === '常量' ? '常量值' : '默认值（选填）'}
-              <input
-                maxLength={128}
-                value={d.value}
-                onChange={(e) => patch({ value: e.target.value })}
-                placeholder={d.rule === '常量' ? '按原话填写常量' : '留空则保留空值'}
-              />
-            </label>
-          )}
+          {!['当期日期', '置空', '优先级'].includes(d.rule) &&
+            (d.rule === '常量' || d.rule === '字典转换' || f.key !== 'Y') && (
+              <label>
+                {d.rule === '常量' ? '常量值' : '默认值（选填）'}
+                <input
+                  maxLength={128}
+                  value={d.value}
+                  onChange={(e) => patch({ value: e.target.value })}
+                  placeholder={d.rule === '常量' ? '按原话填写常量' : '使用默认值需引用确认原话'}
+                />
+              </label>
+            )}
         </>
       )}
       <label>
@@ -331,7 +368,7 @@ export function MeetingDecisions({ s, data, ids, setIds, set, act, call, model, 
   const [bulk, multi] = useState(false)
   const [q, find] = useState('')
   const [key, filter] = useState(ids[1] || '全部')
-  const candidates = a.fields.filter((f, i) => eligible(f, p[i])).length
+  const candidates = a.fields.filter((f, i) => eligible(f, p[i], s.analysis.origin.table)).length
   const visible = a.fields.filter(
     (f, i) =>
       (key === '全部' || key === status(p[i]) || (key === f.suggestion.risk && key !== '待追问')) &&
@@ -507,7 +544,7 @@ export function MeetingDecisions({ s, data, ids, setIds, set, act, call, model, 
               <div className="mt-logic">
                 <h3>候选取数</h3>
                 <div>
-                  {[f.suggestion.origin, f.suggestion.rule, f.suggestion.constant]
+                  {[f.suggestion.origin, f.suggestion.rule, f.suggestion.backup, f.suggestion.constant]
                     .filter(Boolean)
                     .join(' · ') || '依据不足，需人工确认'}
                 </div>

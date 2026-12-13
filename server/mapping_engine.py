@@ -160,7 +160,21 @@ def _quote(value):
     return "'" + value.replace("'", "''") + "'"
 
 
+DEFAULTABLE = {"COPY", "CENTS", "DATE8", "TRIM", "UPPER", "LOWER"}
+
+
+def uses_default(f):
+    return f.op in DEFAULTABLE and f.constant is not None
+
+
 def _expression(f):
+    expression = _render(f)
+    if uses_default(f):
+        return f'CASE WHEN {f.alias}."{f.source}" IS NULL THEN {_quote(f.constant)} ELSE {expression} END'
+    return expression
+
+
+def _render(f):
     if f.op == "NULL":
         return "NULL"
     if f.op == "CONST":
@@ -453,6 +467,33 @@ def _compile(rows):
         elif not val("rule"):
             issue("rule", "未填写转换规则，暂按直取处理", "确认无需转换后填入 COPY", "warning")
         key, required = flag("key"), flag("required")
+        if val("defaultValue"):
+            default = val("defaultValue")
+            if op in DEFAULTABLE:
+                if not _safe_literal(default):
+                    issue("defaultValue", "默认值无效", "请填写不含公式和控制字符的 128 字符以内目标值")
+                elif key:
+                    issue(
+                        "defaultValue",
+                        "业务主键不能用默认值补齐",
+                        "请回查主键缺失原因，或将口径明确的固定维度声明为常量",
+                    )
+                else:
+                    literal = default
+                    issue(
+                        "defaultValue",
+                        "源值为空时使用目标默认值",
+                        "核对单位、格式与业务依据，联调后按行检查默认值使用情况",
+                        "warning",
+                    )
+            elif op in ("NULL", "COALESCE"):
+                issue(
+                    "defaultValue",
+                    "当前规则不会使用默认值",
+                    "请清空多余的默认值，或将多级取值放在已核实的源视图",
+                )
+            elif op == "CONST" and literal != default:
+                issue("defaultValue", "常量与默认值不一致", "请只保留已核实的常量值")
         if op == "NULL" and (required or key):
             issue("rule", "非空字段不能置空", "请指定非空常量或源字段")
         if target and table:
@@ -543,6 +584,15 @@ def _compile(rows):
                 join_key,
                 related_key,
             )
+            if (uses_default(f) or f.op == "DICT" and f.constant is not None) and (
+                invalid := _violation(f, f.constant)
+            ):
+                issue(
+                    "defaultValue",
+                    "默认值" + invalid,
+                    "填写转换后的目标值，包括规定的长度、日期格式、金额单位与精度",
+                )
+                continue
             groups.setdefault(group, []).append(f)
             if len(groups[group]) == 513:
                 issue("targetTable", "单表超过 512 个映射字段", "请按主题拆分后再验证")
@@ -580,6 +630,8 @@ def _synthetic(f, i, fallback=False):
     source = (f.fallback if fallback else f.source).upper()
     target = f.target.upper()
     kind = f.source_type.family
+    if uses_default(f) and i % 3 == 0:
+        return None
     if f.op == "COALESCE" and not fallback and i % 2 == 0:
         return None
     if f.op == "DICT":
@@ -693,7 +745,7 @@ def _expected(f, row):
     if f.op == "DICT":
         return f.codes.get(str(value), f.constant) if value is not None else f.constant
     if value is None or f.op == "COPY":
-        return value
+        return f.constant if value is None and uses_default(f) else value
     if f.op == "CENTS":
         return f"{Decimal(value) / 100:.2f}"
     if f.op == "DATE8":

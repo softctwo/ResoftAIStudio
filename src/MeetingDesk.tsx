@@ -185,11 +185,11 @@ export default function MeetingDesk({
     switchView(false)
     go(0)
   }
-  function start(sample = false) {
+  function start(sample = false, multi = false) {
     if (!discard()) return
     act(async () => {
       const latest = await reload()
-      const value = sample ? await call<Inputs>('sample') : blank(latest)
+      const value = sample ? await call<Inputs>('sample', { multi }) : blank(latest)
       if (sample) {
         const existing = latest.scenes.find((k) => k.target === value.table?.table)
         if (existing) {
@@ -315,7 +315,9 @@ export default function MeetingDesk({
       write({ analysis: a, plan, revision: r.revision, series: r.series })
       if (
         value.version === dataNow.version &&
-        (!value.source.asset || dataNow.assets.some((b) => b.id === value.source.asset))
+        [value.source, ...(value.related || [])].every(
+          (o) => !o.asset || dataNow.assets.some((b) => b.id === o.asset),
+        )
       )
         go(1)
       else revised(true)
@@ -363,6 +365,9 @@ export default function MeetingDesk({
               <button className="secondary" onClick={() => start(true)}>
                 <FlaskConical size={15} />
                 载入访谈示例
+              </button>
+              <button className="secondary" onClick={() => start(true, true)}>
+                多源示例
               </button>
               <button className="primary" onClick={() => start()}>
                 <Plus size={16} />
