@@ -269,6 +269,10 @@ def table(dest, service, project, doc, cfg, side):
 
 
 def handle(service, project, body, op):
+    if op in ("gridMembers", "gridSample", "gridExplain", "gridContributions"):
+        from . import grid_breakdown
+
+        return grid_breakdown.handle(service, project, body, op)
     if op == "gridTrace":
         return trace(service, project, body)
     if op == "gridInspect":

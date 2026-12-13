@@ -136,6 +136,8 @@ npm run test:source-volume
 npm run test:standards-volume
 npm run test:extract
 npm run test:batch
+npm run test:indicator
+python3 scripts/bench-grid-breakdown.py --rows 1000000
 npm run test:team
 npm run test:volume
 npm run desktop:smoke

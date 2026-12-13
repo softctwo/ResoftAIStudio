@@ -1,5 +1,6 @@
 import { conditional } from './trigger-fields'
 import GridOrigin from './GridOrigin'
+import GridBreakdown from './GridBreakdown'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowDownWideNarrow,
@@ -40,7 +41,7 @@ export type View = 'wire' | 'results' | 'rollups' | 'checks' | 'changes' | 'acce
 export type Focus = { view: View; filter?: string; group?: string }
 type Props = { run: Batch; focus: Focus; move: (v: Focus) => void } & Pick<
   BatchesProps,
-  'project' | 'edit' | 'investigate'
+  'project' | 'edit' | 'investigate' | 'actor'
 >
 type Page = { items: ResultRow[]; total: number }
 type Analysis = {
@@ -84,6 +85,7 @@ export function Badge({ text }: { text: string }) {
 const rowId = (r: ResultRow) => JSON.stringify([r.k, r.line, r.rule])
 function EvidencePanel({
   investigate,
+  actor,
   project,
   run,
   focus,
@@ -156,6 +158,9 @@ function EvidencePanel({
               <dd className={row.delta && row.delta !== '0' ? 'bc-delta' : ''}>{amount(row.delta)}</dd>
             </div>
           </dl>
+        )}
+        {cfg.grid && row.lv !== null && row.rv !== null && (
+          <GridBreakdown {...{ actor, investigate, project, run, row }} />
         )}
         {rollup && (
           <button className="link" onClick={() => move({ view: 'results', group: row.k, filter: '' })}>

@@ -52,7 +52,10 @@ def _example_digests():
     bundled.extend(wire_sample.fixed_sample(stage) for stage in range(3))
     bundled.extend(wire_sample.xml_sample(stage) for stage in range(3))
     bundled.append(quality_roster.example())
+    from . import grid_breakdown
+
     bundled.extend(grid_example.example(stage) for stage in range(3))
+    bundled.extend(grid_breakdown.example(side) for side in ("left", "right"))
     bundled.extend(quality_plan.sample(stage) for stage in (1, 2, 3))
     bundled.extend(batches._exercise_bytes(stage) for stage in range(4))
     bundled.extend(extracts._sample(invalid)[0] for invalid in (True, False))
