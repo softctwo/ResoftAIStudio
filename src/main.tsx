@@ -135,6 +135,7 @@ function App() {
     version?: number
     extractId?: string
     interviewId?: string
+    sourceDesign?: boolean
     location?: { sheet: string; row?: number }
   }>()
   const [page, setPage] = useState('工作台')
@@ -572,6 +573,9 @@ function App() {
         locate({ kind: 'requirement', id: '', term: id })
         bump((v) => v + 1)
         return
+      case 'source':
+        sendMapping({ sourceDesign: true })
+        return goto('ETL 开发')
       case 'standard':
         return standards()
       case 'pg':
@@ -786,6 +790,7 @@ function App() {
               {mappingMounted && (
                 <div hidden={page !== 'ETL 开发'}>
                   <Mapping
+                    customer={() => void locateTarget({ kind: 'customer', id: '' })}
                     standards={standards}
                     key={mappingKey}
                     actor={name}

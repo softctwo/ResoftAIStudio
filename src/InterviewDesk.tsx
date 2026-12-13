@@ -109,6 +109,11 @@ export default function InterviewDesk({
     turn(0)
   }
   useEffect(() => {
+    if (start === 'adoptions') {
+      go(2)
+      consumed()
+      return
+    }
     if (start) {
       go(1)
       find(start)

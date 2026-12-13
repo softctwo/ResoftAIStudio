@@ -21,7 +21,11 @@ from .etl_runtime import dump
 from .reconciliation import required
 from .workbench import checked
 
-SCHEMA = """
+from . import source_drafts
+
+SCHEMA = (
+    source_drafts.SCHEMA
+    + """
 CREATE TABLE IF NOT EXISTS interviews (
  id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id), base INTEGER NOT NULL, digest TEXT,
  title TEXT, owner TEXT, due TEXT, actor TEXT, created INTEGER, scenes TEXT, amount INTEGER, ended INTEGER DEFAULT 0,
@@ -38,6 +42,7 @@ CREATE INDEX IF NOT EXISTS interview_source ON interview_changes(form);
 CREATE TABLE IF NOT EXISTS interview_status (
  form TEXT REFERENCES interviews(id), actor TEXT, created INTEGER, note TEXT, ended INTEGER);
 """
+)
 FIELDS = ("id", "title", "version", "created", "actor", "note", "form", "asset")
 
 
@@ -251,9 +256,17 @@ def _review(db, project, op, body):
 def handle(service, body):
     project = checked(body.get("project"), 50)
     op = checked(body.get("op"), 20)
+    from . import source_design
+
     with service.db() as db:
-        db.execute("BEGIN IMMEDIATE" if op in ("create", "toggle", "apply") else "BEGIN")
+        db.execute(
+            "BEGIN IMMEDIATE"
+            if op in ("create", "toggle", "apply", "sourceApply", "sourceDraft")
+            else "BEGIN"
+        )
         operations._require_project(db, project)
+        if op in source_design.OPS:
+            return source_design.handle(db, project, op, body)
         if op == "index":
             return _index(db, project)
         if op == "history":

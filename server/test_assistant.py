@@ -53,6 +53,7 @@ class Assistant(unittest.TestCase):
             ("帮我发放访谈表", "interview"),
             ("打开全簿检查", "extract"),
             ("打开标准接口库", "standard"),
+            ("按覆盖找候选源表", "source"),
             ("核对工程回执", "pg"),
             ("整理交接清单", "handover"),
             ("制定里程碑", "schedule"),

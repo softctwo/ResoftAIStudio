@@ -108,15 +108,18 @@ def references(book, system):
 def analyze(db, asset, book):
     system = asset["system_key"]
     refs = list(references(book, system))
-    found = {r["address"] for r in refs}
+    # Use the existing (asset,address) key. A workbook often references a few
+    # dozen columns from a system with hundreds of thousands of definitions.
+    found = sorted({r["address"] for r in refs})
     customers = {}
-    if found:
+    for i in range(0, len(found), 480):
+        page = found[i : i + 480]
+        marks = ",".join("?" for _ in page)
         for row in db.execute(
-            "SELECT address,status,level,datatype,nullable,reason FROM customer_fields WHERE asset=?",
-            (asset["id"],),
+            f"SELECT address,status,level,datatype,nullable,reason FROM customer_fields WHERE asset=? AND address IN ({marks})",
+            (asset["id"], *page),
         ):
-            if row["address"] in found:
-                customers[row["address"]] = row
+            customers[row["address"]] = row
     result = []
     for r in refs:
         item = customers.get(r["address"])

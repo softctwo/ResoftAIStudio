@@ -85,6 +85,13 @@ STANDARDS = {
     "report": ("internal", "导出标准对照表"),
 }
 INTERVIEWS = {
+    **{name: ("read", "") for name in ("sourceTables", "sourceFields", "sourceCheck")},
+    "sourceImpact": ("mapping", ""),
+    "sourceDraft": ("mapping", "暂存对源草稿"),
+    "sourceResume": ("mapping", "查看对源草稿"),
+    "sourceAdvice": ("mapping", "请求本机对源比选"),
+    "sourceReport": ("internal", "导出对源核对表"),
+    "sourceApply": ("mapping", "归档智能对源方案"),
     **{name: ("read", "") for name in ("index", "history", "change")},
     "create": ("mapping", "创建访谈批次"),
     "toggle": ("mapping", "调整访谈进度"),

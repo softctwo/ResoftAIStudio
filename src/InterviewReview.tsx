@@ -271,7 +271,7 @@ export function InterviewReview({
         {source && (
           <div className="qa-note">
             {source.system} V{source.version}　
-            {Object.entries(source.skipped)
+            {Object.entries(source.skipped || {})
               .map(([k, v]) => k + ' ' + v)
               .join(' · ')}
             <details>
