@@ -10,6 +10,8 @@ from collections import OrderedDict
 
 
 MAX_BYTES = 8 * 1024 * 1024
+# Four amount sources, five field stages and at most five proposed replacements.
+MAX_SCANS = 14
 TTL = 300
 _recent = weakref.WeakKeyDictionary()
 _lock = threading.Lock()
@@ -57,14 +59,14 @@ def run(service, work):
     prepared = {}
     token = _request.set(prepared)
     try:
-        # At most four active material roles. Enter the normal handler again from the beginning
+        # Enter the normal handler again from the beginning
         # to check project, owner, source validity, material bytes and the optimistic revision.
-        for _ in range(5):
+        for _ in range(MAX_SCANS + 1):
             try:
                 return work()
             except NeedScan as need:
                 key, scan = need.key, need.scan
-            if key in prepared or len(prepared) >= 4:
+            if key in prepared or len(prepared) >= MAX_SCANS:
                 break
             value = scan()
             data = json.dumps(value, ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode()

@@ -9,6 +9,7 @@ from . import (
     delta_review as review,
     delta_store as store,
     delta_lookup,
+    delta_fields,
     delta_reuse,
     materials,
     operations,
@@ -55,6 +56,11 @@ def package(service, db, project, row, body):
             raise ValueError("调查依据或预检条件变化，请退回重提")
     else:
         review.references(service, db, project, proof["form"]["references"], True)
+        for stage in proof.get("fieldTrace", {}).get("sources", []):
+            doc = materials.get(db, project, stage["material"])
+            if doc["sha"] != stage["sha"]:
+                raise ValueError("字段底稿校验已变化，请核实")
+            materials.verify(service, project, doc)
     return original
 
 
@@ -125,16 +131,21 @@ def start(service, db, project, body, person):
     row = store.old_version(db, project, body)
     if op in DECISIONS:
         return finalize(service, db, project, row, person, body)
-    if op not in delta_lookup.OPS and op not in (
-        "analyze",
-        "preview",
-        "save",
-        "submit",
-        "template",
-        "import",
-        "advise",
-        "partSheet",
-        "partCheck",
+    if (
+        op not in delta_lookup.OPS
+        and op not in delta_fields.OPS
+        and op
+        not in (
+            "analyze",
+            "preview",
+            "save",
+            "submit",
+            "template",
+            "import",
+            "advise",
+            "partSheet",
+            "partCheck",
+        )
     ):
         raise ValueError("未知差异调查操作")
     facts = evidence.prepare(service, db, project, body, verify=op in ("analyze", "save", "submit"))
@@ -165,17 +176,25 @@ def start(service, db, project, body, person):
         if op == "import":
             return delta_files.parse(facts, body)
         return delta_files.template(facts, body)
+    raw = body.get("form")
+    if op == "fieldDetach":
+        # Removal affects the author’s working copy only. A stale source must not trap the editor.
+        if not isinstance(raw, dict) or "fieldProof" not in raw or body.get("confirmed") is not True:
+            raise ValueError("请先确认要解除引用的字段底稿")
+        raw = {k: v for k, v in raw.items() if k != "fieldProof"}
     proof = review.inspect(
         service,
         db,
         project,
         facts,
-        body.get("form"),
+        raw,
         verify=op in ("save", "submit"),
         prior_alert=bool(row and row["high"]),
     )
     if row and "coverage" in original["proof"] and "coverage" not in proof:
         raise ValueError("本调查已登记逐笔归因，请保留分段核查范围")
+    if op in delta_fields.OPS:
+        return delta_fields.handle(service, db, project, facts, body, proof)
     if op in delta_lookup.OPS:
         return delta_lookup.handle(service, db, project, facts, body, proof)
     if op in ("partSheet", "partCheck"):

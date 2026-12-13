@@ -1,3 +1,6 @@
+import FieldWizard from './FieldWizard'
+import FieldEvidence from './FieldEvidence'
+import { display } from './delta-fields'
 import { Lookup, UsedSources } from './DeltaLookup'
 import { locked, roles } from './delta-lookup'
 import GridOrigin from './GridOrigin'
@@ -26,6 +29,23 @@ import {
 
 export function Totals({ proof: p, dirty = false }: { proof: Proof; dirty?: boolean }) {
   const { totals: t, counts: c, groups } = p.math
+  if (!c.matched && p.fieldTrace) {
+    const trace = p.fieldTrace
+    return (
+      <div className="rb-metrics dt-metrics">
+        {[
+          ['调查项', c.rows],
+          ['已核字段差异', trace.records.length],
+          ...['本次偏离', '基准偏离', '两侧偏离'].map((s) => [s, trace.counts[s] || 0]),
+        ].map(([k, n]) => (
+          <div key={k}>
+            <b>{dirty ? '—' : n}</b>
+            <span>{k}</span>
+          </div>
+        ))}
+      </div>
+    )
+  }
   return (
     <>
       <div className="rb-metrics dt-metrics">
@@ -231,7 +251,18 @@ export function RowValues({
           <strong>
             验证比对 V{after?.revision} · {later.state}
           </strong>
-          　{later.reason}　{amount(later.lv)} / {amount(later.rv)}　差额 {amount(later.delta)}
+          　{later.reason}
+          {facts.run.value.left && (
+            <>
+              　{amount(later.lv)} / {amount(later.rv)}　差额 {amount(later.delta)}
+            </>
+          )}
+          {later.fieldChecks?.map((c) => (
+            <p key={c.field}>
+              {c.field} · 应报 {display(c.expected)}　复测本次 {display(c.left)} / 基准 {display(c.right)}　
+              {c.ok ? '通过' : '偏离应报'}
+            </p>
+          ))}
         </div>
       )}
     </>
@@ -332,7 +363,8 @@ export function Recalc({ x, edit, act, call, project, refresh, idx, select, upda
             </small>
           </h2>
           <div className="mt-opts">
-            <Lookup {...{ x, call, project, updateProof }} />
+            <FieldWizard {...{ x, call, project, updateProof }} />
+            {facts.run.value.left && <Lookup {...{ x, call, project, updateProof }} />}
             {can('internal') && (
               <button
                 className="secondary"
@@ -362,6 +394,15 @@ export function Recalc({ x, edit, act, call, project, refresh, idx, select, upda
             </button>
           </div>
         </header>
+        <FieldEvidence
+          trace={form.fieldProof ? x.proof.fieldTrace : undefined}
+          facts={facts}
+          remove={() =>
+            act(async () =>
+              updateProof(await call<Proof>('fieldDetach', { ...source(x), form, confirmed: true })),
+            )
+          }
+        />
         <UsedSources
           facts={facts}
           entries={x.proof.matches?.filter((v) => form.lookups?.[v.config.kind])}
@@ -385,7 +426,8 @@ export function Recalc({ x, edit, act, call, project, refresh, idx, select, upda
                   </span>
                   <b>{keyLabel(c.key)}</b>
                   <small>
-                    {c.currency}　差额 {amount(c.delta)}
+                    {c.currency}　
+                    {facts.run.value.left ? '差额 ' + amount(c.delta) : c.changes.length + ' 处字段异常'}
                   </small>
                 </button>
               ))}

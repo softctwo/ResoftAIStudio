@@ -1,3 +1,4 @@
+import { describe } from './delta-fields'
 import { bound } from './delta-lookup'
 import { useState } from 'react'
 import { FileText, FileUp, Layers3, Lightbulb, ListChecks, Plus, Sparkles, Trash2 } from 'lucide-react'
@@ -237,6 +238,12 @@ export function Causes(p: Prepare) {
               <input type="date" value={f.due} onChange={(e) => edit({ due: e.target.value })} />
             </label>
           </div>
+          {proof.fieldTrace && f.fieldProof && !f.finding && (
+            <button className="link" onClick={() => edit({ finding: describe(proof.fieldTrace!) })}>
+              <FileText size={14} />
+              用已核字段生成事实摘要
+            </button>
+          )}
           <label>
             核实结论与影响
             <textarea

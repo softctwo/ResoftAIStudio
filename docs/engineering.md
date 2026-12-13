@@ -88,6 +88,8 @@ npm run test:reuse
 npm run test:lab
 npm run test:wire
 npm run test:wire-volume
+npm run test:fields
+python3 scripts/bench-fields.py --rows 1000000
 python3 scripts/bench-wire.py --rows 1000 --columns 512
 npm run test:dialogue
 python3 scripts/check-dialogue.py

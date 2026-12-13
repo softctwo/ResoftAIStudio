@@ -176,6 +176,12 @@ def inspect(service, db, project, facts, raw, *, verify=False, prior_alert=False
     counts = math["counts"]
     lines = delta_parts.normalize(facts, raw["allocations"], CAUSES) if "allocations" in raw else None
     notes = [v for rows in (lines or {}).values() for line in rows for v in (line["note"], line["receipt"])]
+    trace = None
+    if "fieldProof" in raw:
+        from . import delta_fields
+
+        trace, record = delta_fields.validate(service, db, project, facts, raw["fieldProof"])
+        notes.extend(s["config"]["basis"] for s in trace["sources"])
     assigned = {
         "owner": "整改责任人",
         "due": "计划完成日期",
@@ -259,6 +265,13 @@ def inspect(service, db, project, facts, raw, *, verify=False, prior_alert=False
     ):
         missing.append("当前批次不以历史报送为基准，请另外核对历史报送版本")
     provided = {r["kind"] for r in refs}
+    if trace and trace["coverage"]["full"]:
+        # Credit only a fully matched evidence column, and never treat a field sheet as monetary proof.
+        for s in trace["sources"]:
+            if s["filled"] == len(trace["records"]) and not (
+                counts["numbers"] and s["stage"] in ("base", "before", "ledger")
+            ):
+                provided.add(s["kind"])
     for kind in sorted(required_types - provided):
         missing.append("请补充依据 · " + kind)
     for v in refs:
@@ -307,5 +320,9 @@ def inspect(service, db, project, facts, raw, *, verify=False, prior_alert=False
         proof["matches"], form["lookups"] = delta_lookup.validate(
             service, db, project, facts, form | dict(lookups=raw["lookups"])
         )
+    if trace:
+        form["fieldProof"] = record
+        proof["fieldTrace"] = trace
+        delta_fields.requirements(facts, proof, trace)
     proof["digest"] = standard_spec.digest([facts["stamp"], proof])
     return proof

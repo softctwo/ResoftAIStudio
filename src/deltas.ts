@@ -78,6 +78,7 @@ export type Reference = {
   sha?: string
 }
 export type Form = {
+  fieldProof?: import('./delta-fields').Binding
   lookups?: import('./delta-lookup').Rows
   allocations?: import('./delta-parts').Allocations
   title: string
@@ -130,6 +131,7 @@ export type Advice = {
   }[]
 }
 export type Proof = {
+  fieldTrace?: import('./delta-fields').Trace
   matches?: import('./delta-lookup').Used[]
   coverage?: import('./delta-parts').Coverage
   digest: string
@@ -195,6 +197,13 @@ export type Later = {
     lv: string | null
     rv: string | null
     expected: string | null
+    fieldChecks?: {
+      field: string
+      expected: string
+      left: string | null
+      right: string | null
+      ok: boolean
+    }[]
   }[]
 }
 export type Event = {

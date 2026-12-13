@@ -268,9 +268,24 @@ def compare_later(service, db, project, facts, *, verify=False, replacement="", 
                 )
             ):
                 state = "仍偏离复算"
+            details = {}
+            if state in ("未再检出", "仍偏离复算") and proof and proof.get("fieldTrace"):
+                from . import delta_fields
+
+                check = delta_fields.retest(result, row, proof["fieldTrace"])
+                if check:
+                    details["fieldChecks"] = check
+                    if not all(c["ok"] for c in check):
+                        state = "仍偏离应报字段"
             fields = ("reason", "lc", "rc", "lv", "rv", "delta", "change")
             entries.append(
-                dict(ref=row["ref"], expected=target, state=state, **{k: r[k] if r else None for k in fields})
+                dict(
+                    ref=row["ref"],
+                    expected=target,
+                    state=state,
+                    **details,
+                    **{k: r[k] if r else None for k in fields},
+                )
             )
     counts = Counter(d["state"] for d in entries)
     return dict(**header, items=entries, counts=dict(counts), clear=counts["未再检出"] == len(entries))

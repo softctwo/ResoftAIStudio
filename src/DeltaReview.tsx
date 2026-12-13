@@ -1,3 +1,4 @@
+import FieldEvidence from './FieldEvidence'
 import { Reuse } from './DeltaReuse'
 import type { ArchiveAccess } from './DeltaRollup'
 import { UsedSources } from './DeltaLookup'
@@ -183,6 +184,7 @@ export function Summary({ d, audit }: { d: Snapshot; audit?: ArchiveAccess }) {
           {v.owner || '待指派'} · {v.due || '未定计划'}
         </small>
       </header>
+      <FieldEvidence trace={d.proof.fieldTrace} facts={d.facts} />
       <UsedSources facts={d.facts} entries={d.proof.matches} audit={audit} />
       <PartsView d={d} />
       <div className="dt-origin">

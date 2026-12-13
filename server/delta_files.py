@@ -353,6 +353,10 @@ def workbook(name, d):
         from .delta_lookup_files import exhibits as source_exhibits
 
         tabs.extend(source_exhibits(d["facts"], proof["matches"]))
+    if proof.get("fieldTrace"):
+        from .delta_field_files import exhibits as field_exhibits
+
+        tabs.extend(field_exhibits(d["facts"], proof["fieldTrace"], later))
     return mapping_excel.write_workbook(tabs)
 
 
@@ -409,6 +413,10 @@ def document(name, d):
         from .delta_lookup_files import explanation as source_explanation
 
         blocks.extend(source_explanation(proof["matches"]))
+    if proof.get("fieldTrace"):
+        from .delta_field_files import explanation as field_explanation
+
+        blocks.extend(field_explanation(proof["fieldTrace"]))
     blocks.append(("section", "引用的凭据与关联问题"))
     for ref in forms["references"]:
         if any(all(ref.get(k) == v for k, v in p["pointer"].items()) for p in proof.get("matches", [])):

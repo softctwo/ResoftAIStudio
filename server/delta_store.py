@@ -300,6 +300,13 @@ def write(db, project, row, data, body, person, state, op):
         db.executemany(
             "INSERT INTO material_uses VALUES(?,?,?)",
             [
+                (s["material"], key + ":" + str(revision), "字段核对 · " + s["stage"])
+                for s in proof.get("fieldTrace", {}).get("sources", [])
+            ],
+        )
+        db.executemany(
+            "INSERT INTO material_uses VALUES(?,?,?)",
+            [
                 (t["material"], key + ":" + str(revision), "调查" + str(i))
                 for i, t in enumerate(form["references"])
                 if t["material"]
