@@ -245,7 +245,7 @@ def _configure(conn):
     conn.execute("PRAGMA temp_store=FILE")
 
 
-def run(reader, design, bindings, proof, output, progress):
+def run(reader, design, bindings, proof, output, progress, *, observe=None):
     with tempfile.TemporaryDirectory(dir=proof.parent, prefix=".staging-") as temp:
         with (
             closing(sqlite3.connect(Path(temp) / "source.db")) as staging,
@@ -257,6 +257,9 @@ def run(reader, design, bindings, proof, output, progress):
             summary = _project(reader, staging, result, design, bindings, output, progress)
             result.execute("CREATE INDEX by_issue_row ON issues(n)")
             result.execute("CREATE INDEX by_reason ON issues(reason,field)")
+            if observe is not None:
+                # For a scoped discrepancy replay, resolve only reviewed keys before staging is discarded.
+                observe(staging, result, _line_field(design.sources), summary)
             result.commit()
             return summary
 

@@ -303,6 +303,13 @@ def write(db, project, row, data, body, person, state, op):
         db.executemany(
             "INSERT INTO material_uses VALUES(?,?,?)",
             [
+                (s["source"]["id"], key + ":" + str(revision), "回放源表 · " + str(i))
+                for i, s in enumerate(form.get("replayRef", {}).get("bindings", []))
+            ],
+        )
+        db.executemany(
+            "INSERT INTO material_uses VALUES(?,?,?)",
+            [
                 (s["material"], key + ":" + str(revision), "字段核对 · " + s["stage"])
                 for s in proof.get("fieldTrace", {}).get("sources", [])
             ],

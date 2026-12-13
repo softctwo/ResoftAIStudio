@@ -11,6 +11,7 @@ from . import (
     delta_lookup,
     delta_fields,
     delta_mapping,
+    delta_replay,
     delta_reuse,
     materials,
     operations,
@@ -49,6 +50,7 @@ def package(service, db, project, row, body):
         raise ValueError("原始比对证据已有变化，请核实")
     # Never validate an edited decision, only the stored file, text and explicit evidence.
     proof = original["proof"]
+    delta_replay.remember(proof)
     if body["op"] == "approve":
         test = review.inspect(
             service, db, project, facts, proof["form"], verify=True, prior_alert=row["high"]
@@ -59,6 +61,8 @@ def package(service, db, project, row, body):
         review.references(service, db, project, proof["form"]["references"], True)
         if proof.get("mapTrace"):
             delta_mapping.validate(db, project, facts, proof["form"]["mappingRef"])
+        if proof.get("replayTrace"):
+            delta_replay.validate(service, db, project, facts, proof["mapTrace"], proof["form"]["replayRef"])
         for stage in proof.get("fieldTrace", {}).get("sources", []):
             doc = materials.get(db, project, stage["material"])
             if doc["sha"] != stage["sha"]:
@@ -138,6 +142,7 @@ def start(service, db, project, body, person):
         op not in delta_lookup.OPS
         and op not in delta_fields.OPS
         and op not in delta_mapping.OPS
+        and op not in delta_replay.OPS
         and op
         not in (
             "analyze",
@@ -168,6 +173,7 @@ def start(service, db, project, body, person):
         raise ValueError("所选差异或核对证据已变化，请重新研判")
     if row:
         original = store.packet(db, row["id"], row["current"])
+        delta_replay.remember(original["proof"])
         if facts["stamp"] != original["facts"]["stamp"]:
             raise ValueError("修订时不可替换原调查的差异明细")
         if row["state"] not in ("草稿", "已退回", "已撤回"):
@@ -181,9 +187,15 @@ def start(service, db, project, body, person):
             return delta_files.parse(facts, body)
         return delta_files.template(facts, body)
     raw = body.get("form")
+    if op == "replayDetach":
+        if not isinstance(raw, dict) or "replayRef" not in raw or body.get("confirmed") is not True:
+            raise ValueError("请确认解除回放依据")
+        raw = {k: v for k, v in raw.items() if k != "replayRef"}
     if op == "mapDetach":
         if not isinstance(raw, dict) or "mappingRef" not in raw or body.get("confirmed") is not True:
             raise ValueError("请先确认要解除引用的取数版本")
+        if "replayRef" in raw:
+            raise ValueError("请先解除回放依据")
         raw = {k: v for k, v in raw.items() if k != "mappingRef"}
     if op == "fieldDetach":
         # Removal affects the author’s working copy only. A stale source must not trap the editor.
@@ -201,6 +213,8 @@ def start(service, db, project, body, person):
     )
     if row and "coverage" in original["proof"] and "coverage" not in proof:
         raise ValueError("本调查已登记逐笔归因，请保留分段核查范围")
+    if op in delta_replay.OPS:
+        return delta_replay.handle(service, db, project, facts, body, proof)
     if op in delta_mapping.OPS:
         return delta_mapping.handle(service, db, project, facts, body, proof)
     if op in delta_fields.OPS:
@@ -241,7 +255,8 @@ def handle(service, body, person=None):
         return delta_trail.handle(service, body)
     from . import delta_scan
 
-    return delta_scan.run(service, lambda: _handle(service, body, person))
+    with delta_replay.session(person):
+        return delta_scan.run(service, lambda: _handle(service, body, person))
 
 
 def _handle(service, body, person):

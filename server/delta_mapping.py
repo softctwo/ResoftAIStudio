@@ -598,6 +598,8 @@ def handle(service, db, project, facts, body, proof):
     from . import delta_review
 
     op = body["op"]
+    if op == "mapApply" and "replayRef" in proof["form"]:
+        raise ValueError("请先解除回放依据")
     if op == "mapDetach":
         return proof
     p = Project(db, project, facts)

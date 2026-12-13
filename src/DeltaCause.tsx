@@ -1,3 +1,4 @@
+import { fact } from './delta-replay'
 import { tasks } from './delta-mapping'
 import { describe } from './delta-fields'
 import { bound } from './delta-lookup'
@@ -239,6 +240,12 @@ export function Causes(p: Prepare) {
               <input type="date" value={f.due} onChange={(e) => edit({ due: e.target.value })} />
             </label>
           </div>
+          {proof.replayTrace && f.replayRef && !f.finding && (
+            <button className="link" onClick={() => edit({ finding: fact(proof.replayTrace!) })}>
+              <FileText size={14} />
+              用回放结果生成事实摘要
+            </button>
+          )}
           {proof.fieldTrace && f.fieldProof && !f.finding && (
             <button className="link" onClick={() => edit({ finding: describe(proof.fieldTrace!) })}>
               <FileText size={14} />

@@ -1,0 +1,231 @@
+.rpv-read,
+.rpv-path,
+.rpv-proof,
+.rpv-assign,
+.rpv-metrics > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  overflow-wrap: anywhere;
+}
+.rpv-read,
+.rpv-pop .dml-options {
+  font-size: 13px;
+  color: #334968;
+}
+.rpv-read small,
+.rpv-pop .dml-options small,
+.rpv-assign small {
+  font-size: 12px;
+  color: #536b84;
+}
+.rpv-stage {
+  background: #f2f6fa;
+  border-radius: 9px;
+  padding: 10px 14px;
+  gap: 8px 16px;
+}
+.rpv-stage span[aria-current] {
+  font-size: 13px;
+  color: #1459b8;
+  font-weight: 650;
+}
+.rpv-stage > span {
+  color: #62728a;
+}
+.rpv-metrics,
+.rpv-bind {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.rpv-metrics.single {
+  grid-template-columns: minmax(0, 1fr);
+}
+.rpv-metrics > div,
+.rpv-path,
+.rpv-assign {
+  border: 1px solid #d5e2ee;
+  border-radius: 9px;
+  background: #fff;
+  padding: 14px 16px;
+  align-content: start;
+}
+.rpv-rule {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 9px;
+  border-top: 1px solid #e4ebf3;
+  padding-top: 9px;
+}
+.rpv-rule > b,
+.rpv-path strong {
+  color: #126e60;
+}
+.rpv-align {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(194px, 100%), 1fr));
+  gap: 10px 15px;
+}
+.rpv-pop .rpv-align label {
+  font-size: 13px;
+}
+.rpv-bind {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 0.93fr);
+}
+.rpv-bind .bw,
+.rpv-bind .bw-side,
+.rpv-assign,
+.rpv-pop .dml-title > select {
+  min-width: 0;
+  max-width: 100%;
+}
+.rpv-bind .bw-side {
+  margin: 0;
+  overflow: hidden;
+}
+.rpv-pop .rpv-bind .bw-side input[type='file'],
+.rpv-pop .dml-options input[hidden] {
+  display: none;
+}
+.rpv-assign > div:last-child {
+  max-height: 314px;
+  overflow: auto;
+}
+.mt-work .rpv-pop .rpv-assign label:not(.mt-check) {
+  display: grid;
+  grid-template-columns: minmax(0, 0.9fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  border-top: 1px solid #e6eef6;
+  padding: 6px 0;
+  min-width: 0;
+  font-size: 12px;
+}
+.mt-work .rpv-pop .rpv-assign select {
+  height: 32px;
+  min-width: 0;
+  font-size: 12px;
+}
+.rpv-pop .dml-switch button {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.rpv-grid {
+  min-width: 824px;
+}
+.rpv-grid > div,
+.rpv-grid > button {
+  width: 100%;
+  border: 0;
+  border-bottom: 1px solid #dfebf4;
+  text-align: left;
+  display: grid;
+  grid-template-columns: 1.14fr 1.14fr 0.8fr 0.8fr 0.8fr 0.8fr 1.5fr;
+  padding: 0;
+  border-radius: 0;
+  background: white;
+  font-size: 13px;
+  color: #324865;
+  line-height: 1.45;
+}
+.rpv-grid.single > * {
+  grid-template-columns: 1.14fr 1.14fr 0.8fr 0.8fr 0.8fr 1.5fr;
+}
+.rpv-grid > div {
+  background: #eff4f8;
+  color: #50637e;
+  font-size: 12px;
+}
+.rpv-grid > button[aria-pressed='true'],
+.rpv-grid > button:hover {
+  background: #e9f3fe;
+  color: #0f509d;
+  box-shadow: inset 3px 0 #2774ce;
+}
+.rpv-grid > button > span:last-child {
+  font-size: 12px;
+  font-weight: 600;
+}
+.rpv-grid span {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  padding: 10px 12px;
+  font-variant-numeric: tabular-nums;
+}
+.rpv-data {
+  overflow: auto;
+  border: 1px solid #dde9f5;
+  border-radius: 8px;
+}
+.rpv-pipeline {
+  display: grid;
+  grid-template-columns: 0.75fr 1.8fr 16px 1.1fr 16px 1.2fr 0.95fr;
+  align-items: center;
+  background: #f5f9fc;
+  border-radius: 8px;
+  gap: 12px;
+  padding: 12px;
+}
+.rpv-pipeline.blocked {
+  background: #fff6ec;
+}
+.rpv-pipeline > div,
+.rpv-point {
+  display: grid;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+.rpv-point span {
+  font-size: 12px;
+}
+.rpv-pipeline svg {
+  color: #668eba;
+}
+.rpv-pipeline > div:first-child b,
+.rpv-pipeline > div:last-child b:not(.dml-warn) {
+  color: #1461b5;
+}
+.rpv-path small,
+.rpv-proof {
+  line-height: 1.55;
+}
+.rpv-read summary {
+  cursor: pointer;
+  color: #155bac;
+}
+.rpv-proof {
+  border-top: 1px solid #dfebf4;
+  padding: 10px 0;
+  gap: 4px;
+}
+.dml-saved.rpv-saved {
+  background: #eaf7f5;
+  color: #136254;
+}
+@media (max-width: 900px) {
+  .rpv-metrics,
+  .rpv-bind {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .rpv-pipeline {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .rpv-pipeline > svg {
+    display: none;
+  }
+  .rpv-pipeline > div:first-child {
+    grid-column: 1/-1;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .rpv-stage span.dl-gap {
+    display: none;
+  }
+}

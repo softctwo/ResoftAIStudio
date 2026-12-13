@@ -182,6 +182,12 @@ def inspect(service, db, project, facts, raw, *, verify=False, prior_alert=False
 
         lineage, selected = delta_mapping.validate(db, project, facts, raw["mappingRef"])
         notes.append(lineage["basis"])
+    replay = None
+    if "replayRef" in raw:
+        from . import delta_replay
+
+        replay, ref = delta_replay.validate(service, db, project, facts, lineage, raw["replayRef"])
+        notes.append(ref["basis"])
     trace = None
     if "fieldProof" in raw:
         from . import delta_fields
@@ -334,5 +340,8 @@ def inspect(service, db, project, facts, raw, *, verify=False, prior_alert=False
         proof["mapTrace"] = lineage
         form["mappingRef"] = selected
         delta_mapping.annotate(proof, lineage)
+    if replay:
+        form["replayRef"] = ref
+        delta_replay.enrich(proof, replay)
     proof["digest"] = standard_spec.digest([facts["stamp"], proof])
     return proof

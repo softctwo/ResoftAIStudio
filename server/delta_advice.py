@@ -88,7 +88,24 @@ def rank(facts, proof, prior, model):
     signals = proof.get("fieldTrace", {}).get("signals", {})
     if signals.get("调前与报送不一致"):
         grounded.append("人工调整")
-    if proof.get("mapTrace", {}).get("changed"):
+    replay = proof.get("replayTrace")
+    same = False
+    reproduced = 0
+    if replay:
+        n = replay["counts"]
+        reproduced = n.get("关联版本吻合基准", 0) + n.get("关联版本吻合本次", 0)
+        same = n.get("两版无变化", 0) == len(replay["results"]) and not replay["skipped"]
+        if reproduced:
+            warnings.append(
+                f"同一快照下有 {reproduced} 处分别重现两侧取值。请核对当期运行版本、发布记录及独立应报值。"
+            )
+        elif same:
+            warnings.append(
+                "两版在已回放字段上的输出一致。请排查快照差异、后续装载及手工变动，其他时点或字段需另行查证。"
+            )
+        else:
+            warnings.append("按此次输入尚未同时复现两侧取值，不能据此确定程序或历史报送有误。")
+    if reproduced or (proof.get("mapTrace", {}).get("changed") and not same):
         grounded.append("日期或版本差异")
     for hint, stage in [
         ("台账有值而本次为空", "手工台账缺口"),
@@ -119,6 +136,13 @@ def rank(facts, proof, prior, model):
                 涉及关联=sum(bool(i["mapping"]["join"]) for i in t["items"]),
                 涉及码表=sum(bool(i["mapping"]["dictionary"]) for i in t["items"]),
             )
+        if replay:
+            safe["同源回放"] = dict(
+                版本数=len(replay["editions"]),
+                可核实=replay["ready"],
+                分项=replay["counts"],
+                未覆盖=replay["skipped"],
+            )
         if proof.get("fieldTrace"):
             t = proof["fieldTrace"]
             safe["字段底稿"] = dict(偏离侧=t["counts"], 线索=t["signals"])
@@ -144,7 +168,7 @@ def rank(facts, proof, prior, model):
         if mode != "规则研判":
             mode += " · 证据优先"
     counts = proof["math"]["counts"]
-    if proof.get("mapTrace", {}).get("changed"):
+    if proof.get("mapTrace", {}).get("changed") and not (same or reproduced):
         warnings.append("工作簿取数定义有变化，先核实本次和基准采用的实际作业版本。")
     if proof.get("fieldTrace") and not proof["fieldTrace"]["coverage"]["full"]:
         warnings.append("字段底稿只覆盖部分调查事项，不能将已核实的线索推至其他业务键。")

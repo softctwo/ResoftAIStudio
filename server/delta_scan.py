@@ -11,7 +11,7 @@ from collections import OrderedDict
 
 MAX_BYTES = 8 * 1024 * 1024
 # Four amount sources, five field stages and at most five proposed replacements.
-MAX_SCANS = 14
+MAX_SCANS = 16
 TTL = 300
 _recent = weakref.WeakKeyDictionary()
 _lock = threading.Lock()

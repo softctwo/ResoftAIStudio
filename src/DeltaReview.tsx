@@ -1,3 +1,4 @@
+import { ReplayEvidence } from './ReplayEvidence'
 import { MappingEvidence } from './MappingEvidence'
 import FieldEvidence from './FieldEvidence'
 import { Reuse } from './DeltaReuse'
@@ -186,6 +187,7 @@ export function Summary({ d, audit }: { d: Snapshot; audit?: ArchiveAccess }) {
         </small>
       </header>
       <MappingEvidence data={d.proof.mapTrace} />
+      <ReplayEvidence t={d.proof.replayTrace} />
       <FieldEvidence trace={d.proof.fieldTrace} facts={d.facts} />
       <UsedSources facts={d.facts} entries={d.proof.matches} audit={audit} />
       <PartsView d={d} />

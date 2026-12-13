@@ -357,6 +357,10 @@ def workbook(name, d):
         from .delta_mapping_files import exhibits as mapping_exhibits
 
         tabs.extend(mapping_exhibits(proof["mapTrace"]))
+    if proof.get("replayTrace"):
+        from .delta_replay_files import exhibits as replay_exhibits
+
+        tabs.extend(replay_exhibits(proof["replayTrace"]))
     if proof.get("fieldTrace"):
         from .delta_field_files import exhibits as field_exhibits
 
@@ -421,6 +425,10 @@ def document(name, d):
         from .delta_mapping_files import narrative
 
         blocks.extend(narrative(proof["mapTrace"]))
+    if proof.get("replayTrace"):
+        from .delta_replay_files import narrative as replay_narrative
+
+        blocks.extend(replay_narrative(proof["replayTrace"]))
     if proof.get("fieldTrace"):
         from .delta_field_files import explanation as field_explanation
 

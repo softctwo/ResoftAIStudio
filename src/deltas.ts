@@ -24,6 +24,7 @@ export type Props = {
 export type Run = BatchHead & { groupDiff: number; removed: number }
 export type Scope = { run: string; view: string; keys: string[] }
 export type Meta = {
+  matrix?: boolean
   wire?: boolean
   id: string
   family: string
@@ -78,6 +79,7 @@ export type Reference = {
   sha?: string
 }
 export type Form = {
+  replayRef?: import('./delta-replay').Pin
   mappingRef?: import('./delta-mapping').Binding
   fieldProof?: import('./delta-fields').Binding
   lookups?: import('./delta-lookup').Rows
@@ -135,6 +137,7 @@ export type Advice = {
   }[]
 }
 export type Proof = {
+  replayTrace?: import('./delta-replay').Trace
   mapTrace?: import('./delta-mapping').Trace
   fieldTrace?: import('./delta-fields').Trace
   matches?: import('./delta-lookup').Used[]

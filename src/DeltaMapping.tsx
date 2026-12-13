@@ -11,7 +11,12 @@ export default function DeltaMapping(props: Props) {
   const [opened, toggle] = useState(false)
   return (
     <>
-      <button className="secondary" onClick={() => toggle(true)}>
+      <button
+        className="secondary"
+        disabled={!!props.x.form.replayRef}
+        title={props.x.form.replayRef ? '请先解除回放引用' : undefined}
+        onClick={() => toggle(true)}
+      >
         <GitBranch size={15} />
         {props.x.form.mappingRef ? '重新反查取数' : '反查 Mapping'}
       </button>
