@@ -1,3 +1,4 @@
+import { kinds, spec, type WireSource } from './wire'
 import { description } from './reportGrid'
 import { useAccess } from './Access'
 import { useState } from 'react'
@@ -492,13 +493,24 @@ export function Basis({
 }) {
   const rights = useAccess()
   const cfg = run.config
-  const pairs = [
-    ...cfg.keys.map((p) => ['主键', p.left, p.right]),
-    ...cfg.groups.map((p) => ['汇总维度', p.left, p.right]),
-    ...cfg.fields.map((p) => ['比对属性', p.left, p.right]),
-    ['金额', cfg.value.left + '（' + cfg.units.left + '）', cfg.value.right + '（' + cfg.units.right + '）'],
-    ['报送日', cfg.dates.left || '手工确认', cfg.dates.right || '手工确认'],
-  ]
+  const pairs = cfg.wire
+    ? cfg.wire.columns.map((row) => [
+        kinds[row.kind] + (row.required ? ' · 必填' : ''),
+        row.left || '—',
+        row.right || '—',
+        row.note,
+      ])
+    : [
+        ...cfg.keys.map((p) => ['主键', p.left, p.right]),
+        ...cfg.groups.map((p) => ['汇总维度', p.left, p.right]),
+        ...cfg.fields.map((p) => ['比对属性', p.left, p.right]),
+        [
+          '金额',
+          cfg.value.left + '（' + cfg.units.left + '）',
+          cfg.value.right + '（' + cfg.units.right + '）',
+        ],
+        ['报送日', cfg.dates.left || '手工确认', cfg.dates.right || '手工确认'],
+      ]
   return (
     <Overlay
       title="材料与核对口径"
@@ -545,12 +557,14 @@ export function Basis({
             </b>
             <small>
               {sizes(run.docs[s].size)}　{cfg[s].sheet || run.docs[s].encoding.toUpperCase()}　
-              {cfg.grid
-                ? description(cfg.grid.layouts[s]) + ' · ' + count(cfg.grid.sources[s].count) + ' 格'
-                : '表头第 ' +
-                  cfg[s].header +
-                  ' 行 ' +
-                  (run.summary.profiles ? count(run.summary.profiles[s].rows) + ' 条记录' : '')}
+              {cfg.wire
+                ? spec(cfg[s] as WireSource) + ' · ' + cfg.wire.headers[s].length + ' 列'
+                : cfg.grid
+                  ? description(cfg.grid.layouts[s]) + ' · ' + count(cfg.grid.sources[s].count) + ' 格'
+                  : '表头第 ' +
+                    cfg[s].header +
+                    ' 行 ' +
+                    (run.summary.profiles ? count(run.summary.profiles[s].rows) + ' 条记录' : '')}
             </small>
             <code>SHA-256　{run.docs[s].sha}</code>
             {run.docs[s].extractId && (
@@ -568,6 +582,7 @@ export function Basis({
                 <th>配对</th>
                 <th>本次</th>
                 <th>基准</th>
+                {cfg.wire && <th>排除依据</th>}
               </tr>
             </thead>
             <tbody>
@@ -582,7 +597,17 @@ export function Basis({
           </table>
         </div>
         <small>
-          容差按元计算　逐笔 {cfg.tolerance}　汇总 {cfg.groupTolerance}　附加规则 {cfg.rules.length} 条
+          {cfg.wire ? (
+            cfg.value.left ? (
+              '本次主金额单位 ' + cfg.units.left + ' · 基准主金额单位 ' + cfg.units.right + ' · 精确换算到元'
+            ) : (
+              '未指定主金额'
+            )
+          ) : (
+            <>
+              容差按元计算　逐笔 {cfg.tolerance}　汇总 {cfg.groupTolerance}　附加规则 {cfg.rules.length} 条
+            </>
+          )}
         </small>
         {cfg.rules.map((r) => (
           <small key={r.id}>

@@ -93,6 +93,7 @@ def _info(row, full=False):
         mode=cfg["mode"],
         date=cfg["date"],
         matrix=bool(cfg.get("grid")),
+        wire=bool(cfg.get("wire")),
         reviewed=review.get("decision", ""),
         diff=summary.get("diff"),
         total=summary.get("total"),
@@ -156,6 +157,24 @@ def _checks(run, cfg, summary, links):
     remaining = sum(t["ticket"]["status"] != "已关闭" for t in links)
     removed = summary["changes"].get("已移除", 0)
     return [
+        *(
+            [
+                dict(
+                    label="字段范围",
+                    status="explain"
+                    if any(c["kind"] == "omit" for c in cfg["wire"]["columns"]) or not cfg["dates"]["left"]
+                    else "ok",
+                    note="核对未比较字段与原始时点依据。"
+                    + (
+                        "文件无指定报告日列，请确认两侧文件所属日期。"
+                        if not cfg["dates"]["left"]
+                        else "已逐笔核实报告日。"
+                    ),
+                )
+            ]
+            if cfg.get("wire")
+            else []
+        ),
         dict(label="材料独立性", status="explain" if cfg["sameSource"] else "ok", note=inputs),
         *(
             [
@@ -171,12 +190,19 @@ def _checks(run, cfg, summary, links):
         dict(
             label="核对基础",
             status="block" if invalid or critical else "ok",
-            note=f"空键或无效金额 {invalid:,} 项，主键及分组等异常 {critical:,} 组",
+            note=f"缺失主键或无效字段 {invalid:,} 项，主键及分组等异常 {critical:,} 组"
+            if cfg.get("wire")
+            else f"空键或无效金额 {invalid:,} 项，主键及分组等异常 {critical:,} 组",
         ),
         dict(
-            label="金额与属性",
+            label="报文字段" if cfg.get("wire") else "金额与属性",
             status="explain" if summary["diff"] or summary["groupDiff"] else "ok",
-            note=f"核对差异 {summary['diff']:,} 项，汇总差异 {summary['groupDiff']:,} 组",
+            note=(
+                f"异常业务键 {summary['diff']:,} 个，已配对字段差异 {summary['wire']['diff']:,} 处，"
+                f"无效 {summary['wire']['invalid']:,} 处，暂不换算 {summary['wire']['hold']:,} 处"
+            )
+            if cfg.get("wire")
+            else f"核对差异 {summary['diff']:,} 项，汇总差异 {summary['groupDiff']:,} 组",
         ),
         dict(
             label="质量规则",
@@ -246,7 +272,7 @@ def verify_result(service, project, run):
     return path
 
 
-def submit(service, project, body, demo=0, *, inline=None, grid=None):
+def submit(service, project, body, demo=0, *, inline=None, grid=None, wire=None):
     actor = required(body.get("actor"), 40, "请填写经办人")
     key = uuid4().hex
     parent = checked(body.get("parent", ""), 40)
@@ -274,14 +300,16 @@ def submit(service, project, body, demo=0, *, inline=None, grid=None):
             base = json.loads(prior["config"])
             if bool(base.get("grid")) != bool(grid):
                 raise ValueError("表样批次需通过报表表样入口预检后复测")
-            if not isinstance(body.get("left"), dict):
+            if bool(base.get("wire")) != bool(wire):
+                raise ValueError("报文批次须按原报文结构复测")
+            if not wire and not isinstance(body.get("left"), dict):
                 raise ValueError("请上传新的本次材料")
-            cfg = reconciliation.configure(db, project, base | {"left": body["left"]})
+            cfg = wire or reconciliation.configure(db, project, base | {"left": body["left"]})
             old, new = (materials.get(db, project, item["left"]["id"]) for item in (base, cfg))
             if new["sha"] == old["sha"] and base["left"]["sheet"] == cfg["left"]["sheet"]:
                 raise ValueError("复测文件内容与上一版相同，请选择修复后的数据")
         else:
-            cfg = reconciliation.configure(db, project, body.get("config"))
+            cfg = wire or reconciliation.configure(db, project, body.get("config"))
         if grid:
             cfg["grid"] = grid
             for side in reconciliation.SIDES:
@@ -559,6 +587,10 @@ def exercise(service, project, body):
 def handle(service, body):
     project = checked(body.get("project"), 50)
     op = checked(body.get("op"), 30)
+    if op.startswith("wire"):
+        from . import wire_plan
+
+        return wire_plan.handle(service, project, body, op)
     if op.startswith("grid"):
         from . import report_grids
 

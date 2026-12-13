@@ -85,6 +85,9 @@ npm run test:rollup
 python3 scripts/bench-rollup.py --rows 1000000
 npm run test:reuse
 npm run test:lab
+npm run test:wire
+npm run test:wire-volume
+python3 scripts/bench-wire.py --rows 1000 --columns 512
 npm run test:dialogue
 python3 scripts/check-dialogue.py
 python3 scripts/bench-dialogue.py  # 可选 --model 核对本机建议限制

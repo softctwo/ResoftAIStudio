@@ -203,7 +203,7 @@ def scan_material(service, project, facts, doc, cfg):
 
     for r in facts["items"]:
         x = rows[r["ref"]]
-        if not all(r["key"]) or {r["reason"], *r["tags"]} & delta_math.UNSAFE:
+        if r.get("amountBlocked") or not all(r["key"]) or {r["reason"], *r["tags"]} & delta_math.UNSAFE:
             x["error"] = "原项不可比"
         elif cfg["kind"] == "before" and r["rv"] is None:
             x["error"] = "无历史侧金额"

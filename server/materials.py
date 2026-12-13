@@ -45,9 +45,10 @@ _BAD = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 @lru_cache(maxsize=1)
 def _example_digests():
     # Bundled practice files keep their classification when renamed or reused by another tool.
-    from . import batches, cross_demo, extracts, quality_plan, grid_example, quality_roster
+    from . import batches, cross_demo, extracts, quality_plan, grid_example, quality_roster, wire_sample
 
     bundled = [p.read_bytes() for p in Path(__file__).with_name("samples").glob("*.csv")]
+    bundled.extend(wire_sample.sample(stage) for stage in range(3))
     bundled.append(quality_roster.example())
     bundled.extend(grid_example.example(stage) for stage in range(3))
     bundled.extend(quality_plan.sample(stage) for stage in (1, 2, 3))
@@ -208,8 +209,8 @@ def _detect(path, name):
 def store(service, project, name, size, stream):
     project = checked(project, 50)
     name = checked(name, 180)
-    if not re.fullmatch(r"[^\x00-\x1f/\\]+\.(?:csv|tsv|txt|xlsx)", name, re.I):
-        raise ValueError("支持 CSV、TSV、TXT 和 XLSX，文件名不可包含路径")
+    if not re.fullmatch(r"[^\x00-\x1f/\\]+\.(?:csv|tsv|txt|dat|xlsx)", name, re.I):
+        raise ValueError("支持 CSV、TSV、TXT、DAT 和 XLSX，文件名不可包含路径")
     max_size = 16 * MIB if name.lower().endswith(".xlsx") else MAX_INPUT
     if not 0 < size <= max_size:
         raise ValueError(f"请选择非空文件，当前格式单份上限为 {max_size // MIB} MB")

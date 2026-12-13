@@ -11,7 +11,7 @@ from .workbench import checked
 MONEY = re.compile(r"[+-]?(?:[0-9]{1,38}|[0-9]{1,3}(?:,[0-9]{3}){1,11})(?:\.[0-9]{1,10})?")
 VALUES = ("base", "ledger", "scope", "before")
 LABELS = dict(base="独立复算底数", ledger="账外应计净额", scope="口径增减", before="历史调前值")
-UNSAFE = {"主键重复", "主键缺失", "金额无效", "分组缺失", "已移除", "币种不同，未计算金额差"}
+UNSAFE = {"币种不符", "主键重复", "主键缺失", "金额无效", "分组缺失", "已移除", "币种不同，未计算金额差"}
 
 
 def number(v):
@@ -35,7 +35,7 @@ def one(row, raw):
     if (ledger is not None or scope is not None) and base is None:
         raise ValueError("请同时填写独立复算底数，明确不存在的部分可填 0")
     labels = {row["reason"], *row["tags"]}
-    unsafe = bool(labels & UNSAFE)
+    unsafe = bool(labels & UNSAFE) or row.get("amountBlocked", False)
     expected = None
     if base is not None:
         expected = base + (ledger or 0) + (scope or 0)

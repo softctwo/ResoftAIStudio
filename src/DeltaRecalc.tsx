@@ -194,30 +194,33 @@ export function RowValues({
           {keyLabel(r.key)}
         </span>
         <small>
-          {r.currency || '币种未标注'} · 元 · {r.change}
+          {facts.run.value.left ? (r.currency || '币种未标注') + ' · 元' : '非金额核对'} · {r.change}
         </small>
       </div>
       {(r.leftAddr || r.rightAddr) && (
         <GridOrigin key={facts.run.id + r.k} project={project} id={facts.run.id} row={r} />
       )}
-      <div className="dt-amounts">
-        {[
-          ['本次', r.lv],
-          ['基准', r.rv],
-          ['本次 − 基准', r.delta],
-          ['独立复算', fresh ? v.expected : null],
-        ].map(([k, num]) => (
-          <div key={k}>
-            <small>{k}</small>
-            <b>{amount(num)}</b>
-          </div>
-        ))}
-      </div>
+      {facts.run.value.left && (
+        <div className="dt-amounts">
+          {[
+            ['本次', r.lv],
+            ['基准', r.rv],
+            ['本次 − 基准', r.delta],
+            ['独立复算', fresh ? v.expected : null],
+          ].map(([k, num]) => (
+            <div key={k}>
+              <small>{k}</small>
+              <b>{amount(num)}</b>
+            </div>
+          ))}
+        </div>
+      )}
       {!!r.changes.length && (
         <div className="mt-caution">
           {r.changes.map((m, i) => (
             <p key={i}>
               本次 {m.field}　{m.left || '空值'}　·　基准 {m.other}　{m.right || '空值'}
+              {m.reason && '　· ' + m.reason}
             </p>
           ))}
         </div>
@@ -392,36 +395,42 @@ export function Recalc({ x, edit, act, call, project, refresh, idx, select, upda
           <div className="rb-editor">
             <RowValues data={x} project={project} index={idx} fresh={fresh} />
             <div className="mt-subhead">
-              <h3>核实输入 · 元</h3>
-              <small>独立复算 = 底数 + 账外净额 + 口径增减</small>
+              <h3>{r.amountBlocked ? '核实非金额证据' : '核实输入 · 元'}</h3>
+              <small>
+                {r.amountBlocked
+                  ? '本项不具备金额复算条件，请填写凭证定位与核实说明。'
+                  : '独立复算 = 底数 + 账外净额 + 口径增减'}
+              </small>
             </div>
             <div className="dt-entry">
-              {fields.map(([key, title], i) => (
-                <label key={key}>
-                  {title}
-                  <input
-                    value={a[key] || ''}
-                    disabled={
-                      locked(form, r.ref, key) ||
-                      (key === 'before' && (r.rv === null || facts.run.scheme !== '历史报送'))
-                    }
-                    maxLength={i < 4 ? 64 : i === 4 ? 180 : 300}
-                    placeholder={
-                      [
-                        '独立来源已入账金额',
-                        '另列未入账数据',
-                        '扣减填负数',
-                        '未知留空',
-                        '单据或底稿行号',
-                        '逐笔核实结果',
-                      ][i]
-                    }
-                    onChange={(e) =>
-                      edit({ answers: { ...form.answers, [r.ref]: { ...a, [key]: e.target.value } } })
-                    }
-                  />
-                </label>
-              ))}
+              {fields.map(([key, title], i) =>
+                r.amountBlocked && i < 4 ? null : (
+                  <label key={key}>
+                    {title}
+                    <input
+                      value={a[key] || ''}
+                      disabled={
+                        locked(form, r.ref, key) ||
+                        (key === 'before' && (r.rv === null || facts.run.scheme !== '历史报送'))
+                      }
+                      maxLength={i < 4 ? 64 : i === 4 ? 180 : 300}
+                      placeholder={
+                        [
+                          '独立来源已入账金额',
+                          '另列未入账数据',
+                          '扣减填负数',
+                          '未知留空',
+                          '单据或底稿行号',
+                          '逐笔核实结果',
+                        ][i]
+                      }
+                      onChange={(e) =>
+                        edit({ answers: { ...form.answers, [r.ref]: { ...a, [key]: e.target.value } } })
+                      }
+                    />
+                  </label>
+                ),
+              )}
             </div>
             {fresh ? (
               <Decomposition data={x} index={idx} />

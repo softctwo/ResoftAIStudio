@@ -30,6 +30,7 @@ export type Rule = {
   severity: string
 }
 export type Config = Record<Side, Source> & {
+  wire?: import('./wire').WireConfig
   grid?: import('./reportGrid').Grid
   name: string
   date: string
@@ -47,6 +48,7 @@ export type Config = Record<Side, Source> & {
 }
 export type Count = Record<string, number>
 export type BatchHead = {
+  wire?: boolean
   matrix?: boolean
   id: string
   family: string
@@ -80,6 +82,7 @@ export type BatchCondition = {
   reasons: Record<string, number>
 }
 export type Summary = {
+  wire?: import('./wire').WireSummary
   conditions?: BatchCondition[]
   profiles: Record<Side, { rows: number; missing: number; invalid: number; columns: number }>
   reasons: Count
@@ -224,7 +227,7 @@ export const uploadFile = async (
   progress: (n: number) => void,
 ): Promise<Material> => {
   const excel = /\.xlsx$/i.test(file.name)
-  if (!/\.(csv|tsv|txt|xlsx)$/i.test(file.name)) throw Error('请选择 CSV、TSV、TXT 或 XLSX 表格')
+  if (!/\.(csv|tsv|txt|dat|xlsx)$/i.test(file.name)) throw Error('请选择 CSV、TSV、TXT、DAT 或 XLSX 文件')
   if (!file.size || file.size > (excel ? 16 : 128) * 1024 * 1024)
     throw Error('请选择非空文件。Excel 上限 16 MB，文本上限 128 MB')
   return new Promise((resolve, reject) => {

@@ -53,6 +53,8 @@ DATES = {
 }
 OK = ("一致", "容差内")
 TIPS = {
+    "报文字段无效": "检查原始报文、必填要求和日期数值格式，无效值不能按一致或零处理。",
+    "币种不符": "核对机构与业务键的币种代码及口径，禁止将不同币种直接相减。",
     "主键缺失": "检查主键字段空值、拼接逻辑和文件导出格式。空值不能作为同一业务记录的依据。",
     "主键重复": "核实业务粒度、关联表一对多关系和重复装载。请按两侧原始行排查，未将重复行合并成同一笔。",
     "分组缺失": "检查机构、币种等汇总字段的空值与字典映射，确认分组口径完整。",
@@ -546,6 +548,10 @@ def calculate(path, service, project, config, docs, progress, parent=None, *, ru
                 "PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA temp_store=FILE; PRAGMA cache_size=-16384;"
                 + _SCHEMA
             )
+            if config.get("wire"):
+                from . import wire_engine
+
+                return wire_engine.calculate(db, service, project, config, docs, progress, parent)
             scope = batch_conditions.Coverage(db, config)
             profiles = {}
             currencies = set()

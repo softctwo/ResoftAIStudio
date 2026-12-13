@@ -24,6 +24,7 @@ export type Props = {
 export type Run = BatchHead & { groupDiff: number; removed: number }
 export type Scope = { run: string; view: string; keys: string[] }
 export type Meta = {
+  wire?: boolean
   id: string
   family: string
   revision: number
@@ -44,10 +45,11 @@ export type Meta = {
   docs: Record<'left' | 'right', Pick<Material, 'name' | 'id' | 'sha'>>
 }
 export type Item = ResultRow & {
+  amountBlocked?: boolean
   ref: string
   currency: string
   checks: string[]
-  changes: { field: string; other: string; left: string; right: string }[]
+  changes: { reason?: string; field: string; other: string; left: string; right: string }[]
   links: string[]
 }
 export type Link = { id: string; reason: string; count: number }

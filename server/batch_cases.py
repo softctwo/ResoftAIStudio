@@ -23,6 +23,8 @@ CREATE INDEX IF NOT EXISTS batch_hits_ticket ON batch_hits(ticket);
 """
 
 CRITICAL = {
+    "报文字段无效",
+    "币种不符",
     "主键重复",
     "主键缺失",
     "分组缺失",

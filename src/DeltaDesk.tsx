@@ -121,13 +121,26 @@ export default function DeltaDesk(props: Props) {
     select(0)
     agree(false)
     write('')
-    mark(!record)
+    mark(false)
     archive(false)
     go(1)
   }
-  async function inquire(scope: Scope) {
+  async function inquire(scope: Scope, live = () => true) {
+    if (
+      x &&
+      x.facts.run.id === scope.run &&
+      x.facts.run.view === scope.view &&
+      x.facts.items.length === scope.keys.length &&
+      x.facts.items.every((v, i) => v.k === scope.keys[i]) &&
+      dirty
+    ) {
+      archive(false)
+      go(1)
+      return
+    }
     if (scope.keys.length === 1) {
       const known = await call<{ items: Record<string, { id: string }> }>('assigned', scope)
+      if (!live()) return
       const prior = known.items[scope.keys[0]]
       if (prior) {
         await read(prior.id)
@@ -136,7 +149,7 @@ export default function DeltaDesk(props: Props) {
     }
     if (!discard()) return
     const data = await call<Snapshot>('analyze', scope)
-    begin(data)
+    if (live()) begin(data)
   }
   useEffect(() => {
     if (!active) return
@@ -165,7 +178,7 @@ export default function DeltaDesk(props: Props) {
         if (target?.run && target.k) {
           const scope = { run: target.run, view: target.view || 'results', keys: [target.k] }
           if (writer) {
-            await inquire(scope)
+            await inquire(scope, () => live)
             return
           }
         }
@@ -395,9 +408,9 @@ export default function DeltaDesk(props: Props) {
                     </button>
                   )}
                   {step > 0 && x && (
-                    <button className="secondary" disabled={!dirty} onClick={() => act(draft)}>
+                    <button className="secondary" disabled={!dirty && !!x.record} onClick={() => act(draft)}>
                       <Save size={15} />
-                      {dirty ? '保存调查草稿' : '已保存 R' + x.record?.current}
+                      {dirty || !x.record ? '保存调查草稿' : '已保存 R' + x.record?.current}
                     </button>
                   )}
                   {(step === 1 || step === 2) && (

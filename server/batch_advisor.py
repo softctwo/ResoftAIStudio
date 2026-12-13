@@ -7,6 +7,8 @@ from .reconciliation import OK, TIPS
 
 _PRIORITY = (
     "主键缺失",
+    "报文字段无效",
+    "币种不符",
     "主键重复",
     "金额无效",
     "分组缺失",

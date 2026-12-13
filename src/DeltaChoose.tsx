@@ -141,7 +141,8 @@ export function Choose({
                 {db.runs.map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.demo ? '[演练] ' : ''}
-                    {r.name} · {r.date} · V{r.revision} · {r.mode === 'total' ? '指标' : '明细'} {r.reviewed}
+                    {r.name} · {r.date} · V{r.revision} ·{' '}
+                    {r.wire ? '报文' : r.mode === 'total' ? '指标' : '明细'} {r.reviewed}
                   </option>
                 ))}
               </select>
@@ -156,7 +157,7 @@ export function Choose({
                 >
                   {head.mode === 'total' ? '指标' : '明细'} {count(head.diff || 0)}
                 </button>
-                {head.mode === 'detail' && (
+                {!head.wire && head.mode === 'detail' && (
                   <button
                     disabled={!head.groupDiff}
                     className={roll ? 'on' : ''}

@@ -25,6 +25,8 @@ def source(body):
 def where(cfg, view):
     if view not in ("results", "rollups"):
         raise ValueError("请选择明细或汇总视图")
+    if view == "rollups" and cfg.get("wire"):
+        raise ValueError("报文核对须按业务键调查")
     total = cfg["mode"] == "total"
     return (
         "rollups" if view == "rollups" and not total else "results",
@@ -79,7 +81,11 @@ def prepare(service, db, project, body, *, verify=False):
             issues.update(links)
             ref = standard_spec.digest([project, run["id"], table, k])[:18].upper()
             changes = []
-            if grain == "明细" and row["lc"] == row["rc"] == 1:
+            if cfg.get("wire") and row["lc"] == row["rc"] == 1:
+                from . import wire_read
+
+                changes = wire_read.changes(result, cfg, row)
+            elif grain == "明细" and row["lc"] == row["rc"] == 1:
                 both = result.execute("SELECT fields,g FROM raw WHERE k=? ORDER BY side", (k,)).fetchall()
                 if len(both) != 2:
                     raise ValueError("明细行与核对结果不匹配，请还原项目备份")
@@ -96,6 +102,20 @@ def prepare(service, db, project, body, *, verify=False):
                                 )
                             )
             ccy = " / ".join(d["group"][i] for i in currency if i < len(d["group"])) if currency else ""
+            if cfg.get("wire"):
+                from .delta_math import UNSAFE
+
+                # A named currency can be a component of the key or a custom group alias.
+                codes = [
+                    d["key"][i]
+                    for i, p in enumerate(cfg["keys"])
+                    if any(_canonical(v) in CURRENCY for v in p.values())
+                ]
+                ccy = " / ".join(codes + d["group"])
+                labels = {d["reason"], *d["tags"]}
+                if "币种不符" in labels:
+                    ccy = "币种不符"
+                d["amountBlocked"] = not cfg["value"]["left"] or bool(labels & UNSAFE)
             d.update(ref=ref, currency=ccy, checks=checks, changes=changes, links=sorted(links))
             items.append(d)
     links = []
@@ -126,6 +146,8 @@ def prepare(service, db, project, body, *, verify=False):
         sameSource=cfg["sameSource"],
         docs={s: snapshot(d) for s, d in docs.items()},
     )
+    if cfg.get("wire"):
+        meta["wire"] = True
     if cfg.get("grid"):
         meta["matrix"] = True
     reasons = Counter(r["reason"] for r in items)
@@ -158,6 +180,9 @@ def live_issues(db, project, facts):
 
 def signature(run):
     cfg = json.loads(run["config"])
+    if w := cfg.get("wire"):
+        w.pop("docs", None)
+        w["formats"] = {s: {k: v for k, v in cfg[s].items() if k != "id"} for s in ("left", "right")}
     return {k: v for k, v in cfg.items() if k not in ("left", "right", "name", "sameSource")}
 
 

@@ -22,6 +22,7 @@ import {
   Search,
   SlidersHorizontal,
   Sheet,
+  Rows3,
   Sparkles,
   Trash2,
   Upload,
@@ -44,6 +45,8 @@ import { BatchWizard } from './BatchWizard'
 import { Badge, BatchRecords, Analyze, type Focus, type View } from './BatchRecords'
 import { Acceptance, Basis, ExportBundle } from './BatchReview'
 
+const WireWizard = lazy(() => import('./WireWizard'))
+const WirePanel = lazy(() => import('./WirePanel'))
 const ReportGrid = lazy(() => import('./MatrixWizard'))
 const RerunDesk = lazy(() => import('./RerunDesk'))
 
@@ -219,7 +222,18 @@ function SummaryBar({ run, move }: { run: Batch; move: (f: Focus) => void }) {
         <small>差异项</small>
         <strong className={s.diff ? 'bc-delta' : ''}>{count(s.diff)}</strong>
       </button>
-      {run.parent ? (
+      {s.wire ? (
+        <>
+          <button onClick={() => move({ view: 'wire' })}>
+            <small>字段异常</small>
+            <strong>{count(s.wire.diff + s.wire.hold + s.wire.invalid)}</strong>
+          </button>
+          <button onClick={() => move({ view: 'wire', filter: 'format' })}>
+            <small>规范后一致</small>
+            <strong>{count(s.wire.format)}</strong>
+          </button>
+        </>
+      ) : run.parent ? (
         <>
           <button onClick={() => move({ view: 'changes', filter: '未再检出' })}>
             <small>未再检出</small>
@@ -457,7 +471,14 @@ export function Batches(
         r.family === run.family && r.revision > run.revision && !['failed', 'cancelled'].includes(r.state),
     )
   const views: Record<View, string> = {
-    results: run?.matrix ? '报表指标' : run?.mode === 'total' ? '分组结果' : '差异明细',
+    wire: '报文字段',
+    results: run?.wire
+      ? '业务键明细'
+      : run?.matrix
+        ? '报表指标'
+        : run?.mode === 'total'
+          ? '分组结果'
+          : '差异明细',
     rollups: '汇总核对',
     checks: '规则检查',
     changes: '复测变化',
@@ -499,6 +520,12 @@ export function Batches(
             <button className="secondary" onClick={() => open('matrix')}>
               <Sheet size={16} />
               报表表样
+            </button>
+          )}
+          {access.can('batch') && (
+            <button className="secondary" onClick={() => open('wire')}>
+              <Rows3 size={16} />
+              报文比对
             </button>
           )}
           <button className="primary" disabled={!access.can('batch')} onClick={() => open('new')}>
@@ -618,7 +645,11 @@ export function Batches(
               <div className="bc-tabs">
                 <div>
                   {(Object.keys(views) as View[])
-                    .filter((v) => v !== 'rollups' || run.mode !== 'total')
+                    .filter((v) =>
+                      run.wire
+                        ? !['checks', 'rollups'].includes(v)
+                        : v !== 'wire' && (v !== 'rollups' || run.mode !== 'total'),
+                    )
                     .map((v) => (
                       <button key={v} aria-pressed={focus.view === v} onClick={() => navigate({ view: v })}>
                         {views[v]}
@@ -631,7 +662,18 @@ export function Batches(
                   智能研判
                 </button>
               </div>
-              {focus.view === 'accept' ? (
+              {focus.view === 'wire' && run.wire ? (
+                <Suspense fallback={<Spinner />}>
+                  <WirePanel
+                    key={run.id + focus.filter}
+                    project={project}
+                    run={run}
+                    filter={focus.filter}
+                    move={navigate}
+                    investigate={props.investigate}
+                  />
+                </Suspense>
+              ) : focus.view === 'accept' ? (
                 <Acceptance {...props} current={current} run={run} navigate={navigate} update={update} />
               ) : (
                 <BatchRecords
@@ -695,7 +737,19 @@ export function Batches(
         </Suspense>
       )}
       {modal === 'materials' && <Materials project={project} close={onClose} />}
-      {modal === 'matrix' || (run?.matrix && ['copy', 'retest'].includes(modal)) ? (
+      {modal === 'wire' || (run?.wire && ['copy', 'retest'].includes(modal)) ? (
+        <Suspense fallback={<Spinner />}>
+          <WireWizard
+            key={modal}
+            project={project}
+            actor={actor}
+            parent={modal === 'retest' ? run : undefined}
+            copy={modal === 'copy' ? run : undefined}
+            close={onClose}
+            started={choose}
+          />
+        </Suspense>
+      ) : modal === 'matrix' || (run?.matrix && ['copy', 'retest'].includes(modal)) ? (
         <Suspense fallback={<Spinner />}>
           <ReportGrid
             key={modal}

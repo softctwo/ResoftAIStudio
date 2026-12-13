@@ -46,6 +46,19 @@ def _summary(item):
         ["分组差异", s["groupDiff"], f"共 {s['groupCount']} 组"],
         ["规则异常", s["failures"], f"附加规则 {len(cfg['rules'])} 条"],
     ]
+    if w := s.get("wire"):
+        if not cfg["value"]["left"]:
+            for row in matrix[:2]:
+                row[2] = "报文原行"
+        matrix[3][2] = "按字段规则判断"
+        matrix[5:6] = [
+            ["逐字段核对", w["paired"], "两侧唯一配对的业务键"],
+            ["未配对", w["unpaired"], "单侧、重复或缺失键"],
+            ["字段差异", w["diff"], "不含无效与暂缓换算"],
+            ["字段无效", w["invalid"], "配对后存在无效值"],
+            ["规范后一致", w["format"], "原文有别，按规则一致"],
+            ["暂不换算", w["hold"], "币种需要核实"],
+        ]
     if conditions := s.get("conditions"):
         matrix.append(["条件覆盖", len(conditions), batch_conditions.note(s)])
     if item["parent"]:
@@ -104,6 +117,24 @@ def _format(item, internal, public_note):
         ),
         ("section", "二、核对结果"),
     ]
+    if cfg.get("wire"):
+        count = sum(c["kind"] == "omit" for c in cfg["wire"]["columns"])
+        for i, (kind, content) in enumerate(blocks):
+            if kind == "p" and content.startswith("报送日 "):
+                blocks[i] = (
+                    kind,
+                    f"报送日 {cfg['date']}，{cfg['scheme']}，报文逐字段核对。排除项共 {count} 个。",
+                )
+            if kind == "p" and content.startswith("统一为元后"):
+                blocks[i] = (
+                    kind,
+                    (
+                        f"主金额按本次{cfg['units']['left']}、基准{cfg['units']['right']}折算到元，币种不同暂停换算。"
+                        if cfg["value"]["left"]
+                        else "本批次未指定主金额。"
+                    )
+                    + "其余字段逐列比较，不对不同列的差额求和。",
+                )
     if cfg.get("grid"):
         grid = cfg["grid"]
         blocks.insert(
@@ -350,6 +381,10 @@ def _internal(archive, path, item, sheets):
     archive.json("底稿/复核记录.json", dict(review=item["review"], events=item["events"]))
     with batch_queries.reader(path) as db:
         batch_conditions.export(archive, db, item)
+        if item["config"].get("wire"):
+            from . import wire_read
+
+            wire_read.export(archive, db, item, sheets)
         matrix = item["config"].get("grid")
         headers = HEAD.copy()
         query = "SELECT * FROM results r"
@@ -384,7 +419,7 @@ def _internal(archive, path, item, sheets):
             rows.append(values)
         sheets.append(_sheet("重点差异节选", headers, rows))
         archive.csv("底稿/核对全量.csv", headers, (_row(r) for r in db.execute(query + " ORDER BY r.k")))
-        if item["mode"] == "detail":
+        if item["mode"] == "detail" and not item["config"].get("wire"):
             archive.csv(
                 "底稿/汇总核对.csv", HEAD, (_row(r) for r in db.execute("SELECT * FROM rollups ORDER BY k"))
             )

@@ -70,6 +70,14 @@ def template(facts, body):
         ["凭据", "填复算凭证编号、底稿位置及核实说明。超长数值请按文本输入，避免 Excel 自动舍入。"],
         ["范围摘要", facts["stamp"]],
     ]
+    if any(r.get("amountBlocked") for r in facts["items"]):
+        note.insert(
+            3,
+            [
+                "不可比报文",
+                "无主金额、币种不符、键或金额无效的行请保留 H 到 K 列为空，仅补充 L、M 凭据和说明。",
+            ],
+        )
     tabs = [
         sheet(
             "逐笔核实",

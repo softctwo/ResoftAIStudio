@@ -36,7 +36,7 @@ import {
   type ResultRow,
 } from './batch'
 
-export type View = 'results' | 'rollups' | 'checks' | 'changes' | 'accept'
+export type View = 'wire' | 'results' | 'rollups' | 'checks' | 'changes' | 'accept'
 export type Focus = { view: View; filter?: string; group?: string }
 type Props = { run: Batch; focus: Focus; move: (v: Focus) => void } & Pick<
   BatchesProps,
@@ -57,6 +57,8 @@ const warning = (s: string) =>
     '新增',
     '复发',
     '金额无效',
+    '币种不符',
+    '报文字段无效',
     '主键重复',
     '主键缺失',
     '本次缺失',
@@ -139,20 +141,22 @@ function EvidencePanel({
           {!group && row.group.length ? '　·　' + keyLabel(row.group) : ''}
         </small>
         {cfg.grid && <GridOrigin key={run.id + row.k} project={project} id={run.id} row={row} />}
-        <dl className="bc-figures">
-          <div>
-            <dt>本次金额</dt>
-            <dd>{amount(row.lv)}</dd>
-          </div>
-          <div>
-            <dt>基准金额</dt>
-            <dd>{amount(row.rv)}</dd>
-          </div>
-          <div>
-            <dt>差额（元）</dt>
-            <dd className={row.delta && row.delta !== '0' ? 'bc-delta' : ''}>{amount(row.delta)}</dd>
-          </div>
-        </dl>
+        {cfg.value.left && (
+          <dl className="bc-figures">
+            <div>
+              <dt>本次金额</dt>
+              <dd>{amount(row.lv)}</dd>
+            </div>
+            <div>
+              <dt>基准金额</dt>
+              <dd>{amount(row.rv)}</dd>
+            </div>
+            <div>
+              <dt>差额（元）</dt>
+              <dd className={row.delta && row.delta !== '0' ? 'bc-delta' : ''}>{amount(row.delta)}</dd>
+            </div>
+          </dl>
+        )}
         {rollup && (
           <button className="link" onClick={() => move({ view: 'results', group: row.k, filter: '' })}>
             <Layers3 size={14} />
@@ -232,8 +236,9 @@ function EvidencePanel({
                     {label(side)} · {run.docs[side].name}
                   </b>
                   <small>
-                    {cfg[side].sheet || run.docs[side].encoding.toUpperCase()}　{cfg.value[side]}（
-                    {cfg.units[side]}） · {count(n)} {cfg.grid ? '格' : '行'}
+                    {cfg[side].sheet || run.docs[side].encoding.toUpperCase()}　
+                    {cfg.value[side] ? cfg.value[side] + '（' + cfg.units[side] + '）' : '非金额核对'} ·{' '}
+                    {count(n)} {cfg.grid ? '格' : '行'}
                   </small>
                   {data.sources[side].map((r) => (
                     <div key={r.line} className="bc-raw">
@@ -243,7 +248,7 @@ function EvidencePanel({
                             ? row[side === 'left' ? 'leftAddr' : 'rightAddr']
                             : '第 ' + r.line + ' 行'}
                         </small>
-                        <b>{r.raw || '∅'}</b>
+                        {cfg.value[side] && <b>{r.raw || '∅'}</b>}
                       </div>
                       {group && cfg.mode === 'detail' && <small>{keyLabel(r.key)}</small>}
                       {!group && r.group.length > 0 && <small>{keyLabel(r.group)}</small>}
@@ -540,9 +545,19 @@ export function BatchRecords(props: Props) {
                     ) : (
                       <>
                         {groups && <th>本次 / 基准笔数</th>}
-                        <th className="num">本次（元）</th>
-                        <th className="num">基准（元）</th>
-                        <th className="num">差额（元）</th>
+                        {cfg.value.left ? (
+                          <>
+                            <th className="num">本次（元）</th>
+                            <th className="num">基准（元）</th>
+                            <th className="num">差额（元）</th>
+                          </>
+                        ) : (
+                          <>
+                            <th>本次行</th>
+                            <th>基准行</th>
+                            <th>异常字段或说明</th>
+                          </>
+                        )}
                         {change && <th>上版结论</th>}
                         <th>本版结论</th>
                         {!groups && run.parent && <th>变化</th>}
@@ -590,11 +605,21 @@ export function BatchRecords(props: Props) {
                               {count(r.lc)} / {count(r.rc)}
                             </td>
                           )}
-                          <td className="num">{amount(r.lv)}</td>
-                          <td className="num">{amount(r.rv)}</td>
-                          <td className={'num ' + (r.delta && r.delta !== '0' ? 'bc-delta' : '')}>
-                            {amount(r.delta)}
-                          </td>
+                          {cfg.value.left ? (
+                            <>
+                              <td className="num">{amount(r.lv)}</td>
+                              <td className="num">{amount(r.rv)}</td>
+                              <td className={'num ' + (r.delta && r.delta !== '0' ? 'bc-delta' : '')}>
+                                {amount(r.delta)}
+                              </td>
+                            </>
+                          ) : (
+                            <>
+                              <td>{r.ll || '—'}</td>
+                              <td>{r.rl || '—'}</td>
+                              <td title={r.tags.join('、')}>{r.tags.join('、') || '—'}</td>
+                            </>
+                          )}
                           {change && <td>{r.prior || '—'}</td>}
                           <td>
                             <Badge text={r.reason} />

@@ -113,7 +113,7 @@ def _rows(db, project, selection=None):
             GROUP BY {family}) AND state IN ('ready','blocked') {extra} ORDER BY rowid DESC""",
             (project, *(selection or ())),
         ):
-            if kind == "batch" and json.loads(r["config"]).get("grid"):
+            if kind == "batch" and {"grid", "wire"}.intersection(json.loads(r["config"])):
                 # Matrix scope, labels and header declarations require an explicit side-by-side review.
                 continue
             yield kind, r
