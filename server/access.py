@@ -159,6 +159,17 @@ RULEBOOKS = {
     "template": ("internal", "导出已发布规则清单"),
 }
 MEETINGS = {
+    "briefList": ("read", ""),
+    "briefDetail": ("read", ""),
+    "briefCompose": ("analysis", "生成访谈提纲"),
+    "briefSave": ("analysis", "保存访谈提纲"),
+    "briefSchedule": ("analysis", "编排会前访谈议题"),
+    "briefNote": ("analysis", "登记会前答复"),
+    "briefCheck": ("analysis", "核对会前访谈答复"),
+    "briefMerge": ("analysis", "回收访谈提纲"),
+    "briefForm": ("internal", "按岗位导出会前问题"),
+    "briefPreview": ("analysis", "预检提纲答复"),
+    "briefLaunch": ("analysis", "转为访谈草稿"),
     "trialCases": ("read", ""),
     "trialCheck": ("read", ""),
     "trialResolve": ("accept", "核实验算问题并登记复测或变更"),

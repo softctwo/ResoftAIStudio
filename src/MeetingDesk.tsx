@@ -33,6 +33,7 @@ import { blocked as rangeBlock } from './boundary'
 import { blocked as caseBlock } from './trial-cases'
 import { MeetingTrial } from './MeetingTrial'
 import { blocked as trialBlock } from './trial'
+import { MeetingBrief } from './MeetingBrief'
 import { MeetingPrep } from './MeetingPrep'
 import { MeetingAgenda } from './MeetingAgenda'
 import { MeetingDecisions } from './MeetingDecisions'
@@ -44,7 +45,7 @@ type Props = {
   project: string
   name: string
   active: boolean
-  focus?: { id: string }
+  focus?: { id: string; brief?: boolean }
   model: boolean
   dirty: boolean
   message: (s: string) => void
@@ -69,6 +70,7 @@ export default function MeetingDesk({
   const call = useMemo(() => service(project, name), [project, name])
   const { can } = useAccess()
   const [data, index] = useState<Index>()
+  const [brief, planBrief] = useState<'index' | 'new' | { id: string }>()
   const [input, fill] = useState<Inputs>()
   const [epoch, reset] = useState(0)
   const [s, write] = useState<Session>()
@@ -117,6 +119,11 @@ export default function MeetingDesk({
   const opened = useRef<{ id: string } | undefined>(undefined)
   useEffect(() => {
     if (!focus || !active || focus === opened.current || busy) return
+    if (focus.brief) {
+      opened.current = focus
+      planBrief({ id: focus.id })
+      return
+    }
     let live = true
     switchView(true)
     select(undefined)
@@ -407,8 +414,33 @@ export default function MeetingDesk({
           记录与复核 <span>{data.total}</span>
           {data.reviews > 0 && <em>{data.reviews} 待复核</em>}
         </button>
+        <button onClick={() => planBrief('index')}>
+          <FileClock size={15} />
+          会前提纲
+        </button>
         <small>项目内部　·　{data.team ? '团队独立复核' : '本机工作区'}</small>
       </div>
+      {brief && (
+        <MeetingBrief
+          {...{ project, call, model }}
+          mode={brief}
+          saved={() => {
+            if (!s && !origin) mark(false)
+          }}
+          input={v}
+          today={data.day}
+          close={() => planBrief(undefined)}
+          showDraft={(id) => {
+            planBrief(undefined)
+            switchView(true)
+            act(async () => {
+              await reload()
+              select(await call<RecordDetail>('detail', { id }))
+              await refresh()
+            })
+          }}
+        />
+      )}
       {error && (
         <div className="mt-alert" role="alert">
           {error}
@@ -477,7 +509,12 @@ export default function MeetingDesk({
               </div>
             )}
             {step === 0 ? (
-              <MeetingPrep key={epoch} {...{ project, call, act, data, open, update }} value={v} />
+              <MeetingPrep
+                prepare={() => planBrief('new')}
+                key={epoch}
+                {...{ project, call, act, data, open, update }}
+                value={v}
+              />
             ) : step === 1 && s ? (
               <MeetingAgenda {...{ project, call }} session={s} data={data} update={edit} open={fields} />
             ) : step === 2 && s ? (

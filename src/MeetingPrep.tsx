@@ -31,9 +31,10 @@ type Props = {
   open: (kind: string, id?: string) => void
   act: Action
   call: Call
+  prepare: () => void
 }
 type Sources = { total: number; items: { table: string; name: string; size: number }[] }
-export function MeetingPrep({ project, data, value: v, update, open, act, call }: Props) {
+export function MeetingPrep({ prepare, project, data, value: v, update, open, act, call }: Props) {
   const [grid, setGrid] = useState<'target' | 'source'>()
   const [tabs, setTabs] = useState<Tab[]>([])
   const [assetQuery, search] = useState('')
@@ -159,11 +160,21 @@ export function MeetingPrep({ project, data, value: v, update, open, act, call }
             />
           </label>
         </div>
+        <div className="bf-invite">
+          <div>
+            <b>会前准备</b>
+            <small>根据接口、来源和已有口径生成岗位问题，可留空纪要。</small>
+          </div>
+          <button className="secondary" onClick={prepare}>
+            <BookOpenCheck size={15} />
+            生成访谈提纲
+          </button>
+        </div>
         <div className="mt-editor-head">
           <b>业务原话</b>
           <button className="link" onClick={supplement}>
             <ListPlus size={15} />
-            插入访谈提纲
+            插入五项标题
           </button>
         </div>
         <textarea

@@ -234,7 +234,7 @@ def _catalogue(db, project, source):
     )
 
 
-def build(db, project, inputs, *, require_current=True):
+def build(db, project, inputs, *, require_current=True, preparing=False):
     if not isinstance(inputs, dict):
         raise ValueError("请填写访谈范围")
     version, raw = meta_lineage.load(db, project)
@@ -244,7 +244,8 @@ def build(db, project, inputs, *, require_current=True):
     owner = required(inputs.get("owner"), 40, "请填写业务确认人")
     people = checked(inputs.get("participants", ""), 180)
     when = date(inputs.get("day"))
-    lines = notes.paragraphs(inputs.get("text"))
+    text = inputs.get("text")
+    lines = [] if preparing and isinstance(text, str) and not text.strip() else notes.paragraphs(text)
     head = dict(title=title, owner=owner, participants=people, day=when, version=version)
     scene = checked(inputs.get("scene", ""), 96)
     new = not scene
@@ -270,7 +271,9 @@ def build(db, project, inputs, *, require_current=True):
     old = {v[1]: v for _, v in book.links.get(scene, [])}
     fields = [_field(i, n, f, old.get(ident)) for i, (ident, (n, f)) in enumerate(rows)]
     cols_names = [f["field"].casefold() for f in fields]
-    if len(set(cols_names)) != len(fields) or "" in cols_names:
+    # Questionnaires may be sent before target identities are settled. Real
+    # Mapping analysis and draft creation still require one unambiguous column per ID.
+    if not preparing and (len(set(cols_names)) != len(fields) or "" in cols_names):
         raise ValueError("请先补齐并去重目标物理字段名")
     origin, columns, source = _catalogue(db, project, inputs.get("source", {}))
     related = []

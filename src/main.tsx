@@ -138,7 +138,7 @@ function App() {
     goto('质量规则')
     setRuleFocus(link)
   }
-  const [meetingFocus, pickMeeting] = useState<{ id: string }>()
+  const [meetingFocus, pickMeeting] = useState<{ id: string; brief?: boolean }>()
   const [meetingMounted, showMeeting] = useState(false)
   const [meetingDirty, markMeeting] = useState(false)
   const [mappingMounted, mount] = useState(false)
@@ -690,8 +690,8 @@ function App() {
       bump((v) => v + 1)
       return
     }
-    if (item.kind === 'meeting') {
-      if (item.id) pickMeeting({ id: item.id })
+    if (item.kind === 'meeting' || item.kind === 'brief') {
+      if (item.id) pickMeeting({ id: item.id, brief: item.kind === 'brief' })
       return goto('需求访谈')
     }
     if (item.kind === 'rulebook') return item.id ? ruleLink({ id: item.id }) : goto('质量规则')

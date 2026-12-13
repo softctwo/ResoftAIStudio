@@ -18,6 +18,7 @@ from . import (
     meeting_trials,
     trial_cases,
     meeting_boundary,
+    briefings,
     operations,
     standards,
     standard_spec,
@@ -43,9 +44,19 @@ CREATE INDEX IF NOT EXISTS meetings_by_state ON meeting_revisions(project,state,
 """
     + meeting_trials.SCHEMA
     + trial_cases.SCHEMA
+    + briefings.SCHEMA
 )
 META = "id,series,revision,created,member,actor,state,note,title,owner,day,scene,tab,base,version,fields,pending,digest"
-WRITES = {"append", "draft", "submit", "sign", "return", "withdraw", "trialRun", "trialResolve"}
+WRITES = briefings.WRITES | {
+    "append",
+    "draft",
+    "submit",
+    "sign",
+    "return",
+    "withdraw",
+    "trialRun",
+    "trialResolve",
+}
 
 
 def header(row, person=None):
@@ -347,6 +358,8 @@ def handle(service, body, person=None):
     with service.db() as db:
         db.execute("BEGIN IMMEDIATE" if op in WRITES else "BEGIN")
         operations._require_project(db, project)
+        if op in briefings.READS or op in briefings.WRITES:
+            return briefings.handle(db, project, person, body)
         if op == "index":
             return (
                 context.workspace(db, project)

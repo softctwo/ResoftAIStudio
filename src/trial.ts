@@ -120,7 +120,7 @@ export function inputValue(packet: TrialData, table: number, id: string, index: 
 }
 export async function workbook(
   project: string,
-  op: 'rangeExcel' | 'trialTemplate' | 'trialReport' | 'trialData',
+  op: 'briefForm' | 'rangeExcel' | 'trialTemplate' | 'trialReport' | 'trialData',
   args: object,
   name: string,
 ) {

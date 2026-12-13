@@ -23,11 +23,12 @@ def _find(db, project, q, person, inbox):
 
     # Only explicit responsibility, a rejection or a pending review should add inbox work.
     if inbox or q:
-        from . import schedule, implementation_queue, govern_progress, scope_progress
+        from . import schedule, implementation_queue, govern_progress, scope_progress, brief_progress
 
         implementation_queue.collect(db, project, q, inbox, today, limit, append)
         govern_progress.collect(db, project, q, inbox, today, limit, append)
         scope_progress.collect(db, project, q, inbox, today, limit, append)
+        brief_progress.collect(db, project, q, inbox, today, limit, append)
 
         plan = schedule.latest(db, project)
         for item in schedule.assess(plan, today)["items"]:
