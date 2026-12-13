@@ -857,3 +857,140 @@
   font-size: 13px;
   min-height: 34px;
 }
+
+.mj-editor {
+  display: grid;
+  gap: 10px;
+  background: #f5f8fd;
+  padding: 11px;
+  border: 1px solid #d7e3f5;
+  border-radius: 8px;
+}
+.mj-read {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  color: #31577f;
+  line-height: 1.5;
+  font: 12px/1.6 var(--mp-code);
+  margin-top: 6px;
+}
+@container mapping (min-width:1070px) {
+  .mp-inspect:has(.mj-editor) {
+    width: clamp(312px, 28cqw, 400px);
+  }
+}
+.mj-editor .mj-pair input {
+  font: 12px var(--mp-code);
+  padding-inline: 5px;
+}
+.mj-editor input:not(:hover, :focus)::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
+.mj-head,
+.mj-head > b,
+.mj-bottom,
+.mj-pair > button,
+.mj-keys .link {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.mj-head,
+.mj-bottom {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.mj-head b,
+.mp .mj-parent {
+  color: #2157ac;
+  font-size: 13px;
+}
+.mj-editor small,
+.mj-keys small {
+  font-size: 12px;
+  line-height: 1.6;
+  color: #5a708c;
+}
+.mj-keys small.mj-risk {
+  color: #a94716;
+}
+.mj-keys {
+  min-width: 0;
+}
+.mj-pair,
+.mj-labels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 18px;
+  gap: 16px;
+  align-items: center;
+}
+.mj-pair label {
+  margin: 0;
+  min-width: 0;
+  position: relative;
+}
+.mj-pair label + label:before {
+  content: '=';
+  position: absolute;
+  left: -12px;
+  top: calc(50% - 7px);
+  color: #5f7799;
+}
+.mj-pair button {
+  border: 0;
+  background: none;
+  cursor: pointer;
+  justify-content: center;
+  color: #7286a1;
+  padding: 4px 0;
+}
+.mj-pair button:not(:disabled):hover {
+  color: #a53713;
+}
+.mj-pair button:disabled,
+.mj-keys button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.mj-editor .mp-pair:nth-child(3) {
+  border: 0;
+  padding: 0;
+}
+.mj-bottom {
+  margin-top: 8px;
+}
+.mj-labels {
+  font-size: 12px;
+  color: #5c708e;
+  font-weight: 500;
+}
+.mp .mj-parent {
+  overflow-wrap: anywhere;
+  text-align: left;
+  white-space: normal;
+}
+.mp small.mj-source {
+  color: #2867b7;
+}
+.mj-gap-count {
+  font-size: 12px;
+  margin-left: 5px;
+  color: #a94716;
+  font-weight: 500;
+  background: #fff3df;
+  padding: 1px 5px;
+  border-radius: 4px;
+}
+.mj-coverage td small {
+  display: block;
+  white-space: normal;
+  max-width: 44ch;
+  overflow-wrap: anywhere;
+}
+.mj-coverage td:first-child {
+  min-width: 185px;
+}
+.mj-coverage tr .link {
+  font-variant-numeric: tabular-nums;
+}

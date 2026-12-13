@@ -105,7 +105,14 @@ export type RunDetail = RunHead & {
     affected: number
     excluded: number
     groups: Group[]
-    sources: { table: string; rows: number; matched: number }[]
+    sources: {
+      table: string
+      rows: number
+      matched: number
+      join?: string[]
+      missingKey?: number
+      noMatch?: number
+    }[]
     headers: string[]
     keys: string[]
   }

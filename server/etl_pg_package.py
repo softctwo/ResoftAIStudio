@@ -11,6 +11,7 @@ import tempfile
 import zipfile
 
 from . import etl_pgsql, mapping_excel
+from .mapping_engine import join_label
 from .handover import Download
 from .trace_export import clean
 from .workbench import checked
@@ -89,7 +90,7 @@ def contract(book, design, program, tag):
                     s["role"],
                     c,
                     f"rp_s{i}.c{j:03}",
-                    " = ".join(s["join"]),
+                    join_label(s["join"]),
                     program.views[i - 1],
                     f"c{j:03}",
                 ]

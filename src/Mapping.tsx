@@ -1,3 +1,4 @@
+import { MappingJoin, pairsLabel } from './MappingJoin'
 import { mappingTests } from './mappingTests'
 import { useAccess } from './Access'
 import { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react'
@@ -528,7 +529,7 @@ export function Mapping({
       edit({
         3: {
           n: m.n,
-          patch: col === 5 ? { 5: value, 6: '', 7: '', 8: '', 9: '', 10: '', 11: '' } : { [col]: value },
+          patch: col === 5 ? { 5: value, 6: '', 7: '', 9: '' } : { [col]: value },
         },
       })
     const field = (col: number, value: string) => f && edit({ 1: { n: f.n, patch: { [col]: value } } })
@@ -637,18 +638,14 @@ export function Mapping({
               </button>
             </>
           )}
-          {v[5] === '优先级' && (
-            <>
-              <div className="mp-pair">
-                {input('关联表', 8)}
-                {input('关联字段', 9)}
-              </div>
-              <div className="mp-pair">
-                {input('主表关联键', 10)}
-                {input('关联表键', 11)}
-              </div>
-            </>
-          )}
+          <MappingJoin
+            key={m.n}
+            row={m}
+            inputs={src}
+            rows={canonical.map((c) => c.m)}
+            patch={(patch) => edit({ 3: { n: m.n, patch } })}
+            focus={setSelection}
+          />
           <label>
             访谈纪要
             <textarea
@@ -1046,6 +1043,12 @@ export function Mapping({
                           <td title={r.sourceTable}>
                             <b>{r.sourceField || c.v[6] || '—'}</b>
                             <small>{r.sourceTable || '—'}</small>
+                            {r.relatedTable && (
+                              <small className="mj-source" title={pairsLabel([r.joinKey, r.relatedKey])}>
+                                ↳ {r.relatedTable} ·{' '}
+                                {r.joinKey ? r.joinKey.split(/[,，、]/).length + ' 键' : '沿用'}
+                              </small>
+                            )}
                           </td>
                           <td>
                             {check ? (

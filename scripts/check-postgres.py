@@ -17,7 +17,7 @@ from time import perf_counter
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from server import collection_sql, etl_design, etl_pg_package, extracts, test_extracts  # noqa: E402
+from server import collection_sql, etl_design, etl_pg_package, extracts, test_composite, test_extracts  # noqa: E402
 
 
 @contextmanager
@@ -66,8 +66,8 @@ def cluster(temp):
         call("pg_ctl", "-D", data, "-m", "fast", "-w", "stop")
 
 
-def program(folder, scene, where=""):
-    raw = test_extracts.example()
+def program(folder, scene, where="", raw=None):
+    raw = raw or test_extracts.example()
     if where:
         raw["sheets"][2]["rows"][3][3] = where
     book = etl_design.Workbook(raw, 1, "2026-11-30")
@@ -207,6 +207,27 @@ def main(temp, env, admin, size):
     (joins / "source_2.csv").write_bytes(csv_bytes([related, ["111", "ID1"]]))
     job(joins, "no-code", 2)
 
+    pairs = temp / "pairs"
+    two = program(pairs, "S01", raw=test_composite.composite())
+    h1, h2 = [s["fields"] for s in two["inputs"]]
+    assert h2 == ["REG_ADDR", "MOBILE", "site", "person"], h2
+
+    def primary(org, code, phone=""):
+        values = dict(zip(head, b, strict=True)) | dict(ORG_ID=org, CUST_ID=code, PHONE=phone)
+        return [values[c] for c in h1]
+
+    (pairs / "source_1.csv").write_bytes(
+        csv_bytes([h1, primary("01", "1"), primary("1", "1"), primary("A", "1", "first"), primary("02", "1")])
+    )
+    lookups = [h2, [" X ", "111", "1", "1"], [" Y ", "222", "01", "1"], [" Z ", "333", "A", "1"]]
+    (pairs / "source_2.csv").write_bytes(csv_bytes(lookups))
+    assert job(pairs, "composite")["verified"] == 4
+    output = rows("composite")
+    assert [(r[0], r[8]) for r in output] == [("Y", "222"), ("X", "111"), ("Z", "first"), ("", "")], output
+    (pairs / "source_2.csv").write_bytes(
+        csv_bytes([*lookups, ["U", "xxx", "01", "1"], ["V", "", "　", "1"], ["", "", "90", ""]])
+    )
+    assert len(job(pairs, "composite-block", 2)) == 4
     name = config["views"][0]
     assert name.startswith("rp_") and name.replace("_", "").isalnum()
     job(ledger, "no-view", 1, True)

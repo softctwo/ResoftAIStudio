@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import { api, formatTime, type Ticket } from './domain'
 import { useAccess } from './Access'
+import { pairsLabel } from './MappingJoin'
 import { count } from './batch'
 import { Overlay, Spinner } from './common'
 import {
@@ -146,7 +147,9 @@ export function RunHistory({ project, pick }: { project: string; pick: (id: stri
     </div>
   )
 }
+type Gap = { index: number; kind: 'missingKey' | 'noMatch'; title: string }
 function Rows({
+  gap,
   project,
   run,
   issues,
@@ -156,6 +159,7 @@ function Rows({
   project: string
   run: RunDetail
   issues: boolean
+  gap?: Gap
   group?: Group
   reset: () => void
 }) {
@@ -174,6 +178,8 @@ function Rows({
           issues,
           page,
           q,
+          gapSource: gap?.index,
+          gapType: gap?.kind,
           field: group?.field,
           reason: group?.reason,
           origin: group?.origin,
@@ -197,7 +203,7 @@ function Rows({
       current = false
       window.clearTimeout(timer)
     }
-  }, [project, run.id, issues, page, q, group])
+  }, [project, run.id, issues, page, q, group, gap])
   const pages = result ? Math.max(1, Math.ceil(result.total / result.size)) : 1
   return (
     <>
@@ -214,9 +220,9 @@ function Rows({
             placeholder={issues ? '按源行或异常值搜索' : '按源行或组合键搜索'}
           />
         </label>
-        {group && (
+        {(group || gap) && (
           <button className="link" onClick={reset}>
-            清除筛选 · {group.field}
+            清除筛选 · {group?.field || gap?.title}
           </button>
         )}
         {busy && <Spinner />}
@@ -357,6 +363,7 @@ export function ExtractResult({
   const [run, set] = useState<RunDetail>()
   const [view, show] = useState('')
   const [group, filter] = useState<Group>()
+  const [gap, focusGap] = useState<Gap>()
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
   const [revision, reload] = useState(0)
@@ -448,11 +455,14 @@ export function ExtractResult({
   const latest = run?.id === run?.latest
   const awaiting = run?.tickets.filter((t) => t.status === '待复测').length || 0
   const closable = latest && access.can('issue') && run?.state === 'ready' && changes?.covered && awaiting > 0
+  const links = (run?.rows && run.summary.sources?.slice(1).filter((s) => s.join)) || []
+  const gaps = links.reduce((total, s) => total + (s.missingKey || 0) + (s.noMatch || 0), 0)
   const options = run
     ? [
         ...(changes ? ['复测变化'] : []),
         ...(run.issues ? ['异常分组', '原始异常'] : []),
         ...(run.rows ? ['投影明细'] : []),
+        ...(links.length ? ['关联覆盖'] : []),
         '执行依据',
       ]
     : []
@@ -594,14 +604,78 @@ export function ExtractResult({
                     aria-pressed={view === v}
                     onClick={() => {
                       show(v)
+                      focusGap(undefined)
                       filter(undefined)
                     }}
                   >
                     {v}
+                    {v === '关联覆盖' && gaps > 0 && <b className="mj-gap-count">{count(gaps)} 未命中</b>}
                   </button>
                 ))}
               </div>
-              {view === '复测变化' && changes ? (
+              {view === '关联覆盖' ? (
+                <div className="ex-grid mj-coverage">
+                  <small className="ex-note">
+                    按过滤后主表的 {count(run.rows)}{' '}
+                    行分别计算。空键与有键未命中可点开查看。可空字段未命中不自动判定为数据错误。
+                  </small>
+                  <table>
+                    <thead>
+                      <tr>
+                        {['关联表 / 条件', '读取行数', '命中主表行', '命中率', '主表缺键', '有键未命中'].map(
+                          (t) => (
+                            <th key={t}>{t}</th>
+                          ),
+                        )}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {links.map((s, i) => (
+                        <tr key={s.table}>
+                          <td>
+                            <b>{s.table}</b>
+                            <small>{pairsLabel(s.join || [])}</small>
+                          </td>
+                          <td>{count(s.rows)}</td>
+                          <td>{count(s.matched)}</td>
+                          <td>
+                            {s.matched === run.rows
+                              ? '100%'
+                              : (s.matched * 100) / run.rows > 99.99
+                                ? '>99.99%'
+                                : ((s.matched * 100) / run.rows).toFixed(2) + '%'}
+                          </td>
+                          {(['missingKey', 'noMatch'] as const).map((kind) => (
+                            <td key={kind}>
+                              {s[kind] ? (
+                                <button
+                                  type="button"
+                                  className="link"
+                                  aria-label={s.table + (kind === 'missingKey' ? ' 主表缺键' : ' 有键未命中')}
+                                  onClick={() => {
+                                    filter(undefined)
+                                    focusGap({
+                                      index: i + 1,
+                                      kind,
+                                      title: s.table + (kind === 'missingKey' ? ' 主表缺键' : ' 有键未命中'),
+                                    })
+                                    show('投影明细')
+                                  }}
+                                >
+                                  {count(s[kind])}
+                                  <ChevronRight size={14} />
+                                </button>
+                              ) : (
+                                '0'
+                              )}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : view === '复测变化' && changes ? (
                 <div className="ex-grid">
                   <small className="ex-note">
                     上轮投影 {count(changes.priorRows)} 行，本轮 {count(run.rows)}{' '}
@@ -702,10 +776,14 @@ export function ExtractResult({
                   <Rows
                     project={project}
                     run={run}
-                    key={view + JSON.stringify(group)}
+                    key={view + JSON.stringify(group || gap)}
+                    gap={gap}
                     issues={view === '原始异常'}
                     group={group}
-                    reset={() => filter(undefined)}
+                    reset={() => {
+                      filter(undefined)
+                      focusGap(undefined)
+                    }}
                   />
                 )
               )}

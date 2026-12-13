@@ -13,6 +13,7 @@ import { MaterialSide } from './BatchWizard'
 import { useAccess } from './Access'
 import { Overlay, Spinner } from './common'
 import { batchApi, blankSource, sameCol, sourceFor, type Material, type Source, type Sample } from './batch'
+import { pairsLabel } from './MappingJoin'
 import { extract, type Design, type Scene, type Plan, type PlanSource, type RunDetail } from './extract'
 
 type Choice = { source: Source; sample?: Sample; columns: Record<string, string> }
@@ -322,7 +323,7 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
         )}
         <p className="ex-where">
           取数范围　{scene.where || '全部主表记录'}
-          {source.join.length > 0 && '　·　关联 ' + source.join.join(' = ')}
+          {source.join.length > 0 && '　·　关联 ' + pairsLabel(source.join)}
         </p>
         <label className="bw-check">
           <input

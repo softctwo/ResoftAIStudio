@@ -345,7 +345,9 @@ def validate_value(label, value):
             or value.lower().startswith("sqlite_")
         ):
             raise ValueError(label + "须填写单个物理表名，不能含别名或 SQL")
-    elif label in ("源字段", "目标字段", "关联字段", "主表关联键", "关联表键"):
+    elif label in ("主表关联键", "关联表键"):
+        engine.join_columns(value)
+    elif label in ("源字段", "目标字段", "关联字段"):
         if not engine._IDENT.fullmatch(value):
             raise ValueError(label + "须为单个字段名")
     elif label in ("数据类型", "源类型"):

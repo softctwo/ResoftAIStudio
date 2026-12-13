@@ -18,7 +18,7 @@ MAX_OUTPUT = 128 * 1024 * 1024
 
 PROOF = """
 CREATE TABLE records (
- n INTEGER PRIMARY KEY, line INTEGER, refs TEXT, business_key TEXT, payload TEXT
+ n INTEGER PRIMARY KEY, line INTEGER, refs TEXT, business_key TEXT, payload TEXT, missing INTEGER, unmatched INTEGER
 );
 CREATE TABLE issues(
  n INTEGER, origin TEXT, line INTEGER, field TEXT, reason TEXT, actual TEXT
@@ -134,8 +134,9 @@ def dependencies(plan, fields):
         if f.fallback:
             add(f.related.casefold(), f.fallback)
     for child, (key, other) in plan.joins.items():
-        add(plan.base, key)
-        add(child, other)
+        for a, b in engine.key_pairs(key, other):
+            add(plan.base, a)
+            add(child, b)
     for field in fields:
         add(plan.base, field)
     return [
@@ -244,6 +245,14 @@ def run(reader, design, bindings, proof, output, progress):
             return summary
 
 
+# The same set as Python str.strip() and the PostgreSQL build. Nonblank keys are compared verbatim.
+JOIN_SPACES = "".join(chr(i) for i in range(0x3100) if chr(i).isspace())
+
+
+def _join_missing(refs):
+    return " OR ".join(f"({ref} IS NULL OR trim({ref},:spaces)='')" for ref in refs)
+
+
 def _project(reader, staging, result, design, bindings, output, progress):
     plan = design.plan
     line_field = _line_field(design.sources)
@@ -287,6 +296,8 @@ def _project(reader, staging, result, design, bindings, output, progress):
         progress("装载 " + table, 0)
         count = _stage(staging, reader, binding, spec, line_field, progress)
         info.append(dict(key=spec["key"], table=table, rows=count, matched=0))
+        if i:
+            info[-1].update(missingKey=0, noMatch=0, examples=[], join=spec["join"])
 
     # These files are discarded atomically on cancellation; a partially checked dataset is never released.
     def checkpoint():
@@ -304,13 +315,19 @@ def _project(reader, staging, result, design, bindings, output, progress):
             s["table"].casefold() for s in design.sources
         }:
             index = "_" + index
-        staging.execute(f'CREATE INDEX "{index}" ON "{name}"("{join}")')
-        for line, value in staging.execute(f'''SELECT m."{line_field}",m."{join}" FROM "{name}" m JOIN (
-          SELECT "{join}" k FROM "{name}" WHERE "{join}" IS NOT NULL GROUP BY "{join}" HAVING count(*)>1
-        ) d ON m."{join}"=d.k'''):
-            note(0, name, line, join, "关联键重复", value)
+        refs = [f'"{key}"' for key in join.split(",")]
+        columns = ",".join(refs)
+        missing = _join_missing(refs)
+        staging.execute(f'CREATE INDEX "{index}" ON "{name}"({columns})')
+        for line, *values in staging.execute(
+            f'''SELECT m."{line_field}",{columns} FROM "{name}" m JOIN (
+          SELECT {columns} FROM "{name}" WHERE NOT ({missing}) GROUP BY {columns} HAVING count(*)>1
+        ) d USING({columns})''',
+            {"spaces": JOIN_SPACES},
+        ):
+            note(0, name, line, join, "关联键重复", values[0] if len(values) == 1 else dump(values))
         for (line,) in staging.execute(
-            f'SELECT "{line_field}" FROM "{name}" WHERE "{join}" IS NULL OR trim("{join}")=\'\''
+            f'SELECT "{line_field}" FROM "{name}" WHERE {missing}', {"spaces": JOIN_SPACES}
         ):
             note(0, name, line, join, "关联键缺失", "")
     staging.set_progress_handler(None, 0)
@@ -324,7 +341,10 @@ def _project(reader, staging, result, design, bindings, output, progress):
         for i, f in enumerate(plan.fields)
         if f.op in ("DATE8", "CENTS", "DICT", "TRIM", "UPPER", "LOWER")
     ]
-    columns = refs + [f'{f.alias}."{f.source}"' for i, f in checked_fields]
+    missing_flags = [
+        "(" + _join_missing([f's."{k}"' for k in left.split(",")]) + ")" for left, _ in plan.joins.values()
+    ]
+    columns = refs + missing_flags + [f'{f.alias}."{f.source}"' for i, f in checked_fields]
     sql = engine.select_sql(plan, columns, design.where)
     key_indexes = [i for i, f in enumerate(plan.fields) if f.key]
     count = len(headers)
@@ -338,7 +358,7 @@ def _project(reader, staging, result, design, bindings, output, progress):
     with output.open("w", encoding="utf-8-sig", newline="") as f:
         writer = csv.writer(f, quoting=csv.QUOTE_ALL)
         writer.writerow(headers)
-        for n, record in enumerate(staging.execute(sql), 1):
+        for n, record in enumerate(staging.execute(sql, {"spaces": JOIN_SPACES}), 1):
             projected = n
             if n % 1000 == 0:
                 progress("执行字段转换", n)
@@ -346,10 +366,20 @@ def _project(reader, staging, result, design, bindings, output, progress):
                     raise ValueError("联调结果超过 128 MiB，请拆分数据范围")
             values = list(record[:count])
             lines = record[count : count + len(refs)]
-            original = record[count + len(refs) :]
+            original = record[count + len(refs) + len(missing_flags) :]
+            missing_mask = unmatched_mask = 0
             for idx, ln in enumerate(lines):
                 if ln is not None:
                     info[idx]["matched"] += 1
+                elif idx:
+                    missing = record[count + len(refs) + idx - 1]
+                    info[idx]["missingKey" if missing else "noMatch"] += 1
+                    if missing:
+                        missing_mask |= 1 << (idx - 1)
+                    else:
+                        unmatched_mask |= 1 << (idx - 1)
+                    if len(info[idx]["examples"]) < 8:
+                        info[idx]["examples"].append(dict(record=n, line=lines[0], missing=bool(missing)))
             line = lines[0]
             skip = set()
             for (idx, field), source in zip(checked_fields, original, strict=True):
@@ -373,7 +403,10 @@ def _project(reader, staging, result, design, bindings, output, progress):
                 if reason:
                     origin_i = int(field.alias[1:]) if field.alias.startswith("j") else 0
                     note(n, origins[origin_i], lines[origin_i] or line, field.target, reason, value)
-            result.execute("INSERT INTO records VALUES(?,?,?,?,?)", (n, line, dump(lines), key, dump(values)))
+            result.execute(
+                "INSERT INTO records VALUES(?,?,?,?,?,?,?)",
+                (n, line, dump(lines), key, dump(values), missing_mask, unmatched_mask),
+            )
             writer.writerow(values)
         if f.tell() > MAX_OUTPUT:
             raise ValueError("联调结果超过 128 MiB，请拆分数据范围")

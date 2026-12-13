@@ -193,6 +193,29 @@ def _expression(f):
     raise ValueError("未识别的转换规则")
 
 
+MAX_JOIN_COLUMNS = 8
+
+
+def join_columns(value):
+    """Parse one side of an ordered equijoin without ever accepting SQL or aliases."""
+    names = [s.strip() for s in re.split("[,，、]", value)]
+    if (
+        len(names) > MAX_JOIN_COLUMNS
+        or not all(_IDENT.fullmatch(s) for s in names)
+        or len({s.casefold() for s in names}) != len(names)
+    ):
+        raise ValueError(f"须填写 1 至 {MAX_JOIN_COLUMNS} 个不重复的物理字段名，按对应顺序用逗号分隔")
+    return names
+
+
+def key_pairs(left, right):
+    return zip(left.split(","), right.split(","), strict=True)
+
+
+def join_label(pair):
+    return " AND ".join(f"{a} = {b}" for a, b in key_pairs(*pair)) if pair else ""
+
+
 def _plan(fields, issues, reserved):
     """Resolve declarations before projections, irrespective of workbook row order."""
 
@@ -204,7 +227,7 @@ def _plan(fields, issues, reserved):
                 field=field,
                 severity="error",
                 message=message,
-                suggestion="请统一主表并为每张关联表指定唯一一对主表关联键、关联表键，复杂关联先建视图",
+                suggestion="请统一主表并为每张关联表指定唯一一组按顺序对应的主表关联键、关联表键，复杂关联先建视图",
             )
         )
 
@@ -254,7 +277,10 @@ def select_sql(plan, extra=(), where=""):
     sql = f'SELECT\n  {projections}\nFROM "{plan.names[plan.base]}" AS s'
     for i, (child, (join_key, related_key)) in enumerate(plan.joins.items(), 1):
         alias = f"j{i}"
-        sql += f'\nLEFT JOIN "{plan.names[child]}" AS {alias} ON s."{join_key}" = {alias}."{related_key}"'
+        condition = " AND ".join(
+            f's."{left}" = {alias}."{right}"' for left, right in key_pairs(join_key, related_key)
+        )
+        sql += f'\nLEFT JOIN "{plan.names[child]}" AS {alias} ON {condition}'
     return sql + ("\nWHERE " + where if where else "")
 
 
@@ -344,6 +370,13 @@ def _compile(rows):
                 issue(name, f"{label}不是有效标识符", "表名支持 schema.table，字段名只填写单个物理名称")
                 return ""
             return x
+
+        def join_list(name, label):
+            try:
+                return ",".join(join_columns(val(name)))
+            except ValueError as exc:
+                issue(name, label + "格式无效", str(exc))
+                return ""
 
         def dtype(name, fallback):
             x = val(name)
@@ -436,11 +469,20 @@ def _compile(rows):
                 val(k) for k in ("relatedTable", "relatedField", "joinKey", "relatedKey")
             ):
                 related = identifier("relatedTable", "关联表", True)
-                if op == "COALESCE" or val("relatedField"):
+                if op == "COALESCE":
                     fallback = identifier("relatedField", "关联字段")
-                if val("joinKey") or val("relatedKey"):
-                    join_key = identifier("joinKey", "主表关联键")
-                    related_key = identifier("relatedKey", "关联表键")
+                elif val("relatedField"):
+                    issue(
+                        "relatedField",
+                        "该规则不会使用备用字段",
+                        "优先取非空值请选择优先级。声明左关联请清空关联字段，另行从关联表取值",
+                    )
+                if val("joinKey") or val("relatedKey") or op != "COALESCE":
+                    join_key = join_list("joinKey", "主表关联键")
+                    related_key = join_list("relatedKey", "关联表键")
+                    if join_key and related_key and join_key.count(",") != related_key.count(","):
+                        issue("relatedKey", "主表与关联表的键列数不同", "请逐项核对两侧键的列数和顺序")
+                        related_key = ""
             if group and origin:
                 if source:
                     prev = sources.setdefault((origin.casefold(), source.casefold()), source_type)
@@ -450,6 +492,10 @@ def _compile(rows):
                             "同一源字段定义了不同类型",
                             "请按元数据字典统一源字段类型、长度和精度",
                         )
+        elif any(val(k) for k in ("relatedTable", "relatedField", "joinKey", "relatedKey")):
+            issue(
+                "relatedTable", "该规则没有主表取值，无法声明左关联", "请清除关联设置，改在主表取值行声明关联"
+            )
         output = {"CENTS": _Type("decimal", 18, 2), "DATE8": _Type("date")}.get(op, source_type)
         target_type = dtype("targetType", output)
         if op == "CENTS" and not (
@@ -601,8 +647,9 @@ def _fixtures(plan, count):
         if f.op == "COALESCE":
             specs[f.related.casefold()].setdefault(f.fallback.casefold(), (f, True))
     for child, (left, right) in plan.joins.items():
-        specs[plan.base].setdefault(left, (None, False))
-        specs[child].setdefault(right, (None, False))
+        for a, b in key_pairs(left, right):
+            specs[plan.base].setdefault(a, (None, False))
+            specs[child].setdefault(b, (None, False))
     if not specs[plan.base]:
         specs[plan.base]["__idx"] = (None, False)
     examples = {}
@@ -616,9 +663,9 @@ def _fixtures(plan, count):
     for child, (left, right) in plan.joins.items():
         keyed = {}
         for parent, related in zip(examples[plan.base], examples[child]):
-            key = parent[left]
-            if key is not None:
-                related[right] = key
+            key = tuple(parent[c] for c in left.split(","))
+            if None not in key:
+                related.update(zip(right.split(","), key, strict=True))
                 keyed.setdefault(key, related)
         lookup[child] = keyed
         examples[child] = list(keyed.values())
@@ -626,7 +673,7 @@ def _fixtures(plan, count):
     for parent in examples[plan.base]:
         row = {plan.base: parent}
         for child, (left, _) in plan.joins.items():
-            row[child] = lookup[child].get(parent[left], {})
+            row[child] = lookup[child].get(tuple(parent[c] for c in left.split(",")), {})
         linked.append(row)
     return specs, examples, linked
 

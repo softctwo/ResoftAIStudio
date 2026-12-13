@@ -11,22 +11,7 @@ from . import etl_runtime, mapping_engine as engine
 from .mapping_rules import is_period
 
 # Keep the Python definition of blank, including full-width and non-breaking spaces.
-SPACES = "".join(
-    chr(v)
-    for v in [
-        *range(9, 14),
-        *range(28, 33),
-        133,
-        160,
-        5760,
-        *range(8192, 8203),
-        8232,
-        8233,
-        8239,
-        8287,
-        12288,
-    ]
-)
+SPACES = etl_runtime.JOIN_SPACES
 DATE = "[0-9]{4}-[0-9]{2}-[0-9]{2}"
 CLOCK = "([01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9]([.][0-9]{1,9})?"
 DAY8 = "to_char(p.report_day, 'YYYYMMDD')"
@@ -193,12 +178,14 @@ class Program:
             )
             if i > 1:
                 key = source["join"][1]
-                ref = self.slot(f"j{i - 1}", key)
+                refs = [self.slot(f"j{i - 1}", c) for c in key.split(",")]
+                ref = ",".join(refs)
+                missing = " OR ".join(blank(c) for c in refs)
                 result.extend(
                     [
                         f"CREATE INDEX ON {slot}({ref});",
-                        f"INSERT INTO pg_temp.rp_errors SELECT {i},line_no,{literal(key)},'关联键缺失' FROM {slot} WHERE {ref} IS NULL OR btrim({ref},' ')='';",
-                        f"INSERT INTO pg_temp.rp_errors SELECT {i},line_no,{literal(key)},'关联键重复' FROM {slot} JOIN (SELECT {ref} FROM {slot} WHERE {ref} IS NOT NULL GROUP BY {ref} HAVING count(*)>1) dup USING({ref});",
+                        f"INSERT INTO pg_temp.rp_errors SELECT {i},line_no,{literal(key)},'关联键缺失' FROM {slot} CROSS JOIN pg_temp.rp_param p WHERE {missing};",
+                        f"INSERT INTO pg_temp.rp_errors SELECT {i},line_no,{literal(key)},'关联键重复' FROM {slot} JOIN (SELECT {ref} FROM {slot} CROSS JOIN pg_temp.rp_param p WHERE NOT ({missing}) GROUP BY {ref} HAVING count(*)>1) dup USING({ref});",
                     ]
                 )
             result.append(f"ANALYZE {slot};")
@@ -209,9 +196,10 @@ class Program:
         joins = []
         for i, (_, pair) in enumerate(self.plan.joins.items(), 1):
             alias = f"j{i}"
-            left = self.column("s", pair[0])
-            right = self.column(alias, pair[1])
-            joins.append(f"LEFT JOIN pg_temp.rp_s{i + 1} {alias} ON {left}={right}")
+            condition = " AND ".join(
+                f"{self.column('s', a)}={self.column(alias, b)}" for a, b in engine.key_pairs(*pair)
+            )
+            joins.append(f"LEFT JOIN pg_temp.rp_s{i + 1} {alias} ON {condition}")
             columns.append(f"{alias}.line_no AS line_{i + 1}")
         for target, f in zip(self.targets, self.fields, strict=True):
             source = self.column(f.alias, f.source) if f.origin and f.source else ""

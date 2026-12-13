@@ -24,6 +24,7 @@ import { useAccess } from './Access'
 import { Overlay, Spinner } from './common'
 import { today } from './domain'
 import { count } from './batch'
+import { pairsLabel } from './MappingJoin'
 import { extract, exportFile, type Design, type Plan, type DeskProps, type RunDetail } from './extract'
 import PgReceipts from './PgReceipts'
 import PostgresDesk from './PostgresDesk'
@@ -350,7 +351,7 @@ function Inspector({ plan: p, current, review, bind, postgres, filter, locate, d
                     <div>
                       <b>{s.table}</b>
                       <small>
-                        {s.role} · {s.fields.length} 列 {s.join.length > 0 && ' · ' + s.join.join(' = ')}
+                        {s.role} · {s.fields.length} 列 {s.join.length > 0 && ' · ' + pairsLabel(s.join)}
                       </small>
                     </div>
                   </div>

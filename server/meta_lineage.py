@@ -10,7 +10,7 @@ import tempfile
 import time
 import zipfile
 import zlib
-from collections import Counter
+from collections import Counter, defaultdict
 
 from . import blueprint, customer, etl_design, etl_runtime, mapping_engine, mapping_rules, mapping_store
 from .etl_runtime import dump
@@ -40,6 +40,17 @@ def load(db, project, version=None):
 def references(book, system):
     """Only infer the system of a filter when its main table has one declared source system."""
     system = system.casefold()
+    catalogue = defaultdict(dict)
+    for (origin, table, _), source in book.sources.items():
+        if origin:
+            catalogue[table][origin] = source[0]
+
+    def key_fields(value):
+        try:
+            return mapping_engine.join_columns(value) if value else []
+        except ValueError:
+            return [value]  # report a malformed cell as one unresolved reference
+
     for scene, (n, s) in book.scenes.items():
         info = book.tables.get(s[1], ["", "", ""])
         mappings = book.links.get(scene, [])
@@ -48,6 +59,11 @@ def references(book, system):
         ]
         normalized = mapping_rules.normalize(inputs)
         systems = set()
+        owners = defaultdict(dict)
+        for (_, link), raw in zip(mappings, normalized, strict=True):
+            table = raw["sourceTable"].casefold()
+            if table and link[2]:
+                owners[table][link[2].casefold()] = link[2]
 
         def ref(line, table, col, system_name, role, target, rule, ambiguous):
             return dict(
@@ -72,18 +88,21 @@ def references(book, system):
             table = raw["sourceTable"]
             if table:
                 systems.add((r[2].casefold(), table.casefold()))
-            if r[2] and r[2].casefold() != system:
-                continue
             t = book.fields.get(s[1], {}).get(r[1], (0, [""] * 5))[1]
             ambiguous = bool(raw.get("_aliasIssue") or raw.get("_aliasInferred"))
-            for role, tbl, col in (
-                ("取值", table, raw["sourceField"]),
-                ("关联取值", r[8], r[9]),
-                ("主表关联键", table, r[10]),
-                ("关联表键", r[8], r[11]),
+            child = r[8].casefold()
+            options = owners.get(child) or catalogue.get(child) or {}
+            related_system = next(iter(options.values())) if len(options) == 1 else ("" if options else r[2])
+            for role, tbl, cols, origin in (
+                ("取值", table, [raw["sourceField"]], r[2]),
+                ("关联取值", r[8], [r[9]], related_system),
+                ("主表关联键", table, key_fields(r[10]), r[2]),
+                ("关联表键", r[8], key_fields(r[11]), related_system),
             ):
-                if tbl and col:
-                    yield ref(line, tbl, col, r[2], role, t, r[5], ambiguous)
+                if tbl and (not origin or origin.casefold() == system):
+                    for col in cols:
+                        if col:
+                            yield ref(line, tbl, col, origin, role, t, r[5], ambiguous)
         if s[3]:
             design = book.scene(scene)
             if design.plan and design.plan.base and design.where:

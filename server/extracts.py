@@ -401,9 +401,25 @@ def records(service, project, run, body):
     args = []
     where = ["1"]
     with evidence(service, project, run) as db:
+        if "gapSource" in body or "gapType" in body:
+            index = body.get("gapSource")
+            reason = body.get("gapType")
+            info = json.loads(run["summary"]).get("sources", [])
+            if (
+                issue
+                or type(index) is not int
+                or not 1 <= index < len(info)
+                or index > 32
+                or reason not in ("missingKey", "noMatch")
+            ):
+                raise ValueError("请选择关联表与未命中原因")
+            if reason not in info[index]:
+                raise ValueError("这轮联调没有记录关联明细，请重新验证")
+            where.append("(missing & ?) != 0" if reason == "missingKey" else "(unmatched & ?) != 0")
+            args.append(1 << (index - 1))
         if issue:
             for field in ["field", "reason", "origin"]:
-                value = checked(body.get(field, ""), 240)
+                value = checked(body.get(field, ""), 520 if field == "field" else 240)
                 if value:
                     where.append(field + "=?")
                     args.append(value)
