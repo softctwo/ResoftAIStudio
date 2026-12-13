@@ -27,6 +27,23 @@ class Vault(unittest.TestCase):
         self.addCleanup(service.workers.shutdown)
         return service
 
+    def test_zip_pipe_has_independent_offsets_and_handles_partial_writes(self):
+        class WindowsPipe(io.BytesIO):
+            def tell(self):
+                return 0
+
+            def seek(self, *args):
+                raise OSError("not seekable")
+
+            def write(self, data):
+                return super().write(data[:197])
+
+        out = WindowsPipe()
+        pipe = vault_io._Pipe(out)
+        summary = vault_io.backup(self.data, pipe)
+        self.assertEqual(pipe.tell(), len(out.getvalue()))
+        self.assertEqual(summary, vault_io.restore(io.BytesIO(out.getvalue())))
+
     def pack(self):
         buf = io.BytesIO()
         summary = vault_io.backup(self.data, buf)

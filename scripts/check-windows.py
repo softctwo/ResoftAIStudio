@@ -142,7 +142,7 @@ with tempfile.TemporaryDirectory() as d:
     w.workers.shutdown()
     file=Path(d)/'fixture.zip'
     with file.open('wb') as out:
-        result=vault_io.backup(root,out)
+        result=vault_io.backup(root,vault_io._Pipe(out))
     assert vault_io.restore(file)['counts']==result['counts']
     assert vault_io.restore(file,Path(d)/'restored')['counts']==result['counts']
 print('Native database inventory and restoration passed',flush=True)

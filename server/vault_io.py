@@ -31,6 +31,30 @@ FORMAT = "regpilot-workspace-1"
 MANIFEST = "workspace.json"
 
 
+class _Pipe:
+    """Sequential ZIP output even when a Windows pipe reports a constant offset."""
+
+    def __init__(self, out):
+        self.out = out
+        self.offset = 0
+
+    def tell(self):
+        return self.offset
+
+    def write(self, data):
+        block = memoryview(data)
+        while block:
+            count = self.out.write(block)
+            if not count:
+                raise OSError("备份输出管道中断")
+            self.offset += count
+            block = block[count:]
+        return len(data)
+
+    def flush(self):
+        self.out.flush()
+
+
 def emit(message):
     print(json.dumps(message, ensure_ascii=True), file=sys.stderr, flush=True)
 
@@ -99,8 +123,10 @@ def _directory(archive):
         names.add(f.filename)
         if f.filename != MANIFEST:
             size += f.file_size
-    if not {DATABASE, MANIFEST} <= names or size > MAX_TOTAL or archive.getinfo(MANIFEST).file_size > 16_384:
-        raise Invalid("归档内容不完整或超出限制")
+    if not {DATABASE, MANIFEST} <= names:
+        raise Invalid("归档缺少数据库或清单，请核对文件完整性")
+    if size > MAX_TOTAL or archive.getinfo(MANIFEST).file_size > 16_384:
+        raise Invalid("归档总量或清单大小超过限制")
     data = json.loads(archive.read(MANIFEST))
     if (
         not isinstance(data, dict)
@@ -191,7 +217,9 @@ def main(args):
     try:
         op, location, *extra = args
         if op in ("create", "check") and not extra and (op == "check" or not sys.stdout.isatty()):
-            result = backup(Path(location).resolve(), sys.stdout.buffer if op == "create" else None, emit)
+            result = backup(
+                Path(location).resolve(), _Pipe(sys.stdout.buffer) if op == "create" else None, emit
+            )
         elif (op == "verify" and not extra) or (op in ("restore", "local-restore") and len(extra) == 1):
             result = restore(
                 Path(location),
