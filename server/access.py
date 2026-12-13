@@ -159,6 +159,14 @@ RULEBOOKS = {
     "template": ("internal", "导出已发布规则清单"),
 }
 MEETINGS = {
+    "trialTemplate": ("internal", "导出业务验算模板"),
+    "trialInspect": ("analysis", "核对业务验算样例"),
+    "trialRun": ("analysis", "验算待审映射并留存访谈草稿"),
+    "trialDetail": ("read", ""),
+    "trialList": ("read", ""),
+    "trialData": ("internal", "导出内部验算样例"),
+    "trialReport": ("internal", "导出业务验算底稿"),
+    "trialGuide": ("analysis", "研判验算缺口"),
     **{name: ("read", "") for name in ("index", "list", "detail", "sample", "tables", "template")},
     **{name: ("analysis", "") for name in ("file", "target", "analyze", "preview")},
     "questions": ("internal", "导出限本轮范围的追问表"),

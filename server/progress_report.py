@@ -13,6 +13,17 @@ def events(service, project):
             implementation=implementation_history.events(db, project),
             governance=govern_progress.events(db, project),
             register=scope_progress.events(db, project),
+            trials=[
+                dict(row)
+                for row in db.execute(
+                    """SELECT t.series,t.created,t.state,t.summary,
+                     (t.demo OR m.tab IN ('RPT_LOAN_TRACE','RPT_LOAN_REL') OR instr(m.title,'合成练习')>0) AS demo
+                     FROM meeting_trials t JOIN meeting_revisions m
+                     ON m.project=t.project AND m.series=t.series AND m.revision=t.revision
+                     WHERE t.project=? ORDER BY t.created,t.rowid""",
+                    (project,),
+                )
+            ],
             plans=schedule.records(db, project),
             interviews=[
                 dict(r)
@@ -90,11 +101,48 @@ def _at(events, key, start, end):
     return latest, seen
 
 
+def trials(rows, start, end, blocks, stats):
+    import json
+
+    current = {}
+    runs = demo = checked = bad = cases = 0
+    for row in rows:
+        if _day(row) > end:
+            continue
+        current[row["series"]] = row
+        if _day(row) < start:
+            continue
+        if row["demo"]:
+            demo += 1
+            continue
+        sample = json.loads(row["summary"])
+        runs += 1
+        bad += int(row["state"] != "通过")
+        cases += sample["total"]
+        checked += sample["checked"]
+    if not current:
+        return
+    left = sum(not v["demo"] and v["state"] != "通过" for v in current.values())
+    stats["trials"] = dict(
+        runs=runs, examples=cases, checked=checked, failedRounds=bad, sample=demo, pending=left
+    )
+    if runs or left:
+        blocks.append(
+            (
+                "p",
+                f"本期执行映射业务验算 {runs} 轮，累计运行 {cases} 个样例，逐格核对 {checked} 格。{bad} 轮未通过或待补例。按各访谈期末最后一次执行记录，仍有 {left} 组未通过或待补例。验算含重复执行，不能代替全量联调。",
+            )
+        )
+    if demo:
+        blocks.append(("p", f"另有 {demo} 轮样例演练，未计入正式验算。"))
+
+
 def append(records, start, end, blocks, sections, stats):
     schedule.progress(records.get("plans", []), end, blocks, sections, stats)
     implementation_history.append(records.get("implementation", {}), start, end, blocks, sections, stats)
     govern_progress.append(records.get("governance", {}), start, end, blocks, sections, stats)
     scope_progress.append(records.get("register", {}), start, end, blocks, sections, stats)
+    trials(records.get("trials", []), start, end, blocks, stats)
     forms, active = _at(records.get("interviews", []), "id", start, end)
     edits = [r for r in records.get("accepted", []) if start <= _day(r) <= end]
     active.update(r["form"] for r in edits if r["form"])

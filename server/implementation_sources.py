@@ -11,8 +11,6 @@ from . import (
     materials,
     meetings,
     rulebooks,
-    standard_spec,
-    standards,
     implementation_history,
 )
 
@@ -48,6 +46,17 @@ def records(db, project, groups, current_mapping):
             n = r["version"]
             ready = r["state"] == "已入版" and n in hashes and not r["pending"]
             note = f" · 工作簿 V{n}" if n else ""
+            check = db.execute(
+                "SELECT state,demo,revision,number FROM meeting_trials WHERE project=? AND series=? ORDER BY number DESC LIMIT 1",
+                (project, r["series"]),
+            ).fetchone()
+            if check:
+                result = (
+                    "待重验"
+                    if r["pending"] or (r["state"] == "草稿" and check["revision"] < r["revision"])
+                    else check["state"]
+                )
+                note += f" · 验算第 {check['number']} 轮{result}"
             yield _entry(
                 "meeting",
                 r["series"],
@@ -61,7 +70,9 @@ def records(db, project, groups, current_mapping):
                 warnings=["当前工作簿已有后续版本，请核实是否改变访谈口径"]
                 if ready and n != current_mapping
                 else [],
-                sample=r["tab"] == "RPT_LOAN_TRACE" or "合成练习" in r["title"],
+                sample=r["tab"] in ("RPT_LOAN_TRACE", "RPT_LOAN_REL")
+                or "合成练习" in r["title"]
+                or bool(check and check["demo"]),
             )
     if "rulebook" in groups:
         for r in heads(db, "rule_editions", rulebooks.META, project):
@@ -140,9 +151,9 @@ def verify(service, db, project, item, checked):
 
     if k == "meeting":
         r = meetings.get(db, project, dict(id=key))
-        parts = [r[x] for x in ("project", "series", "revision", "state", "actor", "note")]
-        if standard_spec.digest([*parts, standards.unpack(r["payload"])]) != r["digest"]:
-            raise ValueError("访谈版本校验失败，请核对备份")
+        from . import meeting_trials
+
+        meeting_trials.verify(db, project, meetings.unpack(r))
     elif k == "rulebook":
         r = rulebooks.get(db, project, key)
         rulebooks.packet(r)

@@ -363,7 +363,9 @@ def _decode_file(encoded, remaining):
     return data
 
 
-def read_workbook(name: str, encoded: str, *, visible_only=False, track_percent=False) -> dict:
+def read_workbook(
+    name: str, encoded: str, *, visible_only=False, track_percent=False, text_only=False
+) -> dict:
     """Read a base64 XLSX upload without extracting any members to disk."""
     if not isinstance(name, str) or not name.lower().endswith(".xlsx"):
         raise ValueError("请选择 XLSX 文件，旧版 XLS 和含宏文件请先另存为 XLSX")
@@ -403,6 +405,16 @@ def read_workbook(name: str, encoded: str, *, visible_only=False, track_percent=
                     for element in [*root.findall("{*}sheetData/{*}row"), *root.findall("{*}cols/{*}col")]:
                         if element.get("hidden", "0").lower() not in ("0", "false"):
                             raise ValueError("反馈表包含隐藏行或列，请取消隐藏后核对并重新提交")
+                if text_only:
+                    for cell in root.iterfind("{*}sheetData/{*}row/{*}c"):
+                        if cell.find("{*}f") is not None:
+                            raise ValueError(
+                                f"{key} {cell.get('r', '')} 含公式，请由业务人员提供独立的文本值"
+                            )
+                        if cell.get("t", "n") not in ("inlineStr", "s", "str") and cell.findtext("{*}v", ""):
+                            raise ValueError(
+                                f"{key} {cell.get('r', '')} 需要文本，避免前导零、日期或长数字被 Excel 改写。请按原始内容重新录入"
+                            )
                 result = _sheet(root, strings, formats, epoch1904, warnings, limits, track_percent)
                 result.update(name=key, hidden=item.get("state", "visible") != "visible")
                 sheets.append(result)
@@ -521,6 +533,9 @@ def _worksheet(sheet, limits):
         "<sheetData>",
     ]
     feedback = sheet["name"] == "整改反馈" and header == 1
+    # Only server-generated forms can choose the coloured input area. Data
+    # remains ordinary text and never creates formulas or cell protection.
+    trial = sheet.get("entry") if sheet.get("entry") in ("case", "sample", "meta") else ""
     nodes = 20 + width + len(refs)
     for i in range(1, height + 1):
         row = rows[i - 1] if i <= len(rows) else []
@@ -530,7 +545,11 @@ def _worksheet(sheet, limits):
         lines = 1
         for j in range(1, width + 1):
             value = row[j - 1] if j <= len(row) else ""
-            editable = feedback and 6 <= j <= 10
+            editable = (feedback and 6 <= j <= 10) or (
+                (trial == "case" and j >= 2)
+                or (trial == "sample" and i >= header and j >= 5)
+                or (trial == "meta" and 2 <= i <= 4 and j == 2)
+            )
             cell_style = (6 if i == header else 7) if editable else style
             if not value:
                 if editable or i <= header or (i == height and j == width):
@@ -561,6 +580,10 @@ def _worksheet(sheet, limits):
     # ranges provided by the uploaded workbook.
     if header == 1 and rows:
         choices = {
+            "验算场景": {
+                "业务预期": "纳入,排除,拦截",
+                "测试侧重": "正常,边界,跨期,例外,空值,重复,关联,换算,补录,码值,其他",
+            },
             "字段确认": {"主键": "Y,N", "必填": "Y,N,C"},
             "取数回填": {
                 "加工逻辑": "直取,去空格,转大写,转小写,日期转换,当期日期,分转元,常量,字典转换,优先级,置空"

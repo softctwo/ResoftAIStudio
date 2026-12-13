@@ -42,6 +42,18 @@ def summary(project, packet):
             else "存在待追问项，本场景暂停联调"
         )
     )
+    trial = packet.get("impact", {}).get("trial") or packet.get("trial")
+    verification = []
+    if trial:
+        stats = trial["stats"]
+        outcome = trial["state"] if trial.get("current") else "已变化，需重新验算"
+        demo = "合成演练 · " if trial["demo"] else ""
+        verification = [
+            [
+                "业务验算",
+                f"{demo}第 {trial['number']} 轮 · {outcome} · 符合 {stats['passed']}/{stats['total']} 项，逐格核对 {stats['checked']} 格，差异 {stats['changed']} 格。记录 {trial['id'][:10]}",
+            ]
+        ]
     return [
         ["所属项目", project],
         ["访谈主题", h["title"]],
@@ -55,6 +67,7 @@ def summary(project, packet):
         ["版本状态", f"第 {record['revision']} 版  /  {record['state']}"],
         ["核实进度", f"共 {record['fields']} 个字段，{record['pending']} 个待追问"],
         ["预检结论", status],
+        *verification,
         ["过滤条件", p["predicate"] or ("全量取数" if p["allRows"] else "待确认")],
     ]
 

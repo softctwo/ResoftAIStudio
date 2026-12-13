@@ -40,8 +40,16 @@ def table(title, headers, rows, widths, *, limit=LIMIT, note=""):
 
 def meeting(db, p, x):
     r = meetings.get(db, p, dict(id=x["id"]))
-    data = standards.unpack(r["payload"])
+    data = meetings.unpack(r)
     items = meeting_export.extract(data)
+    sample = data.get("impact", {}).get("trial")
+    verified = ""
+    if sample and sample.get("current"):
+        stats = sample["stats"]
+        label = "合成演练" if sample["demo"] else "业务验算"
+        verified = (
+            f"　{label}第 {sample['number']} 轮{sample['state']}，符合 {stats['passed']}/{stats['total']}。"
+        )
     h = data["analysis"]["source"]
     plan = data["plan"]
     condition = plan["predicate"] or ("全量" if plan["allRows"] else "待定")
@@ -59,7 +67,7 @@ def meeting(db, p, x):
             for v in items
         ),
         [22, 13, 29, 11, 25],
-        note=cell(f"{h['day']}　业务确认人 {h['owner']}　范围 {condition}"),
+        note=cell(f"{h['day']}　业务确认人 {h['owner']}　范围 {condition}" + verified),
     )
 
 

@@ -9,6 +9,7 @@ export function MeetingProof({
   impact,
   data,
   change,
+  verification,
   children,
 }: {
   a: Analysis
@@ -16,6 +17,7 @@ export function MeetingProof({
   impact?: Impact
   data: Index
   change?: (i: number) => void
+  verification?: ReactNode
   children?: ReactNode
 }) {
   const [row, view] = useState(
@@ -202,7 +204,7 @@ export function MeetingProof({
           </details>
           {impact?.sql && (
             <details>
-              <summary>ETL 预览 · 未执行</summary>
+              <summary>访谈日 ETL 预览 · 非全量联调</summary>
               <pre>{impact.sql}</pre>
             </details>
           )}
@@ -221,6 +223,7 @@ export function MeetingProof({
         </section>
       </div>
       <div className="mt-scope">
+        {verification}
         <section className="mt-card">
           <div className="mt-card-head">
             <div>

@@ -28,6 +28,8 @@ import {
   type Revision,
   type Session,
 } from './meeting'
+import { MeetingTrial } from './MeetingTrial'
+import { blocked as trialBlock } from './trial'
 import { MeetingPrep } from './MeetingPrep'
 import { MeetingAgenda } from './MeetingAgenda'
 import { MeetingDecisions } from './MeetingDecisions'
@@ -412,6 +414,7 @@ export default function MeetingDesk({
       <fieldset disabled={busy}>
         {archive ? (
           <MeetingHistory
+            model={model}
             receive={record}
             {...{ project, call, act, data, dirty, view, open, resume }}
             sign={submit}
@@ -488,6 +491,28 @@ export default function MeetingDesk({
                 impact={impact}
                 data={data}
                 change={(i) => fields('全部', s.analysis.fields[i].id)}
+                verification={
+                  impact.summary.ready && !staleNote ? (
+                    <MeetingTrial
+                      {...{ project, call, model }}
+                      session={s}
+                      target={s.analysis.target.table}
+                      reference={impact.trial}
+                      onSave={(result) => {
+                        const last = { series: result.record.series, revision: result.record.revision }
+                        link(last)
+                        write({ ...s, ...last })
+                        show(result.impact)
+                        mark(false)
+                        void reload().catch((e) => fail(e.message))
+                      }}
+                      onField={(field) => {
+                        const next = s.analysis.fields.find((k) => k.field === field)
+                        if (next) fields('全部', next.id)
+                      }}
+                    />
+                  ) : undefined
+                }
               >
                 {can('mapping') ? (
                   <MeetingSign
@@ -496,7 +521,7 @@ export default function MeetingDesk({
                     start="submit"
                     options={['submit']}
                     submit={submit}
-                    blocked={staleNote}
+                    blocked={staleNote || (impact.summary.ready ? trialBlock(impact.trial) : '')}
                   />
                 ) : (
                   <div className="mt-caution">当前账号可以保存草稿，由有映射权限的成员接续。</div>

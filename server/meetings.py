@@ -15,6 +15,7 @@ from . import (
     meeting_notes as notes,
     meeting_book,
     meeting_sample,
+    meeting_trials,
     operations,
     standards,
     standard_spec,
@@ -25,7 +26,8 @@ from .reconciliation import required
 from .etl_runtime import dump
 
 
-SCHEMA = """
+SCHEMA = (
+    """
 CREATE TABLE IF NOT EXISTS meeting_revisions(
  id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
  series TEXT NOT NULL, revision INTEGER NOT NULL, created INTEGER NOT NULL, member TEXT NOT NULL,
@@ -37,8 +39,10 @@ CREATE TABLE IF NOT EXISTS meeting_revisions(
 );
 CREATE INDEX IF NOT EXISTS meetings_by_state ON meeting_revisions(project,state,created);
 """
+    + meeting_trials.SCHEMA
+)
 META = "id,series,revision,created,member,actor,state,note,title,owner,day,scene,tab,base,version,fields,pending,digest"
-WRITES = {"append", "draft", "submit", "sign", "return", "withdraw"}
+WRITES = {"append", "draft", "submit", "sign", "return", "withdraw", "trialRun"}
 
 
 def header(row, person=None):
@@ -83,6 +87,14 @@ def archive(db, project, person, body):
     )
 
 
+def unpack(row):
+    payload = standards.unpack(row["payload"])
+    parts = [row[k] for k in ("project", "series", "revision", "state", "actor", "note")]
+    if standard_spec.digest([*parts, payload]) != row["digest"]:
+        raise ValueError("访谈版本校验失败，请核对备份")
+    return payload
+
+
 def detail(db, project, person, row):
     history = [
         header(r, person)
@@ -91,7 +103,7 @@ def detail(db, project, person, row):
             (project, row["series"]),
         )
     ]
-    return dict(record=header(row, person), history=history, **standards.unpack(row["payload"]))
+    return dict(record=header(row, person), history=history, **unpack(row))
 
 
 def opening(a):
@@ -229,7 +241,7 @@ def save(db, project, person, series, rev, body, state, payload, book=None):
     return header(get(db, project, dict(id=ident)), person)
 
 
-def resolve(db, project, body, op, person):
+def resolve(service, db, project, body, op, person):
     series, rev, latest = version(db, project, body, person, True)
     own = person and latest["member"] == person.id
     if op == "withdraw":
@@ -240,7 +252,7 @@ def resolve(db, project, body, op, person):
     row = get(db, project, body)
     if body.get("digest") != row["digest"] or body.get("confirmed") is not True:
         raise ValueError("请核实当前待复核版本并确认")
-    packet = standards.unpack(row["payload"])
+    packet = unpack(row)
     book = None
     if op == "sign":
         ctx = context.build(db, project, packet["analysis"]["source"])
@@ -250,6 +262,7 @@ def resolve(db, project, body, op, person):
         book, impact = meeting_book.compile_plan(
             db, ctx, meeting_book.selections(ctx, packet["plan"]), a, series
         )
+        meeting_trials.apply(service, db, project, book, impact, series, a, True, person)
         if impact["proof"] != packet["impact"]["proof"]:
             raise ValueError("预检依据已经变化，请退回重核")
         if impact["risk"] and body.get("acceptImpact") is not True:
@@ -361,8 +374,10 @@ def handle(service, body, person=None):
             name = db.execute("SELECT name FROM projects WHERE id=?", (project,)).fetchone()[0]
             return meeting_export.export(name, packet, op)
         if op in ("sign", "return", "withdraw"):
-            return resolve(db, project, body, op, person)
-        if op not in ("analyze", "draft", "preview", "submit", "advise"):
+            return resolve(service, db, project, body, op, person)
+        if op in meeting_trials.ARCHIVE:
+            return meeting_trials.archive(db, project, body)
+        if op not in ("analyze", "draft", "preview", "submit", "advise") and op not in meeting_trials.DESIGN:
             raise ValueError("未知访谈操作")
         ctx = context.build(db, project, body.get("input"))
         a = context.analyze(ctx)
@@ -377,8 +392,16 @@ def handle(service, body, person=None):
         plan = meeting_book.selections(ctx, body.get("plan"))
         packet = dict(analysis=a, plan=plan)
         if op == "draft":
+            prior = meeting_trials.last(db, project, series)
+            if prior:
+                packet["trial"] = meeting_trials.header(prior) | dict(current=False)
             return save(db, project, person, series, rev, body, "草稿", packet)
         book, impact = meeting_book.compile_plan(db, ctx, plan, a, series)
+        if op in meeting_trials.DESIGN:
+            return meeting_trials.handle(
+                service, db, project, person, body, series, rev, book, impact, packet
+            )
+        meeting_trials.apply(service, db, project, book, impact, series, a, op == "submit")
         if op == "preview":
             return impact
         if body.get("proof") != impact["proof"] or body.get("confirmed") is not True:

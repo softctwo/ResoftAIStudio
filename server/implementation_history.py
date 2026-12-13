@@ -16,8 +16,9 @@ HINTS = {
 }
 STATEMENTS = {
     "meeting": """SELECT series,id,revision,created,state,pending,
- (tab='RPT_LOAN_TRACE' OR instr(title,'合成练习')>0) AS demo
- FROM meeting_revisions WHERE project=? ORDER BY created,rowid""",
+ (tab IN ('RPT_LOAN_TRACE','RPT_LOAN_REL') OR instr(title,'合成练习')>0 OR coalesce((SELECT demo FROM meeting_trials t
+      WHERE t.project=m.project AND t.series=m.series AND t.revision<=m.revision ORDER BY number DESC LIMIT 1),0)) AS demo
+ FROM meeting_revisions m WHERE project=? ORDER BY created,rowid""",
     "rulebook": """SELECT b.series,b.id,b.revision,e.created,e.state,b.demo
  FROM rule_editions b JOIN rule_events e ON e.edition=b.id WHERE b.project=? ORDER BY e.created,e.rowid""",
     "delta": """SELECT d.id AS series,d.id,v.revision,v.created,v.state,r.demo

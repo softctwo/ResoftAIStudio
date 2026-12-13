@@ -95,6 +95,7 @@ export type Analysis = {
 }
 export type Session = { series: string; revision: number; analysis: Analysis; plan: Plan }
 export type Impact = {
+  trial?: import('./trial').TrialRef
   joins?: (JoinEvidence & { fields: string[]; anchors: string[] })[]
   summary: {
     fields: number
@@ -149,6 +150,7 @@ export type Revision = {
   digest: string
 }
 export type RecordDetail = {
+  trial?: import('./trial').TrialRef
   record: Revision
   history: Revision[]
   analysis: Analysis

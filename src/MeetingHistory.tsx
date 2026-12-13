@@ -3,9 +3,11 @@ import { ArrowLeft, ArrowRight, Download, FileSpreadsheet, FileText, History, Se
 import { useAccess } from './Access'
 import { exportRecord, type Call, type Index, type Action, type RecordDetail, type Archive } from './meeting'
 import { MeetingReplies } from './MeetingReplies'
+import { MeetingTrial } from './MeetingTrial'
 import { MeetingProof, MeetingSign, type Decision } from './MeetingProof'
 
 type Props = {
+  model: boolean
   receive: (r: import('./meeting').Revision) => Promise<void>
   project: string
   call: Call
@@ -22,6 +24,7 @@ const badge = (state: string) =>
   'mt-label ' + (state === '已入版' ? 'good' : state === '待复核' || state === '已退回' ? 'warn' : '')
 
 export function MeetingHistory({
+  model,
   project,
   receive,
   call,
@@ -222,7 +225,21 @@ export function MeetingHistory({
         )}
         {!latest && <small>正在查看历史修订，最新状态为 {history[0].state}。</small>}
       </section>
-      <MeetingProof a={a} p={plan} data={data} impact={impact}>
+      <MeetingProof
+        a={a}
+        p={plan}
+        data={data}
+        impact={impact}
+        verification={
+          impact?.trial || selected.trial ? (
+            <MeetingTrial
+              {...{ project, call, model }}
+              target={a.target.table}
+              reference={impact?.trial || selected.trial}
+            />
+          ) : undefined
+        }
+      >
         {review && (r.own ? can('mapping') : can('accept')) && (
           <MeetingSign
             team
