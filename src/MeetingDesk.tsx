@@ -38,6 +38,7 @@ import { MeetingTrial } from './MeetingTrial'
 import { blocked as trialBlock } from './trial'
 import { BriefDispatch } from './BriefDispatch'
 import { BriefReturns } from './BriefReturns'
+import BriefReplies from './BriefReplies'
 import { BriefSurvey } from './BriefSurvey'
 import { MeetingBrief } from './MeetingBrief'
 import { MeetingPrep } from './MeetingPrep'
@@ -79,7 +80,8 @@ export default function MeetingDesk({
   const [dispatching, dispatch] = useState(false)
   const [returns, receive] = useState(false)
   const [survey, organize] = useState(false)
-  const [brief, planBrief] = useState<'index' | 'new' | { id: string }>()
+  const [checking, checkReplies] = useState(false)
+  const [brief, planBrief] = useState<'index' | 'new' | { id: string; question?: string }>()
   const [input, fill] = useState<Inputs>()
   const [epoch, reset] = useState(0)
   const [s, write] = useState<Session>()
@@ -441,6 +443,16 @@ export default function MeetingDesk({
           <Inbox size={15} />
           答复回收
         </button>
+        {allow && !!data.version && (
+          <button
+            disabled={busy || dirty}
+            title={dirty ? '先保存工作簿再核查' : '核对各场景的答复和原 Mapping'}
+            onClick={() => checkReplies(true)}
+          >
+            <ListChecks size={15} />
+            答复核查
+          </button>
+        )}
         <small>项目内部　·　{data.team ? '团队独立复核' : '本机工作区'}</small>
       </div>
       {dispatching && (
@@ -493,6 +505,16 @@ export default function MeetingDesk({
           }}
         />
       )}
+      {checking && (
+        <BriefReplies
+          project={project}
+          model={model}
+          call={call}
+          suspended={!!brief}
+          close={() => checkReplies(false)}
+          open={(id, question) => planBrief({ id, question })}
+        />
+      )}
       {brief && (
         <MeetingBrief
           {...{ project, call, model }}
@@ -509,6 +531,7 @@ export default function MeetingDesk({
           today={data.day}
           close={() => planBrief(undefined)}
           showDraft={(id) => {
+            checkReplies(false)
             planBrief(undefined)
             switchView(true)
             act(async () => {

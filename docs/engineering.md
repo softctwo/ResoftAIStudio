@@ -47,6 +47,8 @@ npm run server
 npm test
 npm run test:desk
 npm run test:survey
+npm run test:reply-review
+python3 scripts/bench-brief-consistency.py --tables 53 --model
 npm run test:brief-returns
 npm run test:dispatch
 npm run test:diagnosis

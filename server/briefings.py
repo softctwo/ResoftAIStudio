@@ -36,6 +36,9 @@ READS = ALIGN_READS | {
     "briefList",
     "briefSurvey",
     "briefPeers",
+    "briefReplyBoard",
+    "briefReplyRows",
+    "briefReplySheet",
     "briefSurveySheet",
     "briefPlan",
     "briefCompose",
@@ -200,6 +203,10 @@ def assemble(db, project, row, p):
 
 def handle(db, project, person, body):
     op = body["op"]
+    if op in ("briefReplyBoard", "briefReplyRows", "briefReplySheet"):
+        from . import brief_consistency
+
+        return brief_consistency.handle(db, project, body)
     if op in ("briefSurvey", "briefPeers", "briefSurveySheet", "briefPlan", "briefPlanSave"):
         from . import brief_survey
 

@@ -1,0 +1,354 @@
+.mt-work .overlay.bq-dialog {
+  width: min(1260px, 96vw);
+  color: #263e59;
+}
+.bq-dialog .dialog-body {
+  padding: 0;
+  min-height: 100px;
+}
+.bq-dialog .modal-header,
+.bq-dialog .modal-footer {
+  padding: 15px 22px;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.bq-dialog small {
+  font-size: 12px;
+  color: #627995;
+  font-weight: 400;
+  line-height: 1.65;
+}
+.bq-dialog .modal-footer small {
+  margin-right: auto;
+}
+.bq-dialog .bq-error {
+  width: 100%;
+  font-size: 13px;
+  color: #9e341a;
+  overflow-wrap: anywhere;
+}
+.bq-summary,
+.bq-sub,
+.bq-head,
+.bq-line,
+.bq-tags {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.bq-summary {
+  border-bottom: 1px solid #dde6f1;
+  color: #546988;
+  padding: 12px 22px;
+  gap: 12px 25px;
+  background: #f7faff;
+  font-size: 13px;
+}
+.bq-summary strong,
+.bq-summary b {
+  font-size: 16px;
+  color: #172f4b;
+  font-variant-numeric: tabular-nums;
+}
+.bq-summary .link,
+.bq-head .link {
+  margin-left: auto;
+}
+.bq-dialog .link {
+  font-size: 13px;
+  white-space: normal;
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  min-height: 26px;
+}
+.bq-grid {
+  display: grid;
+  grid-template-columns: 294px minmax(0, 1fr);
+  min-height: 310px;
+  height: clamp(345px, calc(90vh - 214px), 690px);
+  font-size: 13px;
+}
+.bq-nav {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 16px 14px 4px;
+  gap: 10px;
+  border-right: 1px solid #dce6f2;
+}
+.bq-nav select,
+.bq-nav input {
+  font-size: 13px;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  height: 35px;
+  background: #fff;
+  border-radius: 6px;
+  padding: 6px 9px;
+  border: 1px solid #ccd7e7;
+  color: #293c59;
+}
+.bq-scopes {
+  display: flex;
+  padding: 3px;
+  border-radius: 7px;
+  background: #f0f4f9;
+  gap: 3px;
+  flex-wrap: wrap;
+}
+.bq-scopes button {
+  flex: 1 1 67px;
+  border-radius: 5px;
+  background: none;
+  color: #566e8d;
+  font-size: 12px;
+  padding: 6px 3px;
+  border: none;
+}
+.bq-scopes button[aria-pressed='true'] {
+  color: #095bcc;
+  background: white;
+  font-weight: 650;
+  box-shadow: 0 1px 3px #20375121;
+}
+.bq-list,
+.bq-content {
+  overflow: auto;
+  overscroll-behavior: contain;
+  min-width: 0;
+  min-height: 0;
+  scrollbar-width: thin;
+}
+.bq-list {
+  margin: 0 -4px;
+  flex: auto;
+}
+.bq-list button:not(.link) {
+  display: block;
+  text-align: left;
+  line-height: 1.55;
+  padding: 9px 12px;
+  width: 100%;
+  border: 1px solid transparent;
+  border-bottom-color: #e5edf6;
+  background: white;
+  font-size: 13px;
+  color: #183454;
+  overflow-wrap: anywhere;
+}
+.bq-list button:not(.link):hover {
+  background: #f6faff;
+}
+.bq-list button[aria-pressed='true']:not(.link) {
+  background: #eef5ff;
+  color: #1458bd;
+  border-color: #bbd6fe;
+  border-radius: 7px;
+  box-shadow: inset 3px 0 0 #357bdf;
+}
+.bq-list button span {
+  display: flex;
+  justify-content: space-between;
+}
+.bq-list button span small {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+.bq-grid code {
+  display: block;
+  font-size: 12px;
+  color: #395a82;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.bq-content {
+  padding: 20px 23px;
+  overflow-wrap: anywhere;
+}
+.bq-content h3 {
+  font-size: 18px;
+  color: #152d4d;
+  margin: 0;
+}
+.bq-head code {
+  font-size: 13px;
+  background: #f1f5fa;
+  padding: 4px 8px;
+  border-radius: 5px;
+}
+.bq-hint {
+  margin: 15px 0 20px;
+  border-radius: 8px;
+  padding: 14px 16px;
+  background: #f2f7fe;
+  line-height: 1.65;
+  color: #294f7c;
+}
+.bq-hint p {
+  margin: 7px 0 0;
+}
+.bq-content summary {
+  cursor: pointer;
+  color: #2561ae;
+  font-size: 12px;
+  margin: 9px 0 3px;
+}
+.bq-tags b,
+.bq-good,
+.bq-wait {
+  display: inline-block;
+  padding: 3px 8px;
+  font-size: 12px;
+  border-radius: 5px;
+  line-height: 1.5;
+  font-weight: 600;
+  color: #235491;
+  background: #dfedff;
+}
+.bq-good {
+  color: #106753;
+  background: #dcf5eb;
+}
+.bq-wait {
+  color: #925515;
+  background: #fff1d2;
+}
+.bq-sub {
+  justify-content: space-between;
+  margin: 14px 0 9px;
+  font-weight: 600;
+}
+.bq-headrow,
+.bq-entry {
+  display: grid;
+  grid-template-columns: 24% 27% minmax(0, 1fr);
+  line-height: 1.55;
+  border: 1px solid #e1eaf4;
+  border-top: 0;
+}
+.bq-headrow {
+  background: #f4f7fb;
+  border-top: 1px solid #e1eaf4;
+  border-radius: 6px 6px 0 0;
+  color: #526986;
+  font-size: 12px;
+}
+.bq-headrow > b {
+  padding: 10px 13px;
+}
+.bq-entry section {
+  min-width: 0;
+  padding: 15px 13px;
+}
+.bq-entry section + section {
+  border-left: 1px solid #e1eaf4;
+}
+.bq-entry section > small,
+.bq-entry section > code,
+.bq-entry details small {
+  display: block;
+  margin: 4px 0;
+}
+.bq-entry section > .link {
+  margin-top: 7px;
+}
+.bq-quote {
+  margin: 9px 0 6px;
+  color: #152d4c;
+  font-size: 14px;
+  line-height: 1.7;
+  white-space: pre-wrap;
+}
+.bq-entry .bq-match {
+  color: #1659aa;
+}
+.bq-warning {
+  color: #924713;
+  font-size: 12px;
+  margin: 7px 0;
+}
+.bq-label {
+  display: none;
+}
+.bq-explain {
+  color: #6b809a;
+  font-size: 12px;
+  line-height: 1.7;
+  margin-top: 14px;
+}
+@media (max-width: 1050px) {
+  .bq-grid {
+    grid-template-columns: 235px minmax(0, 1fr);
+  }
+  .bq-content {
+    padding: 13px;
+  }
+  .bq-entry {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    border-top: 1px solid #e1eaf4;
+    border-radius: 7px;
+    margin-bottom: 10px;
+  }
+  .bq-entry section:last-child {
+    grid-column: 1/-1;
+    border-top: 1px solid #e1eaf4;
+    border-left: none;
+  }
+  .bq-headrow {
+    display: none;
+  }
+  .bq-label {
+    display: block;
+    color: #677f9c;
+    font-size: 12px;
+    margin-bottom: 6px;
+  }
+  .bq-scopes button {
+    flex-basis: 61px;
+  }
+}
+@media (max-width: 760px) {
+  .bq-summary,
+  .bq-dialog .modal-header,
+  .bq-dialog .modal-footer {
+    padding: 10px 13px;
+    gap: 9px;
+  }
+  .bq-dialog .modal-footer small {
+    display: none;
+  }
+  .bq-dialog .modal-footer .secondary,
+  .bq-dialog .modal-footer .primary {
+    font-size: 12px;
+    padding: 6px 9px;
+  }
+  .bq-grid {
+    height: auto;
+    display: block;
+  }
+  .bq-nav {
+    border: 0;
+    border-bottom: 1px solid #dce6f2;
+  }
+  .bq-list {
+    max-height: 159px;
+  }
+  .bq-content {
+    overflow: visible;
+  }
+  .bq-summary .link {
+    margin: 0;
+  }
+  .bq-headrow {
+    display: none;
+  }
+  .bq-entry section {
+    padding: 10px;
+  }
+}

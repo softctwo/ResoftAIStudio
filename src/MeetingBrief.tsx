@@ -43,7 +43,7 @@ type Props = {
   saved: () => void
   bookDirty: boolean
   refreshed: () => Promise<void>
-  mode: 'index' | 'new' | { id: string }
+  mode: 'index' | 'new' | { id: string; question?: string }
   close: () => void
   showDraft: (id: string) => void
 }
@@ -99,7 +99,7 @@ export function MeetingBrief({
     async function load() {
       if (typeof mode === 'object') {
         const value = await call<Brief>('briefDetail', { id: mode.id })
-        if (active) show(value)
+        if (active) show(value, mode.question)
       } else if (mode === 'index') {
         const res = await call<Collection>('briefList')
         if (active) list(res)

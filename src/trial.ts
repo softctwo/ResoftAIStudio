@@ -125,6 +125,7 @@ export async function workbook(
   op:
     | 'briefDispatchFile'
     | 'briefSurveySheet'
+    | 'briefReplySheet'
     | 'briefForm'
     | 'rangeExcel'
     | 'trialSupplementFile'

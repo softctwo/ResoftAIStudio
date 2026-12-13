@@ -62,8 +62,8 @@ class Inventory:
     stats: dict
 
 
-def progress(db, project):
-    """Read only the most recent revision of each series. Never return the answers."""
+def progress(db, project, packets=None):
+    """Keep answers out of the survey. The internal review can collect the same verified revisions."""
     active = defaultdict(list)
     for row in db.execute(
         """SELECT * FROM brief_versions b WHERE project=? AND NOT EXISTS (
@@ -75,6 +75,8 @@ def progress(db, project):
         scene = p["source"].get("scene")
         if not scene:
             continue  # A new, unsaved target has no stable identity in this workbook.
+        if packets is not None:
+            packets.append((row, p))
         active[scene].append(
             dict(
                 id=row["id"],
@@ -265,14 +267,14 @@ def group(records, identity, names):
     )
 
 
-def survey(db, project, day="2000-01-01"):
+def survey(db, project, day="2000-01-01", *, packets=None):
     version, raw = meta_lineage.load(db, project)
     if not version:
         raise ValueError("请先在 ETL 开发保存 IT-Mapping 工作簿")
     if [s["name"] for s in raw["sheets"][:8]] != list(blueprint.LAYOUT):
         raise ValueError("请先保存完整的八页标准映射工作簿")
     book = etl_design.Workbook(mapping_store._validate(raw), version, day)
-    prior = progress(db, project)
+    prior = progress(db, project, packets)
     names = defaultdict(set)
     members = defaultdict(list)
     scenes = {}
