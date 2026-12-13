@@ -137,6 +137,8 @@ def _review(db, project, body, cfg):
     parent = checked(body.get("parent", ""), 40)
     headers = cfg["headers"]
     if parent:
+        if "mirror" in body:
+            raise ValueError("复测沿用初测来源，不能另换对侧计划")
         prior = _get(db, project, parent)
         if prior["state"] != "ready" or quality_cases.newest(db, prior) != parent:
             raise ValueError("请从最新一轮已完成的测试发起复测")
@@ -154,6 +156,12 @@ def _review(db, project, body, cfg):
             raise ValueError("复测按初测锁定的规则来源执行，不可替换发文版本")
         if old.get("book"):
             cfg["book"] = old["book"]
+        if old.get("mirror"):
+            cfg["mirror"] = old["mirror"]
+    elif "mirror" in body:
+        from . import quality_mirror
+
+        quality_mirror.bind(db, project, body, cfg)
     elif "book" in body:
         from . import rulebooks
 
@@ -270,6 +278,8 @@ def submit(service, project, body, cfg, person, *, inline=None):
                 规则版本=f"R{book['revision']} · {book['id']}",
                 规则摘要=book["digest"],
             )
+        if mirror := cfg.get("mirror"):
+            payload.update(对侧计划依据=mirror["id"], 报文列对应摘要=mirror["token"])
         if matrix:
             payload["matrixId"] = payload.pop("qualityId")
             payload["报告日"] = plan["date"]
@@ -484,6 +494,14 @@ def report_rows(service, project):
 def handle(service, body, person=None, *, matrix=False):
     op = checked(body.get("op"), 20)
     project = checked(body.get("project"), 50)
+    if not matrix and op == "twinDraft":
+        from . import quality_mirror
+
+        return quality_mirror.draft(service, project, body)
+    if not matrix and op in ("twinChoices", "twinReview", "twinFile"):
+        from . import quality_twins
+
+        return quality_twins.handle(service, project, body)
     if not matrix and op == "scopePack":
         from . import return_pack
 

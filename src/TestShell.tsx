@@ -168,6 +168,7 @@ function Confirm({
 
 type TestRun = Detail | CrossRun
 export type Launch<R> = {
+  twin?: import('./quality').TwinDraft
   wire?: import('./quality').WirePick
   parent?: R
   copy?: R

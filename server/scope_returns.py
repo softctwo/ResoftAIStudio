@@ -46,7 +46,10 @@ def token(project, body, cfg, stats):
 def identity(cfg, parent):
     # Uploading identical bytes twice or renaming the file cannot create a second issue.
     selection = {k: v for k, v in cfg["source"].items() if k != "id"}
-    return spec.digest([cfg["sha"], selection, parent, cfg.get("book"), cfg["plan"]])
+    values = [cfg["sha"], selection, parent, cfg.get("book"), cfg["plan"]]
+    if cfg.get("mirror"):
+        values.append(cfg["mirror"]["token"])
+    return spec.digest(values)
 
 
 def link(db, ticket):
@@ -191,6 +194,7 @@ def _same(cfg, first, parent):
         and first["parent"] == parent
         and first["config"]["plan"] == cfg["plan"]
         and first["config"].get("book") == cfg.get("book")
+        and first["config"].get("mirror") == cfg.get("mirror")
         and set(first["config"]["headers"]) == set(cfg["headers"])
     )
 

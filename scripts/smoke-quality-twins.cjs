@@ -1,0 +1,187 @@
+/** Reordered XML and CSV · the history and the initialized report can both be wrong. */
+const run = require('./scenario.cjs')
+const pages = process.argv.includes('--pages')
+const mirror = process.argv.includes('--mirror')
+run(
+  mirror ? 'quality-mirror' : pages ? 'quality-twin-pages' : 'quality-twins',
+  async ({ p, server, go, hit, text, dialog, close, fit, shot, assert, check }) => {
+    await p.locator('.project-switch').click()
+    await hit('新建项目')
+    await p.getByPlaceholder('输入银行与项目名称').fill('报文双侧核验练习')
+    await hit('创建项目')
+    await p.locator('.project-switch').filter({ hasText: '报文双侧核验练习' }).waitFor()
+    const project = await p.evaluate(() => localStorage.getItem('project'))
+    const post = async (route, data, headers) => {
+      const r = await p.request.post(server.url + '/api/' + route, { data, headers })
+      const body = await r.json()
+      assert.equal(r.status(), 200, body.error)
+      return body
+    }
+    const api = (route, op, opts = {}) => post(route, { project, actor: '交付核验', op, ...opts })
+    const upload = async (name, content) => ({
+      id: (
+        await post('batches/upload?' + new URLSearchParams({ project, name }), Buffer.from(content), {
+          'Content-Type': 'application/octet-stream',
+        })
+      ).id,
+    })
+    const done = async (route, { id }) => {
+      for (let i = 0; i < 120; i++) {
+        const row = await api(route, 'detail', { id })
+        if (row.state === 'ready') return row
+        if (row.state === 'failed') throw Error(row.step)
+        await p.waitForTimeout(50)
+      }
+      throw Error('等待原件测试超时')
+    }
+    const amounts = ['-1.24', '7.56', '-36.91', '-20.15', '4.00', '-9.30', '66.02', '']
+    const history = ['-1.24', '-4.56', '-36.05', '20.15', '4.00', '-9.30', '66.02', '-1.35']
+    if (pages) {
+      for (let i = 0; i < 53; i++) {
+        amounts.push('-1.24')
+        history.push('-1.24')
+      }
+    }
+    const xml =
+      '<报送 报告日="20261130">\n<机构 机构号="010">\n' +
+      amounts.map((m, i) => '<账户 账号="JK00' + i + '"><本金余额>' + m + '</本金余额></账户>').join('\n') +
+      '\n</机构><笔数>' +
+      amounts.length +
+      '</笔数></报送>'
+    const csv =
+      '机构号,账号,账面金额\n' +
+      history
+        .map((m, i) => '010,JK00' + i + ',' + m)
+        .reverse()
+        .join('\n')
+    const plan = {
+      name: '账户余额历史核对',
+      date: '2026-11-30',
+      scheme: '历史报送',
+      units: { left: '元', right: '元' },
+      left: {
+        ...(await upload('账户明细.xml', xml)),
+        method: 'xml',
+        xml: {
+          record: '/报送/机构/账户',
+          day: '/报送/@报告日',
+          count: '/报送/笔数',
+          inherit: ['/报送/机构/@机构号'],
+        },
+      },
+      right: await upload('历史同日转储.csv', csv),
+      columns: ['机构号', '账号', '本金余额'].map((left) => ({
+        left,
+        right: left === '本金余额' ? '账面金额' : left,
+        kind: left === '本金余额' ? 'money' : 'key',
+      })),
+    }
+    const { stamp } = await api('batches', 'wireCheck', { plan })
+    const batch = await done('batches', await api('batches', 'wireSubmit', { plan, confirmed: true, stamp }))
+    const { items } = await api('quality', 'wireChoices')
+    for (const side of mirror ? ['left'] : ['right', 'left']) {
+      const { source } = items.find((d) => d.wire.run === batch.id && d.wire.side === side)
+      const request = {
+        source,
+        plan: {
+          name: '月末本金余额核验',
+          keys: ['机构号', '账号'],
+          rules: [
+            {
+              id: 'DQ-01',
+              field: side === 'left' ? '本金余额' : '账面金额',
+              check: 'nonnegative',
+              skipBlank: true,
+              message: '本金余额非负',
+            },
+            { id: 'DQ-02', field: '账号', check: 'required', message: '账户标识不可缺失' },
+          ],
+        },
+      }
+      const { digest } = await api('quality', 'check', request)
+      await done('quality', await api('quality', 'submit', { ...request, digest, confirmed: true }))
+    }
+    await go('数据测试')
+    await hit('双侧命中核对')
+    if (mirror) {
+      await text('选择基准测试 · 0 份', dialog)
+      await hit('生成基准测试计划', dialog)
+      await text('按同一口径送测对侧报文', dialog)
+      await text('账面金额', dialog)
+      await text('本金余额', dialog)
+      assert.equal(await dialog.getByLabel('送测报文').count(), 0)
+      await fit()
+      await shot('quality-mirror')
+      await hit('锁定口径', dialog)
+      await text('账面金额', dialog.locator('table:visible').last())
+      await hit('预检计划', dialog)
+      await text('表头和 2 条规则预检通过', dialog)
+      await fit()
+      await check()
+      await hit('开始测试', dialog)
+      await text('查看来源测试')
+      await text('共 5 项异常')
+      await hit('双侧命中核对')
+      await text('筛选结果 6 项', dialog)
+      await fit()
+      await shot('quality-mirror-result')
+      await hit('重选轮次', dialog)
+      await text('选择本次测试 · 1 份', dialog)
+      await close()
+      await hit('查看来源测试')
+      await text('共 4 项异常')
+      return
+    }
+    await text('2 条同口径规则', dialog)
+    await fit()
+    await hit('核对两侧', dialog)
+    if (pages) {
+      await text('筛选结果 59 项', dialog)
+      await hit('末页', dialog)
+      await text('3 / 3', dialog)
+      assert.equal(await dialog.locator('.qt-events tbody tr').count(), 9)
+      await dialog.getByLabel('跳至核查页').fill('2')
+      await hit('跳页', dialog)
+      await text('2 / 3', dialog)
+      assert.equal(await dialog.locator('.qt-events tbody tr').count(), 25)
+      await fit()
+      await shot('quality-twin-pages')
+      return
+    }
+    await text('筛选结果 6 项', dialog)
+    await fit()
+    await shot('quality-twins')
+    await dialog.locator('.qt-totals button').filter({ hasText: '报文一致仍命中' }).click()
+    await text('筛选结果 2 项', dialog)
+    await dialog.getByLabel('按业务键搜索').fill('JK000')
+    await hit('查找业务键', dialog)
+    await text('筛选结果 1 项', dialog)
+    await hit('核实依据', dialog)
+    await text('账面金额', dialog)
+    await text('"-1.24"', dialog)
+    await fit()
+    await shot('quality-twin-proof')
+    await hit('本次XML定位', dialog)
+    await text('记录 1 / 8', dialog)
+    await close()
+    await close()
+    await hit('导出核对底稿', dialog)
+    const save = p.waitForEvent('download')
+    await hit('确认内部导出', dialog)
+    const download = await save
+    assert.match(download.suggestedFilename(), /^quality-twins-.*zip$/)
+    assert.equal(await download.failure(), null)
+    await hit('重置', dialog)
+    await text('筛选结果 6 项', dialog)
+    await dialog.getByLabel('命中类型').selectOption('blank')
+    await text('对侧跳过空值', dialog.locator('.qt-events'))
+    await dialog.locator('.qt-rules summary').click()
+    await text('7 / 1 / 4', dialog)
+    await fit()
+    await hit('查看基准测试', dialog)
+    await p.locator('.qa-panel .qa-caption').filter({ hasText: '历史同日转储.csv' }).waitFor()
+    await hit('双侧命中核对')
+    await text('选择本次测试 · 1 份', dialog)
+    await close()
+  },
+)

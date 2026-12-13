@@ -218,6 +218,25 @@ def download(service, row, parent, body):
             [38, 18, 12, 14, 16, 12, 12, 48, 12],
         ),
     ]
+    if linked := cfg.get("mirror"):
+        sheets[0]["rows"].extend(
+            [
+                ["首次对侧计划来源", linked["id"]],
+                ["原核对批次", linked["run"]],
+                ["来源侧", "本次" if linked["side"] == "left" else "基准"],
+                ["来源测试底稿 SHA-256", linked["sha"]],
+                ["来源原件 SHA-256", linked["fileSha"]],
+                ["对侧计划校验摘要", linked["token"]],
+            ]
+        )
+        sheets.append(
+            handover._sheet(
+                "对侧字段对应",
+                ["来源列", "送测列", "使用位置或规则"],
+                [[r["source"], r["target"], "、".join(r["roles"])] for r in linked["fields"]],
+                [34, 34, 70],
+            )
+        )
     if conditions := summary.get("conditions"):
         sheets.append(
             handover._sheet(

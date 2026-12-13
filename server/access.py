@@ -422,6 +422,10 @@ QUALITY = {
         name: ("batch", "")
         for name in ("check", "suggest", "import", "wireChoices", "wirePreview", "singlePreview")
     },
+    "twinDraft": ("batch", "生成对侧报文测试计划"),
+    "twinChoices": ("read", ""),
+    "twinReview": ("read", ""),
+    "twinFile": ("internal", "导出报文双侧命中底稿"),
     "demo": ("batch", "装入单表测试练习"),
     "submit": ("batch", "提交单表测试"),
     "stop": ("batch", "停止单表测试"),

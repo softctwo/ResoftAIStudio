@@ -14,6 +14,23 @@ export type RuleRecord = RulePin & {
   clauses: { id: string; ref: string; article: string; line: number; text: string }[]
 }
 export type RuleLaunch = { book: RuleRecord; plan: Plan }
+export type TwinOrigin = {
+  id: string
+  sha: string
+  revision: number
+  run: string
+  side: 'left' | 'right'
+  file: string
+  fileSha: string
+  token: string
+  fields: { source: string; target: string; roles: string[] }[]
+}
+export type TwinDraft = {
+  preview: import('./QualityWire').WirePreview
+  mirror: TwinOrigin
+  book?: RuleRecord
+  plan: Plan
+}
 export type SingleFile = {
   date: string
   method: import('./wire').WireSource['method']
@@ -138,6 +155,7 @@ export type Plan = {
 export type Suggestion = { label: string; keys: string[]; rules: CheckRule[]; warnings: string[] }
 export type Example = { doc: Material; preview: Sample; plan: Plan }
 export type Config = {
+  mirror?: TwinOrigin
   single?: SingleFile
   wire?: WireDetails
   book?: RuleRecord
@@ -299,10 +317,12 @@ export const qa = <T>(project: string, op: string, data: object = {}) =>
   api<T>('quality', { ...data, op, project })
 export async function downloadQa(
   project: string,
-  op: 'rules' | 'download' | 'template' | 'rosterSample' | 'scopePack',
+  op: 'rules' | 'download' | 'template' | 'rosterSample' | 'scopePack' | 'twinFile',
   id?: string,
   matrix = false,
-  evidence?: { revision: number; token: string },
+  evidence?:
+    | { revision: number; token: string }
+    | { peer: string; token: string; part: string; rule: string; result: string; q: string },
 ) {
   const res = await fetch(matrix ? '/api/cross' : '/api/quality', {
     method: 'POST',

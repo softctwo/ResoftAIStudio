@@ -21,6 +21,7 @@ import { checks, type Detail, type QualityProps, type Governance } from './quali
 import { QualityWizard, type Start } from './QualityWizard'
 import { TestShell, TestTickets } from './TestShell'
 import { SingleBasis } from './QualitySingle'
+import { QualityTwins } from './QualityTwins'
 import { WireBasis } from './QualityWire'
 import { EvidenceRows } from './QualityRows'
 
@@ -136,7 +137,28 @@ function Outcome({
         </div>
       </div>
       <SingleBasis cfg={run.config} report={run.summary?.singleReport} />
-      {run.config.wire && <WireBasis wire={run.config.wire} open={showWire} />}
+      {run.config.wire && (
+        <WireBasis wire={run.config.wire} open={showWire}>
+          <QualityTwins
+            start={start}
+            project={project}
+            run={run}
+            choose={choose}
+            showWire={showWire}
+            showRulebook={showRulebook}
+          />
+        </WireBasis>
+      )}
+      {run.config.mirror && (
+        <div className="qa-note">
+          首次计划来自同批{run.config.mirror.side === 'left' ? '本次' : '基准'}测试 · {run.config.mirror.file}{' '}
+          · R{run.config.mirror.revision}　{run.config.mirror.fields.length} 列已核对　
+          <button className="link" onClick={() => choose(run.config.mirror!.id)}>
+            查看来源测试
+            <ArrowUpRight size={14} />
+          </button>
+        </div>
+      )}
       {run.config.book && (
         <div className="qa-note">
           <b>{run.config.book.reference}</b>　·　报告日 {run.config.book.day}　·　规则 R

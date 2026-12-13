@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, type ReactNode } from 'react'
 import { ArrowUpRight, FileCheck2, ListFilter } from 'lucide-react'
 import { useAccess } from './Access'
 import { FixedEvidence, type Locate } from './FixedEvidence'
@@ -18,7 +18,15 @@ export type WirePreview = { sample: Sample; doc: Material; wire: WireDetails; de
 function method(w: WireItem) {
   return w.record ? 'XML' : w.method === 'fixed' ? '定长' : w.method === 'plain' ? '分隔' : '表格'
 }
-export function WireBasis({ wire: w, open }: { wire: WireDetails; open?: (id: string) => void }) {
+export function WireBasis({
+  wire: w,
+  open,
+  children,
+}: {
+  wire: WireDetails
+  open?: (id: string) => void
+  children?: ReactNode
+}) {
   return (
     <div className="qw-basis">
       <header>
@@ -33,6 +41,7 @@ export function WireBasis({ wire: w, open }: { wire: WireDetails; open?: (id: st
             <ArrowUpRight size={13} />
           </button>
         )}
+        {children}
       </header>
       <div className="qw-labels">
         <span>

@@ -1,5 +1,5 @@
 import { SingleBasis, SingleSource, type SinglePreview } from './QualitySingle'
-import { QualityWire, WireBasis, type WirePreview } from './QualityWire'
+import { QualityWire, WireBasis, SourceSample, type WirePreview } from './QualityWire'
 import ScopeFile from './ScopeFile'
 import type { ScopeInfo } from './ScopeRecord'
 import { PopulationRead, PopulationScope, PopulationReview } from './PopulationScope'
@@ -22,6 +22,7 @@ import {
 } from './quality'
 
 export type Start = {
+  twin?: import('./quality').TwinDraft
   wire?: import('./quality').WirePick
   retry?: ScopeInfo
   parent?: Detail
@@ -49,23 +50,32 @@ export function QualityWizard({
   registered?: (id: string) => void
 }) {
   const access = useAccess()
-  const { parent, copy, published, retry } = start
+  const { parent, copy, published, retry, twin } = start
+  const seeded = twin?.preview
   const original = retry?.selected
-  const locked = parent || published || original
+  const locked = parent || published || original || twin
+  const mirror = twin?.mirror || original?.config.mirror
   const previous = original?.config || parent?.config
   type InputMode = 'table' | 'wire' | 'single'
   const [mode, from] = useState<InputMode>(
-    start.wire || previous?.wire ? 'wire' : previous?.single || copy?.config.single ? 'single' : 'table',
+    seeded || start.wire || previous?.wire
+      ? 'wire'
+      : previous?.single || copy?.config.single
+        ? 'single'
+        : 'table',
   )
   const [single, pin] = useState<SinglePreview>()
   const fromBatch = mode === 'wire'
-  const [pickedWire, wire] = useState<WirePreview>()
-  const reference = parent?.config.book || published?.book || original?.config.book
+  const [pickedWire, wire] = useState<WirePreview | undefined>(seeded)
+  const reference = twin?.book || parent?.config.book || published?.book || original?.config.book
   const [docs, list] = useState<Material[]>(start.source ? [start.source] : [])
-  const [selection, pick] = useState(() => (start.source ? sourceFor(start.source) : blankSource()))
-  const [sample, preview] = useState<Sample>()
+  const [selection, pick] = useState(
+    () => seeded?.sample.source ?? (start.source ? sourceFor(start.source) : blankSource()),
+  )
+  const [sample, preview] = useState<Sample | undefined>(seeded?.sample)
   const [plan, setPlan] = useState<Plan>(
     () =>
+      twin?.plan ||
       original?.config.plan ||
       published?.plan ||
       parent?.config.plan ||
@@ -94,6 +104,7 @@ export function QualityWizard({
   const add = (m: Material) => list((v) => [m, ...v.filter((x) => x.id !== m.id)])
   useEffect(() => {
     let alive = true
+    if (seeded) return
     batchApi<{ items: Material[] }>(project, 'materials')
       .then((r) => {
         if (alive) list((prev) => [...prev, ...r.items.filter((m) => !prev.some((x) => x.id === m.id))])
@@ -151,8 +162,9 @@ export function QualityWizard({
       source: sample?.source,
       plan,
       parent: parentId,
+      mirror: !parentId && mirror ? { id: mirror.id, token: mirror.token } : undefined,
       book:
-        !parentId && reference
+        !parentId && !mirror && reference
           ? { id: reference.id, day: reference.day, digest: reference.digest }
           : undefined,
       scopeRetry: retry ? { ticket: retry.ticket.id, token: retry.token } : undefined,
@@ -206,7 +218,15 @@ export function QualityWizard({
       title={
         <>
           <FlaskConical size={19} />
-          {retry ? '按原范围重送' : parent ? '发起复测' : copy ? '复用测试计划' : '新建' + scope}
+          {twin
+            ? '按同一口径送测对侧报文'
+            : retry
+              ? '按原范围重送'
+              : parent
+                ? '发起复测'
+                : copy
+                  ? '复用测试计划'
+                  : '新建' + scope}
         </>
       }
       onClose={() => {
@@ -255,6 +275,43 @@ export function QualityWizard({
         {error && (
           <div role="alert" className="form-error">
             {error}
+          </div>
+        )}
+        {mirror && (
+          <div className="qa-note">
+            <b>
+              计划来源　{mirror.side === 'left' ? '本次' : '基准'} · {mirror.file} · R{mirror.revision}
+            </b>
+            <p>
+              按报文列对应转换全部 {plan.rules.length}{' '}
+              条规则，业务键、送测范围和条件同步核实。两侧测试各自建档。
+            </p>
+            <details className="qt-rules" open={step === 0}>
+              <summary>核实字段对应 · {mirror.fields.length} 列</summary>
+              <div className="qa-scroll">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>来源列</th>
+                      <th>送测列</th>
+                      <th>使用位置或规则</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {mirror.fields.map((f) => (
+                      <tr key={f.source}>
+                        <td>{f.source}</td>
+                        <td>{f.target}</td>
+                        <td>{f.roles.join('、')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <small title={mirror.sha}>
+                来源底稿 {mirror.sha.slice(0, 16)} · 计划摘要 {mirror.token.slice(0, 16)}
+              </small>
+            </details>
           </div>
         )}
         {reference && (
@@ -310,7 +367,7 @@ export function QualityWizard({
                     : '仅允许调整列顺序，请保留完整业务范围。'}
               </div>
             )}
-            {!previous && (
+            {!previous && !seeded && (
               <div className="mt-tabs qw-mode">
                 <button
                   disabled={lock}
@@ -331,7 +388,16 @@ export function QualityWizard({
                 </button>
               </div>
             )}
-            {mode === 'single' ? (
+            {seeded ? (
+              <>
+                <WireBasis wire={seeded.wire} />
+                <SourceSample
+                  sample={seeded.sample}
+                  name={seeded.doc.name}
+                  xml={seeded.wire.method === 'xml'}
+                />
+              </>
+            ) : mode === 'single' ? (
               <SingleSource
                 project={project}
                 previous={previous}
@@ -427,9 +493,11 @@ export function QualityWizard({
                 <LockKeyhole size={15} />{' '}
                 {retry
                   ? '按本单原计划重送，只能替换材料。本次范围满足后仍须核对数据质量。'
-                  : published
-                    ? '从已发布的质量规则运行，不能调整条件、业务键或级别。'
-                    : '本次沿用初测计划。变更口径需另建独立计划。'}
+                  : twin
+                    ? '对侧送测锁定原计划全部规则和条件。调整口径请单独新建测试。'
+                    : published
+                      ? '从已发布的质量规则运行，不能调整条件、业务键或级别。'
+                      : '本次沿用初测计划。变更口径需另建独立计划。'}
               </div>
               <strong>
                 {plan.name}　·　{plan.keys.join(' + ') || '无业务键'}
@@ -506,7 +574,8 @@ export function QualityWizard({
             {!denied && (
               <label className="qa-consent">
                 <input type="checkbox" checked={consent} onChange={(e) => agree(e.target.checked)} />
-                已核对材料授权、业务范围与规则口径，同意将检出项归入本项目问题台账。
+                已核对{mirror ? '对侧列对应、' : ''}
+                材料授权、业务范围与规则口径，同意将检出项归入本项目问题台账。
               </label>
             )}
           </>
