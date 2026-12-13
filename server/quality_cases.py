@@ -30,7 +30,7 @@ def capture(db, run, cfg, summary, now):
     }
     key = run["id"]
     label = f"第 {run['revision']} 轮"
-    kind = "跨表勾稽" if cfg["plan"]["kind"] == "cross" else "单表测试"
+    kind = {"cross": "跨表勾稽", "compliance": "合规校验"}.get(cfg["plan"]["kind"], "单表测试")
     for pos, (rule, count) in enumerate(zip(cfg["plan"]["rules"], summary["counts"], strict=True)):
         ident = rule["id"]
         previous = old.get(ident)
@@ -44,6 +44,14 @@ def capture(db, run, cfg, summary, now):
                 f"规则 {ident} · 字段 {rule['field']} · {rule['check']} {rule['arg']}\n"
                 f"口径 {rule['message']}\n{amount:,} 条异常。全部源行及业务键详见该轮的{kind}底稿。"
             )
+            if cfg.get("book"):
+                book = cfg["book"]
+                link = next(v for v in book["clauses"] if v["id"] == ident)
+                info += (
+                    f"\n发文 {book['reference']} · {link['article']} {link['ref']} · 原文第 {link['line']} 行"
+                )
+                info += f"\n检查依据 {book['title']} R{book['revision']} · 报告日 {book['day']} · 规则版本 {book['id']}"
+                info += f"\n引用 {link['text'][:400]}"
             d = dict(
                 actor="测试智能体",
                 owner="待分派",

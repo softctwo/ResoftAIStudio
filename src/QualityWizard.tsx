@@ -5,9 +5,23 @@ import { RuleList, RulesEditor } from './QualityRules'
 import { Overlay, Spinner } from './common'
 import { useAccess } from './Access'
 import { batchApi, blankSource, sourceFor, type Sample, type Material } from './batch'
-import { qa, type Plan, type Checked, type Detail, type QualityKind, type Example } from './quality'
+import {
+  qa,
+  type Plan,
+  type Checked,
+  type Detail,
+  type QualityKind,
+  type Example,
+  type RuleLaunch,
+} from './quality'
 
-export type Start = { parent?: Detail; copy?: Detail; example?: boolean; source?: Material }
+export type Start = {
+  parent?: Detail
+  copy?: Detail
+  example?: boolean
+  source?: Material
+  published?: RuleLaunch
+}
 
 export function QualityWizard({
   project,
@@ -25,12 +39,15 @@ export function QualityWizard({
   done: (id: string) => void
 }) {
   const access = useAccess()
-  const { parent, copy } = start
+  const { parent, copy, published } = start
+  const locked = parent || published
+  const reference = parent?.config.book || published?.book
   const [docs, list] = useState<Material[]>(start.source ? [start.source] : [])
   const [selection, pick] = useState(() => (start.source ? sourceFor(start.source) : blankSource()))
   const [sample, preview] = useState<Sample>()
   const [plan, setPlan] = useState<Plan>(
     () =>
+      published?.plan ||
       parent?.config.plan ||
       (copy
         ? { ...copy.config.plan, name: copy.name.slice(0, 83) + ' · 副本' }
@@ -44,7 +61,7 @@ export function QualityWizard({
   const [checked, review] = useState<Checked>()
   const [consent, agree] = useState(false)
   const lock = busy || uploading
-  const stages = ['待测材料', parent ? '锁定口径' : '检查规则', '执行确认']
+  const stages = ['待测材料', locked ? '锁定口径' : '检查规则', '执行确认']
   const scope = kind === 'compliance' ? '合规校验' : '单表测试'
   const update = (d: Partial<Plan>) => {
     setPlan((p) => ({ ...p, ...d }))
@@ -73,7 +90,7 @@ export function QualityWizard({
       add(r.doc)
       pick(r.preview.source)
       preview(r.preview)
-      if (!parent && !copy) update({ ...r.plan, kind })
+      if (!locked && !copy) update({ ...r.plan, kind })
     } catch (e) {
       fail((e as Error).message)
     } finally {
@@ -81,7 +98,7 @@ export function QualityWizard({
     }
   }
   useEffect(() => {
-    if (start.example) void demo(1)
+    if (start.example || published?.book.demo) void demo(1)
   }, [])
   async function advance() {
     if (lock || !sample) return
@@ -96,7 +113,12 @@ export function QualityWizard({
     }
     wait(true)
     try {
-      const args = { source: sample.source, plan, parent: parent?.id }
+      const args = {
+        source: sample.source,
+        plan,
+        parent: parent?.id,
+        book: published && { id: published.book.id, day: published.book.day, digest: published.book.digest },
+      }
       if (step === 1) {
         const d = await qa<Checked>(project, 'check', args)
         review(d)
@@ -172,6 +194,14 @@ export function QualityWizard({
             {error}
           </div>
         )}
+        {reference && (
+          <div className="qa-note">
+            <LockKeyhole size={14} /> {reference.reference}　·　规则 R{reference.revision}　·　报告日{' '}
+            {reference.day}
+            {reference.manual.length ? '　·　另需人工核验 ' + reference.manual.join('、') : ''}
+            {parent ? '　·　沿用初测时的发文和规则' : ''}
+          </div>
+        )}
         {step === 0 && (
           <>
             <div className="qa-fields">
@@ -181,7 +211,7 @@ export function QualityWizard({
                   value={plan.name}
                   placeholder="默认使用文件名，可按报送日或业务主题命名"
                   maxLength={90}
-                  disabled={!!parent}
+                  disabled={!!locked}
                   onChange={(e) => update({ name: e.target.value })}
                 />
               </label>
@@ -231,6 +261,7 @@ export function QualityWizard({
                 </div>
               ) : (
                 !parent &&
+                !published &&
                 !copy &&
                 !selection.id && (
                   <button className="link" disabled={lock} onClick={() => demo(1)}>
@@ -244,13 +275,16 @@ export function QualityWizard({
         )}
         {step === 1 &&
           sample &&
-          (parent ? (
+          (locked ? (
             <>
               <div className="qa-note">
-                <LockKeyhole size={15} /> 本次沿用初测计划。变更口径请从原记录选择「复用计划」。
+                <LockKeyhole size={15} />{' '}
+                {published
+                  ? '从已发布的质量规则运行，不能调整条件、业务键或级别。'
+                  : '本次沿用初测计划。变更口径需另建独立计划。'}
               </div>
               <strong>
-                {parent.name}　·　{plan.keys.join(' + ') || '无业务键'}
+                {plan.name}　·　{plan.keys.join(' + ') || '无业务键'}
               </strong>
               <RuleList rules={plan.rules} />
             </>

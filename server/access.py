@@ -84,6 +84,22 @@ STANDARDS = {
     "download": ("internal", "下载标准接口"),
     "report": ("internal", "导出标准对照表"),
 }
+RULEBOOKS = {
+    **{k: ("read", "") for k in ("index", "list", "detail", "tables")},
+    "analyze": ("analysis", ""),
+    "advise": ("analysis", "请求本机规则比选"),
+    "preview": ("analysis", "运行规则正反例"),
+    "save": ("analysis", "保存校验规则草稿"),
+    "submit": ("analysis", "提交质量规则复核"),
+    "withdraw": ("analysis", "撤回质量规则"),
+    "reject": ("accept", "退回质量规则"),
+    "approve": ("accept", "发布项目质量规则"),
+    "stop": ("accept", "停用项目质量规则"),
+    "use": ("batch", "选择规则版本"),
+    "excel": ("internal", "导出规则核验表"),
+    "word": ("internal", "导出规则说明书"),
+    "template": ("internal", "导出已发布规则清单"),
+}
 MEETINGS = {
     **{name: ("read", "") for name in ("index", "list", "detail", "sample", "tables", "template")},
     **{name: ("analysis", "") for name in ("file", "target", "analyze", "preview")},
@@ -306,6 +322,8 @@ def action(path, body):
         return DOSSIERS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/standards":
         return STANDARDS.get(checked(body.get("op"), 20), ("", ""))
+    if path == "/api/rulebooks":
+        return RULEBOOKS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/meetings":
         return MEETINGS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/interviews":
@@ -358,6 +376,7 @@ def guard(service, person, path, body):
             "/api/library",
             "/api/standards",
             "/api/meetings",
+            "/api/rulebooks",
             "/api/interviews",
             "/api/schedule",
             "/api/assistant",

@@ -14,6 +14,7 @@ export type Doc = {
 export type Docs = { items: Doc[]; selected: string }
 export const categories = ['字段与取数', '数据校验', '跨制度核对', '流程与交付', '不适用']
 export type TraceProps = {
+  designRules?: (id: string) => void
   project: string
   actor: string
   tasks: Task[]

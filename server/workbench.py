@@ -109,6 +109,7 @@ class Workbench:
             standards,
             interviews,
             meetings,
+            rulebooks,
             dossiers,
             schedule,
             reruns,
@@ -170,6 +171,7 @@ class Workbench:
             db.executescript(collection.SCHEMA)
             db.executescript(interviews.SCHEMA)
             db.executescript(meetings.SCHEMA)
+            db.executescript(rulebooks.SCHEMA)
             db.executescript(dossiers.SCHEMA)
             db.executescript(schedule.SCHEMA)
             db.executescript(issues.SCHEMA)

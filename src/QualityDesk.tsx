@@ -21,13 +21,14 @@ import { EvidenceRows } from './QualityRows'
 function Outcome({
   project,
   run,
+  showRulebook,
   visit,
   open,
   start,
   prompt,
   choose,
   download,
-}: Pick<QualityProps, 'project' | 'visit' | 'open'> & {
+}: Pick<QualityProps, 'project' | 'visit' | 'open' | 'showRulebook'> & {
   run: Detail
   start: (s: Start) => void
   prompt: (s: string) => void
@@ -109,6 +110,18 @@ function Outcome({
           )}
         </div>
       </div>
+      {run.config.book && (
+        <div className="qa-note">
+          <b>{run.config.book.reference}</b>　·　报告日 {run.config.book.day}　·　规则 R
+          {run.config.book.revision}　
+          {run.config.book.manual.length ? '另需人工核验 ' + run.config.book.manual.join('、') : ''}　
+          {showRulebook && (
+            <button className="link" onClick={() => showRulebook(run.config.book!.id)}>
+              查看依据和问题
+            </button>
+          )}
+        </div>
+      )}
       <div className="qa-metrics">
         {values.map(([label, value, unit], i) => (
           <div key={label}>
@@ -236,6 +249,11 @@ function Outcome({
                     <tr key={r.id}>
                       <td>
                         <b>{r.id}</b>
+                        {run.config.book?.clauses[i] && (
+                          <small title={run.config.book.clauses[i].text}>
+                            {run.config.book.clauses[i].ref} · 第 {run.config.book.clauses[i].line} 行
+                          </small>
+                        )}
                       </td>
                       <td>{r.field}</td>
                       <td>

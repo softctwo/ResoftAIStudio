@@ -124,6 +124,22 @@ def _review(db, project, body, cfg):
         if "plan" in body and quality_core.prepare(body["plan"], headers) != old["plan"]:
             raise ValueError("复测必须沿用初测的完整规则、口径和业务键")
         cfg["plan"] = old["plan"]
+        if "book" in body:
+            raise ValueError("复测按初测锁定的规则来源执行，不可替换发文版本")
+        if old.get("book"):
+            cfg["book"] = old["book"]
+    elif "book" in body:
+        from . import rulebooks
+
+        reference, published = rulebooks.execution(db, project, body.get("book"))
+        if reference["demo"] and not cfg["demo"]:
+            raise ValueError("合成发文只能用于合成演练材料")
+        if not reference["demo"] and cfg["demo"]:
+            raise ValueError("项目规则请选择真实项目或自备授权材料，内置练习材料请在演练版本中使用")
+        cfg["plan"] = quality_core.prepare(published, headers)
+        if "plan" in body and quality_core.prepare(body["plan"], headers) != cfg["plan"]:
+            raise ValueError("已发布规则与提交口径不一致，请重新选用规则版本")
+        cfg["book"] = reference
     else:
         cfg["plan"] = quality_core.prepare(body.get("plan"), headers)
     return hashlib.sha256(dump([parent, cfg]).encode()).hexdigest()
@@ -173,6 +189,14 @@ def submit(service, project, body, cfg, person, *, inline=None):
             业务键=" + ".join(plan["keys"]) or "未配置",
             规则清单="\n".join(f"{r['id']} · {r['field']} · {r['message']}" for r in plan["rules"]),
         )
+        if cfg.get("book"):
+            book = cfg["book"]
+            payload.update(
+                报告日=book["day"],
+                依据发文=book["reference"],
+                规则版本=f"R{book['revision']} · {book['id']}",
+                规则摘要=book["digest"],
+            )
         if matrix:
             payload["matrixId"] = payload.pop("qualityId")
             payload["报告日"] = plan["date"]

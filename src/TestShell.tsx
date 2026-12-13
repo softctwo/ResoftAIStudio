@@ -166,7 +166,13 @@ function Confirm({
 }
 
 type TestRun = Detail | CrossRun
-export type Launch<R> = { parent?: R; copy?: R; example?: boolean; source?: Material }
+export type Launch<R> = {
+  parent?: R
+  copy?: R
+  example?: boolean
+  source?: Material
+  published?: import('./quality').RuleLaunch
+}
 export type WizardProps<R> = Pick<QualityProps, 'project' | 'actor' | 'kind'> & {
   start: Launch<R>
   close: () => void
@@ -232,7 +238,11 @@ export function TestShell<R extends TestRun>({
   const [id, choose] = useState(focus?.id || '')
   const [current, select] = useState<R>()
   const [start, wizard] = useState<Launch<R> | undefined>(
-    focus?.source ? { source: focus.source } : undefined,
+    focus?.published && !matrix
+      ? { published: focus.published }
+      : focus?.source
+        ? { source: focus.source }
+        : undefined,
   )
   const [mode, prompt] = useState('')
   const [error, fail] = useState('')
@@ -296,6 +306,12 @@ export function TestShell<R extends TestRun>({
       {matrix ? '三表演练' : '演练复测流程'}
     </button>
   )
+  const fromPolicy = kind === 'compliance' && !matrix && props.showRulebook && (
+    <button className="secondary" onClick={() => props.showRulebook!('')}>
+      <ListChecks size={15} />
+      质量规则库
+    </button>
+  )
   const template = (
     <button className="link" disabled={exporting} onClick={() => download('template')}>
       <FileSpreadsheet size={15} />
@@ -338,6 +354,7 @@ export function TestShell<R extends TestRun>({
                 {action}
                 {demo}
                 {template}
+                {fromPolicy}
               </div>
             </div>
           </div>
@@ -397,6 +414,7 @@ export function TestShell<R extends TestRun>({
             </div>
             <div className="qa-line">
               {template}
+              {fromPolicy}
               {demo}
               {action}
             </div>

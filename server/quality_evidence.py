@@ -169,6 +169,29 @@ def download(service, row, parent, body):
             [38, 18, 12, 14, 16, 12, 12, 48, 12],
         ),
     ]
+    if cfg.get("book"):
+        rulebook = cfg["book"]
+        sheets[0]["rows"].extend(
+            [
+                ["检查报告日", rulebook["day"]],
+                ["引用发文", rulebook["reference"]],
+                ["原文摘要", rulebook["sourceDigest"]],
+                ["规则版本", f"{rulebook['title']} · R{rulebook['revision']} · {rulebook['id']}"],
+                ["规则摘要", rulebook["digest"]],
+                ["独立人工核验", "、".join(rulebook["manual"]) or "无"],
+            ]
+        )
+        sheets.append(
+            handover._sheet(
+                "发文对应",
+                ["规则编号", "段号", "条号", "原文行", "PDF 页", "条文", "业务依据"],
+                [
+                    [c[k] for k in ("id", "ref", "article", "line", "page", "text", "basis")]
+                    for c in rulebook["clauses"]
+                ],
+                [20, 13, 15, 11, 10, 76, 62],
+            )
+        )
     handle = tempfile.SpooledTemporaryFile(max_size=8 * materials.MIB)
     try:
         with (

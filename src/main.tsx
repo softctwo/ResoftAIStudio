@@ -12,7 +12,7 @@ import { Worklist, useBadge, type Target } from './Worklist'
 import { Team, TeamLogin, logout } from './Team'
 import { AccessContext } from './Access'
 import type { Ticket, Values, Job } from './domain'
-import { CircleAlert, LibraryBig, ListTodo } from 'lucide-react'
+import { CircleAlert, LibraryBig, ListTodo, ListChecks } from 'lucide-react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight,
@@ -73,6 +73,7 @@ import './batches.css'
 import './style.css'
 import './studio.css'
 
+const RuleDesk = lazy(() => import('./RuleDesk'))
 const MeetingDesk = lazy(() => import('./MeetingDesk'))
 const StandardsDesk = lazy(() => import('./StandardsDesk'))
 const VaultDesk = lazy(() => import('./VaultDesk'))
@@ -105,7 +106,7 @@ const pages = [
   '产品需求池',
 ]
 navIcons.push(CircleAlert, LibraryBig, ListTodo, GitCompareArrows)
-navIcons.push(UsersRound, MessagesSquare)
+navIcons.push(UsersRound, MessagesSquare, ListChecks)
 const includes = (q: string, ...fields: string[]) =>
   fields.join(' ').toLowerCase().includes(q.trim().toLowerCase())
 function App() {
@@ -114,6 +115,13 @@ function App() {
   const [ticket, setTicket] = useState<Partial<Ticket>>({})
   const [publication, publish] = useState<Publish>({})
   const [libraryRevision, bump] = useState(0)
+  const [ruleMounted, showRule] = useState(false)
+  const [ruleDirty, markRule] = useState(false)
+  const [ruleFocus, setRuleFocus] = useState<{ id?: string; asset?: string }>()
+  function ruleLink(link: { id?: string; asset?: string }) {
+    goto('质量规则')
+    setRuleFocus(link)
+  }
   const [meetingMounted, showMeeting] = useState(false)
   const [meetingDirty, markMeeting] = useState(false)
   const [mappingMounted, mount] = useState(false)
@@ -206,6 +214,7 @@ function App() {
       setPlanning(false)
     }
     close()
+    if (key === '质量规则') showRule(true)
     if (key === '需求访谈') showMeeting(true)
     if (key === 'ETL 开发') mount(true)
     setPage(key === '待处理任务' ? '任务中心' : key)
@@ -277,7 +286,14 @@ function App() {
     setAgent(undefined)
   }
   async function switchProject(id: string) {
-    if ((dirty || meetingDirty) && !window.confirm('切换项目将丢弃尚未保存的访谈或工作簿修改。')) return
+    if (
+      (dirty || meetingDirty || ruleDirty) &&
+      !window.confirm('切换项目将丢弃尚未保存的访谈、规则或工作簿修改。')
+    )
+      return
+    markRule(false)
+    showRule(false)
+    setRuleFocus(undefined)
     showMeeting(false)
     markMeeting(false)
     setDirty(false)
@@ -580,6 +596,8 @@ function App() {
         locate({ kind: 'requirement', id: '', term: id })
         bump((v) => v + 1)
         return
+      case 'rulebook':
+        return goto('质量规则')
       case 'meeting':
         return goto('需求访谈')
       case 'source':
@@ -705,7 +723,9 @@ function App() {
             </div>
             {nav(pages[3], 3)}
             {nav('需求访谈', 15)}
-            {pages.slice(4, 10).map((p, i) => nav(p, i + 4))}
+            {nav(pages[4], 4)}
+            {nav('质量规则', 16)}
+            {pages.slice(5, 10).map((p, i) => nav(p, i + 5))}
             <div className="nav-divider">
               <span>组织协作</span>
               <i />
@@ -796,6 +816,28 @@ function App() {
                   <button className="link" onClick={() => load(project)}>
                     重新连接
                   </button>
+                </div>
+              )}
+              {ruleMounted && (
+                <div hidden={page !== '质量规则'}>
+                  <RuleDesk
+                    project={project}
+                    actor={name}
+                    active={page === '质量规则'}
+                    model={model}
+                    focus={ruleFocus}
+                    changed={markRule}
+                    message={message}
+                    sourceTask={(id) => void open(id)}
+                    openIssue={(id) =>
+                      void locateTarget({ kind: 'case', id }).catch((e) => message(e.message))
+                    }
+                    test={(request) => {
+                      goto('合规校验')
+                      sendQuality(request)
+                      bumpQuality((v) => v + 1)
+                    }}
+                  />
                 </div>
               )}
               {meetingMounted && (
@@ -1021,7 +1063,8 @@ function App() {
                   consumed={() => sendBatch(undefined)}
                   caseRefresh={caseRefresh}
                 />
-              ) : page === 'ETL 开发' || page === '需求访谈' ? null : page === '项目资产' ? (
+              ) : page === 'ETL 开发' || page === '需求访谈' || page === '质量规则' ? null : page ===
+                '项目资产' ? (
                 <Assets
                   key={libraryRevision}
                   focus={focus?.kind === 'field' ? focus : undefined}
@@ -1224,6 +1267,7 @@ function App() {
                           actor: name,
                           kind: page === '数据测试' ? 'test' : 'compliance',
                           focus: qualityFocus,
+                          showRulebook: (id) => ruleLink({ id }),
                           model,
                           revision: caseRefresh,
                           open,
@@ -1247,6 +1291,7 @@ function App() {
                           tasks: state.tasks,
                           open,
                           model,
+                          designRules: (asset) => ruleLink({ asset }),
                           focus: focus?.kind === 'requirement' ? focus : undefined,
                           changed: () => {
                             refresh().catch((e) => message(e.message))
@@ -1550,7 +1595,7 @@ function App() {
               </Overlay>
             }
           >
-            <VaultDesk close={close} unsaved={dirty || meetingDirty} />
+            <VaultDesk close={close} unsaved={dirty || meetingDirty || ruleDirty} />
           </Suspense>
         )}
         {modal === '服务端沙箱' && (

@@ -3,13 +3,24 @@ import { requireLogin } from './Access'
 import type { Material, Sample, Source } from './batch'
 
 export type QualityKind = 'test' | 'compliance'
-export type Request = { matrix?: boolean; id?: string; source?: Material }
+export type RulePin = { id: string; digest: string; day: string }
+export type RuleRecord = RulePin & {
+  title: string
+  revision: number
+  reference: string
+  manual: string[]
+  demo: boolean
+  clauses: { id: string; ref: string; article: string; line: number; text: string }[]
+}
+export type RuleLaunch = { book: RuleRecord; plan: Plan }
+export type Request = { matrix?: boolean; id?: string; source?: Material; published?: RuleLaunch }
 export type QualityProps = {
   project: string
   actor: string
   model?: boolean
   kind: QualityKind
   focus?: Request
+  showRulebook?: (id: string) => void
   visit: (id: string) => void
   open: (id: string) => void
   changed: () => void
@@ -28,6 +39,7 @@ export type Plan = { name: string; scope: string; kind: QualityKind; keys: strin
 export type Suggestion = { label: string; keys: string[]; rules: CheckRule[]; warnings: string[] }
 export type Example = { doc: Material; preview: Sample; plan: Plan }
 export type Config = {
+  book?: RuleRecord
   source: Source
   headers: string[]
   plan: Plan

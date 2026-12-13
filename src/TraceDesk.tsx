@@ -329,6 +329,11 @@ export default function TraceDesk(props: TraceProps) {
                 原文与解读
                 <ArrowUpRight size={14} />
               </button>
+              {props.designRules && access.can('analysis') && (
+                <button className="secondary" onClick={() => props.designRules!(doc.id)}>
+                  生成质量规则
+                </button>
+              )}
               <div className="tr-spacer" />
               <button
                 className="secondary"
