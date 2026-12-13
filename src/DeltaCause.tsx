@@ -1,3 +1,4 @@
+import { bound } from './delta-lookup'
 import { useState } from 'react'
 import { FileText, FileUp, Layers3, Lightbulb, ListChecks, Plus, Sparkles, Trash2 } from 'lucide-react'
 import { useAccess } from './Access'
@@ -76,76 +77,88 @@ function Refs({ x, db, edit, props, act }: Prepare) {
       {!rows.length && !remaining.length && (
         <p className="mt-empty">选择归因后，这里会列出需要核实的依据。</p>
       )}
-      {rows.map((r, i) => (
-        <div key={i} className="rb-form dt-reference">
-          <div className="dt-ref-head">
-            <label>
-              类别
-              <select value={r.kind} onChange={(e) => patch(i, { kind: e.target.value })}>
-                {db.types.map((k) => (
-                  <option key={k}>{k}</option>
-                ))}
-              </select>
-            </label>
-            <label>
-              {r.kind}定位
-              <input
-                maxLength={200}
-                value={r.reference}
-                onChange={(e) => patch(i, { reference: e.target.value })}
-                placeholder="凭证号、页码、查询条件或归档位置"
-              />
-            </label>
-            <button
-              aria-label={'移除凭据 ' + (i + 1)}
-              className="icon-btn"
-              onClick={() => edit({ references: rows.filter((_, j) => i !== j) })}
-            >
-              <Trash2 size={15} />
-            </button>
+      {rows.map((r, i) =>
+        bound(f, r) ? (
+          <div key={i} className="dt-reference dl-bound">
+            <b>
+              {r.kind}　{r.reference}
+            </b>
+            <p>
+              {r.name} · {r.note}
+            </p>
+            <small>已定位到原始行。需要调整时，在逐笔复算解除引用。</small>
           </div>
-          <div className="dt-doc">
-            <select
-              aria-label={'项目材料 ' + (i + 1)}
-              value={r.material}
-              onChange={(e) => {
-                const v = all.find((t) => t.id === e.target.value)
-                patch(i, { material: v?.id || '', name: v?.name, sha: v?.sha })
-              }}
-            >
-              <option value="">外部存放 · 仅登记位置</option>
-              {all.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name} · {t.sha.slice(0, 10)}
-                </option>
-              ))}
-            </select>
-            {can('batch') && (
-              <label className="secondary mt-file">
-                <FileUp size={14} />
-                上传表格
+        ) : (
+          <div key={i} className="rb-form dt-reference">
+            <div className="dt-ref-head">
+              <label>
+                类别
+                <select value={r.kind} onChange={(e) => patch(i, { kind: e.target.value })}>
+                  {db.types.map((k) => (
+                    <option key={k}>{k}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                {r.kind}定位
                 <input
-                  type="file"
-                  accept=".csv,.tsv,.txt,.xlsx"
-                  aria-label={'上传凭据 ' + (i + 1)}
-                  onChange={(e) => {
-                    const v = e.target.files?.[0]
-                    e.target.value = ''
-                    if (v) upload(v, i)
-                  }}
+                  maxLength={200}
+                  value={r.reference}
+                  onChange={(e) => patch(i, { reference: e.target.value })}
+                  placeholder="凭证号、页码、查询条件或归档位置"
                 />
               </label>
-            )}
+              <button
+                aria-label={'移除凭据 ' + (i + 1)}
+                className="icon-btn"
+                onClick={() => edit({ references: rows.filter((_, j) => i !== j) })}
+              >
+                <Trash2 size={15} />
+              </button>
+            </div>
+            <div className="dt-doc">
+              <select
+                aria-label={'项目材料 ' + (i + 1)}
+                value={r.material}
+                onChange={(e) => {
+                  const v = all.find((t) => t.id === e.target.value)
+                  patch(i, { material: v?.id || '', name: v?.name, sha: v?.sha })
+                }}
+              >
+                <option value="">外部存放 · 仅登记位置</option>
+                {all.map((t) => (
+                  <option key={t.id} value={t.id}>
+                    {t.name} · {t.sha.slice(0, 10)}
+                  </option>
+                ))}
+              </select>
+              {can('batch') && (
+                <label className="secondary mt-file">
+                  <FileUp size={14} />
+                  上传表格
+                  <input
+                    type="file"
+                    accept=".csv,.tsv,.txt,.xlsx"
+                    aria-label={'上传凭据 ' + (i + 1)}
+                    onChange={(e) => {
+                      const v = e.target.files?.[0]
+                      e.target.value = ''
+                      if (v) upload(v, i)
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+            <input
+              aria-label={'凭据说明 ' + (i + 1)}
+              value={r.note}
+              maxLength={480}
+              placeholder="说明能够核实的事实、版本与局限"
+              onChange={(e) => patch(i, { note: e.target.value })}
+            />
           </div>
-          <input
-            aria-label={'凭据说明 ' + (i + 1)}
-            value={r.note}
-            maxLength={480}
-            placeholder="说明能够核实的事实、版本与局限"
-            onChange={(e) => patch(i, { note: e.target.value })}
-          />
-        </div>
-      ))}
+        ),
+      )}
       {p.high && <p className="mt-caution">本次核查涉及敏感线索。使用授权材料位置，避免抄录无关个人信息。</p>}
     </section>
   )

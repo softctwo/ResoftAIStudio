@@ -8,6 +8,7 @@ from . import (
     delta_facts as evidence,
     delta_review as review,
     delta_store as store,
+    delta_lookup,
     materials,
     operations,
     team,
@@ -123,7 +124,7 @@ def start(service, db, project, body, person):
     row = store.old_version(db, project, body)
     if op in DECISIONS:
         return finalize(service, db, project, row, person, body)
-    if op not in (
+    if op not in delta_lookup.OPS and op not in (
         "analyze",
         "preview",
         "save",
@@ -174,6 +175,8 @@ def start(service, db, project, body, person):
     )
     if row and "coverage" in original["proof"] and "coverage" not in proof:
         raise ValueError("本调查已登记逐笔归因，请保留分段核查范围")
+    if op in delta_lookup.OPS:
+        return delta_lookup.handle(service, db, project, facts, body, proof)
     if op in ("partSheet", "partCheck"):
         from . import delta_parts_files
 

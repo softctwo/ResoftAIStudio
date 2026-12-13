@@ -316,6 +316,10 @@ def workbook(name, d):
         from .delta_parts_files import exhibits
 
         tabs.extend(exhibits(d["facts"], proof))
+    if proof.get("matches"):
+        from .delta_lookup_files import exhibits as source_exhibits
+
+        tabs.extend(source_exhibits(d["facts"], proof["matches"]))
     return mapping_excel.write_workbook(tabs)
 
 
@@ -363,6 +367,10 @@ def document(name, d):
         blocks.append(("meta", "未完成核实 · " + "、".join(proof["missing"][:12])))
     for t in proof["alerts"]:
         blocks.append(("item", t))
+    if proof.get("matches"):
+        from .delta_lookup_files import explanation as source_explanation
+
+        blocks.extend(source_explanation(proof["matches"]))
     blocks.append(("section", "引用的凭据与关联问题"))
     for ref in forms["references"]:
         blocks.append(

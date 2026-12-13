@@ -1,3 +1,4 @@
+import { UsedSources } from './DeltaLookup'
 import { PartsView } from './DeltaParts'
 import { useState } from 'react'
 import {
@@ -180,6 +181,7 @@ export function Summary({ d }: { d: Snapshot }) {
           {v.owner || '待指派'} · {v.due || '未定计划'}
         </small>
       </header>
+      <UsedSources facts={d.facts} entries={d.proof.matches} />
       <PartsView d={d} />
       <div className="dt-origin">
         <span>{v.causes.join(' / ') || '原因待核实'}</span>

@@ -114,6 +114,7 @@ function Col({
 
 export function MaterialSide({
   caption,
+  pickOnly,
   ordinal,
   project,
   side,
@@ -128,6 +129,7 @@ export function MaterialSide({
   loading,
 }: {
   caption?: string
+  pickOnly?: boolean
   ordinal?: number
   project: string
   side: Side
@@ -152,7 +154,7 @@ export function MaterialSide({
     pick({ ...selected, ...v })
   }
   async function upload(f?: File) {
-    if (!f || uploading || locked) return
+    if (!f || uploading || locked || pickOnly) return
     loading(true)
     progress(0)
     fail('')
@@ -240,7 +242,9 @@ export function MaterialSide({
           e.target.value = ''
         }}
       />
-      {!doc || uploading ? (
+      {!doc && pickOnly ? (
+        <small>请从已有项目材料中选择，上传需要核对与联调权限。</small>
+      ) : !doc || uploading ? (
         <button
           type="button"
           className={'bw-drop ' + (drag ? 'over' : '')}

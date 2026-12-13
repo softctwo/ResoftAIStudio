@@ -301,5 +301,11 @@ def inspect(service, db, project, facts, raw, *, verify=False, prior_alert=False
         form["allocations"] = lines
         proof["coverage"] = delta_parts.analyze(facts, math, lines, causes, CAUSES)
         delta_parts.requirements(proof["coverage"], missing, alerts)
+    if "lookups" in raw:
+        from . import delta_lookup
+
+        proof["matches"], form["lookups"] = delta_lookup.validate(
+            service, db, project, facts, form | dict(lookups=raw["lookups"])
+        )
     proof["digest"] = standard_spec.digest([facts["stamp"], proof])
     return proof

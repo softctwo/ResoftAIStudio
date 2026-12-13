@@ -75,6 +75,7 @@ export type Reference = {
   sha?: string
 }
 export type Form = {
+  lookups?: import('./delta-lookup').Rows
   allocations?: import('./delta-parts').Allocations
   title: string
   owner: string
@@ -126,6 +127,7 @@ export type Advice = {
   }[]
 }
 export type Proof = {
+  matches?: import('./delta-lookup').Used[]
   coverage?: import('./delta-parts').Coverage
   digest: string
   form: Form

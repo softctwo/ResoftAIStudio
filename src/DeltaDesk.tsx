@@ -443,6 +443,12 @@ export default function DeltaDesk(props: Props) {
                       idx={idx}
                       select={select}
                       refresh={() => act(() => preview())}
+                      updateProof={(proof) => {
+                        set({ ...x, proof, form: proof.form, fresh: true })
+                        agree(false)
+                        mark(true)
+                        fail('')
+                      }}
                     />
                   )}
                   {step === 2 && (

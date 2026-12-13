@@ -1,3 +1,5 @@
+import { Lookup, UsedSources } from './DeltaLookup'
+import { locked, roles } from './delta-lookup'
 import GridOrigin from './GridOrigin'
 import { useState, useEffect } from 'react'
 import { ArrowLeft, ArrowRight, Calculator, Check, FileSpreadsheet, FileUp, Search } from 'lucide-react'
@@ -282,11 +284,12 @@ type Revise = {
   act: Act
   call: Call
   project: string
+  updateProof: (p: Proof) => void
   refresh: () => void
   idx: number
   select: (n: number) => void
 }
-export function Recalc({ x, edit, act, call, project, refresh, idx, select }: Revise) {
+export function Recalc({ x, edit, act, call, project, refresh, idx, select, updateProof }: Revise) {
   const [q, search] = useState(''),
     [incoming, propose] = useState<Import>()
   const { can } = useAccess(),
@@ -303,7 +306,16 @@ export function Recalc({ x, edit, act, call, project, refresh, idx, select }: Re
     )
   async function read(input: File) {
     const data = (await toFile(input)).encoded
-    propose(await call<Import>('import', { ...source(x), answers: form.answers, data }))
+    const result = await call<Import>('import', { ...source(x), answers: form.answers, data })
+    if (
+      facts.items.some((row) =>
+        roles.some(
+          (k) => locked(form, row.ref, k) && result.answers[row.ref]?.[k] !== form.answers[row.ref]?.[k],
+        ),
+      )
+    )
+      throw Error('回填表改动了已匹配的底稿金额，请先解除引用')
+    propose(result)
   }
   return (
     <>
@@ -317,6 +329,7 @@ export function Recalc({ x, edit, act, call, project, refresh, idx, select }: Re
             </small>
           </h2>
           <div className="mt-opts">
+            <Lookup {...{ x, call, project, updateProof }} />
             {can('internal') && (
               <button
                 className="secondary"
@@ -346,6 +359,11 @@ export function Recalc({ x, edit, act, call, project, refresh, idx, select }: Re
             </button>
           </div>
         </header>
+        <UsedSources
+          facts={facts}
+          entries={x.proof.matches?.filter((v) => form.lookups?.[v.config.kind])}
+          edit={{ form, change: edit }}
+        />
         <div className="rb-layout">
           <div className="mt-targets">
             <div className="mt-target-controls">
@@ -383,7 +401,10 @@ export function Recalc({ x, edit, act, call, project, refresh, idx, select }: Re
                   {title}
                   <input
                     value={a[key] || ''}
-                    disabled={key === 'before' && (r.rv === null || facts.run.scheme !== '历史报送')}
+                    disabled={
+                      locked(form, r.ref, key) ||
+                      (key === 'before' && (r.rv === null || facts.run.scheme !== '历史报送'))
+                    }
                     maxLength={i < 4 ? 64 : i === 4 ? 180 : 300}
                     placeholder={
                       [

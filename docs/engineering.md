@@ -79,6 +79,8 @@ npm run test:meeting
 npm run test:rulebook
 npm run test:delta
 npm run test:parts
+npm run test:lookup
+python3 scripts/bench-lookup.py --rows 1000000
 npm run test:ledger
 npm run test:source
 npm run test:source-volume
