@@ -62,7 +62,7 @@ module.exports = async function scenario(id, script) {
     }
     await p.goto(server.url)
     await text('项目总览')
-    await script({ p, server, button, hit, text, dialog, close, go, check, shot, fit, assert })
+    await script({ p, server, dir, button, hit, text, dialog, close, go, check, shot, fit, assert })
     assert.deepEqual(errors, [])
     console.log('Passed browser scenario ' + id)
   } catch (error) {

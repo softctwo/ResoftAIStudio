@@ -72,6 +72,7 @@ export type Item = {
   evidence: number
   cycle: number
   involved: boolean
+  investigations?: import('./Knowledge').PrivateStudy[]
   tickets: string[]
   response: string
   feedbackVersion: number
@@ -84,6 +85,7 @@ export type Item = {
 }
 type Pool = { items: Item[]; stages: string[]; owners: string[] }
 type Props = {
+  investigate: (id: string) => void
   initial?: string
   state: State
   edit: (item: Publish) => void
@@ -477,6 +479,7 @@ function ProjectForm({ state, item, options, op, cancel, saved }: FormProps) {
 }
 
 function ItemView({
+  investigate,
   item,
   state,
   action,
@@ -585,6 +588,15 @@ function ItemView({
           {!!item.comments.length && access.can('internal') && (
             <TrialDownload project={state.project} item={item} />
           )}
+          {!!item.investigations?.length && (
+            <div className="pd-buttons">
+              {item.investigations.map((v) => (
+                <button className="link" key={v.report + v.cause} onClick={() => investigate(v.report)}>
+                  本项目调查 · {v.cause} R{v.revision} · {v.method}至 V{v.edition} <ArrowUpRight size={13} />
+                </button>
+              ))}
+            </div>
+          )}
           {!!item.tickets.length && (
             <div className="rp-buttons">
               {item.tickets.map((id) => (
@@ -595,7 +607,9 @@ function ItemView({
               ))}
             </div>
           )}
-          {!item.tickets.length && !item.comments.length && <small>本项目已登记影响，暂无关联问题。</small>}
+          {!item.tickets.length && !item.investigations?.length && !item.comments.length && (
+            <small>本项目已登记影响，暂无关联问题。</small>
+          )}
           {item.comments.map((r, i) => (
             <div className="pd-event" key={i}>
               <b>

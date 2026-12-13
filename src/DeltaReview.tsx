@@ -1,3 +1,4 @@
+import { Reuse } from './DeltaReuse'
 import type { ArchiveAccess } from './DeltaRollup'
 import { UsedSources } from './DeltaLookup'
 import { PartsView } from './DeltaParts'
@@ -335,6 +336,7 @@ export function Review({ props, d, act, call, team, close, open, edit, finish }:
             </select>
           </div>
           <div className="mt-opts">
+            <Reuse d={d} props={props} call={call} />
             {can('internal') &&
               ['excel', 'word'].map((k, i) => (
                 <button

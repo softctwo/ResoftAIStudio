@@ -18,7 +18,16 @@ import { useAccess } from './Access'
 import { formatTime, api, type Ticket, type State } from './domain'
 
 const Exchange = lazy(() => import('./LibraryExchange'))
+export type PrivateStudy = {
+  report: string
+  revision: number
+  cause: string
+  edition: number
+  method: string
+}
 export type Entry = {
+  investigations?: PrivateStudy[]
+  investigation?: { id: string; version: number; cause: string }
   id: string
   kind: string
   title: string
@@ -229,6 +238,7 @@ export function PublishForm({
   )
 }
 export function Library({
+  investigate,
   standards,
   initial,
   review,
@@ -240,6 +250,7 @@ export function Library({
   message,
 }: {
   state: State
+  investigate: (id: string) => void
   standards: () => void
   initial?: string
   review?: string
@@ -425,6 +436,11 @@ export function Library({
                   <ChevronRight size={14} />
                 </button>
               )}
+              {target.investigations?.map((v) => (
+                <button className="link" onClick={() => investigate(v.report)} key={v.report + v.cause}>
+                  本项目调查 · {v.cause} R{v.revision} <ChevronRight size={14} />
+                </button>
+              ))}
               {target.ticket && (
                 <button className="link" onClick={() => void origin()}>
                   来源问题

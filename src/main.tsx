@@ -899,6 +899,7 @@ function App() {
                     model={model}
                     ledger={ledgerLink}
                     focus={deltaFocus}
+                    reuse={(kind, id) => void locateTarget({ kind, id }).catch((e) => message(e.message))}
                     changed={markDelta}
                     message={message}
                     refresh={refresh}
@@ -1244,6 +1245,7 @@ function App() {
                 />
               ) : page === '产品需求池' ? (
                 <ProductDesk
+                  investigate={(id) => deltaLink({ id })}
                   key={page + libraryRevision}
                   initial={focus?.kind === 'product' ? focus.id : ''}
                   state={state}
@@ -1259,6 +1261,7 @@ function App() {
                 />
               ) : page === '公司知识库' ? (
                 <Library
+                  investigate={(id) => deltaLink({ id })}
                   standards={standards}
                   initial={focus?.kind === 'knowledge' ? focus.id : ''}
                   review={focus?.kind === 'review' ? focus.id : ''}

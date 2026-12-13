@@ -9,6 +9,7 @@ from . import (
     delta_review as review,
     delta_store as store,
     delta_lookup,
+    delta_reuse,
     materials,
     operations,
     team,
@@ -17,7 +18,7 @@ from .reconciliation import required
 
 
 DECISIONS = {"approve", "reject", "withdraw", "void", "verify"}
-WRITES = DECISIONS | {"save", "submit"}
+WRITES = DECISIONS | {"save", "submit", "reusePublish", "reuseLink"}
 
 
 def candidates(db, project):
@@ -222,6 +223,8 @@ def _handle(service, body, person):
     with service.db() as db:
         db.execute("BEGIN IMMEDIATE" if op in WRITES else "BEGIN")
         operations._require_project(db, project)
+        if op in delta_reuse.OPS:
+            return delta_reuse.handle(db, service, project, body, person)
         if op in ("index", "list"):
             result = store.inbox(db, project, body, person)
             if op == "list":

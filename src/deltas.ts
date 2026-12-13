@@ -18,6 +18,7 @@ export type Props = {
   message: (s: string) => void
   batch: (id?: string) => void
   ledger: (v: import('./ledgers').Link) => void
+  reuse: (kind: 'knowledge' | 'product' | 'review', id: string) => void
   issue: (id: string) => void
 }
 export type Run = BatchHead & { groupDiff: number; removed: number }

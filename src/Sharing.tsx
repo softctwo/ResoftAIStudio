@@ -340,6 +340,13 @@ export function ReviewQueue({ state, edit, reload, initial }: Actions) {
                     </p>
                   )}
                   <h3>适用场景</h3>
+                  {target.draft.investigation && (
+                    <p>
+                      来源调查 {target.draft.investigation.id.slice(0, 8).toUpperCase()} · R
+                      {target.draft.investigation.version} · {target.draft.investigation.cause}
+                      。仅本项目可见。请确认下列合成示例的适用边界。
+                    </p>
+                  )}
                   {target.draft.diagnosisId && (
                     <p>
                       来源复盘 V{target.draft.diagnosisVersion} · 关联 {target.draft.diagnosisCount}{' '}

@@ -80,6 +80,9 @@ def candidates(db, project, body):
 
 
 def dashboard(db, project):
+    from . import delta_reuse
+
+    private = delta_reuse.project_links(db, project)
     result = []
     inventory = product_round.Evidence(db)
     # Only aggregate participation leaves the source projects.
@@ -138,6 +141,8 @@ def dashboard(db, project):
             events=notes,
             next=NEXT.get(src["status"], ()),
         )
+        if key in private:
+            item["investigations"] = private[key]
         result.append(
             item
             | {k: src[k] for k in ("title", "context", "area", "solution", "acceptance", "status", "release")}

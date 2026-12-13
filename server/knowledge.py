@@ -54,6 +54,9 @@ def screen(db, text):
 
 
 def _items(db, project):
+    from . import delta_reuse
+
+    links = delta_reuse.project_links(db, project)
     result = []
     tickets = {}
     for k, ticket in db.execute(
@@ -72,6 +75,8 @@ def _items(db, project):
         item.update({k: row[k] for k in ["id", "version", "created", "updated", "adopted", "uses"]}, own=own)
         if own:
             item.update(ticket=row["ticket"], task=row["task"])
+        if row["id"] in links:
+            item["investigations"] = links[row["id"]]
         if row["id"] in tickets:
             item["projectTickets"] = tickets[row["id"]]
         if row["copy"]:
@@ -127,6 +132,10 @@ def validate(db, project, body):
         from . import diagnosis_links
 
         diagnosis_links.validate(db, project, body, sources, data, old)
+    if "investigation" in body:
+        from . import delta_reuse
+
+        delta_reuse.validate(db, project, body, sources, data, old)
     return old, data, sources
 
 
@@ -190,6 +199,10 @@ def publish(db, project, body):
         from . import diagnosis_links
 
         diagnosis_links.attach(db, project, sources, key, data["kind"] == "产品需求")
+    if sources.get("investigation"):
+        from . import delta_reuse
+
+        delta_reuse.attach(db, project, sources, key)
     return key
 
 

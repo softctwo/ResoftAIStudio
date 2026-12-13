@@ -32,6 +32,13 @@ CREATE TABLE IF NOT EXISTS delta_issues(
  PRIMARY KEY(report,ticket)
 );
 CREATE INDEX IF NOT EXISTS delta_ticket ON delta_issues(ticket);
+CREATE TABLE IF NOT EXISTS delta_publications(
+ report TEXT NOT NULL,revision INTEGER NOT NULL,cause TEXT NOT NULL,kind TEXT NOT NULL,
+ item TEXT NOT NULL REFERENCES knowledge(id),edition INTEGER NOT NULL,created INTEGER NOT NULL,
+ method TEXT NOT NULL,preset TEXT NOT NULL,PRIMARY KEY(report,revision,cause,kind),
+ FOREIGN KEY(report,revision) REFERENCES delta_versions(report,revision)
+);
+CREATE INDEX IF NOT EXISTS delta_published ON delta_publications(item);
 """
 HEAD = """SELECT d.*,v.digest,v.actor,json_extract(r.config,'$.name') batch,r.revision batchRevision,r.demo
  FROM delta_reports d JOIN delta_versions v ON d.id=v.report AND v.revision=d.current
