@@ -70,8 +70,13 @@ def _item(kind, r):
     else:
         p = c["plan"]
         kind = p["kind"]
-        title, date = p["name"], p.get("date", "")
+        title, date = (
+            p["name"],
+            p.get("date", "") or c.get("book", {}).get("day", "") or p.get("population", {}).get("asOf", ""),
+        )
         scope = f"{len(p['rules'])} 条规则" + (" · " + p["scope"] if p["scope"] else "")
+        if p.get("population"):
+            scope += " · " + ("整份范围锁定" if p["population"]["mode"] == "strict" else "锁定范围取数")
         inputs = (
             [source(a, x["source"]) for a, x in c["inputs"].items()]
             if kind == "cross"

@@ -8,6 +8,7 @@ import sqlite3
 import time
 from contextlib import closing
 from .data_enhanced import validate_rules
+from . import quality_population as population
 from .etl_runtime import dump
 from .reconciliation import required
 from .workbench import checked
@@ -68,13 +69,17 @@ def prepare(raw, headers):
     kind = raw.get("kind", "test")
     if kind not in ("test", "compliance"):
         raise ValueError("请选择数据测试或合规校验")
-    return dict(
+    result = dict(
         name=required(raw.get("name", ""), 90, "请填写测试计划名称"),
         kind=kind,
         keys=keys,
         scope=checked(raw.get("scope", ""), 240),
         rules=normalize(raw.get("rules"), headers),
     )
+    bounds = population.normalize(raw.get("population"), headers)
+    if bounds:
+        result["population"] = bounds
+    return result
 
 
 def _dedupe(db, headers, rules, progress, count):
@@ -156,7 +161,7 @@ def _align(db, previous, prior, keys, total, unknown):
     return report
 
 
-def execute(path, headers, records, plan, progress, previous=None, prior=None):
+def execute(path, headers, records, plan, progress, previous=None, prior=None, day="", expected=""):
     rules = normalize(plan["rules"], headers)
     keys = plan["keys"]
     checks = validate_rules(rules, [dict.fromkeys(headers, "")])
@@ -187,6 +192,10 @@ def execute(path, headers, records, plan, progress, previous=None, prior=None):
     with closing(sqlite3.connect(path.resolve().as_uri(), uri=True)) as db:
         db.executescript(SCHEMA)
         db.set_progress_handler(interrupt, 50000)
+        guard = None
+        if plan.get("population"):
+            guard = population.Population(headers, plan["population"], day)
+            records = guard.rows(records, db, progress)
         step = "逐行执行规则"
         buffer = []
         hits = []
@@ -224,6 +233,8 @@ def execute(path, headers, records, plan, progress, previous=None, prior=None):
                 if len(buffer) >= 1500 or len(hits) >= 4000:
                     flush()
             flush()
+            if guard and expected and population.proof(guard.summary()) != expected:
+                raise ValueError("实际范围与预检摘要不符，请核实材料")
             if not total:
                 raise ValueError("缺少有效记录")
             step = "检查业务键覆盖"
@@ -279,6 +290,7 @@ def execute(path, headers, records, plan, progress, previous=None, prior=None):
                 counts=summary,
                 changes=changes,
                 evaluated=sum(s["checked"] for s in summary),
+                **({"population": guard.summary()} if guard else {}),
             )
         except sqlite3.OperationalError:
             if error:

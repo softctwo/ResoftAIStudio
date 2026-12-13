@@ -273,6 +273,14 @@ def _runs(db, project, source, proof, *, with_period=False):
             summary = (
                 f"{result.get('rows', 0):,} 行 · {checks:,} 次检查 · 异常 {result.get('issues', 0):,} 项"
             )
+            bounds = result.get("population")
+            if bounds:
+                date = bounds["day"] or date
+                summary += f" · 原材料 {bounds['total']:,} 行 · 范围外 {bounds['outside']:,} 行"
+                if not bounds["day"]:
+                    summary += " · 未逐行核对报告日"
+                if any(g["missing"] for g in bounds["groups"]):
+                    summary += " · 有允许未覆盖的代码"
             if result.get("issues") or result.get("unchecked"):
                 notes.append("规则存在异常或未执行")
             if verified and not checks:

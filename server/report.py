@@ -719,6 +719,16 @@ def _quality_block(records, start, end, blocks, sections, stats):
     if not latest:
         return
     stats.update(qualityPlans=len(latest), qualityRuns=runs)
+    scoped = [r for r in latest.values() if r.get("perimeter")]
+    if scoped:
+        production = [r for r in scoped if not r["demo"]]
+        stats["population"] = dict(
+            plans=len(production),
+            sample=len(scoped) - len(production),
+            total=sum(r["fileRows"] for r in production),
+            included=sum(r["records"] for r in production),
+            outside=sum(r["excluded"] for r in production),
+        )
     blocks.append(
         (
             "p",
@@ -757,6 +767,33 @@ def _quality_block(records, start, end, blocks, sections, stats):
         rows,
         [3050, 700, 1180, 1100, 1100, 1100, 1470],
     )
+    if scoped:
+        blocks.append(
+            (
+                "p",
+                "下表按本期各计划最后一轮列出送测范围。范围外记录没有执行质量规则，同一材料用于多个计划时按计划分别计数。",
+            )
+        )
+        _table_block(
+            blocks,
+            sections,
+            "送测范围核对",
+            ["计划与轮次", "核对方式", "逐行报告日", "原材料", "参检", "范围外"],
+            [
+                [
+                    ("合成演练 · " if r["demo"] else "")
+                    + _text(r["title"])
+                    + f" · R{r['revision']} · {r['family'][:8].upper()}",
+                    "整份核对" if r["perimeter"] == "strict" else "按范围取数",
+                    r["checkedDay"] or "未核对",
+                    r["fileRows"],
+                    r["records"],
+                    r["excluded"],
+                ]
+                for r in scoped
+            ],
+            [2960, 1300, 1520, 1360, 1280, 1280],
+        )
 
 
 def _batch_block(records, start, end, blocks, sections, stats):

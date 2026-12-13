@@ -1,3 +1,4 @@
+import { PopulationReview } from './PopulationScope'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -149,6 +150,7 @@ function Outcome({
           </div>
         ))}
       </div>
+      <PopulationReview report={s.population} value={plan.population} history />
       {run.parent && (
         <div className="qa-comparison">
           <div className="qa-line">

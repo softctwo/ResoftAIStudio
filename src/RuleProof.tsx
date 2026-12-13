@@ -1,3 +1,4 @@
+import { PopulationRead } from './PopulationScope'
 import { useState } from 'react'
 import { AlertTriangle, ArrowLeft, CheckCircle2, FlaskConical, Plus, Trash2, XCircle } from 'lucide-react'
 import { Overlay } from './common'
@@ -168,6 +169,7 @@ export function Results({
           <span>预期不一致</span>
         </div>
       </div>
+      <PopulationRead value={p.plan.population} />
       {!!p.pending.length && (
         <div role="alert" className="mt-alert">
           <strong>暂不能发布 · {p.pending.length} 项</strong>　{p.pending.slice(0, 6).join('　')}

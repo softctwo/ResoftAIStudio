@@ -248,6 +248,7 @@ def rule_coverage(db, project, items):
     hits = set()
     results = []
     manual = 0
+    populations = []
     for edition, data in editions.items():
         manual += len(data["proof"]["manual"])
         plans = [
@@ -260,6 +261,8 @@ def rule_coverage(db, project, items):
         codes = {x["id"]: x for x in data["proof"]["plan"]["rules"]}
         for cfg, s in plans:
             pin = cfg["book"]
+            if s.get("population"):
+                populations.append(s["population"])
             for r in s["counts"]:
                 rule = codes.get(r["id"], {})
                 results.append(
@@ -281,6 +284,12 @@ def rule_coverage(db, project, items):
         caption += "缺少版本配对依据，无法确认全部条款的执行覆盖。"
     else:
         caption += "版本配对只说明引用一致，仍须确认跳过项、报告范围和人工核验凭据。"
+    if populations:
+        original = sum(x["total"] for x in populations)
+        checked = sum(x["included"] for x in populations)
+        outside = sum(x["outside"] for x in populations)
+        dated = sum(bool(x["day"]) for x in populations)
+        caption += f"选入的执行记录中有 {len(populations)} 批核对送测范围，其中 {dated} 批逐行核对报告日。按批次累计 {original:,} 行，实际参检 {checked:,} 行，范围外 {outside:,} 行。范围外数据未执行规则。"
     return caption, table(
         "规则执行明细",
         ["版本与报告日", "规则编号", "字段", "检查", "跳过", "异常"],

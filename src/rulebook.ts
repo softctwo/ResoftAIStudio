@@ -94,6 +94,7 @@ export type Fixture = { name: string; values: Record<string, string>; want: stri
 export type Draft = {
   title: string
   scope: string
+  population?: Plan['population']
   start: string
   end: string
   keys: string[]

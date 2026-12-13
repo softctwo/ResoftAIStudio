@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from decimal import Decimal
-from . import quality_core, requirements, rule_examples, standard_spec
+from . import quality_core, quality_population, requirements, rule_examples, standard_spec
 from .workbench import checked
 
 MODES = ("执行", "人工核验", "不适用", "待核实")
@@ -58,6 +58,11 @@ def draft(a, raw):
         items=[],
         tests={},
     )
+    bounds = quality_population.normalize(raw.get("population"), headers)
+    if bounds:
+        if bounds["asOf"]:
+            raise ValueError("发文规则应使用执行时的报告日")
+        data["population"] = bounds
     if not data["title"]:
         raise ValueError("请填写规则集名称")
     if data["end"] and data["end"] < data["start"]:
@@ -200,7 +205,15 @@ def preview(a, d):
         raise ValueError("至少需要一条执行规则。其余条款请明确记录处置方式")
     headers = [f["field"] for f in a["target"]["fields"]]
     plan = quality_core.prepare(
-        dict(name=d["title"], scope=d["scope"], kind="compliance", keys=d["keys"], rules=rules), headers
+        dict(
+            name=d["title"],
+            scope=d["scope"],
+            kind="compliance",
+            keys=d["keys"],
+            rules=rules,
+            population=d.get("population"),
+        ),
+        headers,
     )
     conflicts(plan["rules"])
     if not d["start"]:

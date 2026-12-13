@@ -1,3 +1,4 @@
+import { PopulationRead, PopulationScope, PopulationReview } from './PopulationScope'
 import { useEffect, useState } from 'react'
 import { Check, ChevronRight, FlaskConical, LockKeyhole, Play, ShieldCheck } from 'lucide-react'
 import { MaterialSide } from './BatchWizard'
@@ -60,6 +61,9 @@ export function QualityWizard({
   const [error, fail] = useState('')
   const [checked, review] = useState<Checked>()
   const [consent, agree] = useState(false)
+  const [exclude, accept] = useState(false)
+  const excluded = !!checked?.population?.outside
+  const denied = !!checked?.population?.blocks.length
   const lock = busy || uploading
   const stages = ['待测材料', locked ? '锁定口径' : '检查规则', '执行确认']
   const scope = kind === 'compliance' ? '合规校验' : '单表测试'
@@ -123,13 +127,15 @@ export function QualityWizard({
         const d = await qa<Checked>(project, 'check', args)
         review(d)
         agree(false)
+        accept(false)
         goto(2)
-      } else if (checked) {
+      } else if (checked && !denied && (!excluded || exclude)) {
         const r = await qa<{ id: string }>(project, 'submit', {
           ...args,
           actor: person,
           confirmed: consent,
           digest: checked.digest,
+          populationProof: checked.populationProof,
         })
         done(r.id)
       }
@@ -169,7 +175,7 @@ export function QualityWizard({
               lock ||
               !sample ||
               (step === 1 && !plan.rules.length) ||
-              (step === 2 && (!consent || !person.trim()))
+              (step === 2 && (denied || (excluded && !exclude) || !consent || !person.trim()))
             }
             onClick={advance}
           >
@@ -250,7 +256,7 @@ export function QualityWizard({
               />
             </div>
             <div className="qa-bar">
-              <small>可从项目材料中选择联调输出。整份明细将在项目沙箱内校验。</small>
+              <small>可从项目材料中选择联调输出。检查在项目沙箱内运行。</small>
               {parent?.demo ? (
                 <div className="qa-line">
                   {[1, 2, 3].map((stage, i) => (
@@ -286,23 +292,36 @@ export function QualityWizard({
               <strong>
                 {plan.name}　·　{plan.keys.join(' + ') || '无业务键'}
               </strong>
+              <PopulationRead value={plan.population} day={reference?.day} />
               <RuleList rules={plan.rules} />
             </>
           ) : (
-            <RulesEditor project={project} sample={sample} plan={plan} update={update} />
+            <>
+              <PopulationScope
+                value={plan.population}
+                fields={sample.headers.map((field) => ({ field }))}
+                update={(population) => update({ population })}
+              />
+              <RulesEditor project={project} sample={sample} plan={plan} update={update} />
+            </>
           ))}
         {step === 2 && checked && (
           <>
-            <div className="qa-verify">
+            <div className={denied ? 'qa-verify qp-stop' : 'qa-verify'}>
               <ShieldCheck size={25} />
               <div>
-                <b>表头和 {checked.config.plan.rules.length} 条规则预检通过</b>
+                <b>
+                  {denied
+                    ? '预检暂停 · 请核实材料范围'
+                    : '表头和 ' + checked.config.plan.rules.length + ' 条规则预检通过'}
+                </b>
                 <p>
                   {checked.config.name}　·　{checked.config.headers.length} 列　·　
                   {checked.config.demo ? '合成演练' : '项目材料'}
                 </p>
               </div>
             </div>
+            <PopulationReview report={checked.population} value={checked.config.plan.population} />
             <div className="qa-info">
               <div>
                 测试计划 <b>{checked.config.plan.name}</b>
@@ -318,10 +337,19 @@ export function QualityWizard({
               </div>
             </div>
             <RuleList rules={checked.config.plan.rules} />
-            <label className="qa-consent">
-              <input type="checkbox" checked={consent} onChange={(e) => agree(e.target.checked)} />
-              已核对材料授权、业务范围与规则口径，同意将检出项归入本项目问题台账。
-            </label>
+            {!denied && excluded && (
+              <label className="qa-consent qp-confirm">
+                <input type="checkbox" checked={exclude} onChange={(e) => accept(e.target.checked)} />
+                已核实范围外的 {checked.population?.outside.toLocaleString('zh-CN')}{' '}
+                行，只对范围内记录运行规则。
+              </label>
+            )}
+            {!denied && (
+              <label className="qa-consent">
+                <input type="checkbox" checked={consent} onChange={(e) => agree(e.target.checked)} />
+                已核对材料授权、业务范围与规则口径，同意将检出项归入本项目问题台账。
+              </label>
+            )}
           </>
         )}
       </div>

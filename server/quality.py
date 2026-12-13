@@ -8,7 +8,16 @@ import os
 import time
 from uuid import uuid4
 
-from . import batches, materials, operations, quality_plan, quality_core, quality_cases, quality_evidence
+from . import (
+    batches,
+    materials,
+    operations,
+    quality_plan,
+    quality_core,
+    quality_cases,
+    quality_evidence,
+    quality_population as population,
+)
 from .analysis_tools import _md, _report
 from .etl_runtime import dump
 from .reconciliation import required
@@ -148,8 +157,37 @@ def _review(db, project, body, cfg):
         cfg["book"] = reference
     else:
         cfg["plan"] = quality_core.prepare(body.get("plan"), headers)
-    materials.require_current(db, project, cfg["source"], cfg.get("book", {}).get("day", ""))
+    day = cfg.get("book", {}).get("day", "")
+    if cfg["plan"].get("population"):
+        day = population.effective(cfg["plan"]["population"], day) or day
+    materials.require_current(db, project, cfg["source"], day)
     return hashlib.sha256(dump([parent, cfg]).encode()).hexdigest()
+
+
+def bind(fingerprint, snapshot):
+    if (
+        not isinstance(snapshot, str)
+        or len(snapshot) != 64
+        or any(c not in "0123456789abcdef" for c in snapshot)
+    ):
+        raise ValueError("请先核对送测范围")
+    return hashlib.sha256(dump([fingerprint, snapshot]).encode()).hexdigest()
+
+
+def preflight(service, project, body, cfg):
+    with service.db() as db:
+        db.execute("BEGIN")
+        fingerprint = _review(db, project, body, cfg)
+    result = dict(digest=fingerprint, config=cfg)
+    stats = population.inspect(service, project, cfg)
+    if stats:
+        snapshot = population.proof(stats)
+        result.update(
+            population=stats,
+            populationProof=snapshot,
+            digest="" if stats["blocks"] else bind(fingerprint, snapshot),
+        )
+    return result
 
 
 def submit(service, project, body, cfg, person, *, inline=None):
@@ -169,6 +207,9 @@ def submit(service, project, body, cfg, person, *, inline=None):
             if materials.get(db, project, cfg["source"]["id"])["sha"] != cfg["sha"]:
                 raise ValueError("材料已变化，请重新预检")
             fingerprint = _review(db, project, body, cfg)
+            if cfg["plan"].get("population"):
+                fingerprint = bind(fingerprint, body.get("populationProof"))
+                cfg["populationProof"] = body["populationProof"]
         if fingerprint != body.get("digest"):
             raise ValueError("口径或材料已变化，请重新预检")
         busy = db.execute(
@@ -251,6 +292,8 @@ def _receipt(row, cfg, result):
     text = f"检查 {result['rows']:,} 条，{result['bad']:,} 条记录触发 {issues:,} 项异常，阻断 {result['blockers']:,} 项。"
     if result["unchecked"]:
         text += f" {result['unchecked']} 条规则没有执行样本。"
+    if stats := result.get("population"):
+        text = f"原材料 {stats['total']:,} 条，范围外 {stats['outside']:,} 条。" + text
     if row["parent"] and not coverage["covered"]:
         text += " 复测覆盖不完整，需逐项复核。"
     matrix = [
@@ -321,6 +364,8 @@ def execute(service, project, key):
                     progress,
                     prior,
                     json.loads(previous["summary"]) if previous else None,
+                    cfg.get("book", {}).get("day", ""),
+                    cfg.get("populationProof", ""),
                 )
         progress("建立台账索引", result["rows"])
         sha = batches.digest(temp)
@@ -381,6 +426,8 @@ def report_rows(service, project):
          json_extract(config,'$.plan.name') title,json_extract(config,'$.demo') demo,
          json_extract(config,'$.plan.kind') kind,json_extract(summary,'$.groups') groupsCount, json_extract(summary,'$.checks') checks,
          json_extract(summary,'$.rows') records,json_array_length(summary,'$.counts') rules,
+         json_extract(summary,'$.population.total') fileRows, json_extract(summary,'$.population.mode') perimeter,
+         json_extract(summary,'$.population.outside') excluded,json_extract(summary,'$.population.day') checkedDay,
          json_extract(summary,'$.bad') affected,json_extract(summary,'$.issues') hits,
          json_extract(summary,'$.blockers') blockers,json_extract(summary,'$.unchecked') unchecked,
          json_extract(summary,'$.coverage.covered') covered,json_extract(summary,'$.coverage.priorRows') priorRows
@@ -450,8 +497,8 @@ def handle(service, body, person=None, *, matrix=False):
             return submit(service, project, body, cfg, person)
         if op == "import":
             return dict(rules=quality_plan.parse_excel(body.get("encoded"), cfg["headers"]))
-        with service.db() as db:
-            if op == "suggest":
+        if op == "suggest":
+            with service.db() as db:
                 return quality_plan.suggest(db, project, body, cfg["headers"])
-            return dict(digest=_review(db, project, body, cfg), config=cfg)
+        return preflight(service, project, body, cfg)
     raise ValueError("未知单表测试操作")

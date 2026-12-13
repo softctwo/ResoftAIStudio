@@ -6,7 +6,7 @@ import base64
 import io
 import json
 import time
-from . import handover, mapping_excel, quality_plan, report, rule_parse, standards
+from . import handover, mapping_excel, quality_plan, report, rule_parse, standards, quality_population
 from .meeting_export import WORD
 
 NAMES = {r[0]: r[1] for r in quality_plan.TYPES}
@@ -38,6 +38,7 @@ def facts(name, d):
         ["原文摘要", doc["digest"]],
         ["字段摘要", a["target"]["digest"]],
         ["版本 SHA-256", h["digest"]],
+        *(quality_population.describe(p["population"]) if p.get("population") else []),
     ]
 
 
@@ -179,6 +180,20 @@ def word(name, d):
         ("meta", f"{name}    /    项目内部    /    {h['state']}    /    R{h['revision']}"),
         ("p", h["title"]),
         ("table", (["项目", "说明"], info[2:14], [2050, 7650])),
+        *(
+            [
+                (
+                    "table",
+                    (
+                        ["材料范围核对", "条件"],
+                        quality_population.describe(d["plan"]["population"]),
+                        [2250, 7450],
+                    ),
+                )
+            ]
+            if d["plan"].get("population")
+            else []
+        ),
         (
             "p",
             "本说明记录选定条款的检查方法及其适用范围。合成样本仅核验程序行为。通过技术检查后仍须完成业务核实和未覆盖条款的人工检查。",

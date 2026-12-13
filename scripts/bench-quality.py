@@ -15,7 +15,10 @@ from server import materials, quality, workbench  # noqa: E402
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--rows", type=int, default=100000)
-    count = parser.parse_args().rows
+    parser.add_argument("--population", action="store_true")
+    args = parser.parse_args()
+    count = args.rows
+    bounded = args.population
     if not 10 <= count <= 1_000_000:
         parser.error("请输入 10 到 1000000 行")
     os.environ["RESOFT_OLLAMA_PORT"] = "0"
@@ -39,13 +42,34 @@ def main():
                     )
                 ],
             )
+            limit = min(80, count)
+            if bounded:
+                plan["population"] = dict(
+                    mode="select",
+                    field="day",
+                    format="date8",
+                    asOf="2026-11-30",
+                    groups=[
+                        dict(
+                            field="branch", codes=[f"{i:03d}" for i in range(limit)], requireAll=count >= 2000
+                        )
+                    ],
+                )
+
+            def chosen(i):
+                return not bounded or (i % 100 < limit and (i + 1) % 19 != 0)
+
+            included = sum(chosen(i) for i in range(count))
             parent = ""
             for stage in (1, 2):
                 with tempfile.TemporaryFile() as f:
-                    f.write(b"id,branch,ccy,base,fee,amt\n")
+                    f.write(
+                        b"id,branch,ccy,base,fee,amt,day\n" if bounded else b"id,branch,ccy,base,fee,amt\n"
+                    )
                     for n in range(count):
                         delta = 1 if stage == 1 and n % 137 == 0 else 0
-                        f.write(f"{n:08d},{n % 100:03d},CNY,{n}.10,0.35,{n + delta}.45\n".encode())
+                        day = (",20261130" if (n + 1) % 19 else ",20261129") if bounded else ""
+                        f.write(f"{n:08d},{n % 100:03d},CNY,{n}.10,0.35,{n + delta}.45{day}\n".encode())
                     size = f.tell()
                     f.seek(0)
                     material = materials.store(service, project, f"synthetic-{stage}.csv", size, f)
@@ -53,7 +77,15 @@ def main():
                     project=project, plan=plan, actor="压测", source=dict(id=material["id"]), parent=parent
                 )
                 start = time.monotonic()
-                digest = quality.handle(service, dict(op="check", **args))["digest"]
+                audit = quality.handle(service, dict(op="check", **args))
+                inspected = time.monotonic()
+                if bounded:
+                    args["populationProof"] = audit["populationProof"]
+                    assert (
+                        audit["population"]["included"] == included
+                        and audit["population"]["outside"] == count - included
+                    )
+                digest = audit["digest"]
                 key = quality.handle(service, dict(op="submit", confirmed=True, digest=digest, **args))["id"]
                 while (run := quality.handle(service, dict(project=project, op="detail", id=key)))[
                     "state"
@@ -61,11 +93,14 @@ def main():
                     time.sleep(0.1)
                 assert run["state"] == "ready", run["step"]
                 elapsed = time.monotonic() - start
-                expected = (count + 136) // 137
+                expected = sum(chosen(i) for i in range(0, count, 137))
                 summary = run["summary"]
                 assert summary["issues"] == (expected if stage == 1 else 0) and summary[
                     "evaluated"
-                ] == count * len(plan["rules"])
+                ] == included * len(plan["rules"])
+                assert summary["rows"] == included
+                if bounded:
+                    assert summary["population"] == audit["population"]
                 assert len(run["tickets"]) == 1
                 if stage == 2:
                     assert summary["coverage"]["covered"] and summary["changes"] == {"本轮未检出": expected}
@@ -76,6 +111,9 @@ def main():
                         dict(
                             stage=stage,
                             inputRows=count,
+                            included=included,
+                            precheckSeconds=round(inspected - start, 2),
+                            runSeconds=round(start + elapsed - inspected, 2),
                             checks=summary["evaluated"],
                             changes=summary["changes"],
                             seconds=round(elapsed, 2),

@@ -8,7 +8,15 @@ import tempfile
 import zipfile
 from contextlib import contextmanager, closing
 
-from . import batches, handover, mapping_excel, materials, quality_cases, quality_plan
+from . import (
+    batches,
+    handover,
+    mapping_excel,
+    materials,
+    quality_cases,
+    quality_plan,
+    quality_population as population,
+)
 from .workbench import checked
 
 
@@ -169,6 +177,48 @@ def download(service, row, parent, body):
             [38, 18, 12, 14, 16, 12, 12, 48, 12],
         ),
     ]
+    bounds = summary.get("population")
+    if bounds:
+        sheets[0]["rows"].extend(
+            [
+                [k, str(v)]
+                for k, v in [
+                    *population.describe(plan["population"], bounds["day"]),
+                    ("材料总行数", bounds["total"]),
+                    ("参检行数", bounds["included"]),
+                    ("范围外行数", bounds["outside"]),
+                    ("未定行数", bounds["invalid"]),
+                    ("范围核对 SHA-256", cfg["populationProof"]),
+                ]
+            ]
+        )
+        if bounds["groups"]:
+            sheets.append(
+                handover._sheet(
+                    "范围代码覆盖",
+                    ["范围字段", "代码", "当前参检行数", "覆盖要求"],
+                    [
+                        [
+                            g["field"],
+                            item["code"],
+                            item["rows"],
+                            "须逐码覆盖" if g["requireAll"] else "允许缺码",
+                        ]
+                        for g in bounds["groups"]
+                        for item in g["counts"]
+                    ],
+                    [24, 25, 20, 24],
+                )
+            )
+        if bounds["outside"]:
+            sheets.append(
+                handover._sheet(
+                    "范围外汇总",
+                    ["排除原因组合", "行数"],
+                    [[r["reason"], r["rows"]] for r in bounds["reasons"]],
+                    [88, 22],
+                )
+            )
     if cfg.get("book"):
         rulebook = cfg["book"]
         sheets[0]["rows"].extend(
@@ -200,6 +250,16 @@ def download(service, row, parent, body):
         ):
             package = handover.Package(archive)
             package.data("测试底稿.xlsx", mapping_excel.write_workbook(sheets))
+            if bounds and bounds["outside"]:
+                labels = {v["mask"]: v["reason"] for v in bounds["reasons"]}
+                package.csv(
+                    "范围外行号.csv",
+                    ["输入源行", "排除原因"],
+                    (
+                        [line, labels[mask]]
+                        for line, mask in db.execute("SELECT line,mask FROM excluded ORDER BY line")
+                    ),
+                )
             package.json(
                 "plan.json",
                 dict(
@@ -244,6 +304,7 @@ def download(service, row, parent, body):
             package.data(
                 "说明.txt",
                 (
+                    "启用范围核对时请先检查测试范围、代码覆盖及范围外行号。未纳入部分没有接受本计划的质量检查。\n"
                     "项目内部底稿，含敏感标识，禁止直接对外转发。\n每行对应一个规则和一条记录。无本次异常行的记录显示上轮触发值与要求。"
                     "触发值摘要与要求最多 600 字，完整行请用源行号与 SHA-256 回查原始材料。CSV 以文本方式导入，危险前缀已保护。\n"
                     "同一条记录可能触发多条规则。未再检出、缺行、跳过和未对齐均不能单独证明问题已修复。\n"

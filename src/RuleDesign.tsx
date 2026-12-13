@@ -1,3 +1,4 @@
+import { PopulationScope } from './PopulationScope'
 import { useState, useRef, useEffect } from 'react'
 import {
   ArrowDown,
@@ -243,6 +244,12 @@ export function Scope({ work: w, edit }: { work: Work; edit: Update }) {
           onChange={(e) => edit({ scope: e.target.value })}
         />
       </label>
+      <PopulationScope
+        fields={fields}
+        value={p.population}
+        fromBook
+        update={(population) => edit({ population })}
+      />
       <details>
         <summary>
           <span>复测业务键 · {p.keys.length}/8</span> {p.keys.join(' + ') || '未配置，无法逐笔核实修复情况'}

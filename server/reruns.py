@@ -211,8 +211,10 @@ def _run(service, project, key, actor, person, item, outputs):
     else:
         body.update(source=sources[0])
         data = quality._material(service, project, body)
-        with service.db() as db:
-            body["digest"] = quality._review(db, project, body, data)
+        preview = quality.preflight(service, project, body, data)
+        if not preview["digest"]:
+            raise ValueError("送测范围不符 · " + "；".join(preview["population"]["blocks"]))
+        body.update(digest=preview["digest"], populationProof=preview.get("populationProof", ""))
     return quality.submit(service, project, body, data, person, inline=register)
 
 

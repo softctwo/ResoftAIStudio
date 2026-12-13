@@ -41,7 +41,39 @@ export type CheckRule = {
   skipBlank: boolean
   message: string
 }
-export type Plan = { name: string; scope: string; kind: QualityKind; keys: string[]; rules: CheckRule[] }
+export type GroupFilter = { field: string; codes: string[]; requireAll: boolean }
+export type Perimeter = {
+  mode: 'strict' | 'select'
+  field: string
+  format: 'date' | 'date8'
+  asOf: string
+  groups: GroupFilter[]
+}
+export type PopulationStats = {
+  mode: Perimeter['mode']
+  day: string
+  total: number
+  included: number
+  outside: number
+  invalid: number
+  blocks: string[]
+  reasons: { mask: number; reason: string; rows: number }[]
+  groups: {
+    field: string
+    missing: string[]
+    requireAll: boolean
+    counts: { code: string; rows: number }[]
+  }[]
+  examples: Record<'outside' | 'invalid', { line: number; reason: string }[]>
+}
+export type Plan = {
+  population?: Perimeter
+  name: string
+  scope: string
+  kind: QualityKind
+  keys: string[]
+  rules: CheckRule[]
+}
 export type Suggestion = { label: string; keys: string[]; rules: CheckRule[]; warnings: string[] }
 export type Example = { doc: Material; preview: Sample; plan: Plan }
 export type Config = {
@@ -53,7 +85,12 @@ export type Config = {
   sha: string
   demo: boolean
 }
-export type Checked = { config: Config; digest: string }
+export type Checked = {
+  config: Config
+  digest: string
+  populationProof?: string
+  population?: PopulationStats
+}
 export type Choice = { id: string; name: string; table?: string; total?: number; version?: number }
 export type Choices = {
   books: { name: string; version: number }[]
@@ -82,6 +119,7 @@ export type Run = {
 }
 export type Count = { id: string; checked: number; skipped: number; failed: number }
 export type Summary = {
+  population?: PopulationStats
   rows: number
   issues: number
   bad: number
