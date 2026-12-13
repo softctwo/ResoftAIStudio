@@ -10,7 +10,7 @@ from collections import Counter
 from decimal import Decimal, localcontext
 from itertools import groupby
 
-from . import data_enhanced, materials
+from . import data_enhanced, materials, batch_conditions
 from .workbench import checked
 
 UNITS = {
@@ -230,7 +230,7 @@ def _input_value(v, line):
     return v
 
 
-def _ingest(dest, service, project, config, doc, side, progress, currencies):
+def _ingest(dest, service, project, config, doc, side, progress, currencies, scope):
     first = side == "left"
     name = NAMES[side]
     unit = UNITS[config["units"][side]]
@@ -273,6 +273,7 @@ def _ingest(dest, service, project, config, doc, side, progress, currencies):
         buffer, failed, distinct = [], [], []
 
         def flush():
+            scope.flush(dest)
             dest.executemany("INSERT INTO raw VALUES(?,?,?,?,?,?,?,?,?)", buffer)
             dest.executemany("INSERT INTO checks VALUES(?,?,?,?,?)", failed)
             dest.executemany("INSERT INTO unique_keys VALUES(?,?,?)", distinct)
@@ -321,7 +322,11 @@ def _ingest(dest, service, project, config, doc, side, progress, currencies):
             )
             if checks:
                 record = {h: v.strip() for h, v in zip(header, row)}
+                active = scope.evaluate_line(line, dict(zip(header, row, strict=True))) if scope.rules else 0
                 for r, test in checks:
+                    mask = scope.bits.get(r["id"])
+                    if mask and not active & mask:
+                        continue
                     passed, expected = test(0, record)
                     if not passed:
                         failed.append((k, line, r["id"], record[r["field"]][:512], expected[:600]))
@@ -530,7 +535,7 @@ def _regression(db, parent):
     return dict(db.execute("SELECT change,count(*) FROM results WHERE change<>'' GROUP BY change"))
 
 
-def calculate(path, service, project, config, docs, progress, parent=None):
+def calculate(path, service, project, config, docs, progress, parent=None, *, run=None):
     db = sqlite3.connect(path, uri=True)
     try:
         with localcontext() as context:
@@ -541,11 +546,14 @@ def calculate(path, service, project, config, docs, progress, parent=None):
                 "PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA temp_store=FILE; PRAGMA cache_size=-16384;"
                 + _SCHEMA
             )
+            scope = batch_conditions.Coverage(db, config)
             profiles = {}
             currencies = set()
             for side in SIDES:
                 progress("读取" + NAMES[side] + "材料", 0)
-                profiles[side] = _ingest(db, service, project, config, docs[side], side, progress, currencies)
+                profiles[side] = _ingest(
+                    db, service, project, config, docs[side], side, progress, currencies, scope
+                )
             progress("识别主键与质量规则", 0)
             _check_distinct(db)
             progress("核对两侧数据", 0)
@@ -554,6 +562,16 @@ def calculate(path, service, project, config, docs, progress, parent=None):
             rule_counts = dict(db.execute("SELECT rule,count(*) FROM checks GROUP BY rule"))
             progress("对照上版结果" if parent else "汇总核对结果", 0)
             changes = _regression(db, parent)
+            condition_stats = scope.reconcile(
+                db,
+                parent,
+                run["revision"] if run else 1,
+                lambda: batch_conditions.earlier(service, project, run, config),
+            )
+            if parent and condition_stats:
+                changes = dict(
+                    db.execute("SELECT change,count(*) FROM results WHERE change<>'' GROUP BY change")
+                )
 
             def flagged(counts):
                 return sum(n for r, n in counts.items() if r not in OK)
@@ -562,6 +580,7 @@ def calculate(path, service, project, config, docs, progress, parent=None):
             issues = flagged(detail)
             db.commit()
             return dict(
+                **condition_stats,
                 profiles=profiles,
                 reasons=detail,
                 groups=groups,

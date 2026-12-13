@@ -63,6 +63,7 @@ const warning = (s: string) =>
     '分组缺失',
     '已移除',
     '规则未通过',
+    '条件待核',
   ].includes(s)
 export function Badge({ text }: { text: string }) {
   if (!text) return <span className="bc-muted">—</span>
@@ -392,7 +393,16 @@ export function BatchRecords(props: Props) {
                 <span>
                   {r.id} · {r.field}
                 </span>
-                <Badge text={s.ruleCounts[r.id] ? s.ruleCounts[r.id] + ' 次' : '通过'} />
+                <Badge
+                  text={
+                    s.ruleCounts[r.id]
+                      ? s.ruleCounts[r.id] + ' 次'
+                      : r.check === 'required_if' &&
+                          !s.conditions?.some((v) => v.id === r.id && v.triggered && !v.unknown && !v.holds)
+                        ? '条件待核'
+                        : '通过'
+                  }
+                />
                 <small>{r.message}</small>
               </button>
             ))
@@ -403,7 +413,15 @@ export function BatchRecords(props: Props) {
       )}
       {change && (
         <div className="bc-change-row">
-          {['未再检出', '持续', '有变化', '新增', '复发', '已移除'].map((key) => (
+          {[
+            '未再检出',
+            '持续',
+            '有变化',
+            '新增',
+            '复发',
+            '已移除',
+            ...(s.changes['条件待核'] ? ['条件待核'] : []),
+          ].map((key) => (
             <button
               key={key}
               onClick={() => apply(filter === key ? '' : key)}

@@ -67,7 +67,19 @@ export type BatchHead = {
   total: number | null
   demo: number
 }
+export type BatchCondition = {
+  id: string
+  field: string
+  condition: string
+  triggered: number
+  inactive: number
+  unknown: number
+  holds: number
+  manual: number
+  reasons: Record<string, number>
+}
 export type Summary = {
+  conditions?: BatchCondition[]
   profiles: Record<Side, { rows: number; missing: number; invalid: number; columns: number }>
   reasons: Count
   groups: Count
@@ -86,7 +98,14 @@ export type Batch = BatchHead & {
   docs: Record<Side, Material>
   sha: string
   summary: Summary
-  review: { decision?: string; actor?: string; created?: number; note?: string; exception?: string }
+  review: {
+    decision?: string
+    actor?: string
+    created?: number
+    note?: string
+    exception?: string
+    conditionEvidence?: string
+  }
   checks: { label: string; status: 'ok' | 'explain' | 'block'; note: string }[]
   links: Link[]
   events: { created: number; actor: string; action: string; note: string }[]

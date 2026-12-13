@@ -327,9 +327,14 @@ def changes(db, project, items):
             continue
         summary = json.loads(r["summary"])
         counts = summary.get("changes", {})
-        if not counts:
+        pending = [
+            s for s in summary.get("conditions", []) if s["unknown"] or not s["triggered"] or s["holds"]
+        ]
+        if not counts and not pending:
             continue
         totals = "、".join(str(k) + " " + str(v) for k, v in counts.items() if v)
+        if pending and not totals:
+            totals = "本轮没有新增的变化项"
         if not totals:
             continue
         scope = summary.get("coverage", {})
@@ -338,6 +343,8 @@ def changes(db, project, items):
             if not isinstance(scope, dict) or not scope.get("covered")
             else "已覆盖上轮业务键"
         )
+        if pending:
+            note = f"条件待核 {len(pending)} 条规则，查历史未重验与本次触发依据"
         rows.append([x["title"], x["revision"], totals, note])
     return table(
         "异常变化与复测范围",

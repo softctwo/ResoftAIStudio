@@ -1,3 +1,4 @@
+import { BatchCoverage } from './BatchCoverage'
 import { useAccess } from './Access'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import {
@@ -206,6 +207,7 @@ function Materials({ project, close }: { project: string; close: () => void }) {
 
 function SummaryBar({ run, move }: { run: Batch; move: (f: Focus) => void }) {
   const s = run.summary
+  const held = run.checks.some((c) => c.label === '条件覆盖' && c.status !== 'ok')
   const matched = s.total ? (s.matched * 100) / s.total : 0
   return (
     <div className="bc-stat-row">
@@ -247,17 +249,28 @@ function SummaryBar({ run, move }: { run: Batch; move: (f: Focus) => void }) {
           </button>
         </>
       )}
-      <button className="bc-meter" onClick={() => move({ view: 'results', filter: 'ok' })}>
-        <small>
-          匹配率 · {count(s.matched)} / {count(s.total)}
-        </small>
-        <div>
-          <strong>{s.diff && matched > 99.99 ? '<100' : matched.toFixed(2)}%</strong>
-          <span>
-            <i style={{ width: matched + '%' }} />
-          </span>
-        </div>
-      </button>
+      {held ? (
+        <button className="bc-meter" onClick={() => move({ view: 'accept' })}>
+          <small>
+            匹配 {count(s.matched)} / {count(s.total)} · 验收
+          </small>
+          <div>
+            <strong className="bc-delta">条件待核</strong>
+          </div>
+        </button>
+      ) : (
+        <button className="bc-meter" onClick={() => move({ view: 'results', filter: 'ok' })}>
+          <small>
+            匹配率 · {count(s.matched)} / {count(s.total)}
+          </small>
+          <div>
+            <strong>{s.diff && matched > 99.99 ? '<100' : matched.toFixed(2)}%</strong>
+            <span>
+              <i style={{ width: matched + '%' }} />
+            </span>
+          </div>
+        </button>
+      )}
     </div>
   )
 }
@@ -576,6 +589,7 @@ export function Batches(
               </button>
             </div>
             {ready && <SummaryBar run={run} move={navigate} />}
+            {ready && <BatchCoverage key={run.id} project={project} run={run} />}
           </div>
           {!ready ? (
             <div className="card bc-progress">

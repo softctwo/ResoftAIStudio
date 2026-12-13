@@ -812,13 +812,23 @@ def _batch_block(records, start, end, blocks, sections, stats):
     if not latest:
         return
     signed = sum(bool(r["signed"] and day(r["signed"]) <= end) for r in latest.values())
-    stats.update(batchCount=len(latest), batchVersions=versions, batchSigned=signed)
+    gap_count = sum(bool(r.get("conditionGaps")) for r in latest.values())
+    stats.update(
+        batchCount=len(latest), batchVersions=versions, batchSigned=signed, batchConditionGaps=gap_count
+    )
     blocks.append(
         (
             "p",
             f"交付批次 {len(latest)} 个，本期完成 {versions} 次核对，期末已有 {signed} 个批次签收。每批仅列本期完成核对或签收的最新版本。",
         )
     )
+    if gap_count:
+        blocks.append(
+            (
+                "p",
+                f"有 {gap_count} 个批次的条件覆盖需要复核或保留人工依据，已按最新版本去重。触发值待核与历史未重验可能重叠，请结合逐笔底稿。",
+            )
+        )
     rows = []
     for b in sorted(latest.values(), key=lambda r: r["completed"], reverse=True):
         decision = b["decision"] if b["signed"] and day(b["signed"]) <= end else "待复核"
@@ -832,7 +842,12 @@ def _batch_block(records, start, end, blocks, sections, stats):
                 b["diff"],
                 b["groups"],
                 f"{b['cleared'] or 0} / {b['added'] or 0} / {b['recurring'] or 0}",
-                decision,
+                decision
+                + (
+                    f" · 条件待核 {b['conditionGaps']}"
+                    if b.get("conditionGaps") and decision == "待复核"
+                    else ""
+                ),
             ]
         )
     _table_block(

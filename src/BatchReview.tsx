@@ -47,6 +47,9 @@ function Confirm({
   const [allowException, allow] = useState(false)
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
+  const manual = review && run.checks.some((c) => c.label === '条件覆盖' && c.status === 'explain')
+  const [conditionEvidence, writeEvidence] = useState('')
+  const [checkedDetails, verify] = useState(false)
   const exceptional = run.checks.some((c) => c.status === 'explain')
   const tickets = run.links.filter((x) => !x.count && x.ticket.status === '待复测')
   async function commit() {
@@ -60,6 +63,7 @@ function Confirm({
         exception,
         confirmed,
         allowException,
+        ...(manual ? { conditionEvidence, checkedDetails } : {}),
         versions: versions(run),
       })
       done()
@@ -79,7 +83,11 @@ function Confirm({
           <button className="secondary" disabled={busy} onClick={close}>
             取消
           </button>
-          <button className="primary" disabled={busy || !confirmed} onClick={commit}>
+          <button
+            className="primary"
+            disabled={busy || !confirmed || (manual && (!checkedDetails || !conditionEvidence.trim()))}
+            onClick={commit}
+          >
             {busy ? <Spinner /> : <CheckCheck size={16} />}
             {review ? '确认签收' : '确认关闭 ' + tickets.length + ' 项'}
           </button>
@@ -130,6 +138,24 @@ function Confirm({
             onChange={(e) => write(e.target.value)}
           />
         </label>
+        {manual && (
+          <>
+            <label>
+              逐笔复核底稿编号与核实依据
+              <textarea
+                rows={3}
+                maxLength={300}
+                value={conditionEvidence}
+                placeholder="仅存入内部底稿。记录原异常、复核明细与签署依据"
+                onChange={(e) => writeEvidence(e.target.value)}
+              />
+            </label>
+            <label className="bw-check">
+              <input type="checkbox" checked={checkedDetails} onChange={(e) => verify(e.target.checked)} />
+              已逐笔核实原异常与本次明细，确认适用范围
+            </label>
+          </>
+        )}
         {review && exceptional && (
           <>
             <label>
@@ -167,9 +193,17 @@ export function Acceptance({ run, project, actor, update, message, edit, current
   const pending = run.links.filter((l) => l.ticket.status !== '已关闭')
   const blocked = run.checks.some((c) => c.status === 'block')
   const s = run.summary
-  const clean = run.parent && !s.diff && !s.groupDiff && !s.failures && !s.changes['已移除']
+  const clean =
+    run.parent &&
+    !run.checks.some((c) => c.label === '条件覆盖' && c.status !== 'ok') &&
+    !s.diff &&
+    !s.groupDiff &&
+    !s.failures &&
+    !s.changes['已移除']
   const possible = clean && pending.some((l) => l.ticket.status === '待复测' && !l.count)
   function jump(reason: string) {
+    if (reason.startsWith('触发范围 · '))
+      return navigate({ view: 'checks', filter: reason.slice('触发范围 · '.length) })
     if (reason.startsWith('规则 · ')) return navigate({ view: 'checks', filter: reason.slice(5) })
     if (reason === '汇总不平') return navigate({ view: 'rollups', filter: 'diff' })
     if (reason === '已移除') return navigate({ view: 'changes', filter: reason })
@@ -210,6 +244,7 @@ export function Acceptance({ run, project, actor, update, message, edit, current
               {run.review.actor} · {formatTime(run.review.created!)}
             </small>
             <p>{run.review.note}</p>
+            {run.review.conditionEvidence && <p>逐笔复核底稿 · {run.review.conditionEvidence}</p>}
             {run.review.exception && <p>例外依据 · {run.review.exception}</p>}
           </div>
         ) : !current ? (

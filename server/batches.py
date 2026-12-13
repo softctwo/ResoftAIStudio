@@ -10,7 +10,7 @@ import sqlite3
 import time
 from uuid import uuid4
 
-from . import batch_cases, batch_queries, materials, operations, reconciliation
+from . import batch_conditions, batch_cases, batch_queries, materials, operations, reconciliation
 from .reconciliation import dump, required
 from .workbench import checked
 
@@ -131,6 +131,9 @@ def report_rows(service, project):
                     json_extract(summary,'$.changes.未再检出') cleared,
                     json_extract(summary,'$.changes.新增') added,
                     json_extract(summary,'$.changes.复发') recurring,
+                    (SELECT count(*) FROM json_each(batch_runs.summary,'$.conditions') c
+                      WHERE json_extract(c.value,'$.triggered')=0 OR json_extract(c.value,'$.holds')>0
+                         OR json_extract(c.value,'$.unknown')>0) conditionGaps,
                     json_extract(review,'$.decision') decision, json_extract(review,'$.created') signed
                    FROM batch_runs WHERE project=? AND state='ready' ORDER BY revision DESC""",
                 (project,),
@@ -181,6 +184,11 @@ def _checks(run, cfg, summary, links):
             note=f"附加规则 {len(cfg['rules'])} 条，违规 {summary['failures']:,} 次"
             if cfg["rules"]
             else "仅执行内置核对检查，未配置附加规则",
+        ),
+        *(
+            [dict(label="条件覆盖", status=grade, note=batch_conditions.note(summary))]
+            if (grade := batch_conditions.status(cfg, summary))
+            else []
         ),
         dict(
             label="复测范围",
@@ -350,7 +358,7 @@ def execute(service, project, key):
             docs = _docs(db, project, cfg)
             parent = _run(db, project, run["parent"], True) if run["parent"] else None
         previous = verify_result(service, project, parent) if parent else None
-        summary = reconciliation.calculate(tmp, service, project, cfg, docs, progress, previous)
+        summary = reconciliation.calculate(tmp, service, project, cfg, docs, progress, previous, run=run)
         progress("保存证据与派单", 0)
         sha = digest(tmp)
         with service.db() as db:
@@ -446,6 +454,12 @@ def transition(service, project, body, op):
             exception=exception,
             links=links,
         )
+        if any(c["label"] == "条件覆盖" and c["status"] == "explain" for c in checks):
+            if body.get("checkedDetails") is not True:
+                raise ValueError("请核对原始异常明细与本版逐笔检查凭据")
+            review["conditionEvidence"] = required(
+                body.get("conditionEvidence", ""), 300, "请填写逐笔复核底稿编号与核实依据"
+            )
         db.execute("UPDATE batch_runs SET review=? WHERE id=?", (dump(review), key))
         log(db, key, actor, decision, note)
         return dict(ok=True)
@@ -575,6 +589,10 @@ def handle(service, body):
 
         return batch_advisor.analyze(service, project, path, run, body.get("model") is True)
     if op == "records":
+        if body.get("view") == "conditions":
+            return batch_conditions.records(
+                verify_result(service, project, run), cfg, json.loads(run["summary"]), body
+            )
         return batch_queries.records(path, cfg, body)
     if op == "evidence":
         return batch_queries.evidence(

@@ -6,7 +6,7 @@ import json
 import time
 from uuid import uuid4
 
-from . import operations
+from . import operations, batch_conditions
 from .reconciliation import TIPS, OK, required
 from .workbench import checked
 
@@ -41,6 +41,9 @@ def _patterns(summary, cfg):
         result["汇总不平"] = summary["groupDiff"]
     for rule, count in summary["ruleCounts"].items():
         result["规则 · " + rule] = count
+    for s in summary.get("conditions", []):
+        if s["unknown"] or not s["triggered"]:
+            result["触发范围 · " + s["id"]] = s["unknown"] or 1
     if summary["changes"].get("已移除"):
         result["已移除"] = summary["changes"]["已移除"]
     return result
@@ -59,6 +62,8 @@ def capture(db, run, summary, cfg):
         )
     }
     rules = {"规则 · " + r["id"]: r for r in cfg["rules"]}
+    triggers = {"规则 · " + s["id"]: s for s in summary.get("conditions", [])}
+    scope = {"触发范围 · " + s["id"]: s for s in summary.get("conditions", [])}
     for reason in sorted(set(linked) | set(patterns)):
         count = patterns.get(reason, 0)
         old = linked.get(reason)
@@ -66,6 +71,9 @@ def capture(db, run, summary, cfg):
             key = uuid4().hex
             rule = rules.get(reason, {})
             hint = rule.get("message") or TIPS.get(reason, "逐组核对笔数、差额与单位，并留意明细正负抵销。")
+            if reason in scope:
+                cond = scope[reason]
+                hint = f"{cond['field']} · {cond['condition']}。实际触发 {cond['triggered']} 条，触发值待核 {cond['unknown']} 条。请核实码表、原始值及输入范围。零触发按一项范围问题登记。"
             d = dict(
                 title=(f"{cfg['name']} · {reason}")[:140],
                 actor="核对智能体",
@@ -76,7 +84,11 @@ def capture(db, run, summary, cfg):
                 note="",
                 retest="",
                 history=[],
-                category="口径问题" if reason in ("维度差异", "汇总不平", "疑似单位偏差") else "数据问题",
+                category="实施问题"
+                if reason in scope
+                else "口径问题"
+                if reason in ("维度差异", "汇总不平", "疑似单位偏差")
+                else "数据问题",
                 priority="高" if reason in CRITICAL or rule.get("severity") == "高" else "中",
                 evidence=f"交付批次 {family[:8].upper()} · V{rev} · {cfg['date']}\n首次检出 {count:,} 项 · {reason}\n{hint}\n请在交付批次中查阅每条记录的来源与前后版本。",
             )
@@ -94,6 +106,10 @@ def capture(db, run, summary, cfg):
                     if old["amount"]
                     else f"V{rev} 再次检出 {count:,} 项，已重新打开。"
                 )
+                update = True
+            elif reason in triggers and triggers[reason]["holds"]:
+                d["status"] = "待复测"
+                note = f"V{rev} 有 {triggers[reason]['holds']:,} 个历史异常键或组未重验，核对触发范围与原始明细后再处理。"
                 update = True
             elif old["amount"] and d["status"] != "已关闭":
                 d["status"] = "待复测"
@@ -124,6 +140,8 @@ def close_verified(db, run, body, summary):
     note = checked(body.get("note", ""), 1000)
     if not note or body.get("confirmed") is not True:
         raise ValueError("请确认已核实复测结果并填写处理结论")
+    if batch_conditions.status(json.loads(run["config"]), summary) in ("block", "explain"):
+        raise ValueError("条件规则未完整覆盖，请核实原触发记录，不可批量确认复测")
     current = linked(db, run)
     versions = body.get("versions")
     if versions != revisions(current):

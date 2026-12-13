@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 import json
-from . import batch_queries, local_model
+from . import batch_queries, local_model, batch_conditions
 from .reconciliation import OK, TIPS
 
 _PRIORITY = (
@@ -71,6 +71,20 @@ def analyze(service, project, path, run, use_model):
                 view="changes",
                 filter="已移除",
             )
+        )
+    if batch_conditions.status(cfg, s) in ("block", "explain"):
+        options.insert(
+            0,
+            dict(
+                reason="条件待核",
+                count=sum(
+                    not c["triggered"] or bool(c["unknown"] or c["holds"]) for c in s.get("conditions", [])
+                )
+                or len(batch_conditions.applicable(cfg)),
+                tip="核对首次异常与本版状态，查原始码表、状态变更审批和漏行。汇总数相同也需要逐笔凭据。",
+                view="checks",
+                filter="",
+            ),
         )
     mode = "内置分析"
     notice = ""

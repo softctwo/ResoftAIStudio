@@ -1,6 +1,7 @@
 """Produce traceable, bounded-memory project delivery archives with two explicit scopes."""
 
 from __future__ import annotations
+from . import batch_conditions
 
 import base64
 import csv
@@ -43,13 +44,23 @@ def _summary(item):
         ["匹配", s["matched"], "含容差内"],
         ["有差异", s["diff"], "按主要差异计数"],
         ["分组差异", s["groupDiff"], f"共 {s['groupCount']} 组"],
-        ["规则触发", s["failures"], f"附加规则 {len(cfg['rules'])} 条"],
+        ["规则异常", s["failures"], f"附加规则 {len(cfg['rules'])} 条"],
     ]
+    if conditions := s.get("conditions"):
+        matrix.append(["条件覆盖", len(conditions), batch_conditions.note(s)])
     if item["parent"]:
         matrix.extend(
             [
                 [k, changes.get(k, 0), "相对上一版"]
-                for k in ("新增", "复发", "持续", "有变化", "未再检出", "已移除")
+                for k in (
+                    "新增",
+                    "复发",
+                    "持续",
+                    "有变化",
+                    "未再检出",
+                    "已移除",
+                    *(["条件待核"] if changes.get("条件待核") else []),
+                )
             ]
         )
     return [headers] + [[str(v) for v in row] for row in matrix]
@@ -129,6 +140,8 @@ def _format(item, internal, public_note):
             blocks.append(("p", f"复核人 {r['actor']}。{r['note']}"))
             if r.get("exception"):
                 blocks.append(("p", "例外依据 · " + r["exception"]))
+            if r.get("conditionEvidence"):
+                blocks.append(("p", "逐笔复核底稿 · " + r["conditionEvidence"]))
         elif r.get("exception"):
             blocks.append(("p", "本版保留例外。请结合双方确认的差异说明查阅。"))
     else:
@@ -158,11 +171,44 @@ def _format(item, internal, public_note):
         ),
     ]
     if internal:
+        if stats := item["summary"].get("conditions"):
+            sheets.append(
+                _sheet(
+                    "条件覆盖",
+                    [
+                        "规则",
+                        "目标字段",
+                        "条件",
+                        "实际触发",
+                        "未触发",
+                        "触发值待核",
+                        "历史未重验",
+                        "其中需逐笔依据",
+                    ],
+                    [
+                        [
+                            s[k]
+                            for k in (
+                                "id",
+                                "field",
+                                "condition",
+                                "triggered",
+                                "inactive",
+                                "unknown",
+                                "holds",
+                                "manual",
+                            )
+                        ]
+                        for s in stats
+                    ],
+                    [20, 24, 34, 14, 14, 16, 16, 21],
+                )
+            )
         sheets.extend(
             [
                 _sheet(
                     "规则执行",
-                    ["规则编号", "检查字段", "检查项", "参数", "说明", "触发次数", "依据"],
+                    ["规则编号", "检查字段", "检查项", "参数", "说明", "异常次数", "依据"],
                     [
                         (
                             r["id"],
@@ -301,6 +347,7 @@ def _internal(archive, path, item, sheets):
     archive.json("底稿/问题处理历史.json", item["links"])
     archive.json("底稿/复核记录.json", dict(review=item["review"], events=item["events"]))
     with batch_queries.reader(path) as db:
+        batch_conditions.export(archive, db, item)
         matrix = item["config"].get("grid")
         headers = HEAD.copy()
         query = "SELECT * FROM results r"
