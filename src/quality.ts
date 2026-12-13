@@ -108,7 +108,9 @@ export type Card = {
   owner: string
   category: string
 }
+export type Governance = { run: string; total: number; pending: number }
 export type Detail = Run & {
+  govern?: Governance | null
   config: Config
   summary: Summary | null
   tickets: Card[]

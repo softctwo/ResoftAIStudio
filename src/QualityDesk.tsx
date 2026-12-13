@@ -13,13 +13,16 @@ import { useAccess } from './Access'
 import { formatTime } from './domain'
 import { count } from './batch'
 
-import { checks, type Detail, type QualityProps } from './quality'
+import { GovernBoard } from './GovernBoard'
+import { checks, type Detail, type QualityProps, type Governance } from './quality'
 import { QualityWizard, type Start } from './QualityWizard'
 import { TestShell, TestTickets } from './TestShell'
 import { EvidenceRows } from './QualityRows'
 
 function Outcome({
   project,
+  actor,
+  model,
   run,
   showRulebook,
   visit,
@@ -28,7 +31,7 @@ function Outcome({
   prompt,
   choose,
   download,
-}: Pick<QualityProps, 'project' | 'visit' | 'open' | 'showRulebook'> & {
+}: Pick<QualityProps, 'project' | 'actor' | 'model' | 'visit' | 'open' | 'showRulebook'> & {
   run: Detail
   start: (s: Start) => void
   prompt: (s: string) => void
@@ -44,6 +47,9 @@ function Outcome({
     c = s.coverage,
     plan = run.config.plan
   const latest = run.latest === run.id
+  const [summary, update] = useState<Governance | null>()
+  const gov = summary === undefined ? run.govern : summary
+  const waiting = !!gov && (gov.run !== run.id || gov.pending > 0)
   const linked = run.tickets.filter((t) => t.status !== '已关闭')
   const canClose =
     latest &&
@@ -174,7 +180,23 @@ function Outcome({
             : ''}
         </div>
       )}
-      {canClose && (
+      {canClose && waiting && (
+        <div className="qa-verify">
+          <ShieldCheck size={22} />
+          <div>
+            <b>本轮未检出异常，仍需核对分组整改</b>
+            <p>
+              {gov?.run !== run.id
+                ? '请先同步本轮测试，核对各组原始业务键。'
+                : '还有 ' + gov.pending + ' 组未完成核验，暂不能批量关闭规则问题。'}
+            </p>
+          </div>
+          <button className="secondary" onClick={() => view('govern')}>
+            核实整改
+          </button>
+        </div>
+      )}
+      {canClose && !waiting && (
         <div className="qa-verify">
           <ShieldCheck size={22} />
           <div>
@@ -192,6 +214,7 @@ function Outcome({
             ['rules', '规则执行', run.rules],
             ['rows', '异常与复测', Object.values(s.changes).reduce((a, b) => a + b, 0)],
             ['tasks', '关联问题', run.tickets.length],
+            ['govern', '分组整改', gov ? gov.pending : ''],
           ].map(([v, text, n]) => (
             <button
               key={v}
@@ -201,7 +224,7 @@ function Outcome({
                 else view(String(v))
               }}
             >
-              {text} <small>{count(Number(n))}</small>
+              {text} {n !== '' && <small>{count(Number(n))}</small>}
             </button>
           ))}
         </div>
@@ -303,6 +326,16 @@ function Outcome({
           change={change}
           setRule={select}
           setChange={filter}
+        />
+      ) : tab === 'govern' ? (
+        <GovernBoard
+          project={project}
+          run={run}
+          actor={actor}
+          model={model}
+          visit={visit}
+          choose={choose}
+          update={update}
         />
       ) : (
         <TestTickets visit={visit} run={run} />

@@ -4,7 +4,7 @@ import { Overlay, Spinner } from './common'
 import { count } from './batch'
 import { qa, type Detail, type Page, type Inspection, type Hit } from './quality'
 
-function Inspect({
+export function Inspect({
   project,
   run,
   hit,

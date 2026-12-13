@@ -252,6 +252,13 @@ RELEASES = {
     "export": ("internal", "导出发布记录"),
 }
 QUALITY = {
+    **{name: ("read", "") for name in ("govList", "govDetail", "govRows")},
+    "govAdvise": ("analysis", "研判治理排查顺序"),
+    "govPreview": ("issue", ""),
+    "govSync": ("issue", "建立或同步分组整改"),
+    "govAssign": ("issue", "分派整改任务"),
+    "govReply": ("issue", "提交整改依据"),
+    "govReview": ("accept", "核验分组整改"),
     **{name: ("read", "") for name in ("runs", "detail", "rows", "inspect", "choices", "template")},
     **{name: ("batch", "") for name in ("check", "suggest", "import")},
     "demo": ("batch", "装入单表测试练习"),

@@ -129,6 +129,16 @@ def close(db, run, body, person=None):
         ).fetchone()
     ):
         raise ValueError("请由另一位拥有签收权限的成员确认复测")
+    board = db.execute(
+        "SELECT run FROM govern_boards WHERE project=? AND family=?", (run["project"], run["family"])
+    ).fetchone()
+    if board:
+        if board["run"] != run["id"]:
+            raise ValueError("请先同步本轮分组整改清单，核实本轮是否有新增或复发")
+        if db.execute(
+            "SELECT 1 FROM govern_tasks WHERE family=? AND status!='已核验' LIMIT 1", (run["family"],)
+        ).fetchone():
+            raise ValueError("仍有未核验的分组整改项，请先逐组完成核查")
     actor = required(body.get("actor"), 40, "请填写复核人")
     note = checked(body.get("note", ""), 1000)
     if not note or body.get("confirmed") is not True:
@@ -165,3 +175,14 @@ def close(db, run, body, person=None):
     if not changed:
         raise ValueError("当前没有待确认的复测问题")
     return dict(changed=changed)
+
+
+def governed(db, project, family):
+    """A ticket resolution on its own cannot establish a verified test cohort."""
+    r = db.execute(
+        """SELECT b.run,COUNT(t.code) total,SUM(t.status!='已核验') pending,
+       SUM(t.version) stamp FROM govern_boards b JOIN govern_tasks t ON t.family=b.family
+       WHERE b.family=? AND b.project=? GROUP BY b.run""",
+        (family, project),
+    ).fetchone()
+    return dict(r) if r else None

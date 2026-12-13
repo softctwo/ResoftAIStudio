@@ -249,6 +249,14 @@ class Proof:
                 exercise = False
                 label_mode = "跨表勾稽" if row["kind"] == "cross" else "单表"
                 if qa:
+                    from . import quality_cases
+
+                    gov = quality_cases.governed(db, project, qa["family"])
+                    if gov:
+                        if gov["run"] != key:
+                            notes.append("分组整改未与本轮测试同步")
+                        elif gov["pending"]:
+                            notes.append(f"分组整改仍有 {gov['pending']} 组未核验")
                     config = json.loads(qa["config"])
                     exercise = config["demo"]
                     result = json.loads(qa["summary"])

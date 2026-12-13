@@ -280,6 +280,17 @@ def _runs(db, project, source, proof):
             except ValueError as exc:
                 notes.append(str(exc))
         raw = [key, r["sha"], r["state"], r["config"], r["summary"], r["review"] if kind == "batch" else ""]
+        if source == "quality":
+            from . import quality_cases
+
+            gov = quality_cases.governed(db, project, group)
+            if gov:
+                raw.append(gov)
+                summary += (
+                    f" · 整改 {gov['total'] - gov['pending']}/{gov['total']} 组已核验"
+                    if gov["run"] == key
+                    else " · 分组待同步"
+                )
         yield _entry(
             kind,
             group,

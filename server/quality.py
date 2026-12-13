@@ -31,7 +31,10 @@ CREATE INDEX IF NOT EXISTS quality_ticket ON quality_hits(ticket);
 
 
 def init(db):
+    from . import govern_store
+
     db.executescript(SCHEMA)
+    db.executescript(govern_store.SCHEMA)
     db.execute(
         """UPDATE quality_runs SET state='failed',step='服务重启，测试已中断，请重新提交',completed=?
       WHERE state IN ('queued','running','stopping')""",
@@ -77,6 +80,8 @@ def _view(db, r, detail=False):
         rules=len(cfg["plan"]["rules"]),
     )
     if detail:
+        if cfg["plan"]["kind"] != "cross":
+            data["govern"] = quality_cases.governed(db, r["project"], r["family"])
         data.update(
             config=cfg,
             summary=summary if summary else None,
@@ -387,6 +392,10 @@ def report_rows(service, project):
 def handle(service, body, person=None, *, matrix=False):
     op = checked(body.get("op"), 20)
     project = checked(body.get("project"), 50)
+    if not matrix and op.startswith("gov"):
+        from . import govern
+
+        return govern.handle(service, project, body, person)
     with service.db() as db:
         operations._require_project(db, project)
         if op == "choices":
