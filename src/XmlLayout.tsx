@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { XmlParents } from './XmlParents'
 import { ListTree } from 'lucide-react'
 import { batchApi, count, label, type Material, type Side } from './batch'
 import { Spinner } from './common'
@@ -84,6 +85,7 @@ export function XmlLayout({
           <div className="wx-facts">
             <ListTree size={15} />
             <b>{count(group.rows)} 笔</b> · {group.columns} 列
+            {!!value.inherit?.length && <span>另取上级 {value.inherit.length} 列</span>}
             {group.absent > 0 && <b className="wm-warn">缺 {count(group.absent)} 项，请核对标签</b>}
           </div>
           <div className="wx-pair">
@@ -101,7 +103,7 @@ export function XmlLayout({
                   >
                     <option value="">未设置</option>
                     {choices.map((c) => (
-                      <option key={c} value={c} disabled={c === other}>
+                      <option key={c} value={c} disabled={c === other || !!value.inherit?.includes(c)}>
                         {c}
                       </option>
                     ))}
@@ -110,6 +112,15 @@ export function XmlLayout({
               )
             })}
           </div>
+          <XmlParents
+            key={group.path}
+            project={project}
+            subject={role}
+            doc={doc}
+            value={value}
+            change={change}
+            columns={group.columns}
+          />
           <small>仅比较选定路径下的明细。文件头尾可选单值控制项，提交后核对全量。</small>
         </>
       ) : (
@@ -151,7 +162,10 @@ export function XmlPaths({ source }: { source: WireSource }) {
       )}
       {source.xml.paths.map((p, i) => (
         <div key={p}>
-          <b>{source.names[i]}</b>
+          <b>
+            {source.xml?.owners?.[p] ? '上级 · ' : ''}
+            {source.names[i]}
+          </b>
           <code>{p}</code>
         </div>
       ))}

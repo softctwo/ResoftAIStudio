@@ -39,6 +39,7 @@ export function XmlSummary({ run, select }: Selection) {
               <b>{label(side)} · XML</b>
               <small>
                 实读 {count(t.rows)} 笔 · {t.columns} 列
+                {t.inherited ? ' · 含上级 ' + t.inherited + ' 列' : ''}
               </small>
               {total ? <span>声明 {count(Number(total.value))} 笔吻合</span> : <small>未设笔数控制</small>}
               {day ? <span>报告日 {day.value} 吻合</span> : <small>未设文件报告日</small>}
@@ -94,6 +95,7 @@ export function XmlEvidence({
   const filtered = data?.fields.filter((f) =>
     (f.name + ' ' + f.path).toLowerCase().includes(word.toLowerCase().trim()),
   )
+  const parents = (run.config[side] as WireSource).xml?.owners
   const selected = data?.fields.find((f) => f.name === name)
   return (
     <Overlay title={label(side) + ' XML 原件定位'} onClose={close} size="wide">
@@ -191,6 +193,9 @@ export function XmlEvidence({
                         <td>
                           <b>{f.name}</b>
                           <code>{f.path}</code>
+                          {parents?.[f.path] && (
+                            <small className="wx-parent-note">取自上级 {parents[f.path]}</small>
+                          )}
                         </td>
                         <td>
                           <code>{JSON.stringify(f.value)}</code>

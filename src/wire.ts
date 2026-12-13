@@ -41,11 +41,15 @@ export type XmlSpec = {
   record: string
   day: string
   count: string
+  inherit?: string[]
+  owners?: Record<string, string>
   paths?: string[]
   namespaces?: Record<string, string>
 }
 export type XmlControl = { line: number; col: number; value: string }
 export type XmlProfile = {
+  inherited?: number
+  projectedBytes?: number
   rows: number
   record: string
   columns: number

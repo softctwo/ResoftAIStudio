@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 import json
 import re
 
-from . import materials, wire_tree, wire_locations
+from . import materials, wire_tree, wire_locations, wire_context
 from .workbench import checked
 
 
@@ -67,6 +67,11 @@ def schema(service, project, body):
     with service.db() as db:
         doc = materials.get(db, project, body.get("id"))
     tree, groups = options(service, project, doc)
+    if "record" in body:
+        record = checked(body["record"], 512)
+        if not any(g["path"] == record for g in groups):
+            raise ValueError("请选择本文件中的明细路径")
+        return dict(id=doc["id"], sha=doc["sha"], record=record, options=wire_context.choices(tree, record))
     controls = [p for p, v in tree["entries"].items() if v["values"] == v["count"] == 1]
     return dict(
         id=doc["id"],
@@ -87,7 +92,11 @@ def names(record, fields):
     for n, path in enumerate(fields, 1):
         name = local(path)
         if counts[name.casefold()] > 1:
-            name = path[len(record) + 1 :] or "."
+            name = (
+                (path[len(record) + 1 :] or ".")
+                if path.startswith(record + "/") or path == record
+                else path.lstrip("/")
+            )
         if len(name) > 128 or name.casefold() in used or not name:
             name = f"XML_{n:03d}"
             while name.casefold() in used or name.casefold() in counts:
@@ -130,6 +139,12 @@ def layout(service, project, doc, source):
         xml[key] = path
     if xml["count"] and xml["count"] == xml["day"]:
         raise ValueError("XML 声明笔数与报告日不能取同一位置")
+    inherited = wire_context.validate(tree, record, raw.get("inherit", []), [xml["count"], xml["day"]])
+    if inherited:
+        fields = fields + list(inherited)
+        if len(fields) > 512:
+            raise ValueError("明细与上级字段合计不可超过 512 列")
+        xml.update(inherit=list(inherited), owners=inherited, paths=fields)
     if raw.get("paths") is not None and (
         raw["paths"] != fields or raw.get("namespaces") != xml["namespaces"]
     ):
@@ -154,6 +169,7 @@ class Records:
         self.wanted = self.conf["record"]
         self.names = spec["names"]
         self.fields = {p: i for i, p in enumerate(self.conf["paths"])}
+        self.context = wire_context.Projection(self.conf["owners"]) if self.conf.get("owners") else None
         self.controls = {self.conf[k]: k for k in ("day", "count") if self.conf[k]}
         self.values = None
         self.totals = {}
@@ -169,6 +185,9 @@ class Records:
             self.values = [None] * len(self.fields)
             self.start = (line, col)
             self.width = 0
+            if self.context:
+                for field, (start, offset, text) in self.context.inputs(line):
+                    self.capture(field, text, start, offset)
 
     def value(self, path, text, line, col):
         if path in self.controls:
@@ -178,7 +197,12 @@ class Records:
             self.totals[key] = dict(line=line, col=col, value=text)
             return
         if self.values is None:
+            if self.context:
+                self.context.value(path, text, line, col)
             return
+        self.capture(path, text, line, col)
+
+    def capture(self, path, text, line, col):
         n = self.fields.get(path)
         if n is None:
             raise ValueError(f"XML 第 {line} 行出现未约定的字段路径")
@@ -190,6 +214,8 @@ class Records:
         self.values[n] = (line, col, text) if self.index else text
 
     def end(self, path, line):
+        if self.context:
+            self.context.end(path)
         if path != self.wanted:
             return
         if None in self.values:
@@ -219,6 +245,8 @@ class Records:
             if not date or (day and day != date):
                 raise ValueError(f"XML 第 {report['line']} 行报告日无效或与本批次不一致")
         if profile is not None:
+            if self.context:
+                profile.update(inherited=len(self.context.bindings), projectedBytes=self.context.used)
             profile.update(rows=self.n, record=self.wanted, controls=self.totals, columns=len(self.names))
 
 
@@ -312,7 +340,8 @@ def export(archive, db, item, sheets, service, project):
         spec = cfg[side]
         conf = spec["xml"]
         for n, p in zip(spec["names"], conf["paths"], strict=True):
-            origins.append([name, spec["encoding"], conf["record"], n, p])
+            owner = conf.get("owners", {}).get(p)
+            origins.append([name, spec["encoding"], "上级 " + owner if owner else conf["record"], n, p])
         for alias, uri in conf["namespaces"].items():
             origins.append([name, spec["encoding"], "命名空间", alias, uri])
         for key, tag in [("count", "声明笔数"), ("day", "报告日")]:

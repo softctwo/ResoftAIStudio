@@ -218,6 +218,7 @@ export default function WireColumns({
                       <small title={value}>{j < 0 ? '—' : '第 ' + (j + 1) + ' 列　' + (value || '∅')}</small>
                       {reads[s].source.xml?.paths?.[j] && (
                         <small className="wx-field-path" title={reads[s].source.xml?.paths?.[j]}>
+                          {reads[s].source.xml?.owners?.[reads[s].source.xml!.paths![j]] ? '上级 · ' : ''}
                           {reads[s].source.xml?.paths?.[j]}
                         </small>
                       )}

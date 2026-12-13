@@ -216,3 +216,87 @@
     padding: 7px;
   }
 }
+
+.wx-parents {
+  border: 1px solid #dce6f4;
+  background: #f7faff;
+  border-radius: 7px;
+  padding: 8px 11px;
+  min-width: 0;
+}
+.wx-parents > small {
+  display: block;
+  margin-top: 8px;
+}
+.wx-parents .wx-options {
+  background: white;
+  max-height: 187px;
+  overflow: auto;
+  border: 1px solid #dbe5f2;
+  border-radius: 6px;
+  margin-top: 6px;
+}
+.wx-parents .wx-options label {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: row;
+  gap: 10px;
+  cursor: pointer;
+  padding: 9px;
+  border-bottom: 1px solid #e3eaf5;
+}
+.wx-parents .wx-options label:last-child {
+  border-bottom: 0;
+}
+.wx-parents .wx-options label:has(:checked) {
+  background: #edf5ff;
+}
+.wx-parents .wx-options code {
+  margin: 0;
+}
+.wx-parents .wx-options small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.wx-parents .wx-options input[type='checkbox'] {
+  margin-top: 3px;
+  width: 14px;
+  height: 14px;
+  flex: none;
+  accent-color: var(--blue);
+}
+.wx-parents > input {
+  width: 100%;
+  margin-top: 8px;
+}
+.wx-selected {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  padding-top: 6px;
+}
+.wx-selected button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  background: #e7efff;
+  border: 0;
+  border-radius: 5px;
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 4px 7px;
+  color: #1856b2;
+  cursor: pointer;
+}
+.wx-parent-note {
+  display: block;
+  width: fit-content;
+  background: #e1f4ef;
+  color: #116c60;
+  font-size: 11px;
+  border-radius: 4px;
+  padding: 3px 7px;
+  overflow-wrap: anywhere;
+  margin-top: 4px;
+}

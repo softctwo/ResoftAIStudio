@@ -92,6 +92,8 @@ npm run test:reuse
 npm run test:lab
 npm run test:wire
 npm run test:xml
+npm run test:xml-parents
+python3 scripts/bench-wire-xml.py --parent --rows 1000000
 python3 scripts/bench-wire-xml.py --rows 1000000
 npm run test:fixed
 python3 scripts/bench-fixed.py --rows 1000000
