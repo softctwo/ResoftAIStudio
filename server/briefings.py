@@ -170,7 +170,7 @@ def contribution(card, value):
     return name + "：" + text
 
 
-def assemble(db, project, row, p, *, preview_book=None, prepared=None):
+def assemble(db, project, row, p, *, preview_book=None, prepared=None, binding=None):
     if p.get("defects"):
         raise ValueError("目标物理名尚未核定，请按字段 ID 核实「目标字段」，更新映射工作簿后再整理访谈")
     source = p["source"]
@@ -178,6 +178,11 @@ def assemble(db, project, row, p, *, preview_book=None, prepared=None):
     original = context.build(db, project, source, preparing=True, **edition)
     if original.stamp != p["stamp"]:
         raise ValueError("字典、来源或目标接口已变化，请重新核实")
+    if binding:
+        if original.origin or original.related:
+            raise ValueError("已有来源请在原访谈逐项核实")
+        # The original stamp is checked above, before the new table is applied.
+        source = source | dict(source=dict(asset=binding["asset"], table=binding["table"]))
     lines = original.text[:]
     refs = []
     for c in p["cards"]:

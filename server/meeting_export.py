@@ -51,6 +51,10 @@ def summary(project, packet):
                 ["提纲摘要", b["digest"]],
             ]
         )
+        if binding := b.get("binding"):
+            from .brief_sources import outline
+
+            provenance += [["起草时对源", outline(binding)], ["字典摘要", binding["digest"]]]
         if b.get("batch"):
             provenance.append(["整理批次", b["batch"] + " · " + b["note"]])
     if h0 := packet.get("latestBridge"):

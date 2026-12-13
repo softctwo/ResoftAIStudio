@@ -21,10 +21,10 @@ WORD = "{http://schemas.openxmlformats.org/wordprocessingml/2006/main}"
 MAX_TEXT = 90000
 MAX_PARAGRAPHS = 1800
 UNCERTAIN = re.compile(
-    r"是否|待(核实|定|确认|查|补|明确|业务|讨论|验证)|不确定|可能|暂按|暂定|拟用|或许|有争议|备选|尚未|未明确|不清楚|暂无结论|未确认|[?？]"
+    r"是否|待(核实|定|确认|查|补|明确|业务|讨论|验证)|不确定|可能|暂按|暂定|拟用|或许|有争议|备选|尚未|未明确|不清楚|暂无结论|未确认|例如|比如|示例|举例|仅供参考|仅作参考|仅为参考|候选|假设|两种(?:取法|方法|方案|口径)|[?？]"
 )
 NEGATIVE = re.compile(
-    r"不取|不是|不应|不可|不走|不从|不能|不再|无需|不要|不建议|未采用|不来自|不直取|不使用|不需使用|暂不|不一致|未从|不允许|不可用|禁止|改为|作废|取消|排除|除外|更正|撤回"
+    r"不取|不是|不应|不可|不走|不从|不能|不再|无需|不要|不建议|未采用|不来自|不直取|不使用|不需使用|暂不|不一致|未从|不允许|不可用|禁止|改为|作废|取消|排除|除外|更正|撤回|停用|下线|废弃|弃用|不采纳|未启用|禁用|不适用|不准用|不可以用"
 )
 MANUAL = re.compile(
     r"手工(台[账帐]|簿|登记|填写|补|维护|录入|统计|报送)|线下(?:台[账帐]|登记|记录|维护|报表|手工|补|数据)|由线下|来自线下|系统(里|中)?没有|未(进|入)系统|表外登记|专用台[账帐]|人工补录|电子表格|excel台[账帐]",
@@ -158,6 +158,13 @@ def paragraphs(value):
 
 def normalized(s):
     return unicodedata.normalize("NFKC", s).strip().casefold()
+
+
+def physical_path(text):
+    # SQL-style separators may contain whitespace or identifier quoting.
+    return re.sub(
+        r"""(?<=[a-z0-9_])(?:["'\x60\]])?\s*\.\s*(?:["'\x60\[])?(?=[a-z_])""", ".", normalized(text)
+    )
 
 
 def names(text):
@@ -305,7 +312,7 @@ def excerpt(f, cols, fragments, reader, main_table, lookup, paired):
             ids.add(link.prompt)
             if link.hold:
                 notes.append("需确认")
-        for token in re.findall(r"(?:[a-z_][a-z0-9_]*\.){1,3}[a-z_][a-z0-9_]*", normalized(phrase)):
+        for token in re.findall(r"(?:[a-z_][a-z0-9_]*\.){1,3}[a-z_][a-z0-9_]*", physical_path(phrase)):
             table = token.rsplit(".", 1)[0]
             if multi:
                 if not reader(token)[0]:

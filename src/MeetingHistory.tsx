@@ -226,6 +226,14 @@ export function MeetingHistory({
                 　以本次修订中的原话和选择为准。
               </p>
             )}
+            {selected.sourceBrief?.binding && (
+              <p title={selected.sourceBrief.binding.digest}>
+                起草主来源　{selected.sourceBrief.binding.system} V{selected.sourceBrief.binding.version} ·{' '}
+                {selected.sourceBrief.binding.table}　命中 {selected.sourceBrief.binding.matched} /{' '}
+                {selected.sourceBrief.binding.total} 处 · 本题候选 {selected.sourceBrief.binding.before} →{' '}
+                {selected.sourceBrief.binding.after}
+              </p>
+            )}
             {selected.latestBridge && (
               <p title={selected.latestBridge.scope}>
                 R{selected.latestBridge.revision} 草稿由 V{selected.latestBridge.before} 衔接至 V

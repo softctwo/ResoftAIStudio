@@ -54,3 +54,19 @@ def misplaced(analysis):
                 "请核实答复是否错位。" + "。".join(reasons) + "。请对照原题、字段定义和独立样例。"
             )
     return alerts
+
+
+def prior_conflict(analysis, f):
+    """Matching field names are insufficient when the source is on a different system or table."""
+    prior = f["prior"]
+    field = f["suggestion"]["origin"]
+    if not field or not all(prior[:3]):
+        return ""
+    origin = analysis.get("origin", {})
+    if analysis.get("joins"):
+        table = field.rpartition(".")[0]
+        origins = [origin] + [j["origin"] for j in analysis["joins"]]
+        origin = next((o for o in origins if o.get("table") == table), {})
+    if origin and (prior[0] != origin["system"] or prior[1] != origin["table"]):
+        return f"原取数 {prior[0]} · {prior[1]}，本次来源 {origin['system']} · {origin['table']}。请核实来源变更及生效日。"
+    return ""

@@ -17,10 +17,39 @@ def download(plan, ready, ids):
         ["疑似错位", "仅据目标含义、候选列释义及操作识别，须核对原题及业务样本。"],
         ["原话", "只收录已答复的提纲内容，保留整理后的段号。需补证的正文不入表。"],
     ]
-    rollup, questions, fields = [], [], []
+    rollup, questions, fields, evidence = [], [], [], []
     for seq, k in enumerate(ids, 1):
         r, p, packet, d = ready[k]
         c = d["counts"]
+        if b := packet["brief"].get("binding"):
+            by_key = {field["key"]: field for field in d["rows"]}
+            for e in d["evidence"]:
+                m = by_key[e["key"]]
+                selected = e.get("asset") == b["asset"] and e.get("table") == b["table"]
+                evidence.append(
+                    [
+                        seq,
+                        e["key"],
+                        m["field"],
+                        m["label"],
+                        m["line"],
+                        e["address"],
+                        "拟用主表" if selected else "另表待核" if "table" in e else "未找到",
+                        e.get("system", ""),
+                        e.get("version", ""),
+                        e.get("table", ""),
+                        e.get("field", ""),
+                        e.get("name", ""),
+                        e.get("type", ""),
+                        e.get("nullable", ""),
+                        e.get("isKey", ""),
+                        e.get("line", ""),
+                        "、".join(e["warnings"]),
+                        m["before"],
+                        m["state"],
+                        b["digest"] if selected else "",
+                    ]
+                )
         rollup.append(
             [
                 seq,
@@ -165,6 +194,36 @@ def download(plan, ready, ids):
             [9, 10, 12, 19, 25, 27, 13, 20, 12, 36, 31, 19, 15, 19, 57, 64, 36],
         ),
     ]
+    if evidence:
+        sheets.append(
+            handover._sheet(
+                "答复对源",
+                [
+                    "序号",
+                    "题号",
+                    "目标字段",
+                    "业务名称",
+                    "答复段",
+                    "引用地址（规范化）",
+                    "拟用范围",
+                    "系统",
+                    "字典版本",
+                    "物理表",
+                    "源字段",
+                    "业务含义",
+                    "类型",
+                    "可空",
+                    "主键",
+                    "字典行",
+                    "待核事项",
+                    "对源前",
+                    "对源后",
+                    "拟用字典摘要",
+                ],
+                evidence,
+                [9, 11, 26, 28, 10, 42, 16, 24, 13, 29, 26, 32, 23, 10, 10, 12, 40, 20, 20, 70],
+            )
+        )
     return standards.download(
         mapping_excel.write_workbook(sheets), "RegPilot-Interview-Review-" + plan["token"][:10]
     )

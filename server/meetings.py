@@ -138,7 +138,7 @@ def detail(db, project, person, row):
 
 
 def opening(a):
-    from .meeting_checks import misplaced
+    from .meeting_checks import misplaced, prior_conflict
 
     flags = misplaced(a)
     picks = []
@@ -160,6 +160,9 @@ def opening(a):
         if f["id"] in flags:
             action = "待追问"
             note = flags[f["id"]]
+        elif conflict := prior_conflict(a, f):
+            action = "待追问"
+            note = conflict
         elif action == "待追问":
             note = " ".join(s["questions"]) or "原取数与访谈结果可能不同，请复核来源、加工逻辑和生效日。"
         picks.append(

@@ -57,6 +57,8 @@ npm run test:dispatch
 npm run test:continuity
 python3 scripts/bench-brief-focus.py --tables 60 --mixed
 npm run test:brief-drafts
+npm run test:brief-sources
+python3 scripts/bench-brief-sources.py --tables 60
 npm run test:meeting-bridge
 python3 scripts/bench-brief-focus.py --bridge --tables 60
 python3 scripts/bench-brief-focus.py --tables 60 --drafts

@@ -372,7 +372,7 @@ def compile_plan(db, ctx, plan, analysis, series):
     changes = []
     decisions = []
     topic = f"访谈 {series[:8]} · {ctx.head['day']} · {ctx.head['owner']}"
-    from .meeting_checks import misplaced
+    from .meeting_checks import misplaced, prior_conflict
 
     checks = misplaced(analysis)
     for field, insight, pick in zip(ctx.fields, analysis["fields"], plan["picks"]):
@@ -394,6 +394,10 @@ def compile_plan(db, ctx, plan, analysis, series):
                     or insight["suggestion"]["rule"] != previous[3]
                 ):
                     risks.append("保留现值需业务确认")
+                if conflict := prior_conflict(analysis, insight):
+                    if not pick["note"] or pick["note"] == conflict:
+                        raise ValueError("保留与本次来源不同的取数，须记录业务复核依据")
+                    risks.append("原系统或表与本次来源不同")
             elif action == "采用":
                 data, risks = new_values(
                     ctx, field, pick, insight, catalogue, references, codes, anchors.get(field["id"])

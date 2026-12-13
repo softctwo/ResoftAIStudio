@@ -7,6 +7,7 @@ from . import (
     brief_alignment,
     brief_names,
     brief_progress,
+    brief_sources,
     brief_questions,
     briefings,
     etl_design,
@@ -59,7 +60,7 @@ def pool(db, project, version, body):
     ), records
 
 
-def prepare(db, project, r, p, raw, book):
+def prepare(db, project, r, p, raw, book, binding=None):
     if r["kind"] == brief_names.PENDING:
         raise ValueError("核名待复核")
     if brief_alignment.latest(db, project, p["source"])[1]["sources"]:
@@ -69,7 +70,7 @@ def prepare(db, project, r, p, raw, book):
         prepared = copy(book)
         prepared.date = p["source"]["day"]
         args = dict(preview_book=(book.version, raw), prepared=prepared)
-    preview, packet = briefings.assemble(db, project, r, p, **args)
+    preview, packet = briefings.assemble(db, project, r, p, binding=binding, **args)
     a = packet["analysis"]
     refs = {v["key"]: v for v in preview["refs"]}
     from .meeting_checks import misplaced
@@ -138,6 +139,8 @@ def prepare(db, project, r, p, raw, book):
 def inspect(db, project, body):
     version, raw = meta_lineage.load(db, project)
     result, records = pool(db, project, version, body)
+    selections = brief_sources.requested(body.get("bindings", {}), records)
+    catalog = brief_sources.Catalog(db, project)
     ready = {}
     items = []
     book = None
@@ -162,7 +165,27 @@ def inspect(db, project, body):
             if p["source"].get("scene") and not book:
                 book = etl_design.Workbook(mapping_store._validate(raw), version, r["day"])
             detail, packet = prepare(db, project, r, p, raw, book)
+            token = selections.get(r["id"])
+            if not detail["source"]:
+                info, evidence = catalog.inspect(r, p, packet["analysis"])
+                if token:
+                    option = brief_sources.choice(info, token)
+                    base = detail
+                    detail, packet = prepare(db, project, r, p, raw, book, binding=option)
+                    info["selected"] = token
+                    info["before"] = base["counts"]
+                    packet["brief"]["binding"] = brief_sources.origin(
+                        option, info, base["counts"], detail["counts"]
+                    )
+                    for field, old in zip(detail["rows"], base["rows"], strict=True):
+                        field["before"] = old["state"]
+                item["lookup"] = info
+                detail["evidence"] = evidence
+            elif token:
+                raise ValueError("已指定主来源，不可通过整理覆盖")
         except ValueError as e:
+            if r["id"] in selections:
+                raise ValueError(f"{r['title']} · {e}，请重新核对来源") from None
             item["hold"] = str(e)
         else:
             item.update({k: detail[k] for k in ("source", "risk", "counts", "stamp")})
@@ -171,7 +194,7 @@ def inspect(db, project, body):
     result["items"] = items
     result["token"] = spec.digest(
         [
-            "brief-draft.v1",
+            "brief-draft.v2",
             project,
             version,
             result["demo"],
@@ -205,6 +228,8 @@ def commit(db, project, person, body, ids, ready):
     ):
         raise ValueError("部分题仍待答复或补证，转草稿后旧提纲停止接收答复，请另行确认")
     note = required(body.get("note"), 280, "填写本次整理的沟通或交接依据")
+    if any(ready[k][2]["brief"].get("binding") for k in ids) and body.get("acceptSources") is not True:
+        raise ValueError("请另行确认起草时所选的客户字典及主表")
     batch = uuid4().hex
     saved = []
     for key in ids:
@@ -225,6 +250,8 @@ def commit(db, project, person, body, ids, ready):
             packet,
         )
         p["change"] = dict(keys=[], meeting=m["id"], **source)
+        if binding := packet["brief"].get("binding"):
+            p["change"]["binding"] = binding
         v = briefings.save(db, project, person, body, p, "转访谈草稿", row, m["id"])
         saved.append(
             dict(

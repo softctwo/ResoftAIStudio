@@ -1,0 +1,229 @@
+.bs-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 23%) minmax(0, 1fr);
+  align-items: start;
+  gap: 20px;
+}
+.bs-scenes {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  border: 1px solid #dbe5f0;
+  border-radius: 7px;
+  padding: 7px;
+  max-height: 58dvh;
+  overflow: auto;
+}
+.bs-scenes > b {
+  padding: 6px 10px;
+  color: #435f7d;
+  font-size: 12px;
+}
+.bs-scenes button {
+  border-radius: 5px;
+  padding: 11px 10px;
+  text-align: left;
+  min-width: 0;
+  color: inherit;
+  font: inherit;
+  background: transparent;
+  border: 0;
+  display: grid;
+  gap: 4px;
+  line-height: 1.55;
+  white-space: normal;
+  justify-items: start;
+}
+.bs-scenes button:hover {
+  background: #f4f8fd;
+}
+.bs-scenes button.active {
+  background: #eaf3ff;
+  box-shadow: inset 3px 0 0 #246fd3;
+  color: #154d98;
+  font-weight: 600;
+}
+.bs-scenes small {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 400;
+}
+.bs-head,
+.bs-proof header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  justify-content: space-between;
+}
+.bs-head {
+  border-radius: 6px;
+  background: #f2f7fe;
+  padding: 11px 14px;
+}
+.bs-head > svg {
+  color: #215ba6;
+}
+.bs-head p,
+.bs-proof header span,
+.bs-proof legend span,
+.bs-count {
+  font-size: 12px;
+  font-weight: 400;
+  color: #526985;
+}
+.bs-proof {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.bs-proof header b {
+  font-size: 15px;
+}
+.bs-proof fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+}
+.bs-proof legend {
+  padding: 0;
+  font-weight: 600;
+}
+.bs-options {
+  display: grid;
+  gap: 6px;
+  max-height: 200px;
+  overflow: auto;
+  margin-top: 7px;
+}
+.mt-work .bd-draft .bs-options label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(120px, 28%);
+  gap: 12px;
+  align-items: center;
+  padding: 11px;
+  border-radius: 6px;
+  border: 1px solid #d4dfed;
+  cursor: pointer;
+  font-size: 13px;
+}
+.mt-work .bd-draft .bs-options input[type='radio'] {
+  min-height: 16px;
+  padding: 0;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: #1d69d3;
+}
+.mt-work .bd-draft .bs-options label:hover,
+.mt-work .bd-draft .bs-options label.is-bound {
+  border-color: #2974d8;
+  background: #f4f9ff;
+}
+.bs-proof fieldset button {
+  margin-top: 6px;
+  float: right;
+}
+.mt-work .bd-draft .bs-only,
+.mt-work .bd-draft .bs-search {
+  display: flex;
+  flex-direction: row;
+  gap: 7px;
+  align-items: center;
+  font-size: 12px;
+}
+.bs-only {
+  margin-left: auto;
+}
+.bs-proof .bs-search {
+  position: relative;
+  min-width: 0;
+}
+.bs-search svg {
+  position: absolute;
+  left: 9px;
+  color: #617b97;
+}
+.mt-work .bs-search input[type='search'] {
+  max-width: 100%;
+  padding-left: 30px;
+}
+.bs-evidence {
+  display: grid;
+  overflow: auto;
+  max-height: 42dvh;
+}
+.bs-evidence article {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr);
+  align-items: start;
+  gap: 12px;
+  padding: 14px 8px;
+  border-top: 1px solid #dce6f2;
+}
+.bs-evidence article svg {
+  color: #88a3c2;
+  margin-top: 4px;
+}
+.bs-evidence strong span {
+  color: #58708c;
+  font-weight: 500;
+}
+.bs-evidence article p {
+  margin: 4px 0;
+  color: #2e4c6c;
+}
+.bs-evidence small {
+  font-size: 12px;
+}
+.bs-open {
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.bs-notice {
+  padding: 10px;
+  background: #f6f8fa;
+}
+@media (max-width: 850px) {
+  .bs-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .bs-scenes {
+    max-height: 135px;
+  }
+  .bs-scenes button {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .bs-only {
+    margin-left: 0;
+  }
+}
+@media (max-width: 560px) {
+  .bs-evidence article {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+  }
+  .bs-evidence article svg {
+    display: none;
+  }
+  .bs-options {
+    max-height: 248px;
+  }
+  .mt-work .bd-draft .bs-options label {
+    grid-template-columns: 18px minmax(0, 1fr);
+    gap: 8px;
+  }
+  .bs-options label div:last-child {
+    grid-column: 2;
+  }
+  .bs-scenes button {
+    display: grid;
+  }
+}

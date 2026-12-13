@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
-import { ArrowLeft, ArrowRight, Check, FileSpreadsheet, RefreshCw, Search } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { ArrowLeft, ArrowRight, Check, Database, FileSpreadsheet, RefreshCw, Search } from 'lucide-react'
 import type { Call } from './meeting'
 import { workbook } from './trial'
 import { useAccess } from './Access'
 import { Overlay, Spinner } from './common'
+import BriefSources, { selectedOrigin, type Bindings, type Lookup } from './BriefSources'
 import './brief-drafts.css'
 
 type Scope = { total: number; answered: number; empty: number; stale: number }
@@ -31,6 +32,7 @@ type Row = {
   counts?: Counts
   source?: string
   risk?: string[]
+  lookup?: Lookup
 }
 type Query = { mode: string; demo: boolean; q: string; offset: number }
 type Plan = Query & {
@@ -88,6 +90,10 @@ export default function BriefDrafts({ project, call, close, openBrief, openDraft
   const [note, record] = useState('')
   const [ack, accept] = useState(false)
   const [partial, proceed] = useState(false)
+  const [bindings, bind] = useState<Bindings>({})
+  const [proposed, suggest] = useState<Bindings>({})
+  const [start, investigate] = useState('')
+  const [acceptSources, authorize] = useState(false)
   const [busy, wait] = useState(true)
   const [error, fail] = useState('')
   useEffect(() => {
@@ -114,8 +120,33 @@ export default function BriefDrafts({ project, call, close, openBrief, openDraft
   const scope = plan?.scope[filters.demo ? '1' : '0']
   const pending = selected.reduce((n, r) => n + r.total - r.resolved, 0)
   const suspicious = selected.reduce((n, r) => n + (r.counts?.misplaced || 0), 0)
-  const args = { ...filters, token: plan?.token, ids: chosen, confirmed: true }
+  const unbound = plan?.items.filter((r) => r.lookup) || []
+  const bound = selected.filter((r) => r.lookup?.selected)
+  const fieldsArgs = useMemo(
+    () => ({ ...filters, bindings, token: plan?.token }),
+    [filters, bindings, plan?.token],
+  )
+  const args = { ...fieldsArgs, ids: chosen, confirmed: true }
+  const pick = (id: string) => {
+    fail('')
+    suggest({ ...bindings })
+    investigate(id)
+  }
+  const calculate = () =>
+    run(async () => {
+      const next = await call<Plan>('briefDraftPlan', { ...filters, bindings: proposed })
+      if (!plan || plan.items.map((r) => r.id).join() !== next.items.map((r) => r.id).join())
+        throw new Error('本页提纲已变化，请返回清单刷新。')
+      show(next)
+      bind(proposed)
+      mark(chosen.filter((k) => next.items.some((r) => r.id === k && !r.hold)))
+      investigate('')
+    })
   function change(v: Partial<Query>) {
+    investigate('')
+    bind({})
+    suggest({})
+    authorize(false)
     select([])
     record('')
     inspect(undefined)
@@ -128,6 +159,7 @@ export default function BriefDrafts({ project, call, close, openBrief, openDraft
   }
   function mark(next: string[]) {
     select(next)
+    authorize(false)
     accept(false)
     proceed(false)
     fail('')
@@ -146,12 +178,17 @@ export default function BriefDrafts({ project, call, close, openBrief, openDraft
   }
   const details = (row: Row) =>
     run(async () => {
-      const data = await call<Detail>('briefDraftRows', { ...filters, token: plan?.token, id: row.id })
+      const data = await call<Detail>('briefDraftRows', { ...fieldsArgs, id: row.id })
       inspect({ row, data })
     })
   const submit = () =>
     run(async () => {
-      const result = await call<Result>('briefDraftSave', { ...args, note: note.trim(), acceptOpen: partial })
+      const result = await call<Result>('briefDraftSave', {
+        ...args,
+        note: note.trim(),
+        acceptOpen: partial,
+        acceptSources,
+      })
       finish(result)
       review(false)
       select([])
@@ -163,17 +200,21 @@ export default function BriefDrafts({ project, call, close, openBrief, openDraft
     )
   const head = done
     ? '访谈草稿已生成'
-    : detail
-      ? '逐题核实取数候选'
-      : confirm
-        ? '确认转为访谈草稿'
-        : '整理多场访谈答复'
+    : start
+      ? '核实草稿主来源'
+      : detail
+        ? '逐题核实取数候选'
+        : confirm
+          ? '确认转为访谈草稿'
+          : '整理多场访谈答复'
   const cancel = () => {
     if (busy) return
     fail('')
-    if (detail) inspect(undefined)
+    if (start) investigate('')
+    else if (detail) inspect(undefined)
     else if (confirm) {
       review(false)
+      authorize(false)
       accept(false)
       proceed(false)
     } else close()
@@ -192,12 +233,23 @@ export default function BriefDrafts({ project, call, close, openBrief, openDraft
             </span>
           )}
           <button className="secondary" disabled={busy} onClick={cancel}>
-            {(detail || confirm) && <ArrowLeft size={15} />}
-            {detail || confirm ? '返回清单' : '关闭整理'}
+            {(detail || confirm || start) && <ArrowLeft size={15} />}
+            {detail || confirm || start ? '返回清单' : '关闭整理'}
           </button>
           {done ? (
             <button className="primary" disabled={busy} onClick={() => change({})}>
               继续整理
+            </button>
+          ) : start ? (
+            <button
+              className="primary"
+              disabled={busy || (!Object.keys(proposed).length && !Object.keys(bindings).length)}
+              onClick={calculate}
+            >
+              {Object.keys(proposed).length
+                ? '重算取数候选 · ' + Object.keys(proposed).length + ' 场'
+                : '恢复未指定来源'}
+              <ArrowRight size={14} />
             </button>
           ) : detail ? (
             <button className="primary" onClick={() => openBrief(detail.row.id)}>
@@ -206,7 +258,9 @@ export default function BriefDrafts({ project, call, close, openBrief, openDraft
           ) : confirm ? (
             <button
               className="primary"
-              disabled={busy || !ack || !note.trim() || (!!pending && !partial)}
+              disabled={
+                busy || !ack || !note.trim() || (!!pending && !partial) || (!!bound.length && !acceptSources)
+              }
               onClick={submit}
             >
               确认生成 {selected.length} 份草稿
@@ -251,6 +305,8 @@ export default function BriefDrafts({ project, call, close, openBrief, openDraft
             </div>
           ))}
         </section>
+      ) : start && unbound.length ? (
+        <BriefSources rows={unbound} {...{ proposed, busy, call, start }} set={suggest} args={fieldsArgs} />
       ) : detail ? (
         <Fields {...detail} />
       ) : confirm ? (
@@ -270,6 +326,12 @@ export default function BriefDrafts({ project, call, close, openBrief, openDraft
               <div key={r.id} className="bd-line">
                 <b className="bd-grow">
                   {r.title} · R{r.revision}
+                  {r.lookup?.selected && (
+                    <small>
+                      起草主表　{selectedOrigin(r)?.system} V{selectedOrigin(r)?.version} · {r.source}　候选{' '}
+                      {r.lookup.before?.grounded} → {r.counts?.grounded}
+                    </small>
+                  )}
                 </b>
                 <span>
                   已答 {r.resolved} / {r.total} 题
@@ -287,6 +349,12 @@ export default function BriefDrafts({ project, call, close, openBrief, openDraft
               placeholder="会议纪要、已收回的答复批次或待跟进事项"
             />
           </label>
+          {!!bound.length && (
+            <label className="bd-check">
+              <input type="checkbox" checked={acceptSources} onChange={(e) => authorize(e.target.checked)} />
+              已核对 {bound.length} 场的客户字典版本和主表，仅用于起草。未采用的来源和关联关系继续核实。
+            </label>
+          )}
           {pending > 0 && (
             <label className="bd-check">
               <input type="checkbox" checked={partial} onChange={(e) => proceed(e.target.checked)} />
@@ -374,6 +442,25 @@ export default function BriefDrafts({ project, call, close, openBrief, openDraft
               </p>
               <div className="bd-line">
                 <b>筛选结果 {fmt(plan.total)} 场</b>
+                {!!unbound.length && (
+                  <button
+                    className="secondary"
+                    disabled={busy}
+                    onClick={() => pick((unbound.find((r) => r.lookup?.options.length) || unbound[0]).id)}
+                  >
+                    <Database size={14} />
+                    按答复查字典
+                  </button>
+                )}
+                {!!Object.keys(bindings).length && (
+                  <button
+                    className="link"
+                    disabled={busy}
+                    onClick={() => mark([...new Set([...chosen, ...Object.keys(bindings)])])}
+                  >
+                    选择已对源 · {Object.keys(bindings).length} 场
+                  </button>
+                )}
                 <button
                   className="link"
                   disabled={busy || !all.length}
@@ -386,7 +473,7 @@ export default function BriefDrafts({ project, call, close, openBrief, openDraft
                     清空选择
                   </button>
                 )}
-                <small className="bd-end">每次最多 {plan.page} 场 · 翻页和更改筛选清空选择</small>
+                <small className="bd-end">每页 {plan.page} 场 · 翻页或筛选清空本页选择和拟用主表</small>
               </div>
               <div className="mt-scroll">
                 <table className="mt-table bd-list">
@@ -428,12 +515,36 @@ export default function BriefDrafts({ project, call, close, openBrief, openDraft
                         </td>
                         {r.counts ? (
                           <>
-                            <td>{r.source || <span className="bd-alert">未指定主来源</span>}</td>
+                            <td>
+                              {r.lookup ? (
+                                <>
+                                  <button className="link bs-open" disabled={busy} onClick={() => pick(r.id)}>
+                                    {r.source ||
+                                      (r.lookup.options.length
+                                        ? r.lookup.options.length + ' 张表可核实'
+                                        : '未指定主来源')}
+                                  </button>
+                                  <small>
+                                    {r.lookup.selected
+                                      ? selectedOrigin(r)?.system + ' V' + selectedOrigin(r)?.version
+                                      : r.lookup.notice ||
+                                        '引用 ' + r.lookup.total + ' 处 · ' + r.lookup.ambiguous + ' 处重名'}
+                                  </small>
+                                </>
+                              ) : (
+                                r.source
+                              )}
+                            </td>
                             <td>
                               {r.resolved} / {r.total}
                               {r.answered > r.resolved && <small>需补证 {r.answered - r.resolved}</small>}
                             </td>
-                            <td>{r.counts.grounded}</td>
+                            <td>
+                              {r.lookup?.before && (
+                                <span className="bs-count">{r.lookup.before.grounded} → </span>
+                              )}
+                              {r.counts.grounded}
+                            </td>
                             <td>{r.counts.other}</td>
                             <td>
                               {r.counts.follow}

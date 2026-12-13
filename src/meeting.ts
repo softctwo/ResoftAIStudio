@@ -153,7 +153,23 @@ export type Revision = {
   digest: string
 }
 export type RecordDetail = {
-  sourceBrief?: { id: string; revision: number; digest: string; batch?: string; note?: string }
+  sourceBrief?: {
+    id: string
+    revision: number
+    digest: string
+    batch?: string
+    note?: string
+    binding?: {
+      system: string
+      table: string
+      version: number
+      digest: string
+      matched: number
+      total: number
+      before: number
+      after: number
+    }
+  }
   latestBridge?: {
     before: number
     after: number
