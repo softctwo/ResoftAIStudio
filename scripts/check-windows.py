@@ -126,7 +126,7 @@ import sys,sqlite3,ssl,tempfile
 from pathlib import Path
 from server import app,deploy
 assert sys.flags.isolated and sys.flags.utf8_mode
-assert Path(app.__file__).resolve().is_relative_to(Path(sys.executable).parents[1]/'app')
+assert Path(app.__file__).resolve().is_relative_to(Path(sys.executable).resolve().parents[1]/'app')
 assert sqlite3.connect(':memory:').execute("select json_valid('{}')").fetchone()[0]==1
 with tempfile.TemporaryDirectory() as d:
     ctx={'workdir':d}
