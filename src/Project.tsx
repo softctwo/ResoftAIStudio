@@ -696,7 +696,7 @@ export function ModuleDesk({
                   </button>
                 )}
                 {kind === 'test' && (
-                  <button className="rp-jump" onClick={() => goto('公司知识库')}>
+                  <button className="rp-jump" onClick={() => goto('交付经验库')}>
                     引用公司测试规则 <ArrowRight size={15} />
                   </button>
                 )}

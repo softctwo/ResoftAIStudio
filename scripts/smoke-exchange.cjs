@@ -35,7 +35,7 @@ run('exchange', async ({ p, go, hit, dialog, server, assert, shot, text, close, 
     await publish(rule)
     async function download(two) {
       await p.goto(server.url)
-      await go('公司知识库')
+      await go('交付经验库')
       await hit('离线交换')
       await hit('导出知识包', dialog)
       await dialog.getByLabel('导出 ' + entry.title).check()
@@ -57,7 +57,7 @@ run('exchange', async ({ p, go, hit, dialog, server, assert, shot, text, close, 
     }
     async function inspect(blob) {
       await p.goto(dest.url)
-      await go('公司知识库')
+      await go('交付经验库')
       await hit('离线交换')
       await dialog.getByLabel('选择知识包文件').setInputFiles(blob)
       await text('仅有内容摘要', dialog)
@@ -70,7 +70,7 @@ run('exchange', async ({ p, go, hit, dialog, server, assert, shot, text, close, 
     await shot('exchange')
     await dialog.locator('.qa-consent input').check()
     await hit('确认接收 2 条', dialog)
-    await text('已接收 2 条，现可在公司知识库查看。', dialog)
+    await text('已接收 2 条，现可在交付经验库查看。', dialog)
     await fit()
     await hit('完成', dialog)
     await text(entry.title)
@@ -94,7 +94,7 @@ run('exchange', async ({ p, go, hit, dialog, server, assert, shot, text, close, 
     await dialog.getByLabel('选择 ' + entry.title).check()
     await dialog.locator('.qa-consent input').check()
     await hit('确认接收 1 条', dialog)
-    await text('已接收 1 条，现可在公司知识库查看。', dialog)
+    await text('已接收 1 条，现可在交付经验库查看。', dialog)
     await fit()
     await close()
     const list = await p.request.post(dest.url + '/api/knowledge', {

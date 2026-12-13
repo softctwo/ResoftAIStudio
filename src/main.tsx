@@ -73,7 +73,6 @@ import './batches.css'
 import './style.css'
 import './studio.css'
 
-const ReferenceApp = lazy(() => import('./references/ReferenceApp'))
 const LedgerDesk = lazy(() => import('./LedgerDesk'))
 const DeltaDesk = lazy(() => import('./DeltaDesk'))
 const RuleDesk = lazy(() => import('./RuleDesk'))
@@ -105,7 +104,7 @@ const pages = [
   '项目资产',
   ...Object.keys(groups),
   '问题台账',
-  '公司知识库',
+  '交付经验库',
   '产品需求池',
 ]
 navIcons.push(CircleAlert, LibraryBig, ListTodo, GitCompareArrows)
@@ -169,18 +168,6 @@ function App() {
     location?: { sheet: string; row?: number }
   }>()
   const [page, setPage] = useState('工作台')
-  const [references, openReferences] = useState(location.hash === '#references')
-  useEffect(() => {
-    const route = () => openReferences(location.hash === '#references')
-    window.addEventListener('hashchange', route)
-    return () => window.removeEventListener('hashchange', route)
-  }, [])
-  function switchReferences(open: boolean) {
-    const url = location.pathname + location.search + (open ? '#references' : '')
-    if (open) history.pushState(null, '', url)
-    else history.replaceState(null, '', url)
-    openReferences(open)
-  }
   const [collapsed, setCollapsed] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
   const [modal, setModal] = useState('')
@@ -749,32 +736,13 @@ function App() {
         ? '项目资产'
         : item.kind === 'product'
           ? '产品需求池'
-          : '公司知识库',
+          : '交付经验库',
     )
     bump((v) => v + 1)
     locate(item)
   }
   return (
     <AccessContext.Provider value={state.session || { team: false }}>
-      {references && (
-        <Suspense
-          fallback={
-            <div className="ref-opening" role="status">
-              <Spinner />
-              加载专业知识库
-            </div>
-          }
-        >
-          <ReferenceApp
-            key={project}
-            project={project}
-            name={current.name}
-            actor={name}
-            model={model}
-            close={() => switchReferences(false)}
-          />
-        </Suspense>
-      )}
       <div className={'shell ' + (collapsed ? 'collapsed ' : '') + (mobileNav ? 'mobile-nav' : '')}>
         {mobileNav && (
           <button className="mobile-cover" onClick={() => setMobileNav(false)} aria-label="关闭导航" />
@@ -811,7 +779,7 @@ function App() {
               <span>组织协作</span>
               <i />
             </div>
-            {nav('公司知识库', 11)}
+            {nav('交付经验库', 11)}
             {nav('产品需求池', 12)}
             {nav('团队与审计', 14)}
           </nav>
@@ -867,15 +835,17 @@ function App() {
                 </div>
               )}
             </div>
-            <button
+            <a
               className="ref-open"
               aria-label="专业知识库"
-              title="专业知识库"
-              onClick={() => switchReferences(true)}
+              title="在独立窗口打开专业知识库"
+              href={'/references.html#' + encodeURIComponent(project)}
+              target="_blank"
+              rel="noopener"
             >
               <BookOpenCheck size={17} />
               <span>专业知识库</span>
-            </button>
+            </a>
             <button className="search-btn" onClick={() => show('搜索')} aria-label="搜索项目与知识">
               <Search size={18} />
               <span>搜索项目与知识</span>
@@ -1305,7 +1275,7 @@ function App() {
                     goto('交付批次')
                   }}
                 />
-              ) : page === '公司知识库' ? (
+              ) : page === '交付经验库' ? (
                 <Library
                   investigate={(id) => deltaLink({ id })}
                   standards={standards}
@@ -1514,7 +1484,7 @@ function App() {
             close={close}
             saved={(kind, note) => {
               bump((x) => x + 1)
-              goto(kind === '产品需求' ? '产品需求池' : '公司知识库')
+              goto(kind === '产品需求' ? '产品需求池' : '交付经验库')
               message(note)
             }}
           />

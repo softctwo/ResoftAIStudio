@@ -92,6 +92,20 @@ class TeamTests(unittest.TestCase):
         self.http("state", token=self.admin, code=401)
         self.http("state", token=new)
 
+    def test_reference_context_has_only_library_bootstrap_and_authorized_projects(self):
+        _, token = self.member("资料核对", "tester", self.p)
+        self.http("reference-context", code=401)
+        context = self.http("reference-context", token=token)
+        self.assertEqual(set(context), {"project", "projects", "session", "model"})
+        self.assertEqual(context["project"], self.p)
+        self.assertEqual(context["session"]["name"], "资料核对")
+        self.assertEqual(context["session"]["role"], "tester")
+        self.assertEqual([p["id"] for p in context["projects"]], [self.p])
+        self.assertEqual(set(context["model"]), {"available"})
+        self.assertNotIn(token, json.dumps(context))
+        for suffix in ["huadong", self.p + "&project=huadong", "missing"]:
+            self.http("reference-context?project=" + suffix, token=token, code=403)
+
     def test_independent_member_grants_and_current_scope(self):
         key, token = self.member("测试工程师", "tester", self.p)
         state = self.http("state?project=huadong", token=token)

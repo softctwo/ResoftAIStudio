@@ -75,3 +75,37 @@ test('only same-origin blobs can be downloaded', () => {
   assert.equal(trustedURL('blob:https://other.invalid/abcd', remote.origin, true), false)
   assert.equal(trustedURL('file:///tmp/x', remote.origin, true), false)
 })
+
+test('dedicated library window stays inside one session and receives only library endpoints', () => {
+  const { referencePage, allowedApiFrame } = require('./connection.cjs')
+  const { origin } = remote
+  for (const suffix of ['/references.html', '/references.html#huadong', '/references.html#' + 'a'.repeat(32)])
+    assert(referencePage(origin + suffix, origin))
+  for (const url of [
+    'https://external.invalid/references.html',
+    origin + '/references.html?project=huadong',
+    origin + '/api/references',
+    origin + '/references.html#huadong/other',
+    origin + '/#references',
+    origin + '/references.html#no',
+  ])
+    assert(!referencePage(url, origin))
+  const owner = { mainFrame: { url: origin + '/' }, isDestroyed: () => false }
+  const frame = { url: origin + '/references.html#huadong' }
+  const view = { webContents: { mainFrame: frame }, isDestroyed: () => false }
+  const assess = (path, other = {}) =>
+    allowedApiFrame(
+      { frame, url: origin + '/api/' + path, initiatorOrigin: origin, ...other },
+      owner,
+      new Set([view]),
+      origin,
+    )
+  assert(assess('references') && assess('reference-context?project=huadong') && assess('session'))
+  for (const endpoint of ['batches', 'state', 'inventory', 'deploy', 'cases', 'references/other'])
+    assert(!assess(endpoint))
+  assert(!assess('references', { frame: { ...frame } }))
+  assert(!assess('session', { initiatorOrigin: 'https://external.invalid' }))
+  assert(assess('state', { frame: owner.mainFrame }))
+  view.isDestroyed = () => true
+  assert(!assess('references'))
+})

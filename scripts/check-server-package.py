@@ -52,7 +52,10 @@ def check():
                     z.extract(name, home)
         check_manuals(package)
         exercise_index(package, required=False)
-        if (package / "dist" / "index.html").read_bytes() != (root / "dist" / "index.html").read_bytes():
+        if any(
+            (package / "dist" / page).read_bytes() != (root / "dist" / page).read_bytes()
+            for page in ("index.html", "references.html")
+        ):
             raise ValueError("发布包与当前页面不一致")
         env = {k: v for k, v in os.environ.items() if not k.startswith(("RESOFT_", "PYTHON", "NODE_"))}
 

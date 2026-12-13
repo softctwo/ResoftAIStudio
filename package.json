@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.86.0",
+  "version": "0.89.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,7 +18,7 @@
     "server:pack": "npm run build && python3 scripts/package-server.py",
     "desktop:restart": "npm run build && node desktop/restart-smoke.cjs",
     "index:install": "python3 scripts/fetch-pageindex.py",
-    "test:atlas": "npm run build && node scripts/smoke-atlas.cjs && node scripts/smoke-atlas-intake.cjs && python3 scripts/check-atlas.py",
+    "test:atlas": "npm run build && node scripts/smoke-library.cjs && node scripts/smoke-atlas.cjs && node scripts/smoke-atlas-intake.cjs && python3 scripts/check-atlas.py",
     "model:install": "python3 scripts/fetch-model.py",
     "test:desk": "npm run build && node scripts/smoke-delivery-queue.cjs",
     "test:batch": "npm run build && node scripts/smoke-batch.cjs",
@@ -33,6 +33,7 @@
     "test:dictionary-volume": "python3 scripts/bench-dictionary.py",
     "test:govern-volume": "python3 scripts/bench-govern.py",
     "test:scope": "npm run build && node scripts/smoke-scope.cjs",
+    "test:axis": "python3 -m unittest server.test_grid_axis server.test_grid_history && npm run build && node scripts/smoke-grid-axis.cjs && node scripts/smoke-grid-history.cjs && python3 scripts/bench-grid-axis.py",
     "test:indicator": "python3 -m unittest server.test_grid_breakdown && npm run build && node scripts/smoke-grid-breakdown.cjs && python3 scripts/bench-grid-breakdown.py",
     "test:grid": "npm run build && node scripts/smoke-grid.cjs",
     "test:returns": "npm run build && node scripts/smoke-returns.cjs",

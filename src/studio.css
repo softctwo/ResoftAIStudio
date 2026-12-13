@@ -1064,6 +1064,7 @@ nav {
 }
 
 .topbar .ref-open {
+  text-decoration: none;
   display: inline-flex;
   align-items: center;
   white-space: nowrap;
@@ -1083,16 +1084,6 @@ nav {
 .topbar .ref-open:hover {
   background: #f0f6ff;
   color: var(--blue);
-}
-.ref-opening {
-  position: fixed;
-  inset: 0;
-  z-index: 999;
-  background: #f5f8fc;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
 }
 @media (max-width: 1150px) {
   .topbar .ref-open span {

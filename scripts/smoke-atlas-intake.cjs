@@ -12,7 +12,7 @@ run('atlas-intake', async ({ p, server, text, dialog, button, hit, close, fit, s
       if (body.op === 'upload') received.push(body)
     }
   })
-  await hit('专业知识库')
+  await p.goto(new URL('/references.html', server.url).href)
   const original = p.getByLabel('选择知识原件')
   const pdf = { name: '合成批文.pdf', mimeType: 'application/pdf', buffer: notice(pages) }
   const title = p.getByLabel('发文文号或版本')

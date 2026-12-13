@@ -117,7 +117,7 @@ class Handler(BaseHTTPRequestHandler):
             project = query.get("project", ["huadong"])[0]
             if path == "/api/health":
                 return dict(ok=True)
-            if self.person and path != "/api/state":
+            if self.person and path not in ("/api/state", "/api/reference-context"):
                 if path not in access.READS:
                     raise team.Denied("该接口未配置授权")
                 self.person.require(project, "read")
@@ -133,22 +133,33 @@ class Handler(BaseHTTPRequestHandler):
                 return operations.inventory(service, project)
             if path == "/api/cases":
                 return operations.overview(service, project)
-            if path == "/api/state":
+            if path in ("/api/state", "/api/reference-context"):
                 projects = service.projects()
                 if self.person and not self.person.admin:
                     projects = [p for p in projects if p["id"] in self.person.grants]
                 if not projects:
                     raise team.Denied("当前账号暂未分配项目，请联系团队管理员")
+                if (
+                    path == "/api/reference-context"
+                    and "project" in query
+                    and (len(query["project"]) != 1 or project not in {p["id"] for p in projects})
+                ):
+                    raise team.Denied("此知识库项目不可用，请选择有权访问的项目")
                 if project not in {p["id"] for p in projects}:
                     project = projects[0]["id"]
-                return dict(
+                context = dict(
                     project=project,
                     projects=projects,
                     session=self.person.public(project) if self.person else dict(team=False),
+                    model=local_model.status(),
+                )
+                if path == "/api/reference-context":
+                    return context | dict(model=dict(available=bool(context["model"]["available"])))
+                return dict(
+                    **context,
                     tasks=service.tasks(project),
                     **operations.overview(service, project),
                     templates=templates(project),
-                    model=local_model.status(),
                 )
             if path == "/api/task":
                 from . import releases

@@ -12,6 +12,7 @@ import {
   type Result,
 } from './grid-breakdown'
 import Contributions from './GridContributions'
+import GridAxis from './GridAxis'
 import './grid-breakdown.css'
 
 type Clause = { id: string; raw: string }
@@ -32,6 +33,7 @@ export default function GridBreakdown({ row, run, project, investigate, actor }:
   const [error, warn] = useState('')
   const [progress, wait] = useState('')
   const [out, result] = useState<Result>()
+  const [axis, bulk] = useState(false)
   const sample = list?.example && row.key[2] === '02' && row.key[3] === 'A'
   const source = list?.items.find((v) => v.id === detail)
   const base = { id: run.id, k: row.k, actor }
@@ -170,6 +172,11 @@ export default function GridBreakdown({ row, run, project, investigate, actor }:
               <button className="secondary" disabled={busy} onClick={leave}>
                 关闭
               </button>
+              {!out && source && (
+                <button className="secondary" disabled={busy || !org || !currency} onClick={() => bulk(true)}>
+                  批量复算同列
+                </button>
+              )}
               {out ? (
                 <>
                   <button
@@ -370,6 +377,24 @@ export default function GridBreakdown({ row, run, project, investigate, actor }:
             </fieldset>
           )}
         </Overlay>
+      )}
+      {axis && source && (
+        <GridAxis
+          project={project}
+          row={row}
+          source={source}
+          base={args}
+          close={() => bulk(false)}
+          investigate={
+            investigate
+              ? (ref) => {
+                  bulk(false)
+                  show(false)
+                  investigate(ref)
+                }
+              : undefined
+          }
+        />
       )}
     </>
   )

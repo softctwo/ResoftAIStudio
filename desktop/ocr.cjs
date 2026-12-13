@@ -1,5 +1,6 @@
 // Isolated local desktop only. One rendered PNG per request, no paths or command arguments from the web page.
 const { execFile } = require('node:child_process')
+const { referencePage } = require('./connection.cjs')
 const PNG = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])
 function valid(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.byteLength < 33 || bytes.byteLength > 20 * 1024 * 1024)
@@ -54,7 +55,7 @@ function bindOCR(contents, origin, helper, read = recognize) {
       event.sender !== contents ||
       !frame ||
       frame !== contents.mainFrame ||
-      ![origin + '/', origin + '/#references'].includes(frame.url)
+      (![origin + '/', origin + '/#references'].includes(frame.url) && !referencePage(frame.url, origin))
     )
       throw Error('此页面不可调用本机识别')
     if (running) throw Error('已有识别任务正在执行')

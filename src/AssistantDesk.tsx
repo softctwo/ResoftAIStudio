@@ -403,7 +403,7 @@ export default function AssistantDesk({ project, actor, model, initial, request,
             </div>
             {view === 'knowledge' && (
               <button className="link as-compare" onClick={() => visit({ kind: 'knowledge', id: '' })}>
-                打开公司知识库
+                打开交付经验库
                 <ArrowRight size={14} />
               </button>
             )}

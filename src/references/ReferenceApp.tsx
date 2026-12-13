@@ -8,6 +8,7 @@ import {
   FlaskConical,
   FolderOpen,
   LibraryBig,
+  LogOut,
   PanelLeft,
   RefreshCw,
   Search,
@@ -16,6 +17,7 @@ import {
   X,
 } from 'lucide-react'
 import { Spinner } from '../common'
+import { logout } from '../Team'
 import { useAccess } from '../Access'
 import { today } from '../domain'
 import {
@@ -39,7 +41,15 @@ import './reference.css'
 
 const UploadDesk = lazy(() => import('./UploadDesk'))
 const ReaderDesk = lazy(() => import('./ReaderDesk'))
-type Props = { project: string; name: string; actor: string; model: boolean; close: () => void }
+type Props = {
+  projects: { name: string; id: string }[]
+  choose: (id: string) => void
+  project: string
+  name: string
+  actor: string
+  model: boolean
+  close: () => void
+}
 type View = 'find' | 'wiki' | 'manage' | Kind
 const views: Record<View, string> = {
   find: '资料查证',
@@ -51,8 +61,7 @@ const views: Record<View, string> = {
 }
 const blank = (): Filter => ({ kind: '', asof: today(), facets: {}, space: '', demo: false })
 
-export default function ReferenceApp({ project, name, actor, close, model }: Props) {
-  const anchor = useRef<HTMLDialogElement>(null)
+export default function ReferenceApp({ project, name, actor, close, model, projects, choose }: Props) {
   const area = useRef<HTMLDivElement>(null)
   const [view, show] = useState<View>('find')
   const [catalog, store] = useState<Catalog>()
@@ -71,9 +80,11 @@ export default function ReferenceApp({ project, name, actor, close, model }: Pro
   const download = useMemo(() => delivery(project, actor), [project, actor])
   const reload = () => bump((n) => n + 1)
   useEffect(() => {
-    const modal = anchor.current!
-    modal.showModal()
-    return () => modal.close()
+    const escape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !document.querySelector('dialog[open]')) toggle(false)
+    }
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
   }, [])
   useEffect(() => {
     let active = true
@@ -156,19 +167,10 @@ export default function ReferenceApp({ project, name, actor, close, model }: Pro
     </button>
   )
   return (
-    <dialog
-      ref={anchor}
-      aria-label="专业知识库"
-      className="ref-root"
-      onCancel={(e) => {
-        e.preventDefault()
-        if (menu) toggle(false)
-        else if (!busy) close()
-      }}
-    >
+    <main aria-label="专业知识库" className="ref-root">
       <div className="ref-layout">
         <div className="ref-top">
-          <button className="ref-back" onClick={close}>
+          <button className="ref-back" aria-label="返回交付" title="返回交付工作台" onClick={close}>
             <ArrowLeft size={16} />
             <span>交付工作台</span>
           </button>
@@ -176,10 +178,25 @@ export default function ReferenceApp({ project, name, actor, close, model }: Pro
             <LibraryBig size={21} />
             <b>专业知识库</b>
           </div>
-          <div className="ref-project" title={name}>
+          <label className="ref-project" title={name}>
             <FolderOpen size={15} />
-            <span>{name}</span>
-          </div>
+            <select
+              aria-label="知识库项目"
+              disabled={busy || !!reader || !!upload}
+              value={project}
+              onChange={(e) => choose(e.target.value)}
+            >
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
+            <span className="ref-account" title={actor}>
+              {actor}
+              {access.team ? ' · ' + access.label : ' · 本机'}
+            </span>
+          </label>
           <button
             title="更新目录"
             aria-label="更新目录"
@@ -199,9 +216,17 @@ export default function ReferenceApp({ project, name, actor, close, model }: Pro
               上传资料
             </button>
           )}
-          <button className="ref-icon" title="返回交付" aria-label="返回交付" onClick={close}>
-            <X size={17} />
-          </button>
+          {access.browser && (
+            <button
+              className="ref-icon"
+              type="button"
+              title={actor + ' · 退出团队登录'}
+              aria-label="退出团队登录"
+              onClick={() => logout().catch((e) => fail(e.message))}
+            >
+              <LogOut size={16} />
+            </button>
+          )}
         </div>
         {menu && <button className="ref-shade" onClick={() => toggle(false)} aria-label="收起目录" />}
         <div className={'ref-side' + (menu ? ' visible' : '')}>
@@ -417,6 +442,6 @@ export default function ReferenceApp({ project, name, actor, close, model }: Pro
           />
         )}
       </Suspense>
-    </dialog>
+    </main>
   )
 }

@@ -1,0 +1,163 @@
+.overlay.ga-modal {
+  width: min(1200px, 96vw);
+}
+.ga-modal .gi-title > div {
+  flex: 1 1 30%;
+}
+.ga-modal .gi-title > span {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+.ga-filter,
+.ga-stats,
+.ga-filter label,
+.ga-check {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+  font-size: 13px;
+}
+.ga-filter,
+.ga-stats {
+  margin: 17px 0;
+}
+.ga-stats {
+  gap: 8px;
+}
+.ga-stats strong {
+  margin-right: 6px;
+}
+.ga-stats button:not(.link) {
+  border: 1px solid #d5e0ef;
+  border-radius: 6px;
+  background: white;
+  color: #395875;
+  padding: 5px 11px;
+}
+.ga-stats button b {
+  margin-left: 3px;
+  font-size: 14px;
+}
+.ga-stats button[aria-pressed='true'] {
+  color: #125ec2;
+  background: #eff6ff;
+  border-color: #abcbf9;
+}
+.ga-filter > small,
+.ga-filter b + .link + label {
+  margin-left: auto;
+}
+.ga-filter label {
+  gap: 5px;
+}
+.ga-filter input[type='search'] {
+  border: 1px solid #d0ddec;
+  border-radius: 6px;
+  width: 196px;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+.ga-wrap {
+  overflow: auto;
+  max-height: 52vh;
+  border-radius: 7px;
+  border: 1px solid #dee7f2;
+}
+.ga-wrap table {
+  width: 100%;
+  font-size: 13px;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+  min-width: 860px;
+}
+.ga-wrap th,
+.ga-wrap td {
+  white-space: normal;
+  padding: 11px 10px;
+  text-align: right;
+  font-weight: 500;
+  vertical-align: top;
+}
+.ga-wrap th {
+  font-weight: 600;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f1f5fa;
+  color: #445d79;
+}
+.ga-wrap td {
+  border-top: 1px solid #e2eaf4;
+}
+.ga-wrap tbody tr:hover {
+  background: #f9fbff;
+}
+.ga-wrap :is(th, td):first-child {
+  text-align: left;
+  width: 21%;
+  white-space: pre-wrap;
+}
+.ga-wrap :is(th, td):last-child {
+  width: 17%;
+  text-align: left;
+}
+.ga-wrap :is(th, td):last-child:nth-child(5) {
+  width: 28%;
+}
+.ga-wrap td .link {
+  font-size: 12px;
+  gap: 4px;
+}
+.ga-wrap td select,
+.ga-wrap td input {
+  width: 100%;
+  padding: 6px 9px;
+  font-size: 13px;
+  border: 1px solid #cbd9ed;
+  border-radius: 5px;
+  color: #183652;
+  background: white;
+}
+.ga-wrap td select + input {
+  margin-top: 6px;
+}
+.ga-ok {
+  color: #007965;
+}
+.ga-attn {
+  color: #a24815;
+}
+.ga-check {
+  margin-right: auto;
+}
+.ga-note {
+  margin: 12px 0;
+  color: #627997;
+  font-size: 13px;
+}
+.ga-modal input[type='checkbox'] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #176ccf;
+}
+@media (max-width: 720px) {
+  .ga-filter {
+    margin: 10px 0;
+  }
+  .ga-filter > small,
+  .ga-filter b + .link + label {
+    margin: 0;
+  }
+  .ga-modal .gi-title > div {
+    flex-basis: 100%;
+  }
+  .ga-modal .gi-title > span {
+    text-align: left;
+  }
+  .ga-wrap {
+    max-height: 44vh;
+  }
+}

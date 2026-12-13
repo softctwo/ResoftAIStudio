@@ -73,7 +73,7 @@ run('assistant', async ({ p, server, hit, go, text, dialog, fit, assert, shot, c
     ['交付批次', '.bc .rp-title'],
     ['归因复盘', '.dx'],
     ['问题台账', 'text=导入历史问题'],
-    ['公司知识库', '.rp-library'],
+    ['交付经验库', '.rp-library'],
     ['产品需求池', '.pd'],
     ['要求追踪', '.tr-main'],
     ['单表批量测试', '.qa-panel'],

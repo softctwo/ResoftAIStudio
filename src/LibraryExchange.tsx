@@ -131,7 +131,7 @@ export default function LibraryExchange({
         })
         msg = result.pending
           ? '已提交 ' + result.count + ' 条，请由另一位成员在共享复核中确认。'
-          : '已接收 ' + result.count + ' 条，现可在公司知识库查看。'
+          : '已接收 ' + result.count + ' 条，现可在交付经验库查看。'
         reload()
       } else {
         const r = await fetch('/api/library', {
@@ -238,7 +238,7 @@ export default function LibraryExchange({
               {incoming
                 ? access.team
                   ? '确认后进入本项目的共享复核队列。另一位成员复核发布后，公司其他项目才能查看。'
-                  : '确认后将发布到本机所有项目可见的公司知识库。请逐条核实正文和规则。'
+                  : '确认后将发布到本机所有项目可见的交付经验库。请逐条核实正文和规则。'
                 : '正文及规则可能包含客户信息。系统不附带客户字典、原始材料、工单、人员、研发排期及内部复核意见。文件为明文，请使用受控渠道。'}
             </div>
             <label className="qa-consent">
@@ -300,7 +300,7 @@ export default function LibraryExchange({
             </div>
             <p>只展示本项目发布或已引用最新版本的条目。切换项目或更新引用后，可重新选择。</p>
             {!visible.length ? (
-              <div className="qa-nothing">没有可选条目。可先在公司知识库引用已复核的最新版本。</div>
+              <div className="qa-nothing">没有可选条目。可先在交付经验库引用已复核的最新版本。</div>
             ) : (
               <div className="qa-scroll">
                 <table>

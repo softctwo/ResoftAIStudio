@@ -84,7 +84,7 @@ run('standards', async ({ p, hit, text, button, dialog, close, go, check, shot, 
   await p.getByLabel('工作表', { exact: true }).selectOption('3')
   const main = await p.locator('.mp-box').innerText()
   assert(!main.includes('T_LEDGER'))
-  await go('公司知识库')
+  await go('交付经验库')
   await hit('标准接口库')
   await dialog.locator('.std-controls').waitFor()
   await text('已采纳 V2', dialog)
@@ -92,13 +92,11 @@ run('standards', async ({ p, hit, text, button, dialog, close, go, check, shot, 
   const [template] = await Promise.all([p.waitForEvent('download'), hit('示例模板')])
   await dialog.getByLabel('标准编号').fill('PRIVATE-A')
   await dialog.getByLabel('接口名称').fill('项目补充接口')
-  await dialog
-    .getByLabel('接口定义文件')
-    .setInputFiles({
-      name: 'interface.xlsx',
-      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-      buffer: require('node:fs').readFileSync(await template.path()),
-    })
+  await dialog.getByLabel('接口定义文件').setInputFiles({
+    name: 'interface.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: require('node:fs').readFileSync(await template.path()),
+  })
   await hit('预览定义')
   await dialog.locator('.std-sign').waitFor()
   await check()

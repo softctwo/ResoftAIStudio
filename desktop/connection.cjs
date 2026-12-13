@@ -81,4 +81,34 @@ function requestHeaders({ url, requestHeaders, resourceType }, { origin, token }
   return { requestHeaders: headers }
 }
 
-module.exports = { localOptions, pythonPath, remoteConnection, requestHeaders, trustedURL }
+function referencePage(url, origin) {
+  if (!trustedURL(url, origin)) return false
+  const page = origin + '/references.html'
+  return (
+    url === page || (url.startsWith(page + '#') && /^#(?:huadong|[a-f0-9]{32})$/.test(url.slice(page.length)))
+  )
+}
+function allowedApiFrame(details, owner, references, origin) {
+  if (!owner || owner.isDestroyed() || details.initiatorOrigin !== origin || !details.frame) return false
+  if (details.frame === owner.mainFrame) return true
+  for (const view of references) {
+    if (
+      !view.isDestroyed() &&
+      details.frame === view.webContents.mainFrame &&
+      referencePage(details.frame.url, origin)
+    ) {
+      const path = new URL(details.url).pathname
+      return path === '/api/session' || path === '/api/references' || path === '/api/reference-context'
+    }
+  }
+  return false
+}
+module.exports = {
+  localOptions,
+  remoteConnection,
+  pythonPath,
+  requestHeaders,
+  trustedURL,
+  referencePage,
+  allowedApiFrame,
+}

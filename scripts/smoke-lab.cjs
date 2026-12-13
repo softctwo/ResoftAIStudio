@@ -17,7 +17,7 @@ finally:s.workers.shutdown()
   execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-X', 'utf8', '-c', seed, dir], {
     env: { ...process.env, RESOFT_OLLAMA_PORT: '0' },
   })
-  await go('公司知识库')
+  await go('交付经验库')
   await hit('回归用例库')
   await text('68 / 68', dialog)
   await dialog.getByRole('button', { name: /报表行列换位/ }).click()

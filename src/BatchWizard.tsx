@@ -543,7 +543,7 @@ function Rules({
         <div className="rp-buttons">
           {library.length > 0 && (
             <select
-              aria-label="从公司知识库复用"
+              aria-label="从交付经验库复用"
               value=""
               onChange={(e) => {
                 const v = library.find((x) => x.id === e.target.value)

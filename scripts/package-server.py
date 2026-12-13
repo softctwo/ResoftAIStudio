@@ -35,6 +35,7 @@ with TemporaryDirectory(dir=release) as temp:
             "server/samples/*.md",
             "server/samples/*.txt",
             "dist/index.html",
+            "dist/references.html",
             "dist/*.png",
             "dist/*.svg",
             "dist/assets/*.css",
@@ -67,7 +68,12 @@ with TemporaryDirectory(dir=release) as temp:
                 out.write(path, prefix + str(path.relative_to(root)))
         if not {
             prefix + "dist/" + name
-            for name in ("index.html", "pdfjs/pdf.worker.js", "pdfjs/cmaps/UniGB-UCS2-H.bcmap")
+            for name in (
+                "index.html",
+                "references.html",
+                "pdfjs/pdf.worker.js",
+                "pdfjs/cmaps/UniGB-UCS2-H.bcmap",
+            )
         } <= set(out.namelist()):
             raise ValueError("请先运行 npm run build")
         stage = runpy.run_path(str(root / "scripts/fetch-pageindex.py"))["stage"]

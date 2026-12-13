@@ -6,7 +6,15 @@ const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const { createInterface } = require('node:readline')
-const { localOptions, pythonPath, remoteConnection, requestHeaders, trustedURL } = require('./connection.cjs')
+const { bindLibrary } = require('./reference-window.cjs')
+const {
+  allowedApiFrame,
+  localOptions,
+  pythonPath,
+  remoteConnection,
+  requestHeaders,
+  trustedURL,
+} = require('./connection.cjs')
 const { copyModel } = require('./bundled-model.cjs')
 const { bindVault, currentWorkspace } = require('./workspaces.cjs')
 const { bindOCR } = require('./ocr.cjs')
@@ -112,7 +120,7 @@ async function startLocal() {
   return { origin, token, space, python }
 }
 
-function secureSession(conn, contents) {
+function secureSession(conn, contents, references) {
   const isolated = session.fromPartition('regpilot-' + randomUUID(), { cache: false })
   const { origin } = conn
   const isTrusted = (url) => trustedURL(url, origin, true)
@@ -130,10 +138,7 @@ function secureSession(conn, contents) {
     // Sandboxed previews and other frames never receive API credentials.
     if (
       new URL(details.url).pathname.startsWith('/api/') &&
-      (!contents() ||
-        contents().isDestroyed() ||
-        details.frame !== contents().mainFrame ||
-        details.initiatorOrigin !== origin)
+      !allowedApiFrame(details, contents(), references, origin)
     ) {
       return callback({ cancel: true })
     }
@@ -223,7 +228,9 @@ function setMenus() {
 async function makeWindow(conn, local) {
   if (quitting) return
   let contents
-  const storage = secureSession(conn, () => contents)
+  const references = new Set()
+  const storage = secureSession(conn, () => contents, references)
+  let libraryOCR
   const caption = local ? title + ' · 本机工作台' : title + ' · ' + new URL(conn.origin).host
   const view = new BrowserWindow({
     title: caption,
@@ -269,7 +276,10 @@ async function makeWindow(conn, local) {
       : path.join(__dirname, 'release', 'RegPilotOCR')
     const ocr = process.platform === 'darwin' && fs.existsSync(helper)
     bindPreferences(win.webContents, conn.origin, userData, ocr)
-    if (ocr) bindOCR(win.webContents, conn.origin, helper)
+    if (ocr) {
+      bindOCR(win.webContents, conn.origin, helper)
+      libraryOCR = helper
+    }
     vaultActive = bindVault({
       win: view,
       origin: conn.origin,
@@ -284,7 +294,7 @@ async function makeWindow(conn, local) {
       if (vaultActive()) event.preventDefault()
     })
   } else teams.set(conn.origin, view)
-  contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  bindLibrary(view, conn.origin, storage, references, libraryOCR, caption)
   contents.on('will-attach-webview', (e) => e.preventDefault())
   const restrict = (event, url) => {
     if (!trustedURL(url, conn.origin) || new URL(url).pathname.startsWith('/api/')) event.preventDefault()

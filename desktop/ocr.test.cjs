@@ -52,7 +52,17 @@ test('only the local application main frame may request OCR, one page at a time'
   const reading = fn(request, mock())
   release([])
   assert.deepEqual(await reading, [])
-  for (const suffix of ['/#references2', '/?goto=references', '/api/preview#references']) {
+  sender.mainFrame.url = origin + '/references.html#huadong'
+  const extra = fn(request, mock())
+  release([])
+  assert.deepEqual(await extra, [])
+  for (const suffix of [
+    '/references.html#other',
+    '/references.html?redirect=1',
+    '/#references2',
+    '/?goto=references',
+    '/api/preview#references',
+  ]) {
     sender.mainFrame.url = origin + suffix
     await assert.rejects(() => fn(request, mock()), /页面/)
   }

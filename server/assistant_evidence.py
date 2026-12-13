@@ -558,7 +558,7 @@ def _search(result, db, project):
         result["actions"] = [
             decision(
                 "knowledge",
-                title="查看公司知识库",
+                title="查看交付经验库",
                 fact="未找到匹配内容",
                 action="尝试使用更短的业务关键词，或核对发布状态。",
                 label="知识检索",

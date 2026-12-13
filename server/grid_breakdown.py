@@ -90,20 +90,25 @@ def cell(service, project, body, row, cfg):
     )
 
 
-def execute(service, project, body, archive=None):
-    row, cfg = sources(service, project, body)
+def inputs(service, project, row, cfg, body):
     with service.db() as db:
         run = batches._run(db, project, body.get("detail"), True)
         d = json.loads(run["config"])
         if not eligible(row, cfg, run, d):
             raise ValueError("请选择同项目、同日、同核对场景和同一数据性质的金额明细批次")
         docs = batches._docs(db, project, d)
-    plan, filters = members.criteria(body, d, cfg["grid"])
-    original = cell(service, project, body, row, cfg)
     detail = data(run, d) | dict(
         columns=members.columns(d),
         materials={s: dict(name=docs[s]["name"], sha=docs[s]["sha"], id=d[s]["id"]) for s in rec.SIDES},
     )
+    return run, d, docs, detail
+
+
+def execute(service, project, body, archive=None):
+    row, cfg = sources(service, project, body)
+    run, d, _, detail = inputs(service, project, row, cfg, body)
+    plan, filters = members.criteria(body, d, cfg["grid"])
+    original = cell(service, project, body, row, cfg)
     path = batches.verify_result(service, project, run)
     totals = members.Summary()
     with localcontext() as ctx, batch_queries.reader(path) as db:

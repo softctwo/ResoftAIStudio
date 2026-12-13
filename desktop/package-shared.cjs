@@ -18,6 +18,8 @@ const desktop = [
   'bundled-model.cjs',
   'preferences.cjs',
   'preload.cjs',
+  'reference-window.cjs',
+  'reference-preload.cjs',
   'ocr.cjs',
   'vault.cjs',
   'workspaces.cjs',
@@ -38,7 +40,7 @@ function selected(rel) {
   return (
     [
       /^server\/(?!test_)[a-zA-Z0-9_]+\.py$/,
-      /^dist\/(index\.html|mark\.svg|hero\.png|agents\.png)$/,
+      /^dist\/(index\.html|references\.html|mark\.svg|hero\.png|agents\.png)$/,
       /^dist\/assets\/[A-Za-z0-9_.-]+\.(css|js)$/,
       /^dist\/pdfjs\/(LICENSE\.txt|pdf\.worker\.js)$/,
       /^dist\/pdfjs\/(cmaps|standard_fonts|wasm)\/(?:LICENSE[A-Z0-9_]*|[A-Za-z0-9_.-]+\.(bcmap|pfb|ttf|wasm|js))$/,
@@ -81,6 +83,7 @@ function packageApp(resources, target, includeModel = true) {
   for (const name of [
     'server/app.py',
     'dist/index.html',
+    'dist/references.html',
     'dist/pdfjs/pdf.worker.js',
     'dist/mark.svg',
     'dist/pdfjs/cmaps/UniGB-UCS2-H.bcmap',

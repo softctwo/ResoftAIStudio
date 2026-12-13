@@ -19,7 +19,7 @@ import {
   UsersRound,
 } from 'lucide-react'
 import { type State, api, formatTime } from './domain'
-import { useAccess } from './Access'
+import { useAccess, requireLogin } from './Access'
 import { Overlay, Spinner } from './common'
 import './team.css'
 
@@ -55,12 +55,19 @@ type TeamProps = { state: State; message: (s: string) => void }
 const memberApi = <T,>(state: State, op: string, extra: object = {}) =>
   api<T>('team', { project: state.project, op, ...extra })
 
+// Team pages share an HttpOnly session. Broadcast changes without sending identities or tokens.
+const sessions = typeof BroadcastChannel === 'function' ? new BroadcastChannel('regpilot-session') : null
+sessions?.addEventListener('message', (event) => {
+  if (event.data === 'signed-out') requireLogin()
+  if (event.data === 'signed-in') location.reload()
+})
 export async function logout() {
   await api('session', { op: 'logout' })
+  sessions?.postMessage('signed-out')
   window.location.reload()
 }
 
-export function TeamLogin() {
+export function TeamLogin({ library = false }: { library?: boolean } = {}) {
   const [token, change] = useState('')
   const [error, fail] = useState('')
   const [pending, wait] = useState(false)
@@ -72,6 +79,7 @@ export function TeamLogin() {
     try {
       await api('session', { op: 'login', token: token.trim() })
       change('')
+      sessions?.postMessage('signed-in')
       window.location.reload()
     } catch (e) {
       fail((e as Error).message)
@@ -85,7 +93,7 @@ export function TeamLogin() {
           <img src="/mark.svg" alt="" />
           RegPilot
         </div>
-        <h1>登录团队工作台</h1>
+        <h1>{library ? '登录专业知识库' : '登录团队工作台'}</h1>
         <p>使用团队管理员分配的个人访问凭证，进入已授权的项目。</p>
         <label className="field">
           <strong>成员访问凭证</strong>

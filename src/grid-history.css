@@ -1,0 +1,86 @@
+.gi-modal .gh-field {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.gh-source,
+.gh-field > .gh-row {
+  border: 1px solid #dbe5f2;
+  border-radius: 7px;
+  background: #f6f9fd;
+  padding: 12px 14px;
+  min-width: 0;
+  margin-top: 13px;
+  color: #395875;
+  font-size: 13px;
+}
+.gh-source p {
+  margin: 9px 0;
+  color: #465f7d;
+}
+.gh-source details {
+  margin-top: 8px;
+}
+.gh-source summary {
+  width: fit-content;
+  color: #1861b5;
+  cursor: pointer;
+}
+.gh-source details > .gh-row {
+  margin-top: 10px;
+}
+.gh-source > small {
+  margin-top: 9px;
+}
+.gh-row,
+.gh-row label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.gh-row .secondary,
+.gh-row .link {
+  font-size: 13px;
+  padding: 6px 9px;
+}
+.gh-row svg {
+  flex: none;
+}
+.gh-row input,
+.gh-row select {
+  width: min(340px, 100%);
+  min-width: 0;
+  padding: 7px 10px;
+  color: #244065;
+  border: 1px solid #c8d7ea;
+  background: white;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+}
+.gh-compare {
+  max-height: 135px;
+  overflow: auto;
+  white-space: pre-wrap;
+}
+.gh-row strong {
+  color: #1559a0;
+  font-weight: 570;
+}
+.gh-row b {
+  color: #223f62;
+}
+@media (max-width: 670px) {
+  .gh-row input,
+  .gh-row select,
+  .gh-row label {
+    width: 100%;
+  }
+  .gh-row {
+    gap: 6px;
+  }
+}

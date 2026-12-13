@@ -262,6 +262,58 @@ async function run() {
     assert(await local.evaluate(async () => !(await (await fetch('/api/state')).json()).session?.team))
     assert(requests.some((r) => r.path === '/api/state' && r.cookie))
     assert(!requests.some((r) => r.bearer))
+    const library = (p) => pageAfter(() => p.getByRole('link', { name: '专业知识库' }).click())
+    const localBooks = await library(local)
+    await text(localBooks, '资料查证')
+    const remoteBooks = await library(remote)
+    await text(remoteBooks, '资料查证')
+    for (const [owner, books, team] of [
+      [local, localBooks, false],
+      [remote, remoteBooks, true],
+    ]) {
+      assert.equal(new URL(books.url()).origin, new URL(owner.url()).origin)
+      assert.equal(new URL(books.url()).pathname, '/references.html')
+      assert(
+        await books.evaluate(
+          () => !window.opener && !window.regpilotVault && !window.regpilotConnections && !window.process,
+        ),
+      )
+      assert.equal(
+        await books.evaluate(async () => (await (await fetch('/api/reference-context')).json()).session.team),
+        team,
+      )
+      assert(
+        await books.evaluate(async () =>
+          fetch('/api/state').then(
+            () => false,
+            () => true,
+          ),
+        ),
+      )
+      await text(owner, '项目总览')
+      assert.equal(await books.locator('.shell').count(), 0)
+    }
+    assert(!(await remoteBooks.evaluate(() => !!window.regpilotOCR)))
+    assert.equal(
+      await localBooks.evaluate(() => !!window.regpilotOCR),
+      await local.evaluate(() => !!window.regpilotOCR),
+    )
+    assert(requests.some((r) => r.path === '/api/references' && r.cookie))
+    await hit(localBooks, '载入三库演练')
+    await text(localBooks, '贷款明细填报说明 · 合成')
+    await localBooks.getByLabel('知识查证内容').fill('保留查证进度')
+    await local.getByRole('link', { name: '专业知识库' }).click()
+    await localBooks.waitForFunction(() => document.querySelector('.ref-root') !== null)
+    assert.equal(app.windows().length, 4)
+    assert.equal(await localBooks.getByLabel('知识查证内容').inputValue(), '保留查证进度')
+    await Promise.all([
+      localBooks.waitForEvent('close'),
+      hit(localBooks, '返回交付').catch((e) => {
+        if (!localBooks.isClosed()) throw e
+      }),
+    ])
+    await remoteBooks.close()
+    await text(local, '项目总览')
     assert(!(await remote.evaluate(() => JSON.stringify(localStorage))).includes(admin))
     assert(
       await remote.evaluate(
@@ -296,7 +348,9 @@ async function run() {
     assert(!remote.isClosed() && !local.isClosed())
     await text(remote, '项目总览')
     assert.equal(app.windows().length, 2)
-    await remote.close()
+    const companion = await library(remote)
+    await text(companion, '资料查证')
+    await Promise.all([companion.waitForEvent('close'), remote.close()])
     hub = await fromMenu()
     await text(hub, front.origin)
     const second = await connect(hub)

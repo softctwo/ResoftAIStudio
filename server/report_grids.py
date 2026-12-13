@@ -269,6 +269,19 @@ def table(dest, service, project, doc, cfg, side):
 
 
 def handle(service, project, body, op):
+    if op in (
+        "gridAxis",
+        "gridAxisRun",
+        "gridAxisFile",
+        "gridAxisArchiveFile",
+        "gridAxisList",
+        "gridAxisRecord",
+        "gridAxisSave",
+        "gridAxisRecall",
+    ):
+        from . import grid_axis
+
+        return grid_axis.handle(service, project, body, op)
     if op in ("gridMembers", "gridSample", "gridExplain", "gridContributions"):
         from . import grid_breakdown
 

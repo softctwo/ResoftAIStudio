@@ -21,9 +21,7 @@
   font-variant-numeric: tabular-nums;
   overflow: hidden;
 }
-.ref-root::backdrop {
-  background: #fff;
-}
+
 .ref-root * {
   box-sizing: border-box;
 }
@@ -126,7 +124,20 @@
   color: var(--ref-mid);
   min-width: 0;
 }
-.ref-project span {
+.ref-project svg {
+  flex: none;
+}
+.ref-project select {
+  max-width: min(31vw, 400px);
+  min-width: 0;
+  font: inherit;
+  width: auto;
+  color: var(--ref-ink);
+  background: transparent;
+  border: 0;
+  padding: 5px 4px;
+  cursor: pointer;
+
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -1227,7 +1238,12 @@ button.ref-node:hover {
   .ref-layout {
     grid-template-rows: 52px minmax(0, 1fr);
   }
-  .ref-project,
+  .ref-project select {
+    max-width: 27vw;
+    font-size: 12px;
+    padding: 0;
+  }
+  .ref-project svg,
   .ref-back span {
     display: none;
   }
@@ -1378,4 +1394,82 @@ button.ref-node:hover {
 }
 .ref-source > div.ref-highlight[data-active] {
   box-shadow: inset 3px 0 #da8417;
+}
+
+.ref-opening {
+  position: fixed;
+  inset: 0;
+  z-index: 999;
+  background: #f5f8fc;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+.ref-start {
+  width: min(460px, 92%);
+  margin: 18vh auto;
+  background: #fff;
+  padding: 28px;
+  border: 1px solid #dbe5f1;
+  border-radius: 14px;
+}
+.ref-start div {
+  display: flex;
+  gap: 10px;
+}
+.ref-start h1 {
+  font-size: 20px;
+}
+.ref-start p {
+  margin: 19px 0;
+  color: #7b4122;
+}
+
+.ref-account {
+  font-size: 12px;
+  color: var(--ref-mid);
+  max-width: 156px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 930px) {
+  .ref-account {
+    display: none;
+  }
+}
+@media (max-width: 600px) {
+  .ref-layout {
+    grid-template-rows: 83px minmax(0, 1fr);
+  }
+  .ref-top {
+    flex-wrap: wrap;
+    align-content: center;
+    row-gap: 4px;
+  }
+  .ref-project {
+    order: 10;
+    width: 100%;
+    padding: 0 5px;
+    font-size: 12px;
+    gap: 6px;
+  }
+  .ref-project svg {
+    display: block;
+    width: 14px;
+    height: 14px;
+  }
+  .ref-project select {
+    max-width: none;
+    min-width: 0;
+    flex: 1;
+    padding: 2px 8px;
+    color: #234868;
+    border-radius: 4px;
+  }
+  .ref-account {
+    display: block;
+    max-width: 35%;
+  }
 }

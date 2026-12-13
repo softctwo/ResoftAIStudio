@@ -157,7 +157,7 @@ export function PublishForm({
   }
   return (
     <Overlay
-      title={draft.id ? '更新公司条目' : product ? '登记产品需求' : '发布至公司知识库'}
+      title={draft.id ? '更新公司条目' : product ? '登记产品需求' : '发布至交付经验库'}
       onClose={close}
       size="wide"
       footer={
@@ -304,7 +304,7 @@ export function Library({
     <div className="rp-library">
       <div className="rp-title">
         <div>
-          <h1>公司知识库</h1>
+          <h1>交付经验库</h1>
           <small>共享已脱敏的实施经验和规则。项目引用保留版本快照。</small>
         </div>
         <div className="rp-buttons">

@@ -25,7 +25,11 @@ async function run() {
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined,
     })
     const signIn = async (token) => {
-      const p = await browser.newPage({ viewport: { width: 1440, height: 950 }, acceptDownloads: true })
+      const context = await browser.newContext({
+        viewport: { width: 1440, height: 950 },
+        acceptDownloads: true,
+      })
+      const p = await context.newPage()
       const btn = (s) => p.getByRole('button', { name: s, exact: typeof s === 'string' }).first()
       const hit = (s) => btn(s).click()
       const go = (s) => p.locator('aside button[title="' + s + '"]').click()
@@ -156,7 +160,7 @@ async function run() {
     assert.equal(await a.btn('下载客户摘要').count(), 0)
     await a.hit('完成')
     // A product interface circulates only after a different member checks its allowed columns.
-    await b.go('公司知识库')
+    await b.go('交付经验库')
     await b.hit('标准接口库')
     await b.hit('新建标准')
     await b.dialog.getByLabel('标准编号').fill('TEAM-BAL')
@@ -187,8 +191,21 @@ async function run() {
     await b.dialog.locator('.std-controls').waitFor()
     await b.dialog.getByRole('button', { name: '关闭' }).click()
     await b.go('团队与审计')
+    const library = await b.p.context().newPage()
+    library.setDefaultTimeout(8000)
+    await library.goto(new URL('/references.html', service.url).href)
+    await library.getByLabel('知识库项目').waitFor()
     await b.hit('退出登录')
     await b.text('登录团队工作台')
+    await library.getByText('登录专业知识库').waitFor()
+    assert.equal(await library.locator('.ref-root').count(), 0)
+    await library.locator('input[type=password]').fill(personal)
+    await library.getByRole('button', { name: '登录', exact: true }).click()
+    await library.getByLabel('知识库项目').waitFor()
+    await b.text('项目总览')
+    await library.getByRole('button', { name: '退出团队登录' }).click()
+    await b.text('登录团队工作台')
+    await library.getByText('登录专业知识库').waitFor()
     assert.deepEqual(errors, [])
     console.log(
       'Team workflow passed, including sign-in, role assignment, independent review, release, follow-up and logout.',

@@ -158,7 +158,7 @@ function SuggestRules({
               </optgroup>
             ) : null}
             {options?.library.length ? (
-              <optgroup label="公司知识库 · 项目已引用">
+              <optgroup label="交付经验库 · 项目已引用">
                 {options.library.map((v) => (
                   <option value={'knowledge:' + v.id} key={v.id}>
                     {v.name} · V{v.version}
@@ -217,7 +217,7 @@ function SuggestRules({
             <RuleList rules={suggestion.rules} />
           </>
         ) : (
-          <small>在项目资产中导入字典、归档工作簿或在公司知识库引用测试规则后，可在这里直接选取。</small>
+          <small>在项目资产中导入字典、归档工作簿或在交付经验库引用测试规则后，可在这里直接选取。</small>
         )}
       </div>
     </Overlay>

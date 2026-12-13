@@ -62,7 +62,7 @@ export type Result = {
   limit: number
 }
 export const colLabel = (c: Column) => (c.left === c.right ? c.left : c.left + ' / ' + c.right)
-export const description = (result: Result) => {
+export const description = (result: Pick<Result, 'cell' | 'detail' | 'scope'>) => {
   const { columns } = result.detail
   const { org, currency, filters } = result.scope
   const field = (id: string) => {
