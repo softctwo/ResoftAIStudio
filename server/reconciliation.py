@@ -234,7 +234,13 @@ def _ingest(dest, service, project, config, doc, side, progress, currencies):
     first = side == "left"
     name = NAMES[side]
     unit = UNITS[config["units"][side]]
-    with materials.table(service, project, doc, config[side]) as (header, rows):
+    if config.get("grid"):
+        from . import report_grids
+
+        source = report_grids.table(dest, service, project, doc, config, side)
+    else:
+        source = materials.table(service, project, doc, config[side])
+    with source as (header, rows):
         pos = {v: i for i, v in enumerate(header)}
         used = [
             config["value"][side],

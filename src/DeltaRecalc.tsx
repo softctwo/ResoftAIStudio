@@ -1,3 +1,4 @@
+import GridOrigin from './GridOrigin'
 import { useState, useEffect } from 'react'
 import { ArrowLeft, ArrowRight, Calculator, Check, FileSpreadsheet, FileUp, Search } from 'lucide-react'
 import { Overlay, Spinner } from './common'
@@ -47,7 +48,10 @@ export function Totals({ proof: p, dirty = false }: { proof: Proof; dirty?: bool
           <span>绝对差额合计 · 元</span>
         </div>
       </div>
-      {(groups.length > 1 || (!dirty && c.balanced > 1)) && (
+      {p.math.nonAdditive && (
+        <p className="mt-caution">表样可能同时含分项、小计、期初和期末。请逐格核实，本次不计算跨格合计。</p>
+      )}
+      {!p.math.nonAdditive && (groups.length > 1 || (!dirty && c.balanced > 1)) && (
         <details className="mt-card dt-currencies" open={groups.length > 1}>
           <summary>按币种核对 · {groups.length} 组</summary>
           <div className="mt-scroll">
@@ -130,7 +134,10 @@ function Sources({ project, row, run }: { project: string; row: Item; run: Meta 
                 {data.sources[side].map((r) => (
                   <div className="dt-raw-line" key={r.line}>
                     <span>
-                      第 {r.line} 行　<b>{r.raw || '空值'}</b>　→　{amount(r.amount)} 元
+                      {row.leftAddr || row.rightAddr
+                        ? row[side === 'left' ? 'leftAddr' : 'rightAddr']
+                        : '第 ' + r.line + ' 行'}
+                      　<b>{r.raw || '空值'}</b>　→　{amount(r.amount)} 元
                     </span>
                     <small>
                       {keyLabel(r.key)}　{keyLabel(r.group)}
@@ -188,6 +195,9 @@ export function RowValues({
           {r.currency || '币种未标注'} · 元 · {r.change}
         </small>
       </div>
+      {(r.leftAddr || r.rightAddr) && (
+        <GridOrigin key={facts.run.id + r.k} project={project} id={facts.run.id} row={r} />
+      )}
       <div className="dt-amounts">
         {[
           ['本次', r.lv],
@@ -286,7 +296,10 @@ export function Recalc({ x, edit, act, call, project, refresh, idx, select }: Re
   const visible = facts.items
     .map((c, i) => ({ c, i }))
     .filter(({ c }) =>
-      [c.k, c.reason, c.currency, c.ref].join(' ').toLowerCase().includes(q.trim().toLowerCase()),
+      [c.k, c.reason, c.currency, c.ref, c.leftAddr, c.rightAddr, c.leftTitle, c.rightTitle]
+        .join(' ')
+        .toLowerCase()
+        .includes(q.trim().toLowerCase()),
     )
   async function read(input: File) {
     const data = (await toFile(input)).encoded

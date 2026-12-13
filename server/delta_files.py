@@ -27,7 +27,10 @@ COLUMNS = [*delta_math.VALUES, "receipt", "note"]
 
 
 def keys(r):
-    return " / ".join(r["key"])[:1200]
+    key = " / ".join(r["key"])[:1200]
+    if "leftAddr" in r or "rightAddr" in r:
+        key += f"  |  本次 {r.get('leftAddr', '缺失')}  /  基准 {r.get('rightAddr', '缺失')}  |  {r.get('leftTitle') or r.get('rightTitle', '')}"
+    return key
 
 
 def roundtrip(facts, body):
@@ -144,7 +147,9 @@ def overview(name, d):
         ["基准材料", run["docs"]["right"]["name"] + " / " + run["docs"]["right"]["sha"]],
         [
             "报告说明",
-            "数值按本次减基准计算，按币种分别合计，不能由差额直接推断历史错误、人为动机或授权情况。",
+            "表样以原格为准，多个指标可能重叠，不跨格加总。不能仅凭差异判断历史错误或人为动机。"
+            if run.get("matrix")
+            else "数值按本次减基准计算，按币种分别合计，不能由差额直接推断历史错误、人为动机或授权情况。",
         ],
     ]
 
@@ -176,8 +181,8 @@ def workbook(name, d):
                 " / ".join(r["tags"]),
                 r["lc"],
                 r["rc"],
-                r["ll"],
-                r["rl"],
+                r.get("leftAddr", r["ll"]),
+                r.get("rightAddr", r["rl"]),
                 r["lv"],
                 r["rv"],
                 r["delta"],
@@ -230,8 +235,8 @@ def workbook(name, d):
                 "标签",
                 "本次笔数",
                 "基准笔数",
-                "本次首行",
-                "基准首行",
+                "本次原格" if d["facts"]["run"].get("matrix") else "本次首行",
+                "基准原格" if d["facts"]["run"].get("matrix") else "基准首行",
                 "本次",
                 "基准",
                 "原差额",
@@ -322,7 +327,9 @@ def document(name, d):
         ("section", "差异范围与独立复算"),
         (
             "p",
-            "按本次减基准统一方向，同币种以元计。绝对差额仅合计可比项。独立复算为底数加账外净额及口径增减，调前值缺失时不单列调整影响。",
+            "表样逐指标比对，本次减基准，金额以元计。多项可能包含小计与合计，禁止跨格加总。原工作表与坐标见核实表。"
+            if d["facts"]["run"].get("matrix")
+            else "按本次减基准统一方向，同币种以元计。绝对差额仅合计可比项。独立复算为底数加账外净额及口径增减，调前值缺失时不单列调整影响。",
         ),
     ]
 

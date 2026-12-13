@@ -127,7 +127,7 @@ export type Advice = {
 export type Proof = {
   digest: string
   form: Form
-  math: Group & { items: Numbers[]; groups: (Group & { currency: string })[] }
+  math: Group & { nonAdditive?: boolean; items: Numbers[]; groups: (Group & { currency: string })[] }
   missing: string[]
   alerts: string[]
   high: boolean

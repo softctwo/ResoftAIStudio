@@ -68,7 +68,7 @@ def _sheet(name, headers, rows, widths=None):
 def _format(item, internal, public_note):
     prefix = "内部底稿" if internal else "客户摘要"
     cfg = item["config"]
-    label = "逐笔核对" if cfg["mode"] == "detail" else "汇总核对"
+    label = "报表指标逐格核对" if cfg.get("grid") else "逐笔核对" if cfg["mode"] == "detail" else "汇总核对"
     display = item["reviewed"] or "待复核 · 仅供核对"
     title = f"{item['name']} · 核对报告"
     if item["demo"]:
@@ -93,6 +93,19 @@ def _format(item, internal, public_note):
         ),
         ("section", "二、核对结果"),
     ]
+    if cfg.get("grid"):
+        grid = cfg["grid"]
+        blocks.insert(
+            -1, ("p", "按机构、报表、行码、列码和币种核对。报表内可能有小计和合计，不对多个指标差额作累加。")
+        )
+        if internal:
+            blocks.insert(
+                -1,
+                (
+                    "p",
+                    f"表样 {grid['report']}，机构 {grid['org']}，币种 {grid['currency']}。取值复核依据 {grid['note'] or '经办人已确认范围'}。",
+                ),
+            )
     summary = _summary(item)
     blocks.append(("table", (summary[0], summary[1:], [3500, 2300, 3900])))
     counts = sorted(item["summary"]["reasons"].items(), key=lambda x: -x[1])
@@ -218,8 +231,8 @@ def _row(r):
         r["lv"],
         r["rv"],
         r["delta"],
-        r["ll"],
-        r["rl"],
+        r["leftAddr"] if "leftAddr" in r.keys() else r["ll"],
+        r["rightAddr"] if "rightAddr" in r.keys() else r["rl"],
         r["failures"],
         "；".join(json.loads(r["tags"])),
     ]
@@ -288,18 +301,40 @@ def _internal(archive, path, item, sheets):
     archive.json("底稿/问题处理历史.json", item["links"])
     archive.json("底稿/复核记录.json", dict(review=item["review"], events=item["events"]))
     with batch_queries.reader(path) as db:
+        matrix = item["config"].get("grid")
+        headers = HEAD.copy()
+        query = "SELECT * FROM results r"
+        if matrix:
+            query = """SELECT r.*,a.addr leftAddr,b.addr rightAddr FROM results r
+                LEFT JOIN grid_refs a ON a.k=r.k AND a.side=0
+                LEFT JOIN grid_refs b ON b.k=r.k AND b.side=1"""
+            headers[10:12] = ["本次原格", "基准原格"]
+            archive.csv(
+                "底稿/表样取值定位.csv",
+                ["来源", "业务键", "原工作表与单元格", "指标名称", "原始值", "元", "投影序号"],
+                (
+                    [
+                        "本次" if not s["side"] else "基准",
+                        s["k"],
+                        s["addr"],
+                        s["title"],
+                        s["raw"],
+                        s["amount"],
+                        s["line"],
+                    ]
+                    for s in db.execute("SELECT * FROM raw JOIN grid_refs USING(side,k) ORDER BY side,line")
+                ),
+            )
         rows = []
         budget = 1_200_000
-        for r in db.execute("SELECT * FROM results WHERE flag=1 ORDER BY flag DESC,ord DESC,k LIMIT 2000"):
+        for r in db.execute(query + " WHERE flag=1 ORDER BY flag DESC,ord DESC,r.k LIMIT 2000"):
             values = _row(r)
             budget -= sum(len(str(cell)) for cell in values)
             if budget < 0:
                 break
             rows.append(values)
-        sheets.append(_sheet("重点差异节选", HEAD, rows))
-        archive.csv(
-            "底稿/核对全量.csv", HEAD, (_row(r) for r in db.execute("SELECT * FROM results ORDER BY k"))
-        )
+        sheets.append(_sheet("重点差异节选", headers, rows))
+        archive.csv("底稿/核对全量.csv", headers, (_row(r) for r in db.execute(query + " ORDER BY r.k")))
         if item["mode"] == "detail":
             archive.csv(
                 "底稿/汇总核对.csv", HEAD, (_row(r) for r in db.execute("SELECT * FROM rollups ORDER BY k"))
@@ -314,7 +349,15 @@ def _internal(archive, path, item, sheets):
         )
         archive.csv(
             "底稿/差异原始行.csv",
-            ["来源", "行号", "业务键", "分组", "原始值", "元", "比对属性（依配置顺序）"],
+            [
+                "来源",
+                "投影序号" if matrix else "行号",
+                "业务键",
+                "分组",
+                "原始值",
+                "元",
+                "比对属性（依配置顺序）",
+            ],
             (
                 [
                     "本次" if not r["side"] else "基准",

@@ -1,3 +1,4 @@
+import { description } from './reportGrid'
 import { useAccess } from './Access'
 import { useState } from 'react'
 import {
@@ -490,14 +491,31 @@ export function Basis({
             {run.scheme}
           </small>
         </div>
+        {cfg.grid && (
+          <div className="bc-basis">
+            <b>
+              报表 {cfg.grid.report} · 机构 {cfg.grid.org} · {cfg.grid.currency}
+            </b>
+            <small>
+              按行码与列码对齐 {count(cfg.grid.summary.matched)} 个指标，原格移动{' '}
+              {count(cfg.grid.summary.moved)} 个。{cfg.grid.note}
+            </small>
+            <code>预检 SHA-256　{cfg.grid.stamp}</code>
+          </div>
+        )}
         {sides.map((s) => (
           <div className="bc-basis" key={s}>
             <b>
               {label(s)} · {run.docs[s].name}
             </b>
             <small>
-              {sizes(run.docs[s].size)}　{cfg[s].sheet || run.docs[s].encoding.toUpperCase()}　表头第{' '}
-              {cfg[s].header} 行　{run.summary.profiles && count(run.summary.profiles[s].rows) + ' 条记录'}
+              {sizes(run.docs[s].size)}　{cfg[s].sheet || run.docs[s].encoding.toUpperCase()}　
+              {cfg.grid
+                ? description(cfg.grid.layouts[s]) + ' · ' + count(cfg.grid.sources[s].count) + ' 格'
+                : '表头第 ' +
+                  cfg[s].header +
+                  ' 行 ' +
+                  (run.summary.profiles ? count(run.summary.profiles[s].rows) + ' 条记录' : '')}
             </small>
             <code>SHA-256　{run.docs[s].sha}</code>
             {run.docs[s].extractId && (

@@ -30,6 +30,7 @@ export type Rule = {
   severity: string
 }
 export type Config = Record<Side, Source> & {
+  grid?: import('./reportGrid').Grid
   name: string
   date: string
   mode: 'detail' | 'total'
@@ -46,6 +47,7 @@ export type Config = Record<Side, Source> & {
 }
 export type Count = Record<string, number>
 export type BatchHead = {
+  matrix?: boolean
   id: string
   family: string
   parent: string
@@ -90,6 +92,10 @@ export type Batch = BatchHead & {
   events: { created: number; actor: string; action: string; note: string }[]
 }
 export type ResultRow = {
+  leftAddr?: string
+  rightAddr?: string
+  leftTitle?: string
+  rightTitle?: string
   k: string
   key: string[]
   group: string[]

@@ -62,6 +62,8 @@ def prepare(service, db, project, body, *, verify=False):
             if not row or not (row["flag"] or row["reason"] == "已移除"):
                 raise ValueError("所选项不在该版异常清单内，请重新选择")
             d = batch_queries._entry(row)
+            if cfg.get("grid"):
+                batch_queries.locations(result, d)
             checks = []
             if table == "results" and row["failures"]:
                 checks = [
@@ -124,6 +126,8 @@ def prepare(service, db, project, body, *, verify=False):
         sameSource=cfg["sameSource"],
         docs={s: snapshot(d) for s, d in docs.items()},
     )
+    if cfg.get("grid"):
+        meta["matrix"] = True
     reasons = Counter(r["reason"] for r in items)
     cues = [
         dict(reason=key, count=count, tip=TIPS.get(key, "逐项核对两侧记录"))

@@ -20,6 +20,7 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
+  Sheet,
   Sparkles,
   Trash2,
   Upload,
@@ -42,6 +43,7 @@ import { BatchWizard } from './BatchWizard'
 import { Badge, BatchRecords, Analyze, type Focus, type View } from './BatchRecords'
 import { Acceptance, Basis, ExportBundle } from './BatchReview'
 
+const ReportGrid = lazy(() => import('./MatrixWizard'))
 const RerunDesk = lazy(() => import('./RerunDesk'))
 
 function HistoryList({
@@ -442,7 +444,7 @@ export function Batches(
         r.family === run.family && r.revision > run.revision && !['failed', 'cancelled'].includes(r.state),
     )
   const views: Record<View, string> = {
-    results: run?.mode === 'total' ? '分组结果' : '差异明细',
+    results: run?.matrix ? '报表指标' : run?.mode === 'total' ? '分组结果' : '差异明细',
     rollups: '汇总核对',
     checks: '规则检查',
     changes: '复测变化',
@@ -478,6 +480,12 @@ export function Batches(
             <button className="secondary" onClick={() => open('history')}>
               <History size={15} />
               批次记录
+            </button>
+          )}
+          {access.can('batch') && (
+            <button className="secondary" onClick={() => open('matrix')}>
+              <Sheet size={16} />
+              报表表样
             </button>
           )}
           <button className="primary" disabled={!access.can('batch')} onClick={() => open('new')}>
@@ -554,6 +562,11 @@ export function Batches(
             <div className="bc-run-meta">
               <span>{run.family.slice(0, 8).toUpperCase()}</span>
               <span>{run.scheme}</span>
+              {run.config.grid && (
+                <span>
+                  {run.config.grid.report} · {run.config.grid.org} · {run.config.grid.currency}
+                </span>
+              )}
               <span>报送日 {run.date}</span>
               <span>经办人 {run.actor}</span>
               <span>提交 {formatTime(run.created)}</span>
@@ -668,18 +681,33 @@ export function Batches(
         </Suspense>
       )}
       {modal === 'materials' && <Materials project={project} close={onClose} />}
-      {['new', 'copy', 'retest'].includes(modal) && (modal === 'new' || !!run) && (
-        <BatchWizard
-          key={modal}
-          project={project}
-          actor={actor}
-          copy={modal === 'copy' ? run : undefined}
-          parent={modal === 'retest' ? run : undefined}
-          files={files}
-          preset={preset}
-          close={onClose}
-          started={choose}
-        />
+      {modal === 'matrix' || (run?.matrix && ['copy', 'retest'].includes(modal)) ? (
+        <Suspense fallback={<Spinner />}>
+          <ReportGrid
+            key={modal}
+            project={project}
+            actor={actor}
+            parent={modal === 'retest' ? run : undefined}
+            copy={modal === 'copy' ? run : undefined}
+            close={onClose}
+            started={choose}
+          />
+        </Suspense>
+      ) : (
+        ['new', 'copy', 'retest'].includes(modal) &&
+        (modal === 'new' || !!run) && (
+          <BatchWizard
+            key={modal}
+            project={project}
+            actor={actor}
+            copy={modal === 'copy' ? run : undefined}
+            parent={modal === 'retest' ? run : undefined}
+            files={files}
+            preset={preset}
+            close={onClose}
+            started={choose}
+          />
+        )
       )}
     </div>
   )

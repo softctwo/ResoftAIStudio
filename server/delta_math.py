@@ -165,7 +165,12 @@ def compare(rows, answers):
             else _compare(subset, {r["ref"]: answers[r["ref"]] for r in subset if r["ref"] in answers})
         )
         subtotals.append(dict(currency=ccy, counts=group["counts"], totals=group["totals"]))
-    if len(groups) > 1:
+    if len(rows) > 1 and any("leftAddr" in row or "rightAddr" in row for row in rows):
+        # A section, its subtotals, and opening and closing figures are not additive.
+        global_result["nonAdditive"] = True
+        for sub in subtotals:
+            sub["totals"] = {k: None for k in sub["totals"]}
+    if len(groups) > 1 or global_result.get("nonAdditive"):
         global_result["totals"] = {k: None for k in global_result["totals"]}
     global_result["groups"] = subtotals
     return global_result

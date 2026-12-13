@@ -45,6 +45,13 @@ def _entry(row):
     return item
 
 
+def locations(db, entry):
+    for row in db.execute("SELECT * FROM grid_refs WHERE k=?", (entry["k"],)):
+        side = "left" if row["side"] == 0 else "right"
+        entry[side + "Addr"] = row["addr"]
+        entry[side + "Title"] = row["title"]
+
+
 def records(path, cfg, body):
     table, view = _table(body, cfg)
     size, offset = paging(body)
@@ -77,8 +84,14 @@ def records(path, cfg, body):
             cond.append("r.reason=?")
             params.append(selector)
     if q:
-        cond.append("(instr(lower(r.k),lower(?))>0 OR instr(lower(r.g),lower(?))>0)")
-        params.extend([q, q])
+        if cfg.get("grid"):
+            cond.append(
+                "(instr(lower(r.k),lower(?))>0 OR r.k IN (SELECT k FROM grid_refs WHERE instr(lower(addr),lower(?))>0 OR instr(lower(title),lower(?))>0))"
+            )
+            params.extend([q, q, q])
+        else:
+            cond.append("(instr(lower(r.k),lower(?))>0 OR instr(lower(r.g),lower(?))>0)")
+            params.extend([q, q])
     if body.get("group") is not None:
         if view != "results" or cfg["mode"] != "detail":
             raise ValueError("请在明细视图筛选分组")
@@ -96,6 +109,9 @@ def records(path, cfg, body):
                 "SELECT " + fields + sql + " ORDER BY " + order + " LIMIT ? OFFSET ?", [*params, size, offset]
             )
         ]
+        if cfg.get("grid"):
+            for item in items:
+                locations(db, item)
     return dict(total=total, items=items)
 
 
@@ -115,7 +131,14 @@ def _original(path, k):
         return None
     with reader(path) as db:
         prior = db.execute("SELECT * FROM results WHERE k=?", (k,)).fetchone()
-        return _entry(prior) if prior else None
+        if not prior:
+            return None
+        result = _entry(prior)
+        if db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type=\u0027table\u0027 AND name=\u0027grid_refs\u0027"
+        ).fetchone():
+            locations(db, result)
+        return result
 
 
 def evidence(path, cfg, body, previous=None):
@@ -128,6 +151,8 @@ def evidence(path, cfg, body, previous=None):
         if not row:
             raise ValueError("找不到所选记录")
         info = _entry(row)
+        if cfg.get("grid"):
+            locations(db, info)
         sources = {}
         for side, name in enumerate(("left", "right")):
             sources[name] = [

@@ -63,7 +63,7 @@ def _item(kind, r):
             + " · "
             + ("逐笔" if c["mode"] == "detail" else "汇总")
             + " · 容差 "
-            + c["tolerance"]
+            + c["tolerance" if c["mode"] == "detail" else "groupTolerance"]
             + " 元"
         )
         family, revision, demo = r["family"], r["revision"], bool(r["demo"])
@@ -108,6 +108,9 @@ def _rows(db, project, selection=None):
             GROUP BY {family}) AND state IN ('ready','blocked') {extra} ORDER BY rowid DESC""",
             (project, *(selection or ())),
         ):
+            if kind == "batch" and json.loads(r["config"]).get("grid"):
+                # Matrix scope, labels and header declarations require an explicit side-by-side review.
+                continue
             yield kind, r
 
 

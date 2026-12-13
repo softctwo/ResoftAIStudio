@@ -1664,3 +1664,130 @@
 .bc-tabs > div > button:hover:not([aria-pressed='true']) {
   border-color: transparent;
 }
+
+.bc-grid-cell,
+.bc-grid-row {
+  display: block;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bc-grid-row {
+  color: #627b96;
+  font-size: 11px;
+  font-weight: 400;
+  margin-top: 4px;
+}
+.bc-grid-point {
+  display: grid;
+  gap: 6px;
+  margin: 10px 0;
+  font-size: 12px;
+}
+.bc-grid-point div {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  align-items: center;
+  background: #f2f7ff;
+  border: 1px solid #dfebfc;
+  border-radius: 6px;
+  padding: 7px 9px;
+  color: #224672;
+  overflow-wrap: anywhere;
+}
+.bc-grid-point span {
+  color: #4d6480;
+}
+
+.bc-grid-point button.link {
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+.overlay.bc-origin {
+  width: min(1040px, 95vw);
+}
+.bc-origin-title,
+.bc-origin-sides {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 12px 0;
+  flex-wrap: wrap;
+}
+.bc-origin-title {
+  overflow-wrap: anywhere;
+}
+.bc-origin-title b {
+  color: #153e6d;
+}
+.bc-origin-sides {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: stretch;
+  gap: 14px;
+}
+.bc-origin-sides section {
+  padding: 15px;
+  border: 1px solid #dbe5f2;
+  border-radius: 10px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.bc-origin-sides h3 {
+  padding-bottom: 6px;
+  font-size: 15px;
+}
+.bc-origin-sides small,
+.bc-origin .bw p {
+  color: #5d7189;
+  font-size: 12px;
+}
+.bc-origin-sides small svg {
+  vertical-align: middle;
+  color: #008574;
+}
+.bc-origin-scroll {
+  overflow: auto;
+  margin: 12px 0;
+  border-radius: 6px;
+  border: 1px solid #dbe4ee;
+}
+.bc-origin-scroll table {
+  width: 100%;
+  border-spacing: 0;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+.bc-origin-scroll :is(td, th) {
+  min-width: 30px;
+  padding: 7px 9px;
+  white-space: nowrap;
+  text-align: left;
+  border-bottom: 1px solid #e1e8f4;
+  border-right: 1px solid #e1e8f4;
+  max-width: 270px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.bc-origin-scroll th {
+  background: #f3f7fc;
+  color: #677e9d;
+  text-align: center;
+  font-weight: 500;
+}
+.bc-origin-scroll td.hit {
+  outline: 2px solid #2671eb;
+  outline-offset: -2px;
+  background: #e8f2ff;
+  color: #004eb6;
+  font-weight: 700;
+}
+@media (max-width: 840px) {
+  .bc-origin-sides {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

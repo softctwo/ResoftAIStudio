@@ -1,8 +1,8 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.41 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
+RegPilot 0.42 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
 
-[分组整改与逐键核验](docs/governance.md) · [成套交付文档](docs/folio.md) · [补录与专用台账](docs/ledgers.md) · [报表和明细差异调查](docs/deltas.md) · [发文与质量规则](docs/rulebooks.md) · [单表和多源访谈、追问回收](docs/meetings.md) · [多系统智能对源](docs/sources.md) · [产品版本联合验收](docs/acceptance.md) · [标准接口与跨项目复用](docs/standards.md) · [示例模板](docs/标准接口模板.xlsx) · [法规修订影响](docs/changes.md) · [加密备份与恢复](docs/vault.md) · [PDF 发文与原页核对](docs/pdf.md) · [项目研判与晨会简报](docs/assistant.md) · [批量复测](docs/reruns.md) · [计划与多项目管理](docs/schedule.md) · [项目交接与回执](docs/dossier.md) · [Excel 访谈与回填](docs/interviews.md) · [离线知识交换](docs/exchange.md) · [多表勾稽](docs/cross.md) · [问题归因与复用](docs/diagnosis.md) · [导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [组合键关联、源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
+[Excel 报表原格核对](docs/report-grid.md) · [分组整改与逐键核验](docs/governance.md) · [成套交付文档](docs/folio.md) · [补录与专用台账](docs/ledgers.md) · [报表和明细差异调查](docs/deltas.md) · [发文与质量规则](docs/rulebooks.md) · [单表和多源访谈、追问回收](docs/meetings.md) · [多系统智能对源](docs/sources.md) · [产品版本联合验收](docs/acceptance.md) · [标准接口与跨项目复用](docs/standards.md) · [示例模板](docs/标准接口模板.xlsx) · [法规修订影响](docs/changes.md) · [加密备份与恢复](docs/vault.md) · [PDF 发文与原页核对](docs/pdf.md) · [项目研判与晨会简报](docs/assistant.md) · [批量复测](docs/reruns.md) · [计划与多项目管理](docs/schedule.md) · [项目交接与回执](docs/dossier.md) · [Excel 访谈与回填](docs/interviews.md) · [离线知识交换](docs/exchange.md) · [多表勾稽](docs/cross.md) · [问题归因与复用](docs/diagnosis.md) · [导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [组合键关联、源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
 
 ![RegPilot 项目总览](docs/overview.png)
 
@@ -17,6 +17,8 @@ RegPilot 0.41 面向已有监管报送产品的实施团队。用一个项目串
 ![条款与检查条件](docs/rulebook.png)
 
 在「数据测试」或「合规校验」结果中打开「分组整改」。按机构或责任部门分派异常，生成可独立流转的 Excel 反馈表并批量回收处置依据。复测时按键核对首轮和整改期间新增的异常，集中核验同批反馈。通过「项目研判 → 整改跟进」生成内部简报。已核验记录可为同一项目后续排查提供参考。[治理实操](docs/governance.md)
+
+在「交付批次 → 报表表样」直接选择两份 Excel，按行码、列码匹配换序的报表，分侧换算单位。点击「查看原格」并排核实原值和坐标，复测时锁定基准和取值定义。[表样演练与限制](docs/report-grid.md)
 
 在「差异调查」从报表或明细追到原始行，通过 Excel 回收独立复算、调前值和台账凭据，区分加工、历史报送、人工调整等原因。跟踪复核、逐键复测与正式回执，按版本生成 Word 和 Excel。[调查与验证手册](docs/deltas.md)
 

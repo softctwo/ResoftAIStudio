@@ -92,6 +92,7 @@ def _info(row, full=False):
         scheme=cfg["scheme"],
         mode=cfg["mode"],
         date=cfg["date"],
+        matrix=bool(cfg.get("grid")),
         reviewed=review.get("decision", ""),
         diff=summary.get("diff"),
         total=summary.get("total"),
@@ -153,6 +154,17 @@ def _checks(run, cfg, summary, links):
     removed = summary["changes"].get("已移除", 0)
     return [
         dict(label="材料独立性", status="explain" if cfg["sameSource"] else "ok", note=inputs),
+        *(
+            [
+                dict(
+                    label="表样取值",
+                    status="explain",
+                    note="存在需核实的表样口径，经办说明为 " + cfg["grid"]["note"],
+                )
+            ]
+            if cfg.get("grid") and cfg["grid"]["summary"]["needsNote"]
+            else []
+        ),
         dict(
             label="核对基础",
             status="block" if invalid or critical else "ok",
@@ -226,7 +238,7 @@ def verify_result(service, project, run):
     return path
 
 
-def submit(service, project, body, demo=0, *, inline=None):
+def submit(service, project, body, demo=0, *, inline=None, grid=None):
     actor = required(body.get("actor"), 40, "请填写经办人")
     key = uuid4().hex
     parent = checked(body.get("parent", ""), 40)
@@ -252,6 +264,8 @@ def submit(service, project, body, demo=0, *, inline=None):
             if set(body) - {"parent", "left", "project", "actor", "op"}:
                 raise ValueError("复测只允许更换本次材料，基准和口径已锁定")
             base = json.loads(prior["config"])
+            if bool(base.get("grid")) != bool(grid):
+                raise ValueError("表样批次需通过报表表样入口预检后复测")
             if not isinstance(body.get("left"), dict):
                 raise ValueError("请上传新的本次材料")
             cfg = reconciliation.configure(db, project, base | {"left": body["left"]})
@@ -260,6 +274,11 @@ def submit(service, project, body, demo=0, *, inline=None):
                 raise ValueError("复测文件内容与上一版相同，请选择修复后的数据")
         else:
             cfg = reconciliation.configure(db, project, body.get("config"))
+        if grid:
+            cfg["grid"] = grid
+            for side in reconciliation.SIDES:
+                if materials.get(db, project, cfg[side]["id"])["sha"] != grid["sources"][side]["sha"]:
+                    raise ValueError("表样材料已变化，请重新预检")
         for side in reconciliation.SIDES:
             materials.require_current(db, project, cfg[side], cfg["date"])
         # Values 1..3 drive built-in guided retries. 4 is a manually assembled exercise.
@@ -526,6 +545,10 @@ def exercise(service, project, body):
 def handle(service, body):
     project = checked(body.get("project"), 50)
     op = checked(body.get("op"), 30)
+    if op.startswith("grid"):
+        from . import report_grids
+
+        return report_grids.handle(service, project, body, op)
     if op == "index":
         return dict(items=index(service, project))
     if op == "materials":

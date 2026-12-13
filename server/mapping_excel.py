@@ -214,6 +214,8 @@ def _formats(archive):
     root = _xml(archive, "xl/styles.xml")
     custom = {fmt.get("numFmtId"): fmt.get("formatCode", "") for fmt in root.findall("{*}numFmts/{*}numFmt")}
     codes = {
+        "9": "0%",
+        "10": "0.00%",
         "14": "yyyy-mm-dd",
         "15": "yyyy-mm-dd",
         "16": "yyyy-mm-dd",
@@ -273,7 +275,8 @@ def _value(cell, strings, formats, epoch1904, warnings):
     return value
 
 
-def _sheet(root, strings, formats, epoch1904, warnings, limits):
+def _sheet(root, strings, formats, epoch1904, warnings, limits, track_percent=False):
+    percent = {}
     if root.find("{*}sheetData") is None:
         raise ValueError("缺少工作表数据区域")
     if any(
@@ -301,6 +304,10 @@ def _sheet(root, strings, formats, epoch1904, warnings, limits):
                 raise ValueError("工作表列坐标无效或重复")
             last = c
             value = _value(cell, strings, formats, epoch1904, warnings)
+            if value and track_percent and cell.get("t", "n") == "n":
+                style = int(cell.get("s", "0"))
+                if 0 <= style < len(formats) and "%" in formats[style]:
+                    percent[r] = percent.get(r, 0) | (1 << c)
             if not value and (r > _MAX_ROWS or c > _MAX_COLS):
                 continue  # ignore formatting applied past the data area
             if r > _MAX_ROWS or c > _MAX_COLS:
@@ -334,6 +341,8 @@ def _sheet(root, strings, formats, epoch1904, warnings, limits):
         if 0 <= x <= _MAX_COLS and 0 <= y <= _MAX_ROWS and (x or y):
             freeze = _label(x + 1) + str(y + 1)
     result = dict(rows=rows, merges=merges, widths=widths, freeze=freeze)
+    if track_percent:
+        result["percent"] = percent
     autofilter = root.find("{*}autoFilter")
     if autofilter is not None and autofilter.get("ref"):
         header = _position(autofilter.get("ref").split(":")[0])[0]
@@ -354,7 +363,7 @@ def _decode_file(encoded, remaining):
     return data
 
 
-def read_workbook(name: str, encoded: str, *, visible_only=False) -> dict:
+def read_workbook(name: str, encoded: str, *, visible_only=False, track_percent=False) -> dict:
     """Read a base64 XLSX upload without extracting any members to disk."""
     if not isinstance(name, str) or not name.lower().endswith(".xlsx"):
         raise ValueError("请选择 XLSX 文件，旧版 XLS 和含宏文件请先另存为 XLSX")
@@ -394,7 +403,7 @@ def read_workbook(name: str, encoded: str, *, visible_only=False) -> dict:
                     for element in [*root.findall("{*}sheetData/{*}row"), *root.findall("{*}cols/{*}col")]:
                         if element.get("hidden", "0").lower() not in ("0", "false"):
                             raise ValueError("反馈表包含隐藏行或列，请取消隐藏后核对并重新提交")
-                result = _sheet(root, strings, formats, epoch1904, warnings, limits)
+                result = _sheet(root, strings, formats, epoch1904, warnings, limits, track_percent)
                 result.update(name=key, hidden=item.get("state", "visible") != "visible")
                 sheets.append(result)
     except (

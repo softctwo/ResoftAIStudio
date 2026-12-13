@@ -1,3 +1,4 @@
+import GridOrigin from './GridOrigin'
 import { useEffect, useRef, useState } from 'react'
 import {
   ArrowDownWideNarrow,
@@ -135,6 +136,7 @@ function EvidencePanel({
           {labelNames.join(' / ') || '全部记录'}
           {!group && row.group.length ? '　·　' + keyLabel(row.group) : ''}
         </small>
+        {cfg.grid && <GridOrigin key={run.id + row.k} project={project} id={run.id} row={row} />}
         <dl className="bc-figures">
           <div>
             <dt>本次金额</dt>
@@ -229,12 +231,16 @@ function EvidencePanel({
                   </b>
                   <small>
                     {cfg[side].sheet || run.docs[side].encoding.toUpperCase()}　{cfg.value[side]}（
-                    {cfg.units[side]}） · {count(n)} 行
+                    {cfg.units[side]}） · {count(n)} {cfg.grid ? '格' : '行'}
                   </small>
                   {data.sources[side].map((r) => (
                     <div key={r.line} className="bc-raw">
                       <div>
-                        <small>第 {r.line} 行</small>
+                        <small>
+                          {cfg.grid
+                            ? row[side === 'left' ? 'leftAddr' : 'rightAddr']
+                            : '第 ' + r.line + ' 行'}
+                        </small>
                         <b>{r.raw || '∅'}</b>
                       </div>
                       {group && cfg.mode === 'detail' && <small>{keyLabel(r.key)}</small>}
@@ -306,7 +312,11 @@ export function BatchRecords(props: Props) {
   const scroll = useRef<HTMLDivElement>(null)
   const reasonCounts = checks ? s.ruleCounts : change ? s.changes : groups ? s.groups : s.reasons
   const filter = focus.filter ?? (change || checks || !(groups ? s.groupDiff : s.diff) ? '' : 'diff')
-  const target = groups || run.mode === 'total' ? '汇总维度' : '业务主键'
+  const target = run.matrix
+    ? '指标 · 本次 / 基准原格'
+    : groups || run.mode === 'total'
+      ? '汇总维度'
+      : '业务主键'
   const noChanges = change && !run.parent
   const totalPages = Math.max(1, Math.ceil((data?.total || 0) / size))
   useEffect(() => {
@@ -410,7 +420,7 @@ export function BatchRecords(props: Props) {
           <Search size={15} />
           <input
             aria-label="搜索业务键或维度"
-            placeholder="搜索业务键或维度"
+            placeholder={run.matrix ? '搜索指标名称、编码或原格' : '搜索业务键或维度'}
             maxLength={160}
             value={q}
             onChange={(e) => {
@@ -533,7 +543,18 @@ export function BatchRecords(props: Props) {
                             select(i)
                           }}
                         >
-                          {keyLabel(r.key)}
+                          {run.matrix ? (
+                            <>
+                              <span className="bc-grid-cell">
+                                {r.key[2]} / {r.key[3]}　{r.leftTitle || r.rightTitle || '无标题'}
+                              </span>
+                              <small className="bc-grid-row">
+                                {r.leftAddr || '缺失'} → {r.rightAddr || '缺失'}
+                              </small>
+                            </>
+                          ) : (
+                            keyLabel(r.key)
+                          )}
                         </button>
                       </td>
                       {checks ? (
