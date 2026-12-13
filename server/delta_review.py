@@ -176,6 +176,12 @@ def inspect(service, db, project, facts, raw, *, verify=False, prior_alert=False
     counts = math["counts"]
     lines = delta_parts.normalize(facts, raw["allocations"], CAUSES) if "allocations" in raw else None
     notes = [v for rows in (lines or {}).values() for line in rows for v in (line["note"], line["receipt"])]
+    lineage = None
+    if "mappingRef" in raw:
+        from . import delta_mapping
+
+        lineage, selected = delta_mapping.validate(db, project, facts, raw["mappingRef"])
+        notes.append(lineage["basis"])
     trace = None
     if "fieldProof" in raw:
         from . import delta_fields
@@ -324,5 +330,9 @@ def inspect(service, db, project, facts, raw, *, verify=False, prior_alert=False
         form["fieldProof"] = record
         proof["fieldTrace"] = trace
         delta_fields.requirements(facts, proof, trace)
+    if lineage:
+        proof["mapTrace"] = lineage
+        form["mappingRef"] = selected
+        delta_mapping.annotate(proof, lineage)
     proof["digest"] = standard_spec.digest([facts["stamp"], proof])
     return proof

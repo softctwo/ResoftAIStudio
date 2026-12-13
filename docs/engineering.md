@@ -89,6 +89,8 @@ npm run test:lab
 npm run test:wire
 npm run test:wire-volume
 npm run test:fields
+npm run test:lineage
+python3 scripts/bench-lineage.py --tables 240 --model
 python3 scripts/bench-fields.py --rows 1000000
 python3 scripts/bench-wire.py --rows 1000 --columns 512
 npm run test:dialogue

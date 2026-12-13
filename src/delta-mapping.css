@@ -1,0 +1,344 @@
+.mt-work .overlay.dl-pop.dml-pop {
+  width: min(1210px, 96vw);
+}
+.dml-view,
+.dml-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 13px;
+  overflow-wrap: anywhere;
+}
+.dml-saved,
+.dml-info,
+.dml-agree,
+.dml-alert,
+.dml-empty {
+  font-size: 13px;
+  background: #f0f6ff;
+  color: #284b77;
+  padding: 12px 15px;
+  border-radius: 9px;
+}
+.dml-saved {
+  margin: 10px 0;
+}
+.dml-saved .dml-title + .dml-title {
+  margin-top: 8px;
+}
+.dml-title,
+.dml-switch {
+  display: flex;
+  align-items: center;
+  gap: 7px 12px;
+  flex-wrap: wrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dml-title svg {
+  color: #2466b6;
+}
+.dml-title > b,
+.dml-view b {
+  font-weight: 620;
+}
+.dml-title small,
+.dml-rows small,
+.dml-route small,
+.dml-rules small,
+.dml-change small {
+  color: #596f89;
+  font-size: 12px;
+}
+.dml-title b,
+.dml-row b {
+  font-size: 14px;
+}
+.dml-title .dml-ok {
+  color: #087552;
+  font-size: 12px;
+}
+.dml-warn,
+.dml-alert,
+.dml-papers p.dml-warn {
+  color: #9d4a18;
+}
+.dml-alert,
+.dml-warn.dml-flag {
+  background: #fff5e9;
+}
+.dml-switch {
+  gap: 6px;
+}
+.dml-switch button {
+  background: #f3f6fa;
+  color: #435e80;
+  padding: 7px 13px;
+  min-height: 34px;
+  border-radius: 6px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.dml-switch button[aria-pressed='true'],
+.dml-switch button:hover {
+  color: #115bc6;
+  background: #e8f1ff;
+  box-shadow: inset 0 -2px #1865d9;
+}
+.dml-switch button span {
+  font-size: 11px;
+  color: #a55021;
+}
+.dml-route {
+  display: grid;
+  grid-template-columns: minmax(0, 0.77fr) 17px minmax(0, 1.35fr) 17px minmax(0, 0.9fr) 17px minmax(0, 1.11fr);
+  gap: 7px;
+  align-items: stretch;
+}
+.dml-route > div,
+.dml-papers > div,
+.dml-rules,
+.dml-rows {
+  border: 1px solid #dce6f2;
+  border-radius: 9px;
+  background: white;
+  min-width: 0;
+}
+.dml-route > div {
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.dml-route > div:nth-of-type(3) {
+  background: #f1f7ff;
+  color: #155eb9;
+  border-color: #cbdffb;
+}
+.dml-route svg {
+  align-self: center;
+  justify-self: center;
+  color: #6786b0;
+}
+.dml-route b {
+  font-size: 14px;
+  font-family: ui-monospace, 'SFMono-Regular', monospace;
+  line-height: 1.46;
+}
+.dml-route span {
+  font-size: 12px;
+  color: #536985;
+}
+.dml-rules {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  padding: 13px 16px;
+}
+.dml-rules > div {
+  display: grid;
+  grid-template-columns: 85px minmax(0, 1fr);
+  gap: 9px;
+}
+.dml-rules > div > span {
+  white-space: pre-wrap;
+}
+.dml-papers {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 13px;
+}
+.dml-papers > div {
+  padding: 14px 16px;
+}
+.dml-papers p,
+.dml-view .dml-basis,
+.dml-empty p {
+  font-size: 13px;
+  line-height: 1.7;
+  color: #3c5676;
+  margin: 7px 0;
+}
+.dml-view .dml-basis {
+  margin: 0;
+}
+.dml-papers p:last-child {
+  margin-bottom: 0;
+}
+.dml-papers blockquote {
+  margin: 8px 0;
+  background: #f1f7ff;
+  padding: 9px 12px;
+  border-left: 3px solid #246cea;
+  line-height: 1.72;
+  white-space: pre-wrap;
+}
+.dml-papers blockquote b {
+  color: #165db5;
+  margin-right: 10px;
+  font-size: 12px;
+}
+.dml-papers details {
+  margin-top: 10px;
+  border-top: 1px dashed #d9e1ec;
+  padding-top: 8px;
+}
+.dml-view summary {
+  cursor: pointer;
+  color: #255d98;
+  font-weight: 540;
+}
+.dml-view details p,
+.dml-view details small {
+  font-size: 12px;
+}
+.dml-change {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr) 15px minmax(0, 1fr);
+  align-items: center;
+  gap: 7px;
+  margin: 6px 0;
+  background: #fcf7f1;
+  border-radius: 7px;
+  padding: 8px 10px;
+}
+.dml-papers :is(p, .dml-change) + .dml-title {
+  margin-top: 14px;
+}
+.dml-papers .dml-todo b {
+  font-size: 12px;
+  color: #2a60a5;
+  margin-right: 5px;
+}
+.dml-select {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+.dml-select :is(label, select),
+.dml-pop .dml-text {
+  min-width: 0;
+}
+.dml-options .dml-filter .dl-search {
+  width: 195px;
+  max-width: 100%;
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.mt-work .dml-pop .dml-options .dml-filter .dl-search input:not([type='checkbox']) {
+  padding-left: 32px;
+}
+.mt-work .dml-pop .dml-agree,
+.mt-work .dml-pop .dml-filter .mt-check {
+  display: flex;
+  flex-direction: row;
+  gap: 9px;
+  align-items: center;
+  font-size: 13px;
+  cursor: pointer;
+  min-width: 0;
+}
+.dml-rows {
+  overflow: hidden;
+}
+.dml-row {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(78px, 0.46fr) minmax(215px, 1.6fr) minmax(145px, 1fr);
+  gap: 8px 15px;
+  padding: 9px 15px;
+  align-items: center;
+}
+.dml-rows > p {
+  padding: 14px;
+}
+.dml-row.dml-head {
+  background: #f4f7fb;
+  color: #4b627e;
+  font-weight: 560;
+  padding-block: 10px;
+}
+.dml-row + .dml-row {
+  border-top: 1px solid #e4ebf4;
+}
+.dml-row.linked {
+  box-shadow: inset 3px 0 #2475e5;
+  background: #f2f8ff;
+}
+.dml-row small {
+  display: block;
+  font-weight: 430;
+}
+.dml-row select {
+  min-width: 0;
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 920px) {
+  .dml-papers {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dml-route {
+    grid-template-columns: minmax(0, 0.8fr) 14px minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .dml-route > svg:nth-of-type(2) {
+    display: none;
+  }
+}
+@media (max-width: 720px) {
+  .dml-select,
+  .dml-route {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dml-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+  }
+  .dml-row :is(select, span:last-child) {
+    grid-column: 1/-1;
+  }
+  .dml-row.dml-head {
+    display: none;
+  }
+  .dml-route > svg:nth-of-type(n) {
+    display: block;
+    transform: rotate(90deg);
+  }
+  .dml-route > div {
+    gap: 4px;
+  }
+  .dml-options .dml-filter .dl-search {
+    width: 100%;
+  }
+  .dml-rules > div {
+    display: block;
+  }
+  .dml-rules > div small {
+    display: block;
+  }
+  .dml-pop .dml-title small,
+  .dml-pop .modal-footer small {
+    max-width: 100%;
+    overflow-wrap: anywhere;
+  }
+  .dml-papers > div {
+    padding: 12px;
+  }
+}
+
+.mlatest {
+  border-radius: 8px;
+  padding: 13px 16px;
+  color: #68401c;
+  background: #fff8ec;
+  border: 1px solid #f1ddbe;
+  overflow-wrap: anywhere;
+}
+.mlatest p {
+  font-size: 13px;
+  margin: 6px 0 0;
+  line-height: 1.6;
+}

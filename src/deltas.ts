@@ -78,6 +78,7 @@ export type Reference = {
   sha?: string
 }
 export type Form = {
+  mappingRef?: import('./delta-mapping').Binding
   fieldProof?: import('./delta-fields').Binding
   lookups?: import('./delta-lookup').Rows
   allocations?: import('./delta-parts').Allocations
@@ -124,6 +125,9 @@ export type Advice = {
     revision: number
     causes: string[]
     field: boolean
+    commonFields: number
+    definitions: number
+    changed: number
     reasons: string[]
     action: string
     retest: string
@@ -131,6 +135,7 @@ export type Advice = {
   }[]
 }
 export type Proof = {
+  mapTrace?: import('./delta-mapping').Trace
   fieldTrace?: import('./delta-fields').Trace
   matches?: import('./delta-lookup').Used[]
   coverage?: import('./delta-parts').Coverage
@@ -217,6 +222,12 @@ export type Event = {
   digest: string
 }
 export type Detail = Snapshot & {
+  liveMapping?: {
+    version: number
+    against: number
+    fields: { column: string; prior: string; current: string }[]
+    warning: string
+  }
   record: Header
   revision: number
   history: Event[]

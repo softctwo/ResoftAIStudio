@@ -1,3 +1,5 @@
+import DeltaMapping from './DeltaMapping'
+import { MappingEvidence } from './MappingEvidence'
 import FieldWizard from './FieldWizard'
 import FieldEvidence from './FieldEvidence'
 import { display } from './delta-fields'
@@ -363,6 +365,7 @@ export function Recalc({ x, edit, act, call, project, refresh, idx, select, upda
             </small>
           </h2>
           <div className="mt-opts">
+            <DeltaMapping {...{ x, call, updateProof }} />
             <FieldWizard {...{ x, call, project, updateProof }} />
             {facts.run.value.left && <Lookup {...{ x, call, project, updateProof }} />}
             {can('internal') && (
@@ -394,6 +397,14 @@ export function Recalc({ x, edit, act, call, project, refresh, idx, select, upda
             </button>
           </div>
         </header>
+        <MappingEvidence
+          data={form.mappingRef ? x.proof.mapTrace : undefined}
+          detach={() =>
+            act(async () =>
+              updateProof(await call<Proof>('mapDetach', { ...source(x), form, confirmed: true })),
+            )
+          }
+        />
         <FieldEvidence
           trace={form.fieldProof ? x.proof.fieldTrace : undefined}
           facts={facts}

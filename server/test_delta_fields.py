@@ -361,3 +361,16 @@ class FieldTrace(unittest.TestCase):
         self.assertEqual(result["missing"], ["请补充依据 · 加工依据"])
         self.assertTrue(any("个别记录" in s for s in result["alerts"]))
         self.assertEqual(result["fieldTrace"]["signals"], {"加工产出偏离": 1})
+
+    # Empty amount selectors never identify the same non-monetary field.
+    def test_verified_precedent_on_attribute_only_file(self):
+        b = self.arrange()
+        self.attach(b, self.make())
+        row = self.sign("approve", self.send(b))
+        fixed = self.execute(parent=b["run"], left=self.source("01,01", header="id,num"))
+        self.sign("verify", row, retest=fixed["id"], sha=fixed["sha"])
+        other = self.arrange()
+        reply = self.op("advise", **other)
+        item = reply["prior"][0]
+        self.assertFalse(item["field"])
+        self.assertEqual(item["commonFields"], 1)

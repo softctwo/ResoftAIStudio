@@ -169,8 +169,11 @@ def detail(service, db, project, row, person, body):
     except ValueError as e:
         later = None
         warning = str(e)
+    from . import delta_mapping
+
     return dict(
         **d,
+        liveMapping=delta_mapping.latest_changes(db, project, facts, d["proof"]),
         record=head(row, person),
         revision=revision,
         history=history,

@@ -1,3 +1,4 @@
+import { MappingEvidence } from './MappingEvidence'
 import FieldEvidence from './FieldEvidence'
 import { Reuse } from './DeltaReuse'
 import type { ArchiveAccess } from './DeltaRollup'
@@ -184,6 +185,7 @@ export function Summary({ d, audit }: { d: Snapshot; audit?: ArchiveAccess }) {
           {v.owner || '待指派'} · {v.due || '未定计划'}
         </small>
       </header>
+      <MappingEvidence data={d.proof.mapTrace} />
       <FieldEvidence trace={d.proof.fieldTrace} facts={d.facts} />
       <UsedSources facts={d.facts} entries={d.proof.matches} audit={audit} />
       <PartsView d={d} />
@@ -510,6 +512,26 @@ export function Review({ props, d, act, call, team, close, open, edit, finish }:
           </div>
         )}
       </div>
+      {d.liveMapping && (
+        <section className="mlatest">
+          <b>关联后工作簿已更新到 V{d.liveMapping.version}</b>
+          <p>
+            {d.liveMapping.warning ||
+              (d.liveMapping.fields.length
+                ? '与原关联版本相比有 ' +
+                  d.liveMapping.fields.length +
+                  ' 列定义不同。请结合发布记录核实本次适用版本。'
+                : '与原关联版本相比，本次所查列的定义未变化。')}{' '}
+            原调查快照继续对照 V{d.liveMapping.against}。
+          </p>
+          {d.liveMapping.fields.map((f) => (
+            <p key={f.column}>
+              <b>{f.column}</b>　
+              {f.prior === f.current ? '过滤条件、字段属性或其他定义有变化' : f.prior + ' → ' + f.current}
+            </p>
+          ))}
+        </section>
+      )}
       <Totals proof={proof} />
       <section className="mt-card">
         <header className="mt-card-head">

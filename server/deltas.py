@@ -10,6 +10,7 @@ from . import (
     delta_store as store,
     delta_lookup,
     delta_fields,
+    delta_mapping,
     delta_reuse,
     materials,
     operations,
@@ -56,6 +57,8 @@ def package(service, db, project, row, body):
             raise ValueError("调查依据或预检条件变化，请退回重提")
     else:
         review.references(service, db, project, proof["form"]["references"], True)
+        if proof.get("mapTrace"):
+            delta_mapping.validate(db, project, facts, proof["form"]["mappingRef"])
         for stage in proof.get("fieldTrace", {}).get("sources", []):
             doc = materials.get(db, project, stage["material"])
             if doc["sha"] != stage["sha"]:
@@ -134,6 +137,7 @@ def start(service, db, project, body, person):
     if (
         op not in delta_lookup.OPS
         and op not in delta_fields.OPS
+        and op not in delta_mapping.OPS
         and op
         not in (
             "analyze",
@@ -177,6 +181,10 @@ def start(service, db, project, body, person):
             return delta_files.parse(facts, body)
         return delta_files.template(facts, body)
     raw = body.get("form")
+    if op == "mapDetach":
+        if not isinstance(raw, dict) or "mappingRef" not in raw or body.get("confirmed") is not True:
+            raise ValueError("请先确认要解除引用的取数版本")
+        raw = {k: v for k, v in raw.items() if k != "mappingRef"}
     if op == "fieldDetach":
         # Removal affects the author’s working copy only. A stale source must not trap the editor.
         if not isinstance(raw, dict) or "fieldProof" not in raw or body.get("confirmed") is not True:
@@ -193,6 +201,8 @@ def start(service, db, project, body, person):
     )
     if row and "coverage" in original["proof"] and "coverage" not in proof:
         raise ValueError("本调查已登记逐笔归因，请保留分段核查范围")
+    if op in delta_mapping.OPS:
+        return delta_mapping.handle(service, db, project, facts, body, proof)
     if op in delta_fields.OPS:
         return delta_fields.handle(service, db, project, facts, body, proof)
     if op in delta_lookup.OPS:
@@ -208,7 +218,7 @@ def start(service, db, project, body, person):
     if op == "advise":
         from . import delta_advice
 
-        prior = delta_advice.similar(db, project, facts)
+        prior = delta_advice.similar(db, project, facts, proof)
         db.rollback()
         return delta_advice.rank(facts, proof, prior, body.get("model") is True)
     if op == "preview":

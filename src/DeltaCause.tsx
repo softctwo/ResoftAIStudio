@@ -1,3 +1,4 @@
+import { tasks } from './delta-mapping'
 import { describe } from './delta-fields'
 import { bound } from './delta-lookup'
 import { useState } from 'react'
@@ -308,6 +309,12 @@ export function Causes(p: Prepare) {
               placeholder="修复方案、负责人和验收材料"
             />
           </label>
+          {proof.mapTrace && f.mappingRef && !f.action && (
+            <button className="link" onClick={() => edit({ action: tasks(proof.mapTrace!).join('\n') })}>
+              <ListChecks size={14} />
+              带入回访与复验清单
+            </button>
+          )}
           {(f.causes.includes('手工台账缺口') || f.control) && (
             <label>
               补录与防重
@@ -397,7 +404,12 @@ export function Causes(p: Prepare) {
                 </strong>
                 <small>
                   {t.reasons.join('、')}
+                  {t.definitions > 0 && ' · 相同取数定义 ' + t.definitions + ' 列'}
+                  {t.commonFields > 0 && ' · 同名差异字段 ' + t.commonFields + ' 列'}
                   {t.field ? ' · 同一金额字段' : ''}
+                  {t.changed > 0 && (
+                    <span className="dml-warn">　有 {t.changed} 列取数定义已变化，先复核再引用。</span>
+                  )}
                 </small>
                 <p>{t.action}</p>
                 <small>复测　{t.retest}</small>

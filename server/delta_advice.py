@@ -7,7 +7,25 @@ from .delta_review import CAUSES
 from .reconciliation import TIPS
 
 
-def similar(db, project, facts):
+def _fields(facts):
+    return {
+        c["field"].casefold().strip()
+        for row in facts["items"]
+        for c in row.get("changes", [])
+        if c["field"].strip()
+    }
+
+
+def _pins(proof):
+    trace = proof.get("mapTrace")
+    if not trace:
+        return {}
+    return {
+        (trace["config"]["scene"], x["mapping"]["id"]): x["mapping"]["fingerprint"] for x in trace["items"]
+    }
+
+
+def similar(db, project, facts, proof=None):
     run = facts["run"]
     recent = db.execute(
         """SELECT id,title,current,updated,causes FROM delta_reports
@@ -15,6 +33,8 @@ def similar(db, project, facts):
         (project, run["id"]),
     )
     marks = {c["reason"] for c in facts["cues"]}
+    changed = _fields(facts)
+    pins = _pins(proof or {})
     items = []
     for r in recent:
         saved = delta_store.packet(db, r["id"], r["current"])
@@ -24,7 +44,17 @@ def similar(db, project, facts):
         common = marks.intersection(c["reason"] for c in other["cues"])
         if not common:
             continue
-        field = other["run"]["value"] == run["value"]
+        field = (
+            bool(run["value"]["left"])
+            and not run.get("matrix")
+            and not other["run"].get("matrix")
+            and other["run"]["value"] == run["value"]
+        )
+        common_fields = len(changed & _fields(other))
+        previous = _pins(saved["proof"])
+        overlap = pins.keys() & previous.keys()
+        matched = sum(pins[k] == previous[k] for k in overlap)
+        drift = len(overlap) - matched
         plan = saved["proof"]["form"]
         items.append(
             dict(
@@ -34,12 +64,19 @@ def similar(db, project, facts):
                 causes=json.loads(r["causes"]),
                 reasons=sorted(common),
                 field=field,
+                commonFields=common_fields,
+                definitions=matched,
+                changed=drift,
                 action=plan["action"],
                 retest=plan["retest"],
                 control=plan["control"],
             )
         )
-    return sorted(items, key=lambda v: (v["field"], len(v["reasons"])), reverse=True)[:5]
+    return sorted(
+        items,
+        key=lambda v: (v["definitions"], v["changed"], v["commonFields"], v["field"], len(v["reasons"])),
+        reverse=True,
+    )[:5]
 
 
 def rank(facts, proof, prior, model):
@@ -47,6 +84,22 @@ def rank(facts, proof, prior, model):
     names = [r["name"] for r in tips]
     warnings = []
     mode = "规则研判"
+    grounded = []
+    signals = proof.get("fieldTrace", {}).get("signals", {})
+    if signals.get("调前与报送不一致"):
+        grounded.append("人工调整")
+    if proof.get("mapTrace", {}).get("changed"):
+        grounded.append("日期或版本差异")
+    for hint, stage in [
+        ("台账有值而本次为空", "手工台账缺口"),
+        ("源值偏离", "源数据质量"),
+        ("加工后偏离", "系统加工逻辑"),
+        ("装载后偏离", "系统加工逻辑"),
+        ("加工产出偏离", "系统加工逻辑"),
+    ]:
+        if signals.get(hint) and stage not in grounded:
+            grounded.append(stage)
+    grounded = [k for k in grounded if k in names]
     if model and len(names) > 1:
         counts = proof["math"]["counts"]
         safe = dict(
@@ -55,9 +108,23 @@ def rank(facts, proof, prior, model):
             现象=[c for c in facts["cues"] if c["reason"] in TIPS],
             统计=counts,
         )
+        # Send fixed categories and counts, never project columns, aliases, source values or quotes.
+        if proof.get("mapTrace"):
+            t = proof["mapTrace"]
+            safe["映射核对"] = dict(
+                已核列数=len(t["items"]),
+                与访谈一致=t["matched"],
+                定义变化=t["changed"],
+                结构已通过=t["ready"],
+                涉及关联=sum(bool(i["mapping"]["join"]) for i in t["items"]),
+                涉及码表=sum(bool(i["mapping"]["dictionary"]) for i in t["items"]),
+            )
+        if proof.get("fieldTrace"):
+            t = proof["fieldTrace"]
+            safe["字段底稿"] = dict(偏离侧=t["counts"], 线索=t["signals"])
         try:
             selected = local_model._generate(
-                "你在拟定监管实施核查顺序。仅选择一个值得优先查证的环节，先核实身份与取数来源。不得猜测动机或认定责任。",
+                "你在拟定监管实施核查顺序。仅选择一个值得优先查证的环节，有直接观察到的变化时优先查变化环节，再核实其他可能性。不得猜测动机或认定责任。",
                 safe,
                 {"first": {"type": "string", "enum": names}},
                 80,
@@ -68,8 +135,20 @@ def rank(facts, proof, prior, model):
             mode = local_model.status()["model"] + " · 本地排序"
         except (ValueError, KeyError):
             warnings.append("本地模型没有返回可核实的优先级，保留证据顺序。")
+    if grounded:
+        # A documented change always remains visible ahead of generic hypotheses.
+        tips = sorted(
+            tips, key=lambda x: grounded.index(x["name"]) if x["name"] in grounded else len(grounded)
+        )
+        warnings.append("根据已核材料优先查证" + "、".join(grounded) + "，其余方向按候选顺序排查。")
+        if mode != "规则研判":
+            mode += " · 证据优先"
     counts = proof["math"]["counts"]
-    if counts["matched"] != counts["rows"]:
+    if proof.get("mapTrace", {}).get("changed"):
+        warnings.append("工作簿取数定义有变化，先核实本次和基准采用的实际作业版本。")
+    if proof.get("fieldTrace") and not proof["fieldTrace"]["coverage"]["full"]:
+        warnings.append("字段底稿只覆盖部分调查事项，不能将已核实的线索推至其他业务键。")
+    if counts["matched"] != counts["rows"] and facts["run"]["value"]["left"]:
         warnings.append("先核对缺失与不可比记录，不能将缺失金额补成零。")
     if counts["balanced"] < counts["matched"]:
         warnings.append("仍有可比金额缺少独立复算。请先补凭据，再判断是否历史错误。")
