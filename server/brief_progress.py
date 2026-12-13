@@ -71,7 +71,7 @@ def append(rows, start, end, blocks, stats):
             handed += int(x["handed"])
             approved += int(x["kind"] == "核名入版")
             returned += int(x["kind"] == "核名退回")
-            synced += int(x["kind"] == "衔接新版")
+            synced += int(x["kind"] in ("衔接新版", "批量衔接"))
     active = [x for x in current.values() if not x["handed"]]
     if not (opened or issued or written or handed or active or samples or approved or returned or synced):
         return

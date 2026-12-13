@@ -4,6 +4,16 @@ export type Config = {
   index: number
   sha: string
   size: number
+  ready?: number
+  pauses?: {
+    code: string
+    reason: string
+    title: string
+    base: number
+    revision: number
+    lines: { line: number; label: string }[]
+  }[]
+  separate?: boolean
   error?: string
   duplicate?: number
   dispatch?: string
@@ -31,6 +41,7 @@ export type Item = {
 export type Claim = Item & { prior?: Answer; incoming: Answer }
 export type Group = { key: string; items: Claim[] }
 export type Stat = {
+  deferred?: number
   total: number
   valid: number
   failed: number
@@ -60,6 +71,7 @@ export type Summary = {
 export type Receipt = {
   record: Summary
   detail: {
+    deferNote?: string
     files: Config[]
     stats: Stat
     items: (Item & { accepted: boolean; reason: string })[]

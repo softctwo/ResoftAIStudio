@@ -100,6 +100,7 @@ export type Packet = {
   answers: Record<string, Answer>
   holds?: Record<string, string[]>
   change: {
+    carry?: { before: number; after: number; batch: string; scope: string; total: number; snapshot: string }
     identity?: Identity
     alignment?: Alignment
     note?: string

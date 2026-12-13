@@ -10,6 +10,7 @@ import zlib
 from . import (
     brief_forms as forms,
     brief_dispatch as dispatch,
+    brief_deferred as deferred,
     brief_alignment,
     brief_names,
     briefings,
@@ -20,7 +21,7 @@ from . import (
 from .reconciliation import required
 from .workbench import checked
 
-OPS = {"briefReceive", "briefAdopt", "briefReceipts", "briefReceipt"}
+OPS = {"briefReceive", "briefAdopt", "briefReceipts", "briefReceipt", "briefDeferredFile"}
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS brief_receipts(
  id TEXT PRIMARY KEY,project TEXT NOT NULL REFERENCES projects(id),created INTEGER NOT NULL,member TEXT NOT NULL,
@@ -127,7 +128,9 @@ def inspect(db, project, data, file, cache):
     return out, [(out, i) for i in review["items"]]
 
 
-def preview(db, project, files):
+def preview(db, project, files, body=None):
+    requested = deferred.request(body or {}, files)
+    held = surveyed = 0
     cache = {}
     groups = defaultdict(dict)
     registry = []
@@ -141,9 +144,13 @@ def preview(db, project, files):
         except ValueError as e:
             registry.append(msg | dict(error=str(e)[:240]))
             continue
+        surveyed += file["answers"]
+        items = deferred.decide(file, items, requested)
+        if file.get("separate"):
+            held += file["answers"] - len(items)
         registry.append(file)
         replies += len(items)
-        if replies > MAX_ROWS:
+        if surveyed > MAX_ROWS:
             raise ValueError(f"本批已填答复超过 {MAX_ROWS:,} 行，请分批核对")
         for ref, item in items:
             slot = ref["brief"], item["key"]
@@ -214,6 +221,10 @@ def preview(db, project, files):
         changes=changes,
         options=len(items),
     )
+    if requested:
+        raise ValueError("分开回收的场次或文件状态已变化，请重新核对原件")
+    if held:
+        stats["deferred"] = held
     result = dict(files=registry, stats=stats, items=items)
     return result | dict(token=spec.digest([project, result])), cache
 
@@ -246,6 +257,7 @@ def chosen(body, review):
 
 def save(db, project, body, person, review, cache):
     standards.confirm(body, review["token"])
+    note = deferred.validate(body, review)
     picks = chosen(body, review)
     rid = uuid4().hex
     grouped = defaultdict(list)
@@ -301,6 +313,8 @@ def save(db, project, body, person, review, cache):
         token=review["token"],
         resolved=resolved,
     )
+    if note:
+        payload["deferNote"] = note
     meta = dict(
         id=rid,
         project=project,
@@ -354,7 +368,9 @@ def history(db, project, body):
 def handle(db, project, body, person, files):
     if body["op"] in ("briefReceipts", "briefReceipt"):
         return history(db, project, body)
-    review, cache = preview(db, project, files)
+    if body["op"] == "briefDeferredFile":
+        return deferred.download(history(db, project, body), body)
+    review, cache = preview(db, project, files, body)
     if body["op"] == "briefReceive":
         return review
     return save(db, project, body, person, review, cache)

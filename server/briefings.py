@@ -30,9 +30,18 @@ CREATE TABLE IF NOT EXISTS brief_versions(
 CREATE INDEX IF NOT EXISTS brief_by_project ON brief_versions(project,created);
 """
 META = "id,brief,revision,created,actor,kind,title,tab,day,version,total,answered,resolved,meeting,digest"
-WRITES = brief_names.WRITES | {"briefSave", "briefNote", "briefMerge", "briefLaunch", "briefPlanSave"}
+WRITES = brief_names.WRITES | {
+    "briefSave",
+    "briefNote",
+    "briefMerge",
+    "briefLaunch",
+    "briefPlanSave",
+    "briefCarrySave",
+}
 ALIGN_READS = {"briefSyncPreview", brief_names.PREVIEW}
 READS = ALIGN_READS | {
+    "briefCarryIndex",
+    "briefCarryPlan",
     "briefList",
     "briefSurvey",
     "briefPeers",
@@ -203,6 +212,10 @@ def assemble(db, project, row, p):
 
 def handle(db, project, person, body):
     op = body["op"]
+    if op in ("briefCarryIndex", "briefCarryPlan", "briefCarrySave"):
+        from . import brief_carry
+
+        return brief_carry.handle(db, project, body, person)
     if op in ("briefReplyBoard", "briefReplyRows", "briefReplySheet"):
         from . import brief_consistency
 

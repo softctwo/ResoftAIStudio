@@ -1,0 +1,84 @@
+.carry-current {
+  font-size: 13px;
+  font-weight: 600;
+  color: #254566;
+}
+.carry-summary,
+.carry-receipt {
+  padding: 14px 16px;
+  border-radius: 9px;
+  background: #f2f6fc;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #253f5d;
+  overflow-wrap: anywhere;
+}
+.carry-summary strong {
+  color: #0d7267;
+}
+.carry-summary p,
+.carry-receipt p {
+  margin: 4px 0 0;
+  color: #526989;
+  font-size: 13px;
+}
+.carry-receipt > b,
+.carry-match {
+  display: inline-flex;
+  align-items: center;
+  color: #087364;
+  gap: 6px;
+}
+.carry-done {
+  margin-top: 12px;
+  background: white;
+  border: 1px solid #e2eaf5;
+  border-radius: 8px;
+  max-height: 42dvh;
+  overflow: auto;
+}
+.carry-done > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 15px;
+  padding: 9px 13px;
+  font-size: 13px;
+}
+.carry-done > div + div {
+  border-top: 1px solid #e9edf5;
+}
+.carry-done span {
+  flex: 1 1 210px;
+  overflow-wrap: anywhere;
+}
+.carry-done small {
+  color: #526989;
+}
+.mt-work .carry-window label.carry-note {
+  flex-direction: row;
+  color: #355375;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 13px;
+  gap: 7px 12px;
+}
+.carry-window .carry-note input {
+  flex: 1 1 18rem;
+  height: 36px;
+  max-height: 40px;
+  min-width: 0;
+}
+.carry-window .bd-grid td:nth-child(4) {
+  white-space: normal;
+  min-width: 148px;
+  max-width: 320px;
+  overflow-wrap: anywhere;
+}
+.carry-window .bs-tools select {
+  max-width: 100%;
+}
+.carry-window .bd-grid td:last-child button {
+  white-space: nowrap;
+}

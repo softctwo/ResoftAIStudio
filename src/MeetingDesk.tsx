@@ -474,6 +474,7 @@ export default function MeetingDesk({
       )}
       {returns && (
         <BriefReturns
+          project={project}
           call={call}
           dirty={dirty}
           close={() => receive(false)}

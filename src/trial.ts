@@ -124,6 +124,7 @@ export async function workbook(
   project: string,
   op:
     | 'briefDispatchFile'
+    | 'briefDeferredFile'
     | 'briefSurveySheet'
     | 'briefReplySheet'
     | 'briefForm'

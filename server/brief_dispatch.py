@@ -575,21 +575,17 @@ def inspect(db, project, book, file, cache):
     filled = forms.entries(book[FORM], expected[2]["rows"], FORM)
     items = []
     checked_versions = {}
+    paused = {}
     for f in filled:
         m, k = bindings[f["key"]]
         brief = m["brief"]
-        if brief not in checked_versions:
-            if brief not in cache:
+        if brief not in checked_versions and brief not in paused:
+            if brief in cache:
+                latest, p = cache[brief]
+                hold = "问题已变化" if p["tag"] != m["tag"] else ""
+            else:
                 latest, p, hold = current(db, project, m)
-                if hold:
-                    raise ValueError(
-                        f"第 {f['line']} 行 · {m['code']} {hold}，请单独核实，清空该场次填报区再回传"
-                    )
-                cache[brief] = latest, p
-            latest, p = cache[brief]
-            if p["tag"] != m["tag"]:
-                raise ValueError(f"{m['code']} 问题已变化，请以新版提纲为准")
-            checked_versions[brief] = dict(
+            ref = dict(
                 brief=brief,
                 id=latest["id"],
                 issued=m["id"],
@@ -599,17 +595,27 @@ def inspect(db, project, book, file, cache):
                 revision=latest["revision"],
                 digest=latest["digest"],
             )
+            if hold:
+                paused[brief] = ref | dict(reason=hold, lines=[])
+            else:
+                cache[brief] = latest, p
+                checked_versions[brief] = ref
+        if brief in paused:
+            paused[brief]["lines"].append(dict(line=f["line"], label=f["key"]))
+            continue
         current_row = checked_versions[brief]
         items.append((current_row, f | dict(key=k, prior=cache[brief][1]["answers"].get(k), label=f["key"])))
     record = file | dict(
         dispatch=row["id"],
         title=row["title"],
         role=role,
-        answers=len(items),
+        answers=len(filled),
         total=len(bindings),
         versions=list(checked_versions.values()),
         digest=row["digest"],
     )
+    if paused:
+        record.update(pauses=list(paused.values()), ready=len(items))
     return record, items
 
 

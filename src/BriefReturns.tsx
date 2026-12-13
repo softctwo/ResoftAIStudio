@@ -5,6 +5,8 @@ import { Overlay, Spinner } from './common'
 import { formatTime } from './domain'
 import { toFile, type Call } from './meeting'
 import type { Answer } from './briefing'
+import { workbook } from './trial'
+import { Deferred } from './BriefDeferred'
 import {
   sources,
   grouped,
@@ -19,6 +21,7 @@ import {
 import './brief-returns.css'
 
 type Props = {
+  project: string
   call: Call
   open: (id: string) => void
   close: () => void
@@ -96,7 +99,12 @@ function Words({ value }: { value: Answer }) {
     </div>
   )
 }
-function Evidence({ detail, record, open }: Receipt & { open: (id: string) => void }) {
+function Evidence({
+  detail,
+  record,
+  open,
+  download,
+}: Receipt & { open: (id: string) => void; download?: () => void }) {
   const [limit, increase] = useState(50)
   const [filter, scope] = useState('')
   const rows = detail.items.filter(
@@ -136,6 +144,18 @@ function Evidence({ detail, record, open }: Receipt & { open: (id: string) => vo
           </button>
         ))}
       </div>
+      <Deferred files={detail.files} title="回收时含暂停场次的原件" />
+      {detail.deferNote && (
+        <div className="bret-line">
+          <b>共暂缓 {detail.stats.deferred} 行</b>
+          <span>{detail.deferNote}</span>
+          {download && (
+            <button className="link" onClick={download}>
+              下载暂缓清单
+            </button>
+          )}
+        </div>
+      )}
       <Documents files={detail.files} />
       <div className="bret-line">
         <b>本次取舍 · {rows.length} 项</b>
@@ -193,7 +213,7 @@ function Evidence({ detail, record, open }: Receipt & { open: (id: string) => vo
 }
 
 const statuses = ['全部', '新增', '冲突与更正', '相同', '需补证', '已勾选']
-export function BriefReturns({ call, open, close, changed, dirty }: Props) {
+export function BriefReturns({ project, call, open, close, changed, dirty }: Props) {
   const { can } = useAccess()
   const allowed = can('analysis')
   const [history, list] = useState<History>()
@@ -208,6 +228,9 @@ export function BriefReturns({ call, open, close, changed, dirty }: Props) {
   const [count, more] = useState(12)
   const [confirmed, ack] = useState(false)
   const [skip, ignore] = useState(false)
+  const [deferNote, explain] = useState('')
+  const [confirmDeferred, verify] = useState(false)
+  const separate = (review?.files || []).filter((f) => f.separate).map((f) => f.sha)
   const field = useRef<HTMLInputElement>(null)
   const files = useRef<Incoming[]>([])
   const stats = review?.stats
@@ -254,6 +277,8 @@ export function BriefReturns({ call, open, close, changed, dirty }: Props) {
     update(undefined)
     ack(false)
     ignore(false)
+    explain('')
+    verify(false)
     more(12)
   }
   function inbox(selected: File[]) {
@@ -270,6 +295,16 @@ export function BriefReturns({ call, open, close, changed, dirty }: Props) {
       reset()
       files.current = encoded
       update(check)
+    })
+  }
+  function split(hash: string) {
+    void go(async () => {
+      const encoded = files.current
+      const scope = separate.includes(hash) ? separate.filter((k) => k !== hash) : [...separate, hash]
+      const next = await call<Preview>('briefReceive', { files: encoded, separate: scope })
+      reset()
+      files.current = encoded
+      update(next)
     })
   }
   function load(offset = 0) {
@@ -298,6 +333,9 @@ export function BriefReturns({ call, open, close, changed, dirty }: Props) {
         token: review!.token,
         confirmed,
         skipErrors: skip,
+        separate,
+        confirmDeferred,
+        deferNote,
         selection: chosenRows.map((x) => ({ id: x.id, reason: notes[x.id] || '' })),
       })
       record(result)
@@ -386,6 +424,7 @@ export function BriefReturns({ call, open, close, changed, dirty }: Props) {
                 active ||
                 !confirmed ||
                 !!needs.length ||
+                !!(stats?.deferred && (!confirmDeferred || deferNote.trim().length < 4)) ||
                 !chosenRows.length ||
                 !!(stats?.failed && !skip)
               }
@@ -398,7 +437,23 @@ export function BriefReturns({ call, open, close, changed, dirty }: Props) {
       }
     >
       {saved ? (
-        <Evidence {...saved} open={open} />
+        <Evidence
+          {...saved}
+          open={open}
+          download={
+            can('internal')
+              ? () =>
+                  void go(() =>
+                    workbook(
+                      project,
+                      'briefDeferredFile',
+                      { id: saved.record.id, digest: saved.record.digest },
+                      '访谈暂缓-' + saved.record.id.slice(0, 10),
+                    ),
+                  )
+              : undefined
+          }
+        />
       ) : history ? (
         <div className="bret-pane">
           <div className="bret-line">
@@ -498,7 +553,7 @@ export function BriefReturns({ call, open, close, changed, dirty }: Props) {
                   <small>涉及问题</small>
                   <b>{stats.questions}</b>
                   <small>
-                    已填 {stats.replies} 条 · 合并 {stats.merged} 条
+                    已核对 {stats.replies} 条 · 合并 {stats.merged} 条
                   </small>
                 </button>
                 <button onClick={() => choose('新增')}>
@@ -519,6 +574,34 @@ export function BriefReturns({ call, open, close, changed, dirty }: Props) {
                   <small>保留当前版本</small>
                 </button>
               </div>
+              <Deferred files={review.files} toggle={split} busy={active || dirty} />
+              {!!stats.deferred && (
+                <div className="bret-why">
+                  <label className="mt-check">
+                    <input
+                      type="checkbox"
+                      disabled={active}
+                      checked={confirmDeferred}
+                      onChange={(e) => {
+                        verify(e.target.checked)
+                        ack(false)
+                      }}
+                    />
+                    已核对暂缓的 {stats.deferred} 行，本次不采纳，保留原件跟进
+                  </label>
+                  <input
+                    aria-label="暂缓处理依据"
+                    disabled={active}
+                    placeholder="填入跟进依据或安排，至少 4 字"
+                    maxLength={220}
+                    value={deferNote}
+                    onChange={(e) => {
+                      explain(e.target.value)
+                      ack(false)
+                    }}
+                  />
+                </div>
+              )}
               <Documents files={review.files} names={files.current} />
               {!!stats.failed && (
                 <label className="mt-check bret-warn">

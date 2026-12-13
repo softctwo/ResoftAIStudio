@@ -12,7 +12,7 @@ from server import mapping_store, test_brief_dispatch as kit  # noqa: E402
 samples = run_path(str(Path(__file__).with_name("bench-survey.py")))
 
 
-def exercise(t, tables):
+def exercise(t, tables, carry=False, mixed=False):
     raw = samples["fixture"](tables + 2)
     width = samples["WIDTH"]
     # Two complete definitions, both with different choices. Blank only the remaining interfaces.
@@ -66,16 +66,101 @@ def exercise(t, tables):
         f"另按业务键独立核实 {size} 题 · 回收、交叉核对与排重 {perf_counter() - split:.2f}s · 未改变 Mapping"
     )
 
+    if carry or mixed:
+        drift(t, raw, size, out["record"]["id"])
+    if mixed:
+        separate(t, book, size, out["record"]["id"])
+
+
+def drift(t, raw, size, dispatch):
+    candidates = raw["sheets"][2]["rows"][5:]
+    assert len(candidates) == size
+    changed = {r[0] for r in candidates[::10]}
+    for r in candidates[::10]:
+        r[2] += " · 补充统计范围"
+    mapping_store.save(t.s, t.p, raw, 1, "只改部分场景")
+    moved = set()
+    start = perf_counter()
+    rounds = 0
+    while len(moved) < size - len(changed):
+        args = dict(version=1, demo=False)
+        p = t.op("briefCarryPlan", t.eng, **args)
+        ok = [r for r in p["items"] if not r["hold"]]
+        assert ok and all((r["scene"] in changed) == bool(r["hold"]) for r in p["items"])
+        ids = [r["id"] for r in ok]
+        revised = t.op(
+            "briefCarrySave",
+            t.eng,
+            **args,
+            ids=ids,
+            confirmed=True,
+            token=p["token"],
+            note="统计范围变更单 01",
+        )
+        assert revised["answered"] == len(ids)
+        assert not moved.intersection(ids)
+        moved.update(ids)
+        rounds += 1
+    state = t.op("briefDispatch", t.eng, id=dispatch)
+    active = state["roles"][kit.BUS]
+    assert active["unlinked"] == len(changed) * samples["WIDTH"]
+    assert active["resolved"] == size - len(changed)
+    assert [r["total"] for r in t.op("briefCarryIndex", t.eng)["groups"]] == [len(changed)]
+    assert mapping_store.load(t.s, t.p)["book"] == raw
+    print(
+        f"换版 {size} 场 · {len(changed)} 场变化待核 · {rounds} 次衔接 {len(moved)} 场 · 保留 {active['resolved']} 项答复 · 复核与入档 {perf_counter() - start:.2f}s"
+    )
+
+
+def separate(t, book, size, dispatch):
+    hold = set()
+    for n, r in enumerate(book[2]["rows"][1:], 2):
+        ix = int(r[0][1:4]) - 1
+        if ix % 10 == 0:
+            hold.add((str(n), r[0]))
+            answer = "只作暂缓检查，不应进入候选"
+        elif r[0].endswith("Q007"):
+            answer = "通过本场独立核验，按业务编号确定粒度"
+        else:
+            answer = f"按确认单第 {n} 行独立核实"
+        text = kit.kit.reply(answer)
+        r[4:9] = [text[k] for k in kit.kit.forms.FIELDS]
+    files = [kit.kit.file(book)]
+    start = perf_counter()
+    strict = t.check(files)
+    assert strict["stats"]["failed"] == 1 and not strict["items"]
+    sha = strict["files"][0]["sha"]
+    review = t.op("briefReceive", t.eng, files=files, separate=[sha])
+    stats = review["stats"]
+    assert stats["deferred"] == len(hold)
+    assert stats["same"] == (size - (size + 9) // 10)
+    assert stats["fresh"] + stats["same"] + len(hold) == size * samples["WIDTH"]
+    assert "只作暂缓检查" not in str(review)
+    receipt = t.accept(files, review, separate=[sha], confirmDeferred=True, deferNote="已登记代理变更待核")
+    assert receipt["record"]["applied"] == stats["fresh"]
+    with t.op("briefDeferredFile", t.eng, **kit.kit.identity(receipt)).stream as file:
+        result = kit.opened(file.read())
+    assert {(r[1], r[2]) for r in result[1]["rows"][1:]} == hold
+    assert all(r[9] == sha for r in result[1]["rows"][1:])
+    check = t.op("briefReceive", t.eng, files=files, separate=[sha])
+    assert not check["stats"]["fresh"] and check["stats"]["same"] == stats["replies"]
+    assert t.op("briefDispatch", t.eng, id=dispatch)["roles"][kit.BUS]["resolved"] == stats["replies"]
+    print(
+        f"原件 {size * samples['WIDTH']} 题 · 暂缓清单核实 {len(hold)} 行 · 与存档相同 {stats['same']} · 采纳 {stats['fresh']} · 重传新增 0 · 共 {perf_counter() - start:.2f}s"
+    )
+
 
 if __name__ == "__main__":
     parser = ArgumentParser()
     parser.add_argument("--tables", type=int, default=6)
+    parser.add_argument("--carry", action="store_true")
+    parser.add_argument("--mixed", action="store_true")
     args = parser.parse_args()
     if not 1 <= args.tables <= 60:
         parser.error("请选择 1 到 60 张待核实的表")
     t = kit.Dispatch()
     try:
         t.setUp()
-        exercise(t, args.tables)
+        exercise(t, args.tables, args.carry, args.mixed)
     finally:
         t.doCleanups()

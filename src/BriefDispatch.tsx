@@ -7,6 +7,7 @@ import {
   Check,
   Download,
   FolderOutput,
+  GitBranch,
   RefreshCw,
   Search,
   UsersRound,
@@ -30,6 +31,7 @@ import {
   type Recorded,
 } from './brief-dispatch'
 import './dispatch.css'
+import BriefCarry from './BriefCarry'
 
 type Run = (f: () => Promise<void>) => void
 type Props = {
@@ -487,6 +489,7 @@ export function BriefDispatch({ project, call, day, dirty, close, open, receive,
   const allow = can('analysis')
   const [busy, lock] = useState(false)
   const [error, fail] = useState('')
+  const [carrying, carry] = useState(false)
   const [ticket, show] = useState<Recorded | undefined>(initial)
   const [history, archive] = useState<Page<Header>>()
   const [pool, loaded] = useState<Pool>()
@@ -623,6 +626,16 @@ export function BriefDispatch({ project, call, day, dirty, close, open, receive,
         )
     })
   const editing = !!pool && !ticket && !history && !plan
+  if (allow && carrying)
+    return (
+      <BriefCarry
+        {...{ call, open, close, receive, dirty }}
+        back={() => {
+          carry(false)
+          refreshPool()
+        }}
+      />
+    )
 
   return (
     <Overlay
@@ -715,6 +728,12 @@ export function BriefDispatch({ project, call, day, dirty, close, open, receive,
               <Archive size={16} />
               分发记录
             </button>
+            {allow && (
+              <button disabled={busy || dirty} onClick={() => carry(true)}>
+                <GitBranch size={16} />
+                批量衔接
+              </button>
+            )}
             <span className="bs-spacer" />
             {ticket && (
               <button className="link" disabled={busy} onClick={() => detail(ticket.record.id)}>

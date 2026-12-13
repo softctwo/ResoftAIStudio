@@ -159,6 +159,15 @@ def prompts(data, ids):
     return guide
 
 
+def with_prompts(packet, guide, sid):
+    for c in packet["cards"]:
+        hint = guide.get((sid, c.get("fieldId")))
+        if hint:
+            c["sample"] += "。分场核对：" + hint
+            c["tags"].append("分场核对")
+    packet["tag"] = standard_spec.digest([packet["stamp"], packet["cards"]])
+
+
 def generate(db, data, day, person, body):
     owner = required(body.get("owner"), 40, "请填写本次业务确认人")
     ids = selected(data, body)
@@ -179,12 +188,7 @@ def generate(db, data, day, person, body):
             db, data.project, info, preparing=True, preview_book=(data.version, data.raw), prepared=data.book
         )
         packet = brief_questions.compose(ctx)
-        for c in packet["cards"]:
-            hint = guide.get((s["id"], c.get("fieldId")))
-            if hint:
-                c["sample"] += "。分场核对：" + hint
-                c["tags"].append("分场核对")
-        packet["tag"] = standard_spec.digest([ctx.stamp, packet["cards"]])
+        with_prompts(packet, guide, s["id"])
         if packet["defects"] != s["defects"]:
             raise ValueError("核名范围已变化，请重新盘点")
         packets.append(packet)

@@ -45,7 +45,8 @@ export function Changes({
   const review = locked && current
   const history = !!(p.change.alignment || p.change.identity)
   const count = Object.keys(p.holds || {}).length
-  if (!history && !edit && !review && !changing && !count) return null
+  const carry = p.change.carry
+  if (!carry && !history && !edit && !review && !changing && !count) return null
   return (
     <div className="bn-change">
       {changing && (
@@ -58,7 +59,7 @@ export function Changes({
               {f.sources.length ? f.sources.length + ' 张来源表字典有新版　' : ''}
               {locked
                 ? '请先退回或撤回核名申请。'
-                : '可在原版记录答复。转草稿前请核对变化，新版需重新发放 Excel。'}
+                : '可在原版记录答复。逐份衔接后请重发 Excel。两版一致时可在分岗发放中批量衔接。'}
             </small>
           </div>
           {!locked && can('analysis') && (
@@ -67,6 +68,25 @@ export function Changes({
               核对新版
             </button>
           )}
+        </section>
+      )}
+      {carry && (
+        <section>
+          <CheckCheck size={16} />
+          <div>
+            <b>
+              批量衔接 · V{carry.before} → V{carry.after} · {r.actor}
+            </b>
+            <small>
+              批次 #{carry.batch.slice(0, 10)} 共 {carry.total} 份 · 原题与已发问卷保持有效
+            </small>
+            <small>{p.change.note}</small>
+            <details>
+              <summary>核对摘要</summary>
+              <small>场景依据　{carry.scope}</small>
+              <small>预检记录　{carry.snapshot}</small>
+            </details>
+          </div>
         </section>
       )}
       {review && (
