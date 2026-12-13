@@ -252,3 +252,61 @@
     max-width: none;
   }
 }
+
+.gp .gp-scroll {
+  max-height: 43vh;
+}
+.gp .gp-scroll tr :last-child {
+  min-width: unset;
+}
+.gp .gp-review td small {
+  display: block;
+  margin-top: 3px;
+}
+.gp .gp-review td:has(input[type='checkbox']),
+.gp .gp-review th:has(input[type='checkbox']) {
+  min-width: 36px;
+  width: 38px;
+}
+.gp .gp-review :is(td, th) {
+  padding: 8px 10px;
+}
+.gp .gp-review td:has(small) {
+  min-width: 90px;
+}
+.gp .gp-review td:nth-child(5) {
+  min-width: 160px;
+}
+.gp .gp-import {
+  position: relative;
+  display: inline-flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+  font-size: 13px;
+  background: var(--blue);
+  color: white;
+  min-height: 34px;
+  padding: 6px 12px;
+  border-radius: 7px;
+  cursor: pointer;
+}
+.gp .gp-import:focus-within {
+  outline: 3px solid #669ff4;
+  outline-offset: 3px;
+}
+.gp .gp-import input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.gp .gp-names[open] {
+  max-height: 120px;
+  overflow: auto;
+}
+.gp .qa-note p + p {
+  margin-top: 5px;
+}

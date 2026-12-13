@@ -253,6 +253,12 @@ RELEASES = {
 }
 QUALITY = {
     **{name: ("read", "") for name in ("govList", "govDetail", "govRows")},
+    "govPackPlan": ("internal", ""),
+    "govPack": ("internal", "导出整改反馈表"),
+    "govInbox": ("read", ""),
+    "govCancel": ("internal", "撤回整改反馈表"),
+    "govCollect": ("issue", "预检分组反馈"),
+    "govApply": ("issue", "回收分组整改"),
     "govAdvise": ("analysis", "研判治理排查顺序"),
     "govPreview": ("issue", ""),
     "govSync": ("issue", "建立或同步分组整改"),

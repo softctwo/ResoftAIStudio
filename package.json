@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.39.0",
+  "version": "0.40.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -28,6 +28,7 @@
     "test:intake": "npm run build && node scripts/smoke-intake.cjs",
     "test:customer": "npm run build && node scripts/smoke-customer.cjs",
     "test:dictionary-volume": "python3 scripts/bench-dictionary.py",
+    "test:returns":"npm run build && node scripts/smoke-returns.cjs",
     "test:govern": "npm run build && node scripts/smoke-govern.cjs",
     "test:quality": "npm run build && node scripts/smoke-quality.cjs",
     "test:quality-volume": "python3 scripts/bench-quality.py",

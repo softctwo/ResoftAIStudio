@@ -31,10 +31,11 @@ CREATE INDEX IF NOT EXISTS quality_ticket ON quality_hits(ticket);
 
 
 def init(db):
-    from . import govern_store
+    from . import govern_store, govern_packets
 
     db.executescript(SCHEMA)
     db.executescript(govern_store.SCHEMA)
+    db.executescript(govern_packets.SCHEMA)
     db.execute(
         """UPDATE quality_runs SET state='failed',step='服务重启，测试已中断，请重新提交',completed=?
       WHERE state IN ('queued','running','stopping')""",

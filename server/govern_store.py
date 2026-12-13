@@ -55,6 +55,9 @@ DEFAULT = dict(
     reviewer="",
     verified="",
     signed="",
+    fileSha="",
+    packet="",
+    sender="",
     status=PHASES[0],
 )
 

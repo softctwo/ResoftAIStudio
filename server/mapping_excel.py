@@ -354,7 +354,7 @@ def _decode_file(encoded, remaining):
     return data
 
 
-def read_workbook(name: str, encoded: str) -> dict:
+def read_workbook(name: str, encoded: str, *, visible_only=False) -> dict:
     """Read a base64 XLSX upload without extracting any members to disk."""
     if not isinstance(name, str) or not name.lower().endswith(".xlsx"):
         raise ValueError("请选择 XLSX 文件，旧版 XLS 和含宏文件请先另存为 XLSX")
@@ -389,7 +389,12 @@ def read_workbook(name: str, encoded: str) -> dict:
                     raise ValueError("工作表引用重复")
                 visited.add(path)
                 key = _name(item.get("name"), names)
-                result = _sheet(_xml(archive, path), strings, formats, epoch1904, warnings, limits)
+                root = _xml(archive, path)
+                if visible_only:
+                    for element in [*root.findall("{*}sheetData/{*}row"), *root.findall("{*}cols/{*}col")]:
+                        if element.get("hidden", "0").lower() not in ("0", "false"):
+                            raise ValueError("反馈表包含隐藏行或列，请取消隐藏后核对并重新提交")
+                result = _sheet(root, strings, formats, epoch1904, warnings, limits)
                 result.update(name=key, hidden=item.get("state", "visible") != "visible")
                 sheets.append(result)
     except (
@@ -421,24 +426,24 @@ def _styles():
     fills = "".join(
         '<fill><patternFill patternType="solid">'
         f'<fgColor rgb="FF{color}"/><bgColor indexed="64"/></patternFill></fill>'
-        for color in ("17395A", "DDEDFB", "216AB0", "FFFFFF", "F2F7FB")
+        for color in ("17395A", "DDEDFB", "216AB0", "FFFFFF", "F2F7FB", "127469", "E7F8F2")
     )
     formats = "".join(
         f'<xf numFmtId="49" fontId="{font}" fillId="{idx + 1}" borderId="1" xfId="0" '
         'applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">'
-        f'<alignment horizontal="{"center" if idx in (2, 3) else "left"}" vertical="center" '
+        f'<alignment horizontal="{"center" if idx in (2, 3, 6) else "left"}" vertical="center" '
         'wrapText="1"/></xf>'
-        for idx, font in enumerate((1, 2, 3, 0, 0), 1)
+        for idx, font in enumerate((1, 2, 3, 0, 0, 3, 0), 1)
     )
     normal = '<xf numFmtId="0" fontId="0" fillId="0" borderId="0"'
     return (
         _XML + f'<styleSheet xmlns="{_MAIN}"><fonts count="4">{font_xml}</fonts>'
-        '<fills count="7"><fill><patternFill patternType="none"/></fill>'
+        '<fills count="9"><fill><patternFill patternType="none"/></fill>'
         f'<fill><patternFill patternType="gray125"/></fill>{fills}</fills>'
         '<borders count="2"><border/><border><left/><right/><top/>'
         '<bottom style="thin"><color rgb="FFDAE4EF"/></bottom><diagonal/></border></borders>'
         f'<cellStyleXfs count="1">{normal}/></cellStyleXfs>'
-        f'<cellXfs count="6">{normal} xfId="0"/>{formats}</cellXfs>'
+        f'<cellXfs count="8">{normal} xfId="0"/>{formats}</cellXfs>'
         '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>'
         "</styleSheet>"
     )
@@ -493,7 +498,7 @@ def _worksheet(sheet, limits):
         if type(size) not in (int, float) or not 0 < size <= 255:
             raise ValueError("列宽必须在 0 至 255 之间")
         widths[j] = size
-    fmt = ' style="4"' if sheet.get("name") in ("台账回填", "逐笔核实") else ""
+    fmt = ' style="4"' if sheet.get("name") in ("台账回填", "逐笔核实", "整改反馈") else ""
     columns = "".join(
         f'<col min="{j}" max="{j}" width="{size}" customWidth="1"{fmt}/>' for j, size in enumerate(widths, 1)
     )
@@ -506,6 +511,7 @@ def _worksheet(sheet, limits):
         f"<cols>{columns}</cols>" if width else "",
         "<sheetData>",
     ]
+    feedback = sheet["name"] == "整改反馈" and header == 1
     nodes = 20 + width + len(refs)
     for i in range(1, height + 1):
         row = rows[i - 1] if i <= len(rows) else []
@@ -515,9 +521,11 @@ def _worksheet(sheet, limits):
         lines = 1
         for j in range(1, width + 1):
             value = row[j - 1] if j <= len(row) else ""
+            editable = feedback and 6 <= j <= 10
+            cell_style = (6 if i == header else 7) if editable else style
             if not value:
-                if i <= header or (i == height and j == width):
-                    cells.append(f'<c r="{_label(j)}{i}" s="{style}"/>')
+                if editable or i <= header or (i == height and j == width):
+                    cells.append(f'<c r="{_label(j)}{i}" s="{cell_style}"/>')
                     nodes += 1
                 continue
             available = max(1, sum(widths[j - 1 : merged.get((i, j), j)]) - 2)
@@ -526,7 +534,7 @@ def _worksheet(sheet, limits):
             )
             text = escape(value).replace("\r", "&#13;")
             cells.append(
-                f'<c r="{_label(j)}{i}" s="{style}" t="inlineStr">'
+                f'<c r="{_label(j)}{i}" s="{cell_style}" t="inlineStr">'
                 f'<is><t xml:space="preserve">{text}</t></is></c>'
             )
             nodes += 3
@@ -559,6 +567,9 @@ def _worksheet(sheet, limits):
                 "问题分类": "数据问题,产品问题,实施问题,口径问题",
                 "处理状态": "待处理,修复中,待复测,已关闭",
                 "优先级": "高,中,低",
+            },
+            "整改反馈": {
+                "核实原因": "源数据问题,取数映射问题,产品问题,口径理解差异,校验规则问题,历史报送差错,手工台账缺失,人工调整待核,其他"
             },
             "访谈问题": {"状态": "待确认,已反馈,已关闭"},
         }.get(sheet["name"], {})

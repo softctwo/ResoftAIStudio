@@ -56,6 +56,9 @@ type Order = Group & {
   measure: string
   reference: string
   submitted: string
+  sender?: string
+  packet?: string
+  fileSha?: string
   reviewer: string
   verified: string
   signed: string

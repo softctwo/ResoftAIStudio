@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
+  FileSpreadsheet,
   ListFilter,
   RefreshCw,
   Search,
@@ -16,6 +17,7 @@ import { qa, type Governance, type Detail, type QualityProps } from './quality'
 import { assignable, overdue, tone, unitName, type Board, type Group, type Proposal } from './govern'
 import { DispatchDialog } from './GovernDispatch'
 import { GovernTask } from './GovernTask'
+import { GovernExchange } from './GovernExchange'
 import './govern.css'
 
 type Props = Pick<QualityProps, 'project' | 'actor' | 'model' | 'visit'> & {
@@ -27,6 +29,7 @@ type Dialog =
   | { kind: 'preview'; proposal: Proposal }
   | { kind: 'dispatch'; groups: Group[] }
   | { kind: 'task'; code: string }
+  | { kind: 'exchange'; groups: Group[]; selected: boolean }
 
 export function GovernBoard({ project, actor, run, visit, model, choose, update }: Props) {
   const [state, set] = useState<Board>()
@@ -209,7 +212,17 @@ export function GovernBoard({ project, actor, run, visit, model, choose, update 
       )}
       {ready && <List state={state} visit={visit} open={open} />}
       {modal &&
-        (modal.kind === 'task' ? (
+        (modal.kind === 'exchange' ? (
+          <GovernExchange
+            project={project}
+            actor={actor}
+            state={state}
+            groups={modal.groups}
+            selected={modal.selected}
+            close={() => open(undefined)}
+            refresh={refresh}
+          />
+        ) : modal.kind === 'task' ? (
           <GovernTask
             project={project}
             actor={actor}
@@ -312,19 +325,34 @@ function List({
             }}
           />
         </label>
-        {can && (
-          <div className="qa-line">
-            <small>选中 {chosen.length} 组</small>
-            <button
-              className="secondary"
-              disabled={!chosen.length}
-              onClick={() => open({ kind: 'dispatch', groups: chosen })}
-            >
-              <UsersRound size={14} />
-              批量分派
-            </button>
-          </div>
-        )}
+        <div className="qa-line">
+          <button
+            className="secondary"
+            onClick={() =>
+              open({
+                kind: 'exchange',
+                groups: (chosen.length ? chosen : rows).filter((t) => t.status === '整改中'),
+                selected: !!chosen.length,
+              })
+            }
+          >
+            <FileSpreadsheet size={14} />
+            Excel 协作
+          </button>
+          {can && (
+            <>
+              <small>选中 {chosen.length} 组</small>
+              <button
+                className="secondary"
+                disabled={!chosen.length}
+                onClick={() => open({ kind: 'dispatch', groups: chosen })}
+              >
+                <UsersRound size={14} />
+                批量分派
+              </button>
+            </>
+          )}
+        </div>
       </div>
       {!rows.length ? (
         <p>没有符合条件的整改项。</p>

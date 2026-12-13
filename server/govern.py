@@ -101,7 +101,7 @@ def reply(db, r, item, body, who):
     if item["status"] != "整改中" or body.get("confirmed") is not True:
         raise ValueError("仅可对整改中的项目确认反馈")
     update = response(body)
-    item.update(**update, status="待复测", submitted=who[0], author=who[1])
+    item.update(**update, packet="", sender="", fileSha="", status="待复测", submitted=who[0], author=who[1])
     store.write(db, r, item, who, "提交整改", update["reference"], int(time.time()))
 
 
@@ -134,10 +134,14 @@ def review(db, r, item, body, who, verification):
 
 
 def handle(service, project, body, person):
+    from . import govern_returns
+
     op = body["op"]
     with service.db() as db:
         db.execute("BEGIN")
         r = proof.latest(db, project, body.get("id"), current=op != "govList")
+        if op in govern_returns.OPS:
+            return govern_returns.handle(service, db, r, body, person)
         if op == "govList":
             return store.overview(db, r)
         if op in ("govPreview", "govSync"):

@@ -249,6 +249,12 @@ export function GovernTask({ project, code, state, close, refresh, actor, assign
                       <p>{t.analysis}</p>
                       <p>处置措施　{t.measure}</p>
                       <p>依据编号　{t.reference}</p>
+                      {t.packet && (
+                        <small title={t.fileSha}>
+                          表内反馈人 {t.sender}　·　工作簿 {t.packet.slice(0, 12)}　·　文件摘要{' '}
+                          {t.fileSha?.slice(0, 12)}
+                        </small>
+                      )}
                       {t.reviewer && (
                         <small>
                           核验人 {t.reviewer}　核验摘要 {t.signed.slice(0, 16)}
