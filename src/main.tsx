@@ -1194,6 +1194,7 @@ function App() {
                 />
               ) : page === '问题台账' ? (
                 <CaseDesk
+                  meeting={(id) => void followAdvice({ kind: 'meeting', id })}
                   inquiry={deltaLink}
                   key={focus?.kind === 'diagnosis' ? focus.id + libraryRevision : project}
                   focus={focus?.kind === 'diagnosis' ? focus.id : undefined}

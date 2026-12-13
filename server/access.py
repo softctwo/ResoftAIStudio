@@ -159,6 +159,9 @@ RULEBOOKS = {
     "template": ("internal", "导出已发布规则清单"),
 }
 MEETINGS = {
+    "trialCases": ("read", ""),
+    "trialCheck": ("read", ""),
+    "trialResolve": ("accept", "核实验算问题并登记复测或变更"),
     "rangeReview": ("analysis", "核对访谈取数范围"),
     "rangeExcel": ("internal", "导出筛选范围差异底稿"),
     "trialTemplate": ("internal", "导出业务验算模板"),

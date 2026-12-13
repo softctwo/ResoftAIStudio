@@ -239,6 +239,8 @@ export function MeetingHistory({
                 {...{ project, call, model }}
                 target={a.target.table}
                 reference={impact?.trial || selected.trial}
+                status={impact?.trialCases}
+                onCase={(ticket) => open('case', ticket)}
               />
             ) : undefined}
           </>

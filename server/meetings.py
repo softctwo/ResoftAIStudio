@@ -16,6 +16,7 @@ from . import (
     meeting_book,
     meeting_sample,
     meeting_trials,
+    trial_cases,
     meeting_boundary,
     operations,
     standards,
@@ -41,9 +42,10 @@ CREATE TABLE IF NOT EXISTS meeting_revisions(
 CREATE INDEX IF NOT EXISTS meetings_by_state ON meeting_revisions(project,state,created);
 """
     + meeting_trials.SCHEMA
+    + trial_cases.SCHEMA
 )
 META = "id,series,revision,created,member,actor,state,note,title,owner,day,scene,tab,base,version,fields,pending,digest"
-WRITES = {"append", "draft", "submit", "sign", "return", "withdraw", "trialRun"}
+WRITES = {"append", "draft", "submit", "sign", "return", "withdraw", "trialRun", "trialResolve"}
 
 
 def header(row, person=None):
@@ -377,6 +379,8 @@ def handle(service, body, person=None):
             return meeting_export.export(name, packet, op)
         if op in ("sign", "return", "withdraw"):
             return resolve(service, db, project, body, op, person)
+        if op in ("trialCases", "trialCheck", "trialResolve"):
+            return trial_cases.handle(db, project, person, body)
         if op in meeting_trials.ARCHIVE:
             return meeting_trials.archive(db, project, body)
         if (

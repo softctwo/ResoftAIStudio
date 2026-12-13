@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import io
 import re
-from . import handover, mapping_excel, meeting_context, meeting_boundary, report, standards
+from . import handover, mapping_excel, meeting_context, meeting_boundary, report, standards, trial_cases
 
 WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
@@ -54,6 +54,14 @@ def summary(project, packet):
                 f"{demo}第 {trial['number']} 轮 · {outcome} · 符合 {stats['passed']}/{stats['total']} 项，逐格核对 {stats['checked']} 格，差异 {stats['changed']} 格。记录 {trial['id'][:10]}",
             ]
         ]
+    cases = packet.get("impact", {}).get("trialCases")
+    if cases:
+        verification.append(
+            [
+                "验算问题",
+                f"本组 {cases['sets']} 套业务样例 · 共 {cases['total']} 项 · 原样复测关闭 {cases['repeat']} 项 · 按变更结案 {cases['changed']} 项 · 待核实 {cases['pending']} 项",
+            ]
+        )
     boundary = packet.get("impact", {}).get("boundary")
     if boundary:
         verification.append(["范围对照", meeting_boundary.description(boundary)])
@@ -347,6 +355,7 @@ def excel(project, packet):
                 history,
                 [10, 17, 20, 26, 60, 70],
             ),
+            *trial_cases.sheets(packet.get("impact", {}).get("trialArchive")),
             *(
                 meeting_boundary.sheets(boundary)
                 if boundary and (boundary["cases"] or boundary["alerts"])

@@ -30,6 +30,7 @@ import {
 } from './meeting'
 import { BoundarySummary } from './MeetingBoundary'
 import { blocked as rangeBlock } from './boundary'
+import { blocked as caseBlock } from './trial-cases'
 import { MeetingTrial } from './MeetingTrial'
 import { blocked as trialBlock } from './trial'
 import { MeetingPrep } from './MeetingPrep'
@@ -502,11 +503,18 @@ export default function MeetingDesk({
                         session={s}
                         target={s.analysis.target.table}
                         reference={impact.trial}
+                        status={impact.trialCases}
+                        onCase={(ticket) => open('case', ticket)}
+                        onReviewed={() => {
+                          preview()
+                          void refresh().catch((e) => fail(e.message))
+                        }}
                         onSave={(result) => {
                           const last = { series: result.record.series, revision: result.record.revision }
                           link(last)
                           write({ ...s, ...last })
                           show(result.impact)
+                          void refresh().catch((e) => fail(e.message))
                           mark(false)
                           void reload().catch((e) => fail(e.message))
                         }}
@@ -528,7 +536,11 @@ export default function MeetingDesk({
                     submit={submit}
                     blocked={
                       staleNote ||
-                      (impact.summary.ready ? trialBlock(impact.trial) || rangeBlock(impact.boundary) : '')
+                      (impact.summary.ready
+                        ? trialBlock(impact.trial) ||
+                          caseBlock(impact.trialCases, impact.trial) ||
+                          rangeBlock(impact.boundary)
+                        : '')
                     }
                   />
                 ) : (

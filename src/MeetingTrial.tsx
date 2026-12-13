@@ -10,6 +10,7 @@ import {
   Upload,
 } from 'lucide-react'
 import { Overlay, Spinner } from './common'
+import { TrialCases } from './TrialCases'
 import { useAccess } from './Access'
 import { formatTime } from './domain'
 import { payload, toFile } from './meeting'
@@ -28,6 +29,8 @@ import './trial.css'
 
 export function MeetingTrial(props: DeskProps) {
   const [opened, show] = useState(false)
+  const [start, point] = useState<string>()
+  const [board, showBoard] = useState(false)
   const h = props.reference
   const status = h ? (h.current ? h.state : '待重验') : '未执行'
   const tag = h?.demo ? '合成演练' : '业务样例'
@@ -52,12 +55,39 @@ export function MeetingTrial(props: DeskProps) {
       ) : (
         <small>用业务独立复算的样例试跑待审映射，核实应纳入、应排除和应拦截的记录。</small>
       )}
-      <button className="secondary" onClick={() => show(true)}>
+      <button
+        className="secondary"
+        onClick={() => {
+          point(undefined)
+          show(true)
+        }}
+      >
         <FlaskConical size={15} />
         {h ? '查看验算底稿' : '验算业务样例'}
         <ChevronRight size={14} />
       </button>
-      {opened && <TrialWindow {...props} close={() => show(false)} />}
+      {props.status && (
+        <small>
+          本组 {props.status.total} 项验算问题 · {props.status.pending} 项待核实
+        </small>
+      )}
+      {h && (
+        <button className="secondary" onClick={() => showBoard(true)}>
+          验算问题 <ChevronRight size={14} />
+        </button>
+      )}
+      {board && h && (
+        <TrialCases
+          {...props}
+          reference={h}
+          close={() => showBoard(false)}
+          inspect={(id) => {
+            point(id)
+            show(true)
+          }}
+        />
+      )}
+      {opened && <TrialWindow {...props} initial={start} close={() => show(false)} />}
     </section>
   )
 }
@@ -103,6 +133,7 @@ function Stats({ h }: { h: TrialRef }) {
 
 type Guide = { mode: string; items: Tip[] }
 function TrialWindow({
+  initial,
   project,
   call,
   target,
@@ -112,7 +143,7 @@ function TrialWindow({
   onSave,
   onField,
   close,
-}: DeskProps & { close: () => void }) {
+}: DeskProps & { initial?: string; close: () => void }) {
   const { can } = useAccess()
   const [busy, working] = useState(!!reference)
   const [error, fail] = useState('')
@@ -130,7 +161,7 @@ function TrialWindow({
   const practice = target === 'RPT_LOAN_TRACE' || target === 'RPT_LOAN_REL'
   const active = trial?.header
   const preparing = page === 'upload'
-  const start = reference?.id
+  const start = initial || reference?.id
   function reset() {
     inspect(undefined)
     choose(undefined)
@@ -412,7 +443,7 @@ function TrialWindow({
               </div>
             </div>
             <small>
-              此步骤为可选项。仅检查文件时不保存。执行后每轮自动保存验算和访谈草稿，本组可联调设计再次送审需通过最新验算。
+              验算为可选项。仅检查文件不会保存。执行会保存验算和访谈草稿，项目样例差异会进入问题台账。再次送审可联调设计前需通过验算并核实验算问题。
             </small>
           </>
         )}
@@ -428,7 +459,9 @@ function TrialWindow({
               </div>
               <label className="tv-tick">
                 <input type="checkbox" checked={confirmed} onChange={(e) => agree(e.target.checked)} />
-                已核实脱敏输入和独立预期，同意保存本轮验算及访谈草稿。此后本组可联调设计需验算通过再送审。
+                已核实脱敏输入和独立预期，同意保存本轮验算及访谈草稿。
+                {preview.demo ? '合成演练不自动登记工单。' : '未通过或待补例将自动登记到本项目问题台账。'}
+                此后需验算通过并核实问题，再送审可联调设计。
               </label>
             </div>
             <Difference packet={preview} />

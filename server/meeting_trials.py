@@ -14,6 +14,7 @@ from . import (
     trial_compute,
     trial_sheet,
     trial_example,
+    trial_cases,
     team,
 )
 from .reconciliation import required
@@ -98,6 +99,7 @@ def apply(service, db, project, book, impact, series, analysis, replay=False, pe
         impact["risk"].append("上轮验算未通过或映射已调整，未取得本轮有效结论")
     impact["trial"] = info
     impact["proof"] = spec.digest([impact["proof"], info])
+    trial_cases.apply(db, row, impact, replay)
 
 
 def verify(db, project, packet):
@@ -107,6 +109,7 @@ def verify(db, project, packet):
         if row["digest"] != ref["digest"] or row["series"] != ref["series"]:
             raise ValueError("交接引用的样例验算记录已变化")
         read(row)
+        trial_cases.verify(db, project, ref["series"], packet.get("impact", {}).get("trialArchive", []))
 
 
 def _schema(db, project, book, impact, analysis, series):
@@ -180,6 +183,11 @@ def handle(service, db, project, person, body, series, revision, book, impact, p
             mapping_excel.write_workbook(trial_sheet.sheets(schema)), "RegPilot-Examples-" + series[:8]
         )
     data, parent, demo = _sample(db, project, series, body, schema)
+    demo = (
+        demo
+        or schema["target"]["table"] in ("RPT_LOAN_TRACE", "RPT_LOAN_REL")
+        or "合成练习" in analysis["source"]["title"]
+    )
     prev = last(db, project, series)
     token = spec.digest(
         [project, series, revision, impact["proof"], schema, data, parent, prev["digest"] if prev else ""]
@@ -227,6 +235,7 @@ def handle(service, db, project, person, body, series, revision, book, impact, p
         :fingerprint,:stamp,:state,:demo,:summary,:payload,:digest)""",
         record | dict(payload=standards.pack(run), digest=digest),
     )
+    trial_cases.capture(db, record | dict(digest=digest), run)
     apply(service, db, project, book, impact, series, analysis)
     from . import meeting_boundary
 

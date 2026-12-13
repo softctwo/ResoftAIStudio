@@ -13,6 +13,19 @@ def events(service, project):
             implementation=implementation_history.events(db, project),
             governance=govern_progress.events(db, project),
             register=scope_progress.events(db, project),
+            trialCases=[
+                dict(row)
+                for row in db.execute(
+                    """
+            SELECT k.ticket, CAST(h.key AS INTEGER) position, json_extract(h.value,'$.time') created,
+              json_extract(h.value,'$.status') status,json_extract(r.record,'$.decision') decision
+              FROM trial_case_keys k JOIN cases c ON k.ticket=c.id AND c.project=k.project
+              JOIN json_each(c.content,'$.history') h
+              LEFT JOIN trial_case_reviews r ON r.ticket=c.id AND r.version=CAST(h.key AS INTEGER)
+              WHERE k.project=? ORDER BY k.ticket,position""",
+                    (project,),
+                )
+            ],
             trials=[
                 dict(row)
                 for row in db.execute(
@@ -137,12 +150,49 @@ def trials(rows, start, end, blocks, stats):
         blocks.append(("p", f"另有 {demo} 轮样例演练，未计入正式验算。"))
 
 
+def trial_tickets(rows, start, end, blocks, stats):
+    """Count genuine status changes, including reopens. Never read current status into an old report."""
+    active = {}
+    opened = repeat = changed = reopened = 0
+    for item in rows:
+        day = _day(item)
+        if day > end:
+            continue
+        closed = item["status"] == "已关闭"
+        ticket = item["ticket"]
+        prior = active.get(ticket)
+        active[ticket] = closed
+        if day < start:
+            continue
+        if prior is None:
+            opened += 1
+        elif prior and not closed:
+            reopened += 1
+        elif not prior and closed:
+            if item["decision"] == "原样复测":
+                repeat += 1
+            elif item["decision"]:
+                changed += 1
+    if not active:
+        return
+    left = sum(not v for v in active.values())
+    stats["trialCases"] = dict(opened=opened, repeat=repeat, changed=changed, reopened=reopened, pending=left)
+    if opened or repeat or changed or reopened or left:
+        blocks.append(
+            (
+                "p",
+                f"业务验算问题本期新建 {opened} 项，原样复测结案 {repeat} 次，按样例或口径变更结案 {changed} 次，重开 {reopened} 次。期末仍有 {left} 项待核实。变更结案不计入原样修复。",
+            )
+        )
+
+
 def append(records, start, end, blocks, sections, stats):
     schedule.progress(records.get("plans", []), end, blocks, sections, stats)
     implementation_history.append(records.get("implementation", {}), start, end, blocks, sections, stats)
     govern_progress.append(records.get("governance", {}), start, end, blocks, sections, stats)
     scope_progress.append(records.get("register", {}), start, end, blocks, sections, stats)
     trials(records.get("trials", []), start, end, blocks, stats)
+    trial_tickets(records.get("trialCases", []), start, end, blocks, stats)
     forms, active = _at(records.get("interviews", []), "id", start, end)
     edits = [r for r in records.get("accepted", []) if start <= _day(r) <= end]
     active.update(r["form"] for r in edits if r["form"])

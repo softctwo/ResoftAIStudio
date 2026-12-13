@@ -59,6 +59,7 @@ type CaseProps = {
   changed: (s: string) => void
   pg: (id: string) => void
   policy: (ref: NonNullable<Ticket['policyRef']>) => void
+  meeting: (id: string) => void
   customer: (ref: NonNullable<Ticket['customerRef']>) => void
   inquiry?: (input: import('./deltas').Origin) => void
   batch: (id: string) => void
@@ -117,6 +118,7 @@ function Register({
   inquiry,
   batch,
   pg,
+  meeting,
   policy,
   customer,
   actor,
@@ -316,6 +318,7 @@ function Register({
                 <option value="external">外部台账</option>
                 <option value="local">项目内登记与检测</option>
                 <option value="pg">工程回执</option>
+                <option value="trial">访谈验算</option>
                 <option value="policy">发文比对</option>
                 <option value="product">已关联研发需求</option>
               </select>
@@ -456,6 +459,13 @@ function Register({
                               <span>
                                 {item.externalRef.tracker} · {item.externalRef.external}
                                 {item.externalRef.area ? ' · ' + item.externalRef.area : ''}
+                              </span>
+                            </button>
+                          ) : item.trialRef ? (
+                            <button className="cs-source" onClick={() => meeting(item.trialRef!.id)}>
+                              <Link2 size={12} />
+                              <span>
+                                访谈验算 · 第 {item.trialRef.number} 轮 · {item.trialRef.topic}
                               </span>
                             </button>
                           ) : item.pgRef ? null : item.policyRef ? (
@@ -792,7 +802,11 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
         <label>
           处理状态
           <select {...field('status')}>
-            <Options items={statuses} />
+            <Options
+              items={
+                item.trialRef && item.status !== '已关闭' ? statuses.filter((v) => v !== '已关闭') : statuses
+              }
+            />
           </select>
         </label>
         <label>
@@ -803,10 +817,13 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
           <label>
             来源任务{existing ? '（已锁定）' : ''}
             <select {...field('task')} disabled={existing || !access.can('issue')}>
-              <option value="">手工登记</option>
+              <option value="">
+                {item.trialRef ? '访谈验算 · 第 ' + item.trialRef.number + ' 轮' : '手工登记'}
+              </option>
               <TaskOptions state={state} value={fields.task} />
             </select>
           </label>
+          {item.trialRef && <small>请在「需求访谈 → 验算问题」核对复测或变更依据后关单。</small>}
           {fields.task && (
             <button type="button" className="link" onClick={() => open(fields.task)}>
               查看结果

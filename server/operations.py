@@ -26,6 +26,12 @@ def _items(db, rows):
             item["pgRef"] = dict(returned)
         if item["task"] or returned:
             continue
+        from . import trial_cases
+
+        trial = trial_cases.link(db, item["id"])
+        if trial:
+            item["trialRef"] = trial
+            continue
         link = db.execute(
             """SELECT k.external,i.label tracker,s.line,json_extract(k.base,'$.area') area,
                         json_extract(k.base,'$.round') round,json_extract(k.base,'$.opened') opened
@@ -83,13 +89,16 @@ def _items(db, rows):
     return items
 
 
-def write_ticket(db, key, d, now, create=False, project=None):
+def write_ticket(db, key, d, now, create=False, project=None, *, trial_review=None):
     if not create and d["status"] == "已关闭":
         from . import delta_store
 
         owner = db.execute("SELECT project FROM cases WHERE id=?", (key,)).fetchone()
         if owner:
             delta_store.require_clear(db, owner[0], ticket=key)
+            from . import trial_cases
+
+            trial_cases.guard(db, key, trial_review)
     log = {
         k: d[k]
         for k in ("actor", "owner", "status", "note", "priority", "due", "retest", "title", "category")
@@ -196,6 +205,8 @@ def filters(project, body):
     if channel:
         if channel == "external":
             cond.append("k.ticket IS NOT NULL")
+        elif channel == "trial":
+            cond.append("EXISTS(SELECT 1 FROM trial_case_keys r WHERE r.ticket=c.id AND r.project=c.project)")
         elif channel == "pg":
             cond.append(
                 "EXISTS(SELECT 1 FROM pg_cases h JOIN pg_receipts p ON p.id=h.receipt WHERE p.project=c.project AND h.ticket=c.id)"
@@ -337,6 +348,9 @@ def record(service, body):
                 from . import delta_store
 
                 delta_store.require_clear(db, project, ticket=key)
+                from . import trial_cases
+
+                trial_cases.guard(db, key)
             before = json.loads(old["content"])
             if before["task"] != data["task"] or before["evidence"] != data["evidence"]:
                 raise ValueError("原始任务证据不可修改")

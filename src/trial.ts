@@ -100,6 +100,9 @@ export type DeskProps = {
   model: boolean
   session?: Session
   onSave?: (s: Saved) => void
+  status?: import('./trial-cases').CaseSummary
+  onCase: (ticket: string) => void
+  onReviewed?: () => void
   onField?: (field: string) => void
 }
 export type ImportMode =
