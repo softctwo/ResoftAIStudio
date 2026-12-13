@@ -81,6 +81,8 @@ npm run test:delta
 npm run test:parts
 npm run test:lookup
 python3 scripts/bench-lookup.py --rows 1000000
+npm run test:rollup
+python3 scripts/bench-rollup.py --rows 1000000
 npm run test:ledger
 npm run test:source
 npm run test:source-volume

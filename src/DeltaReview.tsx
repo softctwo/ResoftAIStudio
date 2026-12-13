@@ -1,3 +1,4 @@
+import type { ArchiveAccess } from './DeltaRollup'
 import { UsedSources } from './DeltaLookup'
 import { PartsView } from './DeltaParts'
 import { useState } from 'react'
@@ -168,7 +169,7 @@ export function Register({
     </div>
   )
 }
-export function Summary({ d }: { d: Snapshot }) {
+export function Summary({ d, audit }: { d: Snapshot; audit?: ArchiveAccess }) {
   const v = d.proof.form
   return (
     <section className="mt-card">
@@ -181,19 +182,19 @@ export function Summary({ d }: { d: Snapshot }) {
           {v.owner || '待指派'} · {v.due || '未定计划'}
         </small>
       </header>
-      <UsedSources facts={d.facts} entries={d.proof.matches} />
+      <UsedSources facts={d.facts} entries={d.proof.matches} audit={audit} />
       <PartsView d={d} />
       <div className="dt-origin">
         <span>{v.causes.join(' / ') || '原因待核实'}</span>
         <b>{v.route}</b>
       </div>
-      {v.risk !== '未涉及' && <p className="mt-caution">人工调整 · {v.risk}</p>}
+      {v.risk !== '未涉及' && <p className="mt-caution">编制时的人工调整核查 · {v.risk}</p>}
       <dl className="dt-lines">
         {[
           ['结论与影响', v.finding],
           ['调整事实', v.adjustment],
           ['审批依据', v.approval],
-          ['待核线索', v.riskNote],
+          ['编制时待核线索', v.riskNote],
           ['处置措施', v.action],
           ['台账控制', v.control],
           ['复测条件', v.retest],
@@ -527,7 +528,22 @@ export function Review({ props, d, act, call, team, close, open, edit, finish }:
           {proof.math.items[idx].scope || '—'}　调前 {proof.math.items[idx].before || '—'}
         </small>
       </section>
-      <Summary d={d} />
+      <Summary
+        d={d}
+        audit={
+          can('analysis')
+            ? {
+                project: props.project,
+                call,
+                act,
+                id: r.id,
+                proof: d.proof.digest,
+                revision: d.revision,
+                internal: can('internal'),
+              }
+            : undefined
+        }
+      />
       <section className="mt-card">
         <h2>
           <History size={17} />

@@ -118,6 +118,31 @@ def parse(facts, body):
     return dict(answers=answers, changed=changed)
 
 
+def decisions(d):
+    """Only include decisions for the selected submission, up to the requested revision."""
+    current = []
+    for h in d["history"]:
+        if h["revision"] > d["revision"]:
+            continue
+        if h["op"] in {"submit", "save"}:
+            break
+        title = {
+            "approve": "复核记录",
+            "verify": "验证记录",
+            "reject": "退回意见",
+            "void": "作废记录",
+            "withdraw": "撤回记录",
+        }.get(h["op"])
+        if title:
+            current.append(
+                [
+                    title,
+                    f"R{h['revision']}　" + "　".join(filter(None, (h["actor"], h["note"], h["receipt"]))),
+                ]
+            )
+    return current[::-1]
+
+
 def overview(name, d):
     run = d["facts"]["run"]
     form = d["proof"]["form"]
@@ -131,12 +156,12 @@ def overview(name, d):
         ["调查状态", f"第 {event['revision']} 版 · {event['state']}"],
         ["本版经办", event["actor"] + " · " + handover._when(event["created"])],
         ["归因", " / ".join(form["causes"]) or "证据待补"],
-        ["核查情况", form["risk"]],
+        ["编制时调整核查", form["risk"]],
         ["责任与计划", form["owner"] + "　" + form["due"]],
         ["核实结论与影响", form["finding"]],
         ["调整说明", form["adjustment"]],
         ["审批凭据", form["approval"]],
-        ["待核线索", form["riskNote"]],
+        ["编制时待核线索", form["riskNote"]],
         ["处置措施", form["action"]],
         ["补录与防重", form["control"]],
         ["验证路径", form["route"]],
@@ -207,7 +232,7 @@ def workbook(name, d):
             ]
         )
     tabs = [
-        handover._sheet("调查说明", ["项目", "内容"], overview(name, d), [27, 100]),
+        handover._sheet("调查说明", ["项目", "内容"], overview(name, d) + decisions(d), [27, 100]),
         handover._sheet(
             "分币种复算",
             [
@@ -331,7 +356,7 @@ def document(name, d):
         ("title", "报送差异调查与整改说明"),
         ("meta", f"{name}    /    {summary[5][1]}    /    {summary[1][1]}"),
         ("p", summary[2][1]),
-        ("table", (["核查事项", "说明"], summary[3:10], [1900, 7700])),
+        ("table", (["核查事项", "说明"], summary[3:10] + decisions(d), [1900, 7700])),
         ("section", "差异范围与独立复算"),
         (
             "p",
@@ -340,6 +365,9 @@ def document(name, d):
             else "按本次减基准统一方向，同币种以元计。绝对差额仅合计可比项。独立复算为底数加账外净额及口径增减，调前值缺失时不单列调整影响。",
         ),
     ]
+
+    if "coverage" in proof:
+        blocks.append(("meta", summary[22][1]))
 
     def cell(t):
         return "—" if t is None else str(t)
@@ -365,14 +393,19 @@ def document(name, d):
             blocks.extend([("keep-meta", k), ("p", v)])
     if proof["missing"]:
         blocks.append(("meta", "未完成核实 · " + "、".join(proof["missing"][:12])))
-    for t in proof["alerts"]:
-        blocks.append(("item", t))
+    if proof["alerts"]:
+        blocks.append(("keep-meta", "编制时核查提示"))
+        for t in proof["alerts"]:
+            blocks.append(("item", t))
     if proof.get("matches"):
         from .delta_lookup_files import explanation as source_explanation
 
         blocks.extend(source_explanation(proof["matches"]))
     blocks.append(("section", "引用的凭据与关联问题"))
     for ref in forms["references"]:
+        if any(all(ref.get(k) == v for k, v in p["pointer"].items()) for p in proof.get("matches", [])):
+            blocks.append(("meta", ref["kind"] + "　" + ref["note"] + "　" + ref["sha"]))
+            continue
         blocks.append(
             (
                 "item",
@@ -386,8 +419,14 @@ def document(name, d):
     for ticket in d["facts"]["links"]:
         blocks.append(("item", f"{ticket['reason']}　{ticket['count']} 项　工单 {ticket['id']}"))
     blocks.append(("section", "处理记录"))
+    brief_from = d["revision"] - len(decisions(d))
     for h in reversed(d["history"]):
         if h["revision"] <= d["revision"]:
+            if h["revision"] > brief_from or not h["receipt"] and not h["note"]:
+                blocks.append(
+                    ("meta", f"R{h['revision']}　{handover._when(h['created'])}　{h['actor']}　{h['state']}")
+                )
+                continue
             blocks.append(
                 (
                     "p",
@@ -409,7 +448,6 @@ def document(name, d):
             [
                 ("section", "复核材料与摘要"),
                 ("table", (["材料", "归档位置与 SHA-256"], summary[18:22], [2200, 7500])),
-                ("meta", summary[22][1]),
             ]
         )
     else:

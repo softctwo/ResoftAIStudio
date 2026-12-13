@@ -205,6 +205,16 @@ def start(service, db, project, body, person):
 
 
 def handle(service, body, person=None):
+    if body.get("op") in ("proofLines", "proofTrail"):
+        from . import delta_trail
+
+        return delta_trail.handle(service, body)
+    from . import delta_scan
+
+    return delta_scan.run(service, lambda: _handle(service, body, person))
+
+
+def _handle(service, body, person):
     op = required(body.get("op"), 20)
     project = required(body.get("project"), 50)
     if op != body["op"]:

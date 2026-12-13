@@ -2,7 +2,10 @@ import { blankSource, infer, sameCol, type Sample, type Source } from './batch'
 import { labels, type Facts, type Form, type Reference } from './deltas'
 export const roles = ['base', 'ledger', 'scope', 'before'] as const
 export type Role = (typeof roles)[number]
+export type Rollup = { method: 'sum'; identity: string[]; note: string; expected: number | null }
+export type Example = { line: number; ids: string[]; raw: string; value: string }
 export type Options = {
+  aggregate?: Rollup
   source: Source
   kind: Role
   keys: string[]
@@ -28,6 +31,15 @@ export type EvidenceRow = {
   filtered: number
   error?: string
   observed?: string
+  positive?: string
+  negative?: string
+  zeros?: number
+  gross?: string
+  offset?: string
+  last?: number
+  examples?: Example[]
+  fingerprint?: string
+  violations?: Record<string, number>
 }
 export type Entry = EvidenceRow & { status: string; prior: string; ready: boolean }
 export type Meta = {
@@ -36,7 +48,15 @@ export type Meta = {
   name: string
   sha: string
   material: string
-  stats: { read: number; empty: number; outside: number; filtered: number }
+  stats: {
+    read: number
+    empty: number
+    outside: number
+    filtered: number
+    duplicates?: number
+    badIds?: number
+    otherDay?: number
+  }
   states: Record<string, number>
 }
 export type Preview = Meta & { rows: Entry[]; token: string }

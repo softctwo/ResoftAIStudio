@@ -132,6 +132,8 @@ DELTAS = {
     "preview": ("analysis", "分解本次与基准差额"),
     "import": ("analysis", "核对调查回填表"),
     "proofScan": ("analysis", "按业务键匹配独立底稿"),
+    "proofLines": ("analysis", "逐行核对汇总流水"),
+    "proofTrail": ("internal", "导出项目内部已引用流水"),
     "proofApply": ("analysis", "带入核实金额与原始行号"),
     "proofDetach": ("analysis", "解除编制区底稿关联"),
     "partSheet": ("internal", "导出分段归因回填表"),

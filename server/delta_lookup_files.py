@@ -23,6 +23,7 @@ def scope(config):
 def exhibits(facts, matches):
     sources = []
     details = []
+    summaries = []
     business = {r["ref"]: " / ".join(r["key"]) for r in facts["items"]}
     keys = " / ".join(f["left"] for f in facts["run"]["fields"])
     for plan in matches:
@@ -51,6 +52,29 @@ def exhibits(facts, matches):
             ]
         )
         for row in plan["rows"]:
+            if rule := cfg.get("aggregate"):
+                summaries.append(
+                    [
+                        row["ref"],
+                        business[row["ref"]],
+                        role,
+                        plan["name"],
+                        " / ".join(rule["identity"]),
+                        rule["note"],
+                        rule["expected"],
+                        row["currency"],
+                        row["hits"],
+                        row["lines"][0],
+                        row["last"],
+                        row["positive"],
+                        row["negative"],
+                        row["zeros"],
+                        row["gross"],
+                        row["offset"],
+                        row["value"],
+                        row["fingerprint"],
+                    ]
+                )
             details.append(
                 [
                     row["ref"],
@@ -58,7 +82,7 @@ def exhibits(facts, matches):
                     role,
                     plan["name"],
                     location(cfg),
-                    row["line"],
+                    row.get("line") or (f"{row['hits']} 笔，见流水汇总"),
                     cfg["reportDay"],
                     row["currency"],
                     cfg["amount"],
@@ -70,7 +94,7 @@ def exhibits(facts, matches):
                     plan["sha"],
                 ]
             )
-    return [
+    tabs = [
         handover._sheet(
             "匹配来源",
             [
@@ -119,6 +143,36 @@ def exhibits(facts, matches):
         ),
     ]
 
+    if summaries:
+        tabs.append(
+            handover._sheet(
+                "流水汇总",
+                [
+                    "核查编号",
+                    "业务键或指标",
+                    "复算项目",
+                    "项目材料",
+                    "流水标识列",
+                    "加总范围与冲销方向",
+                    "声明全表笔数",
+                    "币种",
+                    "本组笔数",
+                    "首行",
+                    "末行",
+                    "正向（元）",
+                    "负向（元）",
+                    "零值笔数",
+                    "绝对发生额（元）",
+                    "抵消额（元）",
+                    "净额（元）",
+                    "本组流水 SHA-256",
+                ],
+                summaries,
+                [25, 35, 21, 36, 30, 52, 20, 11, 13, 12, 12, 25, 25, 13, 26, 26, 26, 72],
+            )
+        )
+    return tabs
+
 
 def explanation(matches):
     rows = []
@@ -132,7 +186,7 @@ def explanation(matches):
                 f"{len(plan['rows'])} 项，含同值补证 {len(plan['retained'])} 项",
             ]
         )
-    return [
+    parts = [
         ("section", "复算底稿与取数依据"),
         (
             "table",
@@ -143,3 +197,19 @@ def explanation(matches):
             "调查表的「匹配来源」「匹配原行」列出材料摘要、原行号和元值。底稿键一致只能确认引用位置，来源独立性及业务口径仍需复核。",
         ),
     ]
+
+    #
+    for plan in matches:
+        cfg = plan["config"]
+        if rule := cfg.get("aggregate"):
+            count = sum(v["hits"] for v in plan["rows"])
+            paired = sum(v["offset"] != "0" for v in plan["rows"])
+            identity = " / ".join(rule["identity"])
+            role = delta_math.LABELS[cfg["kind"]]
+            parts.append(
+                (
+                    "p",
+                    f"{role}按 {identity} 查重，共 {count} 笔。{paired} 组含正负抵消。核实依据为{rule['note']}。详见调查表「流水汇总」和内部流水明细。",
+                )
+            )
+    return parts

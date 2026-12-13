@@ -15,6 +15,7 @@ import {
   type Role,
   type Used,
 } from './delta-lookup'
+import { Examples, Net, RollupSetup, RuleInfo, Trail, readyRollup, type ArchiveAccess } from './DeltaRollup'
 import './delta-lookup.css'
 
 type Editor = { x: Study; call: Call; project: string; updateProof: (p: Proof) => void }
@@ -22,9 +23,11 @@ export function UsedSources({
   facts,
   entries,
   edit,
+  audit,
 }: {
   facts: Facts
   entries?: Used[]
+  audit?: ArchiveAccess
   edit?: { form: Form; change: Edit }
 }) {
   const [removing, set] = useState<Role>()
@@ -57,6 +60,7 @@ export function UsedSources({
                 {r.name} {c.source.sheet && ' / ' + c.source.sheet} · {r.rows.length} 项
               </span>
               <small>{r.sha.slice(0, 12)}</small>
+              {c.aggregate && audit && <Trail access={audit} plan={r} business={find} />}
               {edit && removing !== c.kind && (
                 <button
                   className="link"
@@ -83,6 +87,7 @@ export function UsedSources({
                 {error && <div role="alert">{error}</div>}
               </div>
             )}
+            <RuleInfo plan={r} />
             <details>
               <summary>核对原始行、单位和填报依据</summary>
               <p>
@@ -96,7 +101,7 @@ export function UsedSources({
                         '业务键 / 核查编号',
                         '底稿行',
                         '核实币种',
-                        '原值 · ' + c.unit,
+                        (c.aggregate ? '原单位合计 · ' : '原值 · ') + c.unit,
                         '元值',
                         '关联方式',
                       ].map((k) => (
@@ -111,10 +116,14 @@ export function UsedSources({
                           {find.get(row.ref)}
                           <small>{row.ref}</small>
                         </td>
-                        <td>{row.line}</td>
+                        <td>
+                          <Examples row={row} />
+                        </td>
                         <td>{row.currency}</td>
                         <td>{row.raw}</td>
-                        <td>{amount(row.value || null)}</td>
+                        <td>
+                          <Net row={row} />
+                        </td>
                         <td>{r.retained.includes(row.ref) ? '同值补证' : '底稿带入'}</td>
                       </tr>
                     ))}
@@ -191,6 +200,7 @@ function Matches({
           排除其他日期 {stat.filtered}
         </span>
       </div>
+      <RuleInfo plan={result} />
       <div className="dl-filters">
         {[['', result.rows.length], ['异常', invalid], ...Object.entries(result.states)].map(([s, n]) => (
           <button key={s} aria-pressed={filter === s} onClick={() => select(String(s))}>
@@ -229,7 +239,7 @@ function Matches({
                 '匹配状态',
                 '底稿行',
                 '币种',
-                '原值 · ' + result.config.unit,
+                (result.config.aggregate ? '原单位合计 · ' : '原值 · ') + result.config.unit,
                 '折合元值',
                 '已有元值',
               ].map((s) => (
@@ -259,16 +269,21 @@ function Matches({
                   </td>
                   <td className={r.ready ? 'dl-ok' : 'dl-risk'}>
                     <span>{r.status}</span>
-                    {r.observed && <small>底稿值　{r.observed}</small>}
+                    {r.observed && (
+                      <small>
+                        {result.config.aggregate ? '核对位置' : '底稿值'}　{r.observed}
+                      </small>
+                    )}
                   </td>
                   <td>
-                    {r.lines.join('、') || '—'}
-                    {r.hits > 6 && ' 等 ' + r.hits + ' 行'}
+                    <Examples row={r} />
                     {r.filtered > 0 && <small>已排除 {r.filtered} 行</small>}
                   </td>
                   <td>{r.currency || '—'}</td>
                   <td>{r.raw ?? '—'}</td>
-                  <td>{amount(r.value || null)}</td>
+                  <td>
+                    <Net row={r} />
+                  </td>
                   <td>{amount(r.prior || null)}</td>
                 </tr>
               )
@@ -278,7 +293,11 @@ function Matches({
         {!filtered.length && <p>筛选范围内没有记录</p>}
       </div>
       <small>
-        保留跨筛选选择。已有金额与底稿不一致时不覆盖。重复键不自动求和。关联后锁定所选元值，另附项目材料和底稿行号。
+        保留跨筛选选择。已有金额与底稿不一致时不覆盖。
+        {result.config.aggregate
+          ? '请确认同组的正负发生额和冲销方向。点击笔数查看样本。'
+          : '重复键不自动求和。'}
+        关联后锁定所选元值，另附项目材料和底稿行号。
       </small>
     </>
   )
@@ -353,6 +372,7 @@ function Dialog({ x, call, project, updateProof, close }: Editor & { close: () =
           selection: ids,
           token: result.token,
           confirmed: ack,
+          aggregateConfirmed: !!config.aggregate && ack,
         })
         const proof = await call<Proof>('preview', { ...source(x), form: next.form })
         updateProof(proof)
@@ -369,6 +389,7 @@ function Dialog({ x, call, project, updateProof, close }: Editor & { close: () =
     !!sample &&
     config.keys.every(Boolean) &&
     !!config.amount &&
+    readyRollup(config) &&
     config.basis.trim().length >= 4 &&
     (!fixed || !!config.fixed.trim())
   return (
@@ -394,6 +415,7 @@ function Dialog({ x, call, project, updateProof, close }: Editor & { close: () =
             <label className="mt-check">
               <input type="checkbox" checked={ack} onChange={(e) => confirm(e.target.checked)} />
               已核对所选 {ids.length} 项的业务键、时间、币种和单位
+              {config.aggregate && '，已确认流水唯一、范围完整和冲销方向'}
             </label>
           )}
           <div className="dl-gap" />
@@ -547,6 +569,7 @@ function Dialog({ x, call, project, updateProof, close }: Editor & { close: () =
                     仅取报告日 {facts.run.date}。排除其他有效日期，空白和异常日期仍拦截。
                   </label>
                 )}
+                <RollupSetup config={config} headers={headers} change={(aggregate) => patch({ aggregate })} />
                 <label>
                   核实依据
                   <input

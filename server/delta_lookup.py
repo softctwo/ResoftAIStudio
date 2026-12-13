@@ -75,7 +75,7 @@ def options(service, db, project, facts, raw):
         raise ValueError("请记录底稿来源、核对日期和币种的凭据，至少 4 字")
     if raw.get("reportDay") != run["date"]:
         raise ValueError("底稿核实日期与原批次不同")
-    return doc, dict(
+    cfg = dict(
         source=selection,
         kind=target,
         unit=unit,
@@ -88,6 +88,12 @@ def options(service, db, project, facts, raw):
         onlyDay=filter_day,
         basis=basis,
     )
+
+    if "aggregate" in raw:
+        from .delta_rollup import options as rollup_options
+
+        cfg["aggregate"] = rollup_options(raw, cfg)
+    return doc, cfg
 
 
 def positions(cfg, headers):
@@ -115,8 +121,68 @@ def day_value(raw):
     return ""
 
 
+def scan_unique(data, cfg, pos, stats, index, rows):
+    key_pos = [pos[k] for k in cfg["keys"]]
+    a = pos[cfg["amount"]]
+    c = pos.get(cfg["currency"])
+    t = pos.get(cfg["day"])
+    unit = rec.UNITS[cfg["unit"]]
+    for n, values in data:
+        stats["read"] += 1
+        key = tuple(values[i].strip() for i in key_pos)
+        if not all(key):
+            stats["empty"] += 1
+            continue
+        r = index.get(key)
+        if not r:
+            stats["outside"] += 1
+            continue
+        x = rows[r["ref"]]
+        day = day_value(values[t].strip()) if t is not None else cfg["reportDay"]
+        if cfg["onlyDay"] and day and day != cfg["reportDay"]:
+            stats["filtered"] += 1
+            x["filtered"] += 1
+            continue
+        x["hits"] += 1
+        if len(x["lines"]) < 6:
+            x["lines"].append(n)
+        if x["hits"] != 1:
+            x["error"] = "重复键"
+            x.pop("value", None)
+            x.pop("observed", None)
+            continue
+        currency = values[c].strip() if c is not None else cfg["fixed"]
+        original = values[a].strip()
+        num = rec.numeric(original)
+        if day != cfg["reportDay"]:
+            x["error"] = "日期不符" if day else "日期无效"
+            x["observed"] = (values[t].strip()[:40] or "日期为空") if t is not None else ""
+        elif not currency or currency != x["currency"]:
+            x["error"] = "币种不符"
+            x["observed"] = currency[:40] or "币种为空"
+        elif num is None:
+            x["error"] = "金额无效"
+            x["observed"] = original[:40] or "金额为空"
+        else:
+            x.update(line=n, raw=original, value=text(num * unit))
+
+
 def compare(service, db, project, facts, raw):
     doc, cfg = options(service, db, project, facts, raw)
+    if "aggregate" not in cfg and doc["size"] < 1_048_576:
+        return scan_material(service, project, facts, doc, cfg)
+    from . import delta_scan
+
+    key = spec.digest([project, doc["id"], doc["name"], doc["sha"], cfg, facts["stamp"]])
+    return delta_scan.get(
+        service,
+        key,
+        lambda: scan_material(service, project, facts, doc, cfg),
+        lambda: materials.verify(service, project, doc),
+    )
+
+
+def scan_material(service, project, facts, doc, cfg):
     index = {tuple(r["key"]): r for r in facts["items"]}
     if len(index) != len(facts["items"]):
         raise ValueError("调查记录业务键不唯一，请回查原比对")
@@ -128,49 +194,13 @@ def compare(service, db, project, facts, raw):
     with materials.table(service, project, doc, cfg["source"]) as (headers, data), localcontext() as ctx:
         ctx.prec = 80
         pos = positions(cfg, headers)
-        key_pos = [pos[k] for k in cfg["keys"]]
-        a = pos[cfg["amount"]]
-        c = pos.get(cfg["currency"])
-        t = pos.get(cfg["day"])
-        unit = rec.UNITS[cfg["unit"]]
-        for n, values in data:
-            stats["read"] += 1
-            key = tuple(values[i].strip() for i in key_pos)
-            if not all(key):
-                stats["empty"] += 1
-                continue
-            r = index.get(key)
-            if not r:
-                stats["outside"] += 1
-                continue
-            x = rows[r["ref"]]
-            day = day_value(values[t].strip()) if t is not None else cfg["reportDay"]
-            if cfg["onlyDay"] and day and day != cfg["reportDay"]:
-                stats["filtered"] += 1
-                x["filtered"] += 1
-                continue
-            x["hits"] += 1
-            if len(x["lines"]) < 6:
-                x["lines"].append(n)
-            if x["hits"] != 1:
-                x["error"] = "重复键"
-                x.pop("value", None)
-                x.pop("observed", None)
-                continue
-            currency = values[c].strip() if c is not None else cfg["fixed"]
-            original = values[a].strip()
-            num = rec.numeric(original)
-            if day != cfg["reportDay"]:
-                x["error"] = "日期不符" if day else "日期无效"
-                x["observed"] = (values[t].strip()[:40] or "日期为空") if t is not None else ""
-            elif not currency or currency != x["currency"]:
-                x["error"] = "币种不符"
-                x["observed"] = currency[:40] or "币种为空"
-            elif num is None:
-                x["error"] = "金额无效"
-                x["observed"] = original[:40] or "金额为空"
-            else:
-                x.update(line=n, raw=original, value=text(num * unit))
+        if "aggregate" in cfg:
+            from .delta_rollup import scan
+
+            scan(data, cfg, pos, stats, index, rows)
+        else:
+            scan_unique(data, cfg, pos, stats, index, rows)
+
     for r in facts["items"]:
         x = rows[r["ref"]]
         if not all(r["key"]) or {r["reason"], *r["tags"]} & delta_math.UNSAFE:
@@ -180,7 +210,18 @@ def compare(service, db, project, facts, raw):
         elif not x["hits"]:
             x["error"] = "本期缺失" if x["filtered"] else "底稿缺失"
         if x.get("error"):
-            for k in ("value", "line", "raw"):
+            for k in (
+                "value",
+                "line",
+                "raw",
+                "positive",
+                "negative",
+                "gross",
+                "offset",
+                "zeros",
+                "fingerprint",
+                "examples",
+            ):
                 x.pop(k, None)
     result = dict(
         config=cfg,
@@ -232,6 +273,8 @@ def pick(plan, selection):
 
 
 def receipt(plan, r):
+    if "aggregate" in plan["config"]:
+        return "流水汇总 " + plan["sha"][:12] + f" · {r['hits']} 笔 · " + r["fingerprint"][:12]
     return "匹配底稿 " + plan["sha"][:12] + " · 第 " + str(r["line"]) + " 行"
 
 
@@ -258,8 +301,17 @@ def avoid_reuse(plan, rows, previous):
             and prior["source"]["delimiter"] == cfg["source"]["delimiter"]
         ):
             continue
-        if {r["line"] for r in rows} & {r["line"] for r in old["rows"]}:
-            raise ValueError("相同底稿金额已用于其他复算项目，请核实入账边界，避免重复计算")
+        if "aggregate" in cfg or "aggregate" in prior:
+            if (
+                cfg["keys"] == prior["keys"]
+                and cfg["source"]["header"] == prior["source"]["header"]
+                and cfg["source"]["delimiter"] == prior["source"]["delimiter"]
+                and not ({r["ref"] for r in rows} & {r["ref"] for r in old["rows"]})
+            ):
+                continue
+        elif not ({r["line"] for r in rows} & {r["line"] for r in old["rows"]}):
+            continue
+        raise ValueError("相同底稿金额已用于其他复算项目，请核实入账边界，避免重复计算")
 
 
 def validate(service, db, project, facts, form):
@@ -347,6 +399,8 @@ def handle(service, db, project, facts, body, proof):
     if body.get("confirmed") is not True or body.get("token") != token:
         raise ValueError("填写内容或匹配依据变化，请重新预检并确认")
     selection = pick(view, body.get("selection"))
+    if "aggregate" in result["config"] and body.get("aggregateConfirmed") is not True:
+        raise ValueError("请核实流水唯一性、取数范围和冲销方向")
     avoid_reuse(result, selection, proof.get("matches", []))
     pointer = reference(result)
     if len(form["references"]) >= 20:
