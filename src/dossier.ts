@@ -3,6 +3,7 @@ import { requireLogin } from './Access'
 import type { Compiled, Profile, Writing, Book } from './folio'
 
 export type DataKind =
+  | 'scope'
   | 'policy'
   | 'dictionary'
   | 'interview'
@@ -130,6 +131,7 @@ export type DeskProps = {
   model: boolean
   goto: (p: string) => void
   focus?: string
+  register?: string
   message: (msg: string) => void
   visit: (item: Pick<Item, 'kind' | 'id'> | { kind: 'case'; id: string }) => void
 }

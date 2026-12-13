@@ -21,6 +21,7 @@ from . import (
 )
 
 TYPES = {
+    "scope": "报表范围核验",
     "policy": "监管要求",
     "dictionary": "客户字典",
     "interview": "业务访谈",
@@ -124,7 +125,7 @@ def _requirements(db, project, proof):
         )
 
 
-def _design(db, project, proof):
+def _design(db, project, proof, *, only_dictionary=False):
     for r in db.execute(
         """SELECT * FROM customer_versions v WHERE project=? AND
       version=(SELECT max(version) FROM customer_versions x WHERE x.project=v.project AND x.system_key=v.system_key)
@@ -142,6 +143,8 @@ def _design(db, project, proof):
             r["created"],
             raw=[r["id"], r["digest"], s],
         )
+    if only_dictionary:
+        return
     for r in db.execute(
         """SELECT i.*, (SELECT count(*) FROM interview_changes WHERE form=i.id) adopted,
                    (SELECT max(created) FROM interview_status WHERE form=i.id) latest
@@ -201,7 +204,7 @@ def _design(db, project, proof):
     )
 
 
-def _runs(db, project, source, proof):
+def _runs(db, project, source, proof, *, with_period=False):
     expr = "json_extract(config,'$.family')" if source == "extract" else "family"
     table = HEADS[source]
     for r in db.execute(
@@ -291,7 +294,7 @@ def _runs(db, project, source, proof):
                     if gov["run"] == key
                     else " · 分组待同步"
                 )
-        yield _entry(
+        item = _entry(
             kind,
             group,
             key,
@@ -304,6 +307,17 @@ def _runs(db, project, source, proof):
             warnings=warnings,
             sample=sample,
         )
+        if with_period:
+            item["date"] = (cfg.get("book") or {}).get("day") or date
+            if source == "extract":
+                item.update(scene=cfg["scene"], target=cfg["target"])
+            if source == "batch" and cfg.get("grid"):
+                grid = cfg["grid"]
+                item.update(code=grid["report"], org=grid["org"])
+                item["summary"] = grid["report"] + " · " + grid["org"] + " · " + item["summary"]
+            if source == "quality" and cfg.get("book"):
+                item.update(edition=cfg["book"]["id"])
+        yield item
 
 
 def _closing(db, project):
@@ -354,7 +368,7 @@ def _closing(db, project):
         )
 
 
-def _pg_returns(db, project, proof):
+def _pg_returns(db, project, proof, *, with_period=False):
     # A replacement for the same reporting date, input mode and scene invalidates an old handover.
     rows = db.execute(
         """SELECT * FROM (SELECT *,row_number() OVER (
@@ -386,7 +400,7 @@ def _pg_returns(db, project, proof):
             blocks.append("工作簿已更新，请按当前版本重新执行")
         if x["metadata"] != current:
             blocks.append("客户字典已更新，请核对映射基线")
-        yield _entry(
+        entry = _entry(
             "pg",
             cohort,
             row["id"],
@@ -399,6 +413,9 @@ def _pg_returns(db, project, proof):
             warnings=warnings,
             sample=x["demo"],
         )
+        if with_period:
+            entry.update(date=x["date"], scene=x["scene"])
+        yield entry
 
 
 def inventory(db, project, selected=None):
@@ -406,6 +423,10 @@ def inventory(db, project, selected=None):
     groups = {k.split(":", 1)[0] for k in selected} if selected is not None else set(TYPES)
 
     def members():
+        if "scope" in groups:
+            from . import scope_board
+
+            yield from scope_board.inventory(db, project, selected)
         if "policy" in groups:
             yield from _requirements(db, project, p)
         if groups & {"dictionary", "interview", "mapping"}:
@@ -444,6 +465,11 @@ def check_files(service, db, project, items):
     for item in items:
         kind = item["kind"]
         key = item["id"]
+        if kind == "scope":
+            from . import scope_board
+
+            scope_board.verify_item(service, db, project, item)
+            continue
         if kind in implementation_sources.KINDS:
             implementation_sources.verify(service, db, project, item, checked)
             continue

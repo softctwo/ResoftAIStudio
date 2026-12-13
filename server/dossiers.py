@@ -11,6 +11,7 @@ import zlib
 from . import dossier_sources as sources, knowledge, operations, dossier_receipt, folio_plan
 from .etl_runtime import dump
 from .reconciliation import required
+from . import scope_store
 from .workbench import checked
 
 SCHEMA = (
@@ -30,6 +31,7 @@ CREATE INDEX IF NOT EXISTS dossier_history ON dossier_events(record,seq);
 """
     + dossier_receipt.SCHEMA
     + folio_plan.SCHEMA
+    + scope_store.SCHEMA
 )
 PROFILES = {
     "联调移交": [["mapping"], ["extract"]],
@@ -352,6 +354,10 @@ def handle(service, body, person=None):
     op = checked(body.get("op"), 20)
     from . import folio_drafts
 
+    if op.startswith("scope"):
+        from . import report_scope
+
+        return report_scope.handle(service, body | dict(op=op), person, project, op)
     if op in folio_drafts.OPS:
         return folio_drafts.handle(service, body, person, project, op)
     # Do not keep a write lock while hashing large customer files or compressing the deliverable.

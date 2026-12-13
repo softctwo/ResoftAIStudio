@@ -597,6 +597,10 @@ def collect(db, project, plan, who):
     elif scope == "knowledge":
         result["term"] = plan["term"]
         _search(result, db, project)
+    elif scope == "register":
+        from . import scope_progress
+
+        scope_progress.advise(result, db, project)
     elif scope != "governance":
         _status(result, db, project)
     if scope in ("overview", "tests", "governance"):

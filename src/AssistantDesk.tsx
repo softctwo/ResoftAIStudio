@@ -67,7 +67,7 @@ function Evidence({ data, visit }: { data: Answer; visit: Visit }) {
                 <div>
                   <small>
                     {r.category}
-                    {r.id ? ' · ' + recordCode(r.id) : ''}
+                    {r.id ? ' · ' + recordCode(r.kind === 'register' ? r.id.split(':')[1] || '' : r.id) : ''}
                   </small>
                   <strong>{r.title}</strong>
                 </div>

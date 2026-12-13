@@ -449,6 +449,7 @@ const guidance: Record<Kind, [string, string, string]> = {
   deploy: ['应用版本', '切换本地应用并复核制品', '可交互应用预览'],
   ssh: ['登记的 SSH 目标与制品', '预检后人工核准，远程健康检查', '发布日志与回退记录'],
 }
+const ScopeDesk = lazy(() => import('./ScopeDesk'))
 const DossierDesk = lazy(() => import('./DossierDesk'))
 const CrossDesk = lazy(() => import('./CrossDesk'))
 const QualityDesk = lazy(() => import('./QualityDesk'))
@@ -475,6 +476,7 @@ export function ModuleDesk({
 } & Actions) {
   const ks = groups[page]
   const [matrix, showMatrix] = useState(!!qualityProps?.focus?.matrix)
+  const [period, scope] = useState<string | null>(dossierProps?.register?.split(':')[0] ?? null)
   const [tracking, track] = useState(!!traceProps || !!qualityProps || !!dossierProps)
   const [kind, setKind] = useState(ks[0])
   const list = state.tasks.filter((t) => t.kind === kind)
@@ -522,8 +524,20 @@ export function ModuleDesk({
         <div className="rp-tabs">
           {dossierProps && (
             <button
-              className={tracking ? 'active' : ''}
+              className={tracking && period !== null ? 'active' : ''}
               onClick={() => {
+                track(true)
+                scope(period || '')
+              }}
+            >
+              报表范围
+            </button>
+          )}
+          {dossierProps && (
+            <button
+              className={tracking && period === null ? 'active' : ''}
+              onClick={() => {
+                scope(null)
                 track(true)
                 setKind(ks[0])
               }}
@@ -580,7 +594,20 @@ export function ModuleDesk({
           ))}
         </div>
         {tracking && dossierProps ? (
-          <DossierDesk {...dossierProps} />
+          period !== null ? (
+            <ScopeDesk
+              key={dossierProps.project}
+              {...dossierProps}
+              initial={period}
+              changePeriod={scope}
+              handover={() => scope(null)}
+            />
+          ) : (
+            <DossierDesk
+              {...dossierProps}
+              visit={(e) => (e.kind === 'scope' ? scope(e.id) : dossierProps.visit(e))}
+            />
+          )
         ) : tracking && qualityProps ? (
           matrix ? (
             <CrossDesk

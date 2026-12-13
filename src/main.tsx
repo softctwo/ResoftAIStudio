@@ -603,6 +603,8 @@ function App() {
   const foundAgents = kinds.filter((k) => includes(search, agents[k][0], agents[k][1]))
   async function followAdvice({ kind, id }: Destination) {
     switch (kind) {
+      case 'register':
+        return locateTarget({ kind: 'register', id })
       case 'govern-test':
       case 'govern-compliance':
         return locateTarget({ kind: 'govern', id, group: kind === 'govern-test' ? 'test' : 'compliance' })
@@ -695,7 +697,7 @@ function App() {
     if (item.kind === 'rulebook') return item.id ? ruleLink({ id: item.id }) : goto('质量规则')
     if (item.kind === 'delta') return item.id ? deltaLink({ id: item.id }) : goto('差异调查')
     if (item.kind === 'ledger') return item.id ? ledgerLink({ id: item.id }) : goto('补录台账')
-    if (item.kind === 'dossier') {
+    if (item.kind === 'dossier' || item.kind === 'register') {
       goto('项目交付')
       bumpQuality((v) => v + 1)
       locate(item)
@@ -1319,8 +1321,12 @@ function App() {
                           goto,
                           message,
                           focus: focus?.kind === 'dossier' ? focus.id : undefined,
+                          register: focus?.kind === 'register' ? focus.id : undefined,
                           visit: ({ kind, id }) => {
                             switch (kind) {
+                              case 'scope':
+                                goto('项目交付')
+                                break
                               case 'release':
                                 goto('应用部署')
                                 beginRelease(id)
@@ -1341,7 +1347,11 @@ function App() {
                                 bumpQuality((v) => v + 1)
                                 break
                               case 'policy':
-                                void locateTarget({ kind: 'requirement', id: '', term: id })
+                                void locateTarget({
+                                  kind: 'requirement',
+                                  id: id.split(':')[1] || '',
+                                  term: id.split(':')[0],
+                                })
                                 break
                               case 'dictionary':
                                 void locateTarget({ kind: 'customer', id })

@@ -180,6 +180,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/rulebooks",
                     "/api/ledgers",
                     "/api/deltas",
+                    "/api/dossiers",
                     "/api/interviews",
                     "/api/standards",
                 }

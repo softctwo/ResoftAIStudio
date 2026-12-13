@@ -5,6 +5,7 @@ export const modes = {
   issues: '问题盘点',
   tests: '测试复盘',
   governance: '整改跟进',
+  register: '逐表核验',
   delivery: '交付缺口',
   knowledge: '经验检索',
   tools: '实施工具',

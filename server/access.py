@@ -65,6 +65,20 @@ SCHEDULE = {
     "export": ("internal", "导出实施计划"),
 }
 DOSSIERS = {
+    **{
+        op: ("read", "")
+        for op in ("scopeBoard", "scopeRow", "scopeAudit", "scopeOptions", "scopeArchived", "scopeTemplate")
+    },
+    "scopePreview": ("schedule", ""),
+    "scopePublish": ("schedule", "发布报表范围清单"),
+    "scopeAssist": ("analysis", "研判范围缺口"),
+    "scopeAdopt": ("analysis", "采纳范围证据建议"),
+    "scopeBind": ("analysis", "调整逐表依据"),
+    "scopeSubmit": ("analysis", "提交报表核验"),
+    "scopeSign": ("accept", "核验报表范围"),
+    "scopeReturn": ("accept", "退回报表范围"),
+    "scopeReopen": ("accept", "重新核验报表"),
+    "scopeExcel": ("internal", "导出报表范围及缺口"),
     "volumePlan": ("analysis", "研判交付文档范围"),
     "volumeRead": ("analysis", "核对文档编排模板"),
     "volumeExcel": ("internal", "导出内部编排模板"),
