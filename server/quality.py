@@ -13,6 +13,7 @@ from . import (
     materials,
     operations,
     quality_plan,
+    quality_wire,
     quality_core,
     quality_cases,
     quality_evidence,
@@ -118,6 +119,8 @@ def _material(service, project, body):
     spec = body.get("source")
     if not isinstance(spec, dict):
         raise ValueError("请选择项目材料")
+    if "wire" in spec:
+        return quality_wire.read(service, project, spec)
     with service.db() as db:
         doc = materials.get(db, project, spec.get("id"))
         synthetic = materials.is_exercise(db, project, doc["sha"])
@@ -165,7 +168,8 @@ def _review(db, project, body, cfg):
     day = cfg.get("book", {}).get("day", "")
     if cfg["plan"].get("population"):
         day = population.effective(cfg["plan"]["population"], day) or day
-    materials.require_current(db, project, cfg["source"], day)
+    quality_wire.validate(cfg, old if parent else None, day)
+    materials.require_current(db, project, cfg["source"], day or cfg.get("wire", {}).get("date", ""))
     return hashlib.sha256(dump([parent, cfg]).encode()).hexdigest()
 
 
@@ -305,6 +309,9 @@ def _receipt(row, cfg, result):
     coverage = result["coverage"]
     issues = result["issues"]
     text = f"检查 {result['rows']:,} 条，{result['bad']:,} 条记录触发 {issues:,} 项异常，阻断 {result['blockers']:,} 项。"
+    if wire := cfg.get("wire"):
+        side = "本次" if wire["side"] == "left" else "基准"
+        text += f" 报文核对 V{wire['revision']} · {side}原件 {wire['rows']:,} 笔，按原始单位取值。"
     if conditions := result.get("conditions"):
         text += f" 条件规则触发 {sum(s['triggered'] for s in conditions):,} 项，未触发 {sum(s['inactive'] for s in conditions):,} 项，符合例外 {sum(s.get('exempt', 0) for s in conditions):,} 项，触发值待核 {sum(s['unknown'] for s in conditions):,} 项，历史异常未重验 {coverage['conditional']:,} 项。"
     if result["unchecked"]:
@@ -370,7 +377,7 @@ def execute(service, project, key):
 
             result = cross_core.execute(temp, service, project, cfg, progress, prior)
         else:
-            with materials.table(service, project, doc, cfg["source"]) as (headers, records):
+            with quality_wire.table(service, project, doc, cfg) as (headers, records):
                 if doc["sha"] != cfg["sha"] or headers != cfg["headers"]:
                     raise ValueError("材料版本或表头已变化，请重新预检")
                 result = quality_core.execute(
@@ -473,6 +480,8 @@ def handle(service, body, person=None, *, matrix=False):
         return govern.handle(service, project, body, person)
     with service.db() as db:
         operations._require_project(db, project)
+        if not matrix and op == "wireChoices":
+            return quality_wire.catalog(db, project)
         if not matrix and op == "scopeDetail":
             db.execute("BEGIN")
             return scope_returns.detail(db, project, body.get("id"), person, body.get("revision"))
@@ -525,6 +534,8 @@ def handle(service, body, person=None, *, matrix=False):
         return quality_evidence.download(service, run, parent, body)
     if op == "demo":
         return quality_plan.demo(service, project, body)
+    if op == "wirePreview" and not matrix:
+        return quality_wire.read(service, project, body.get("source"), preview=True)
     if op in ("check", "submit", "suggest", "import"):
         cfg = _material(service, project, body)
         if op == "submit":

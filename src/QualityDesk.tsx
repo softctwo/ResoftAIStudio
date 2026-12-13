@@ -20,6 +20,7 @@ import { GovernBoard } from './GovernBoard'
 import { checks, type Detail, type QualityProps, type Governance } from './quality'
 import { QualityWizard, type Start } from './QualityWizard'
 import { TestShell, TestTickets } from './TestShell'
+import { WireBasis } from './QualityWire'
 import { EvidenceRows } from './QualityRows'
 
 function Outcome({
@@ -29,6 +30,7 @@ function Outcome({
   focus,
   run,
   showRulebook,
+  showWire,
   visit,
   open,
   start,
@@ -36,7 +38,10 @@ function Outcome({
   choose,
   download,
   showScope,
-}: Pick<QualityProps, 'project' | 'actor' | 'model' | 'focus' | 'visit' | 'open' | 'showRulebook'> & {
+}: Pick<
+  QualityProps,
+  'project' | 'actor' | 'model' | 'focus' | 'visit' | 'open' | 'showRulebook' | 'showWire'
+> & {
   run: Detail
   start: (s: Start) => void
   prompt: (s: string) => void
@@ -129,6 +134,7 @@ function Outcome({
           )}
         </div>
       </div>
+      {run.config.wire && <WireBasis wire={run.config.wire} open={showWire} />}
       {run.config.book && (
         <div className="qa-note">
           <b>{run.config.book.reference}</b>　·　报告日 {run.config.book.day}　·　规则 R

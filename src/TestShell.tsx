@@ -168,6 +168,7 @@ function Confirm({
 
 type TestRun = Detail | CrossRun
 export type Launch<R> = {
+  wire?: import('./quality').WirePick
   parent?: R
   copy?: R
   example?: boolean
@@ -242,11 +243,13 @@ export function TestShell<R extends TestRun>({
   const [current, select] = useState<R>()
   const [scope, showScope] = useState('')
   const [start, wizard] = useState<Launch<R> | undefined>(
-    focus?.published && !matrix
-      ? { published: focus.published }
-      : focus?.source
-        ? { source: focus.source }
-        : undefined,
+    focus?.wire && !matrix
+      ? { wire: focus.wire }
+      : focus?.published && !matrix
+        ? { published: focus.published }
+        : focus?.source
+          ? { source: focus.source }
+          : undefined,
   )
   const [mode, prompt] = useState('')
   const [error, fail] = useState('')

@@ -399,7 +399,7 @@ QUALITY = {
         name: ("read", "")
         for name in ("runs", "detail", "rows", "inspect", "choices", "template", "rosterSample")
     },
-    **{name: ("batch", "") for name in ("check", "suggest", "import")},
+    **{name: ("batch", "") for name in ("check", "suggest", "import", "wireChoices", "wirePreview")},
     "demo": ("batch", "装入单表测试练习"),
     "submit": ("batch", "提交单表测试"),
     "stop": ("batch", "停止单表测试"),

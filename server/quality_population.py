@@ -11,7 +11,7 @@ from collections import Counter
 import datetime as dt
 from functools import lru_cache
 from hashlib import sha256
-from . import materials, quality_roster as roster
+from . import materials, quality_wire, quality_roster as roster
 from .etl_runtime import dump
 
 LIMIT = 500
@@ -240,7 +240,7 @@ def inspect(service, project, cfg):
         return None
     with service.db() as db:
         doc = materials.get(db, project, cfg["source"]["id"])
-    with materials.table(service, project, doc, cfg["source"]) as (headers, rows):
+    with quality_wire.table(service, project, doc, cfg) as (headers, rows):
         if doc["sha"] != cfg["sha"] or headers != cfg["headers"]:
             raise ValueError("材料版本或表头已变化，请重新预检")
         counter = Population(headers, rule, cfg.get("book", {}).get("day", ""))

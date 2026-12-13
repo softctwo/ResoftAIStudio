@@ -54,6 +54,8 @@ npm run test:issues
 npm run test:issue-volume
 npm run test:release
 npm run test:quality
+npm run test:quality-wire
+python3 scripts/bench-wire-xml.py --parent --quality --rows 1000000
 npm run test:govern
 npm run test:govern-volume
 npm run test:returns

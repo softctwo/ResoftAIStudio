@@ -1,0 +1,139 @@
+.qa .qw-mode {
+  display: inline-flex;
+  gap: 3px;
+  border-radius: 8px;
+  background: #edf2f9;
+  align-self: start;
+  padding: 3px;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+.qa .qw-mode button {
+  padding: 7px 14px;
+  background: transparent;
+  border-radius: 6px;
+  color: #536c90;
+  border: 0;
+  font-size: 13px;
+}
+.qa .qw-mode button.on {
+  color: #185ecc;
+  background: #fff;
+  font-weight: 620;
+  box-shadow: 0 1px 3px #14356920;
+}
+.qw-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-width: 0;
+  max-width: 100%;
+}
+.qw-pair {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-width: 0;
+}
+.qw-pair label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1 1 180px;
+  min-width: 0;
+  color: #345070;
+  font-size: 13px;
+}
+.qw-pair label:last-child {
+  flex: 3 1 400px;
+}
+.qw-pair :is(select, input) {
+  width: 100%;
+  max-width: 100%;
+}
+.qw-basis {
+  font-size: 13px;
+  color: #355774;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  line-height: 1.65;
+  padding: 13px 15px;
+  background: #f5f9ff;
+  border: 1px solid #dce8fc;
+  border-radius: 9px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.qw-basis header,
+.qw-labels,
+.qw-sample-title,
+.qw-sample-title span {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.qw-basis header {
+  color: #194f95;
+}
+.qw-basis header .link {
+  margin-left: auto;
+}
+.qw-basis p {
+  margin: 0;
+  max-height: 72px;
+  overflow: auto;
+  font-size: 12px;
+}
+.qw-basis summary {
+  cursor: pointer;
+  color: #18559e;
+  font-size: 12px;
+}
+.qw-basis details small,
+.qw-pick > small {
+  display: block;
+  color: #546f8d;
+  font-size: 12px;
+  line-height: 1.7;
+}
+.qw-sample-title {
+  justify-content: space-between;
+  font-size: 13px;
+  color: #365679;
+  overflow-wrap: anywhere;
+}
+.qw-scroll {
+  border: 1px solid #dce6f4;
+  overflow: auto;
+  max-width: 100%;
+  border-radius: 8px;
+}
+.qw-scroll table {
+  border-collapse: collapse;
+  width: 100%;
+  text-align: left;
+  font-size: 12px;
+  color: #304a6c;
+}
+.qw-scroll :is(td, th) {
+  padding: 8px 12px;
+  white-space: nowrap;
+  max-width: 200px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.qw-scroll th {
+  color: #365379;
+  background: #eff4fb;
+}
+.qw-scroll td {
+  font-variant-numeric: tabular-nums;
+  border-top: 1px solid #e1e9f6;
+}
+.bc-tabs > .link {
+  flex-shrink: 0;
+}

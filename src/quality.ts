@@ -14,7 +14,27 @@ export type RuleRecord = RulePin & {
   clauses: { id: string; ref: string; article: string; line: number; text: string }[]
 }
 export type RuleLaunch = { book: RuleRecord; plan: Plan }
+export type WirePick = { run: string; side: 'left' | 'right' }
+export type WireDetails = WirePick & {
+  sha: string
+  family: string
+  revision: number
+  name: string
+  date: string
+  scheme: string
+  method: string
+  contract: string
+  rows: number
+  columns: number
+  record: string
+  dayField: string
+  amount: string
+  unit: string
+  keys: string[]
+  omitted: string[]
+}
 export type Request = {
+  wire?: WirePick
   govern?: boolean
   matrix?: boolean
   id?: string
@@ -27,6 +47,7 @@ export type QualityProps = {
   model?: boolean
   kind: QualityKind
   focus?: Request
+  showWire?: (id: string) => void
   showRulebook?: (id: string) => void
   visit: (id: string) => void
   open: (id: string) => void
@@ -90,6 +111,7 @@ export type Plan = {
 export type Suggestion = { label: string; keys: string[]; rules: CheckRule[]; warnings: string[] }
 export type Example = { doc: Material; preview: Sample; plan: Plan }
 export type Config = {
+  wire?: WireDetails
   book?: RuleRecord
   source: Source
   headers: string[]
@@ -203,7 +225,7 @@ export type Hit = {
   prior: number | null
 }
 export type Page = { items: Hit[]; size: number; page: number; total: number }
-export type Snapshot = { line: number; identity: string; values: Record<string, string> }
+export type Snapshot = { wire?: WireDetails; line: number; identity: string; values: Record<string, string> }
 export type Inspection = {
   held?: boolean
   condition?: string

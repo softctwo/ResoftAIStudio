@@ -183,8 +183,11 @@ def detail(db, project, ticket, person, revision=None):
 
 
 def _same(cfg, first, parent):
+    from . import quality_wire
+
     return (
-        not cfg["demo"]
+        quality_wire.compatible(first["config"], cfg)
+        and not cfg["demo"]
         and first["parent"] == parent
         and first["config"]["plan"] == cfg["plan"]
         and first["config"].get("book") == cfg.get("book")

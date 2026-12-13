@@ -10,7 +10,50 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from server import materials, test_wire as tests, batches  # noqa:E402
 
 
-def run(t, n, parent=False):
+def verify_quality(t, run_id, n):
+    from server import test_quality as qa
+
+    q = qa.Quality()
+    q.service, q.project = t.s, t.p
+    start = perf_counter()
+    choices = q.call("wireChoices")["items"]
+    src = next(c["source"] for c in choices if c["wire"]["run"] == run_id and c["wire"]["side"] == "left")
+    plan = qa.config(
+        qa.rule("enum", "grade", "甲"),
+        qa.rule("unique_with", "unit", "id", id="B"),
+        qa.rule("nonnegative", "amt", id="C"),
+        keys=["unit", "id"],
+    )
+    ident = q.call("submit", **q.prepare(src, plan))["id"]
+    while (report := q.call("detail", id=ident))["state"] in batches.RUNNING:
+        sleep(0.1)
+    expected = {i + 1 for i in range(0, n, 431)}
+    assert report["state"] == "ready", report["step"]
+    assert report["rows"] == n and report["issues"] == len(expected), (report["rows"], report["issues"])
+    end = perf_counter()
+    print(
+        f"报文送测 {n:,} 笔 × 3 条规则 · {report['issues']:,} 处 · 预检至执行 {end - start:.2f}s", flush=True
+    )
+    hits, page = {}, 1
+    while True:
+        data = q.call("rows", id=ident, page=page)
+        hits.update({r["line"]: r["id"] for r in data["items"]})
+        if data["total"] <= data["size"] * page:
+            break
+        page += 1
+    assert hits.keys() == expected
+    last = max(expected)
+    record = q.call("inspect", id=ident, hit=hits[last])["current"]
+    raw = t.call("wireRecord", id=record["wire"]["run"], side=record["wire"]["side"], line=record["line"])
+    assert raw["start"] == (last - 1) // 100 + 2
+    assert {c["name"]: c["value"] for c in raw["fields"]} == record["values"]
+    print(
+        f"质量问题 {page} 页全量核对正确 · 末项原件第 {raw['start']:,} 行 · 合计 {perf_counter() - end:.3f}s",
+        flush=True,
+    )
+
+
+def run(t, n, parent=False, quality=False):
     plan = t.plan(
         columns=[
             tests.column("unit", "key"),
@@ -98,17 +141,23 @@ def run(t, n, parent=False):
         f"逐项吻合 · 尾笔来自第 {last['start']:,} 行第 {last['col']} 列 · 原件定位 {perf_counter() - begin:.3f}s"
     )
 
+    if quality:
+        verify_quality(t, item["id"], n)
+
 
 if __name__ == "__main__":
     parser = ArgumentParser()
     parser.add_argument("--rows", type=int, default=20000)
     parser.add_argument("--parent", action="store_true", help="每百笔换机构，逐笔从上级机构属性取号")
+    parser.add_argument(
+        "--quality", action="store_true", help="同一份 XML 再跑三条质量规则并核对全部命中位置"
+    )
     cfg = parser.parse_args()
     if not 1 <= cfg.rows <= 1000000:
         parser.error("行数限 1 至 1,000,000")
     test = tests.WireTest()
     try:
         test.setUp()
-        run(test, cfg.rows, cfg.parent)
+        run(test, cfg.rows, cfg.parent, cfg.quality)
     finally:
         test.doCleanups()

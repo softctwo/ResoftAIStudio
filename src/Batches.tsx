@@ -362,6 +362,7 @@ function Start({
 type Request = { id?: string; files?: File[]; preset?: BatchPreset; rerun?: string }
 export function Batches(
   props: BatchesProps & {
+    testWire: (run: string) => void
     openExtract: (id: string) => void
     openCheck: (kind: string, id: string) => void
     request?: Request
@@ -657,6 +658,11 @@ export function Batches(
                       </button>
                     ))}
                 </div>
+                {run.wire && access.can('batch') && (
+                  <button className="link" onClick={() => props.testWire(run.id)}>
+                    报文送测
+                  </button>
+                )}
                 <button className="link" onClick={() => open('analyze')}>
                   <Sparkles size={15} />
                   智能研判

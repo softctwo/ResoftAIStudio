@@ -1,3 +1,4 @@
+import { QualityWire, WireBasis, type WirePreview } from './QualityWire'
 import ScopeFile from './ScopeFile'
 import type { ScopeInfo } from './ScopeRecord'
 import { PopulationRead, PopulationScope, PopulationReview } from './PopulationScope'
@@ -20,6 +21,7 @@ import {
 } from './quality'
 
 export type Start = {
+  wire?: import('./quality').WirePick
   retry?: ScopeInfo
   parent?: Detail
   copy?: Detail
@@ -49,6 +51,9 @@ export function QualityWizard({
   const { parent, copy, published, retry } = start
   const original = retry?.selected
   const locked = parent || published || original
+  const previous = original?.config || parent?.config
+  const [fromBatch, from] = useState(!!start.wire || !!previous?.wire)
+  const [pickedWire, wire] = useState<WirePreview>()
   const reference = parent?.config.book || published?.book || original?.config.book
   const [docs, list] = useState<Material[]>(start.source ? [start.source] : [])
   const [selection, pick] = useState(() => (start.source ? sourceFor(start.source) : blankSource()))
@@ -94,6 +99,27 @@ export function QualityWizard({
       alive = false
     }
   }, [project])
+  const clearInput = () => {
+    wire(undefined)
+    pick(blankSource())
+    preview(undefined)
+    review(undefined)
+    fail('')
+    if (!locked && !copy && !plan.rules.length) update({ keys: [] })
+  }
+  const setMethod = (next: boolean) => {
+    if (next === fromBatch) return
+    clearInput()
+    from(next)
+  }
+  const loadWire = (v: WirePreview) => {
+    add(v.doc)
+    wire(v)
+    pick(v.sample.source)
+    preview(v.sample)
+    if (!locked && !copy && !plan.keys.length && !plan.rules.length && v.wire.keys.length <= 8)
+      update({ keys: v.wire.keys })
+  }
   async function demo(stage: number) {
     wait(true)
     fail('')
@@ -161,7 +187,7 @@ export function QualityWizard({
       wait(false)
     }
   }
-  const previous = () => {
+  const back = () => {
     if (step > 0) {
       goto(step - 1)
       fail('')
@@ -182,7 +208,7 @@ export function QualityWizard({
       size="qa-wizard"
       footer={
         <>
-          <button className="secondary" disabled={lock} onClick={previous}>
+          <button className="secondary" disabled={lock} onClick={back}>
             {step ? '上一步' : '取消'}
           </button>
           <button
@@ -260,36 +286,65 @@ export function QualityWizard({
                 <LockKeyhole size={14} />
                 退回材料　{original.config.name}
                 {original.config.source.sheet && ' / ' + original.config.source.sheet} ·
-                请提交修正后的新文件或另一工作表，保留原列定义。
+                {previous?.wire
+                  ? '请重新选择已核对的更正报文。'
+                  : '请提交修正后的新文件或另一工作表，保留原列定义。'}
               </div>
             )}
             {parent && (
               <div className="qa-note">
                 上轮材料　{parent.file}
                 {parent.config.source.sheet && ' / ' + parent.config.source.sheet}　·　{parent.rules}{' '}
-                条规则　·　{parent.issues} 项异常。仅允许调整列顺序，请保留完整业务范围。
+                条规则　·　{parent.issues} 项异常。
+                {previous?.wire ? '本轮锁定报文结构与单位。' : '仅允许调整列顺序，请保留完整业务范围。'}
               </div>
             )}
-            <div className="qa-input">
-              <MaterialSide
-                caption="待测明细"
+            {!previous && (
+              <div className="mt-tabs qw-mode">
+                <button disabled={lock} className={fromBatch ? '' : 'on'} onClick={() => setMethod(false)}>
+                  表格材料
+                </button>
+                <button disabled={lock} className={fromBatch ? 'on' : ''} onClick={() => setMethod(true)}>
+                  已核对报文
+                </button>
+              </div>
+            )}
+            {fromBatch ? (
+              <QualityWire
                 project={project}
-                side="left"
-                docs={docs}
-                selected={selection}
-                pick={(v) => {
-                  pick(v)
-                  preview(undefined)
-                  review(undefined)
-                }}
-                sample={sample}
-                ready={preview}
-                uploaded={add}
-                loading={transfer}
+                previous={previous?.wire}
+                priorSha={previous?.sha}
+                initial={start.wire}
+                value={pickedWire}
+                reset={clearInput}
+                receive={loadWire}
               />
-            </div>
+            ) : (
+              <div className="qa-input">
+                <MaterialSide
+                  caption="待测明细"
+                  project={project}
+                  side="left"
+                  docs={docs.filter((d) => d.format !== 'xml')}
+                  selected={selection}
+                  pick={(v) => {
+                    pick(v)
+                    preview(undefined)
+                    review(undefined)
+                  }}
+                  sample={sample}
+                  ready={preview}
+                  uploaded={add}
+                  loading={transfer}
+                />
+              </div>
+            )}
             <div className="qa-bar">
-              <small>可从项目材料中选择联调输出。检查在项目沙箱内运行。</small>
+              <small>
+                {fromBatch
+                  ? '重新读取原件并全量执行。请先确认当前用户有权限处理该侧数据。'
+                  : '可从项目材料中选择联调输出。检查在项目沙箱内运行。'}
+              </small>
               {!locked && !copy && (
                 <button
                   className="link"
@@ -299,7 +354,7 @@ export function QualityWizard({
                   下载应报组合演练表
                 </button>
               )}
-              {parent?.demo && !parent.config.source.sheet ? (
+              {fromBatch ? null : parent?.demo && !parent.config.source.sheet ? (
                 <div className="qa-line">
                   {[1, 2, 3].map((stage, i) => (
                     <button key={stage} className="link" disabled={lock} onClick={() => demo(stage)}>
@@ -368,6 +423,7 @@ export function QualityWizard({
                 </p>
               </div>
             </div>
+            {checked.config.wire && <WireBasis wire={checked.config.wire} />}
             <PopulationReview report={checked.population} value={checked.config.plan.population} />
             {denied && checked.returnToken && registered && access.can('issue') && (
               <ScopeFile

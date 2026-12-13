@@ -1180,6 +1180,11 @@ function App() {
                 <Team state={state} message={message} />
               ) : page === '交付批次' ? (
                 <Batches
+                  testWire={(run) => {
+                    goto('数据测试')
+                    sendQuality({ wire: { run, side: 'left' } })
+                    bumpQuality((v) => v + 1)
+                  }}
                   investigate={deltaLink}
                   key={project}
                   openCheck={(kind, id) => {
@@ -1420,6 +1425,10 @@ function App() {
                           actor: name,
                           kind: page === '数据测试' ? 'test' : 'compliance',
                           focus: qualityFocus,
+                          showWire: (id) => {
+                            sendBatch({ id })
+                            goto('交付批次')
+                          },
                           showRulebook: (id) => ruleLink({ id }),
                           model,
                           revision: caseRefresh,

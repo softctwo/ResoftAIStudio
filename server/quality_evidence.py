@@ -14,6 +14,7 @@ from . import (
     mapping_excel,
     materials,
     quality_cases,
+    quality_wire,
     quality_plan,
     quality_population as population,
     quality_roster,
@@ -100,8 +101,10 @@ def detail(service, row, parent, body):
             ).fetchone()
             if not found:
                 return None
-            headers = json.loads(run["config"])["headers"]
+            config = json.loads(run["config"])
+            headers = config["headers"]
             return dict(
+                **({"wire": config["wire"]} if config.get("wire") else {}),
                 line=found["line"],
                 identity=found["k"],
                 values=dict(zip(headers, json.loads(found["raw"]), strict=True)),
@@ -158,7 +161,7 @@ def download(service, row, parent, body):
                 ("轮次", row["revision"]),
                 ("输入材料", cfg["name"]),
                 ("输入工作表", cfg["source"].get("sheet") or "无"),
-                ("表头行号", cfg["source"]["header"]),
+                *quality_wire.evidence(cfg),
                 ("输入 SHA-256", cfg["sha"]),
                 ("底稿 SHA-256", row["sha"]),
                 ("上轮底稿 SHA-256", parent["sha"] if parent else ""),

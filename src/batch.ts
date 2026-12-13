@@ -3,7 +3,13 @@ import { api, type Ticket, today } from './domain'
 export type Side = 'left' | 'right'
 export const sides: Side[] = ['left', 'right']
 export type Pair = Record<Side, string>
-export type Source = { id: string; sheet: string; delimiter: string; header: number }
+export type Source = {
+  id: string
+  sheet: string
+  delimiter: string
+  header: number
+  wire?: { run: string; sha: string; side: Side }
+}
 export type BatchPreset = { left: Material; right?: Material; date: string; name: string; extractId: string }
 export type Material = {
   extractId?: string

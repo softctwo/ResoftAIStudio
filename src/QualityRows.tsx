@@ -1,3 +1,4 @@
+import { WireLocate } from './QualityWire'
 import { triggers } from './trigger-fields'
 import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, ScanSearch, Search } from 'lucide-react'
@@ -80,6 +81,26 @@ export function Inspect({
           <>
             <div className="qa-bar">
               <b>{identity ? JSON.parse(identity).join(' / ') : '业务键未对齐'}</b>
+              {previous?.wire && (
+                <WireLocate
+                  key={'prior' + previous.line}
+                  project={project}
+                  wire={previous.wire}
+                  row={previous.line}
+                  name={rule.field}
+                  version="上轮"
+                />
+              )}
+              {current?.wire && (
+                <WireLocate
+                  key={'current' + current.line}
+                  project={project}
+                  wire={current.wire}
+                  row={current.line}
+                  name={rule.field}
+                  version="本轮"
+                />
+              )}
               {current && previous && (
                 <label className="qa-consent">
                   <input type="checkbox" checked={only} onChange={(e) => toggle(e.target.checked)} />
@@ -92,8 +113,18 @@ export function Inspect({
                 <thead>
                   <tr>
                     <th>字段</th>
-                    {run.parent && <th>{previous ? '上轮 · 源行 ' + previous.line : '上轮无对应记录'}</th>}
-                    <th>{current ? '本轮 · 源行 ' + current.line : '本轮无对应记录'}</th>
+                    {run.parent && (
+                      <th>
+                        {previous
+                          ? (previous.wire?.record ? '上轮 · 记录 ' : '上轮 · 源行 ') + previous.line
+                          : '上轮无对应记录'}
+                      </th>
+                    )}
+                    <th>
+                      {current
+                        ? (current.wire?.record ? '本轮 · 记录 ' : '本轮 · 源行 ') + current.line
+                        : '本轮无对应记录'}
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
