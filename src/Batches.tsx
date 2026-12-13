@@ -135,7 +135,7 @@ function Materials({ project, close }: { project: string; close: () => void }) {
   const [error, fail] = useState('')
   const [pending, choose] = useState('')
   useEffect(() => {
-    batchApi<{ items: Material[] }>(project, 'materials')
+    batchApi<{ items: Material[] }>(project, 'materials', { includeXml: true })
       .then((r) => set(r.items))
       .catch((e) => fail(e.message))
   }, [project])

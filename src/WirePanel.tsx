@@ -1,3 +1,4 @@
+import { XmlEvidence, XmlSummary } from './XmlEvidence'
 import { FixedEvidence, FixedSummary, type Locate } from './FixedEvidence'
 import { useAccess } from './Access'
 import { useEffect, useState } from 'react'
@@ -15,10 +16,12 @@ type Props = Pick<BatchesProps, 'project' | 'investigate'> & {
   only?: string
 }
 const limit = 25
-function Value({ v, n, line }: { v: string; n: string | null; line: number }) {
+function Value({ v, n, line, xml = false }: { v: string; n: string | null; line: number; xml?: boolean }) {
   return (
     <div className="wm-value">
-      <small>行 {count(line)}</small>
+      <small>
+        {xml ? '记录' : '行'} {count(line)}
+      </small>
       <code>{v ? JSON.stringify(v).slice(1, -1) : '∅'}</code>
       {n !== v && (
         <span>
@@ -89,6 +92,16 @@ export default function WirePanel({ run, project, filter, move, investigate, onl
           未配对 {count(s.unpaired)} 个键，查看明细 <ArrowRight size={14} />
         </button>
       </div>
+      <XmlSummary run={run} select={locate} />
+      {focus && s.xml?.[focus.side] && (
+        <XmlEvidence
+          run={run}
+          project={project}
+          current={focus}
+          select={locate}
+          close={() => locate(undefined)}
+        />
+      )}
       <FixedSummary run={run} select={locate} />
       {focus && s.fixed?.[focus.side] && (
         <FixedEvidence
@@ -148,7 +161,10 @@ export default function WirePanel({ run, project, filter, move, investigate, onl
                 ? '全部字段'
                 : wire.columns[index].left + ' / ' + wire.columns[index].right}
             </b>
-            <small>逐笔展示原行与原值，箭头后为比较值。差额按本次减基准。</small>
+            <small>
+              {s.xml ? 'XML 按记录序号定位，展示解析值。' : '逐笔展示原行与原值，'}
+              箭头后为比较值。差额按本次减基准。
+            </small>
           </div>
           {error ? (
             <div className="bw-error" role="alert">
@@ -190,24 +206,24 @@ export default function WirePanel({ run, project, filter, move, investigate, onl
                             </small>
                           </td>
                           <td>
-                            <Value v={c.left} n={c.lv} line={c.ll} />
-                            {s.fixed?.left && can('batch') && (
+                            <Value xml={!!s.xml?.left} v={c.left} n={c.lv} line={c.ll} />
+                            {(s.fixed?.left || s.xml?.left) && can('batch') && (
                               <button
                                 className="link"
                                 onClick={() => locate({ side: 'left', line: c.ll, name: col.left })}
                               >
-                                本次原行
+                                {s.xml?.left ? '本次 XML 定位' : '本次原行'}
                               </button>
                             )}
                           </td>
                           <td>
-                            <Value v={c.right} n={c.rv} line={c.rl} />
-                            {s.fixed?.right && can('batch') && (
+                            <Value xml={!!s.xml?.right} v={c.right} n={c.rv} line={c.rl} />
+                            {(s.fixed?.right || s.xml?.right) && can('batch') && (
                               <button
                                 className="link"
                                 onClick={() => locate({ side: 'right', line: c.rl, name: col.right })}
                               >
-                                基准原行
+                                {s.xml?.right ? '基准 XML 定位' : '基准原行'}
                               </button>
                             )}
                           </td>

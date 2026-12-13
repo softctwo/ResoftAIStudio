@@ -50,6 +50,7 @@ def _example_digests():
     bundled = [p.read_bytes() for p in Path(__file__).with_name("samples").glob("*.csv")]
     bundled.extend(wire_sample.sample(stage) for stage in range(3))
     bundled.extend(wire_sample.fixed_sample(stage) for stage in range(3))
+    bundled.extend(wire_sample.xml_sample(stage) for stage in range(3))
     bundled.append(quality_roster.example())
     bundled.extend(grid_example.example(stage) for stage in range(3))
     bundled.extend(quality_plan.sample(stage) for stage in (1, 2, 3))
@@ -113,7 +114,9 @@ def require_current(db, project, source, day=""):
 
 
 def row_info(row):
-    return {k: row[k] for k in ("id", "name", "size", "created", "sha")} | json.loads(row["meta"])
+    metadata = json.loads(row["meta"])
+    metadata.pop("xmlTree", None)
+    return {k: row[k] for k in ("id", "name", "size", "created", "sha")} | metadata
 
 
 def get(db, project, key):
@@ -129,7 +132,7 @@ def list_files(service, project):
     with service.db() as db:
         _require_project(db, project)
         rows = db.execute(
-            """SELECT m.*, (SELECT count(*) FROM material_uses WHERE material=m.id) AS uses
+            """SELECT m.id,m.name,m.sha,m.size,m.created,json_remove(m.meta,'$.xmlTree') AS meta, (SELECT count(*) FROM material_uses WHERE material=m.id) AS uses
                FROM materials m WHERE project=? ORDER BY created DESC,rowid DESC""",
             (project,),
         )
@@ -162,6 +165,10 @@ def _excel(path):
 
 
 def _detect(path, name):
+    if name.lower().endswith(".xml"):
+        from . import wire_tree
+
+        return wire_tree.detect(path)
     if name.lower().endswith(".xlsx"):
         book = _excel(path)
         sheets = [
@@ -210,8 +217,8 @@ def _detect(path, name):
 def store(service, project, name, size, stream):
     project = checked(project, 50)
     name = checked(name, 180)
-    if not re.fullmatch(r"[^\x00-\x1f/\\]+\.(?:csv|tsv|txt|dat|xlsx)", name, re.I):
-        raise ValueError("支持 CSV、TSV、TXT、DAT 和 XLSX，文件名不可包含路径")
+    if not re.fullmatch(r"[^\x00-\x1f/\\]+\.(?:csv|tsv|txt|dat|xlsx|xml)", name, re.I):
+        raise ValueError("支持 CSV、TSV、TXT、DAT、XML 和 XLSX，文件名不可包含路径")
     max_size = 16 * MIB if name.lower().endswith(".xlsx") else MAX_INPUT
     if not 0 < size <= max_size:
         raise ValueError(f"请选择非空文件，当前格式单份上限为 {max_size // MIB} MB")
@@ -255,6 +262,8 @@ def store(service, project, name, size, stream):
 
 
 def select(doc, item):
+    if doc["format"] == "xml":
+        raise ValueError("XML 请从交付批次的报文比对选择记录路径，不能作为表格读取")
     if not isinstance(item, dict):
         raise ValueError("请指定材料和表头")
     header = item.get("header", 1)

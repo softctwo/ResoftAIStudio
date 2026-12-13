@@ -91,6 +91,8 @@ python3 scripts/bench-rollup.py --rows 1000000
 npm run test:reuse
 npm run test:lab
 npm run test:wire
+npm run test:xml
+python3 scripts/bench-wire-xml.py --rows 1000000
 npm run test:fixed
 python3 scripts/bench-fixed.py --rows 1000000
 npm run test:wire-volume

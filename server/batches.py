@@ -149,6 +149,8 @@ def _docs(db, project, config):
 def _checks(run, cfg, summary, links):
     if not summary:
         return []
+    from .wire_plan import dated
+
     inputs = (
         "两份文件内容完全一致，须说明两侧独立取数依据" if cfg["sameSource"] else "已锁定两侧材料与核对配置"
     )
@@ -162,13 +164,17 @@ def _checks(run, cfg, summary, links):
                 dict(
                     label="字段范围",
                     status="explain"
-                    if any(c["kind"] == "omit" for c in cfg["wire"]["columns"]) or not cfg["dates"]["left"]
+                    if any(c["kind"] == "omit" for c in cfg["wire"]["columns"]) or not dated(cfg)
                     else "ok",
                     note="核对未比较字段与原始时点依据。"
                     + (
-                        "文件无指定报告日列，请确认两侧文件所属日期。"
-                        if not cfg["dates"]["left"]
-                        else "已逐笔核实报告日。"
+                        "至少一侧未指定报告日，请确认文件所属日期。"
+                        if not dated(cfg)
+                        else (
+                            "已按文件级或逐笔约定核实两侧报告日。"
+                            if summary["wire"].get("xml")
+                            else "已逐笔核实报告日。"
+                        )
                     ),
                 )
             ]
@@ -598,7 +604,10 @@ def handle(service, body):
     if op == "index":
         return dict(items=index(service, project))
     if op == "materials":
-        return dict(items=materials.list_files(service, project))
+        docs = materials.list_files(service, project)
+        return dict(
+            items=docs if body.get("includeXml") is True else [d for d in docs if d["format"] != "xml"]
+        )
     if op == "preview":
         return materials.preview(service, project, body.get("source"))
     if op == "drop":

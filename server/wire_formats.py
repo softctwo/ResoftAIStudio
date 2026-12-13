@@ -4,7 +4,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 import io
 from itertools import islice
-from . import materials, wire_fixed
+from . import materials, wire_fixed, wire_xml
 from .workbench import checked
 
 LIMIT = 512
@@ -91,10 +91,16 @@ def checked_rows(iterator, header, excel):
 
 
 @contextmanager
-def table(service, project, doc, spec, *, date="", profile=None):
+def table(service, project, doc, spec, *, date="", profile=None, index=None):
     path = materials.verify(service, project, doc)
     excel = doc["format"] == "xlsx"
     with path.open("rb") as fp:
+        if spec["method"] == "xml":
+            if doc["format"] != "xml" or spec["encoding"] != doc["encoding"]:
+                raise ValueError("实际材料与 XML 编码约定不符")
+            header = spec["names"]
+            yield header, checked_rows(wire_xml.rows(fp, spec, date, profile, index=index), header, False)
+            return
         if spec["method"] == "fixed":
             header = spec["names"]
             yield header, checked_rows(wire_fixed.rows(fp, spec, date, profile), header, False)
@@ -125,7 +131,10 @@ def table(service, project, doc, spec, *, date="", profile=None):
 
 
 def peek(service, project, doc, source, *, date=""):
-    spec = layout(doc, source)
+    if doc["format"] == "xml" or isinstance(source, dict) and source.get("method") == "xml":
+        spec = wire_xml.layout(service, project, doc, source)
+    else:
+        spec = layout(doc, source)
     with table(service, project, doc, spec, date=date) as (header, records):
         sample = [dict(line=i, values=[s[:240] for s in row]) for i, row in islice(records, 4)]
     return dict(source=spec, headers=header, sha=doc["sha"], sample=sample)

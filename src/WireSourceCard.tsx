@@ -1,3 +1,4 @@
+import { XmlLayout } from './XmlLayout'
 import FixedEditor from './FixedEditor'
 import { useRef, useState } from 'react'
 import { FileText, UploadCloud, LockKeyhole } from 'lucide-react'
@@ -75,7 +76,7 @@ export default function WireSourceCard({
               aria-label={'导入' + head + '报文'}
               hidden
               type="file"
-              accept=".csv,.tsv,.txt,.dat,.xlsx"
+              accept=".csv,.tsv,.txt,.dat,.xml,.xlsx"
               onChange={(e) => {
                 const f = e.target.files?.[0]
                 if (f) drop(f)
@@ -119,7 +120,7 @@ export default function WireSourceCard({
       ) : (
         <div className="wm-empty">
           将{head}文件拖到这里
-          <small>DAT、TXT、CSV、TSV ≤ 128 MB · XLSX ≤ 16 MB</small>
+          <small>XML、DAT、TXT、CSV、TSV ≤ 128 MB · XLSX ≤ 16 MB</small>
         </div>
       )}
       {retest ? (
@@ -127,6 +128,14 @@ export default function WireSourceCard({
           {spec(source)}
           {source.names.length ? ' · ' + source.names.length + ' 个预设字段' : ''}
         </small>
+      ) : doc?.format === 'xml' ? (
+        <XmlLayout
+          doc={doc}
+          side={side}
+          project={project}
+          value={source.xml}
+          change={(xml) => edit({ method: 'xml', xml, names: [] })}
+        />
       ) : (
         doc && (
           <>

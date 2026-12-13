@@ -238,7 +238,7 @@ function EvidencePanel({
                   <small>
                     {cfg[side].sheet || run.docs[side].encoding.toUpperCase()}　
                     {cfg.value[side] ? cfg.value[side] + '（' + cfg.units[side] + '）' : '非金额核对'} ·{' '}
-                    {count(n)} {cfg.grid ? '格' : '行'}
+                    {count(n)} {cfg.grid ? '格' : run.summary.wire?.xml?.[side] ? '笔' : '行'}
                   </small>
                   {data.sources[side].map((r) => (
                     <div key={r.line} className="bc-raw">
@@ -246,7 +246,7 @@ function EvidencePanel({
                         <small>
                           {cfg.grid
                             ? row[side === 'left' ? 'leftAddr' : 'rightAddr']
-                            : '第 ' + r.line + ' 行'}
+                            : '第 ' + r.line + (run.summary.wire?.xml?.[side] ? ' 笔' : ' 行')}
                         </small>
                         {cfg.value[side] && <b>{r.raw || '∅'}</b>}
                       </div>
@@ -553,8 +553,8 @@ export function BatchRecords(props: Props) {
                           </>
                         ) : (
                           <>
-                            <th>本次行</th>
-                            <th>基准行</th>
+                            <th>{s.wire?.xml?.left ? '本次序号' : '本次行'}</th>
+                            <th>{s.wire?.xml?.right ? '基准序号' : '基准行'}</th>
                             <th>异常字段或说明</th>
                           </>
                         )}

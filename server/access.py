@@ -34,6 +34,8 @@ BATCHES = {
     "preview": ("read", ""),
     "submit": ("batch", "提交核对"),
     "exercise": ("batch", "提交合成演练"),
+    "wireSchema": ("batch", ""),
+    "wireRecord": ("batch", "查看 XML 报文记录位置"),
     "wireInspect": ("batch", ""),
     "wireCheck": ("batch", ""),
     "wireDemo": ("batch", "装入合成报文"),

@@ -11,7 +11,7 @@ import json
 import re
 import sqlite3
 
-from . import reconciliation as rec, wire_formats
+from . import reconciliation as rec, wire_formats, wire_locations
 
 MAX_MARKS = 3_000_000
 UPPER = str.maketrans("abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
@@ -80,8 +80,12 @@ def ingest(db, service, project, cfg, doc, side, progress, stats):
         raise ValueError("材料与核对依据不一致")
     identity = int(side == "right")
     name = rec.NAMES[side]
+    unit_label = "笔" if cfg[side]["method"] == "xml" else "行"
     controls = {}
-    with wire_formats.table(service, project, doc, cfg[side], date=cfg["date"], profile=controls) as (
+    index = wire_locations.Writer(db, identity) if cfg[side]["method"] == "xml" else None
+    with wire_formats.table(
+        service, project, doc, cfg[side], date=cfg["date"], profile=controls, index=index
+    ) as (
         header,
         records,
     ):
@@ -112,10 +116,12 @@ def ingest(db, service, project, cfg, doc, side, progress, stats):
 
         for count, (line, values) in enumerate(records, 1):
             if report is not None and calendar(values[report]) != cfg["date"]:
-                raise ValueError(f"{name}第 {line} 行报告日无效或与 {cfg['date']} 不符，请按单一时点核对")
+                raise ValueError(
+                    f"{name}第 {line} {unit_label}报告日无效或与 {cfg['date']} 不符，请按单一时点核对"
+                )
             kk = [values[i] for i in keys]
             if any(len(k) > 512 or "\n" in k or "\r" in k for k in kk):
-                raise ValueError(f"{name}第 {line} 行键值超过 512 字或包含换行")
+                raise ValueError(f"{name}第 {line} {unit_label}键值超过 512 字或包含换行")
             missing = any(not k.strip() for k in kk)
             g = [values[i] for i in groups]
             badgroup = any(not c.strip() for c in g)
@@ -149,7 +155,7 @@ def ingest(db, service, project, cfg, doc, side, progress, stats):
         flush()
         profile = dict(rows=count, missing=blank, invalid=invalid, columns=len(header))
         if controls:
-            profile["fixed"] = controls
+            profile[cfg[side]["method"]] = controls
         return profile
 
 
@@ -318,7 +324,7 @@ def run(db, service, project, cfg, docs, progress):
         try:
             profiles[s] = ingest(db, service, project, cfg, docs[s], s, progress, stats)
         except ValueError as e:
-            if cfg[s].get("method") != "fixed":
+            if cfg[s].get("method") not in ("fixed", "xml"):
                 raise
             raise ValueError(rec.NAMES[s] + " · " + str(e)) from None
     progress("核实报文业务键", 0)
@@ -344,6 +350,9 @@ def calculate(db, service, project, cfg, docs, progress, parent):
     checked = {s: v["fixed"] for s, v in profiles.items() if "fixed" in v}
     if checked:
         summary["fixed"] = checked
+    xml = {s: v["xml"] for s, v in profiles.items() if "xml" in v}
+    if xml:
+        summary["xml"] = xml
     total = sum(detail.values())
     diff = sum(n for k, n in detail.items() if k not in rec.OK)
     db.commit()

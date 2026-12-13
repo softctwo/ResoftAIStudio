@@ -58,6 +58,8 @@ def sample(stage):
 
 
 def opening(service, project, body):
+    if body.get("xml") is True:
+        return xml_opening(service, project, body)
     if body.get("fixed") is True:
         return fixed_opening(service, project, body)
 
@@ -173,3 +175,69 @@ def fixed_opening(service, project, body):
         units=dict(left="分", right="分"),
     )
     return dict(plan=plan, docs=dict(left=left, right=right))
+
+
+def xml_sample(stage):
+    """One file-level date and count, two keys, mixed element/attribute values and colliding leaf names."""
+    rows = [
+        ("101", "J0001", "1000.00", "A", "A", "正常"),
+        ("101", "J0002", "750.00", "A", "B", "关注"),
+        ("102", "J0001", "430.50", "B", "C", "正常"),
+        ("102", "J0003", "80.00", "C", "C", "结清"),
+    ]
+    if stage == 0:
+        header = "机构号,借据号,本金余额,客户等级,贷款等级,分类"
+        return (header + "\n" + "\n".join(",".join(r) for r in rows) + "\n").encode("utf-8-sig")
+    if stage == 1:
+        rows[0] = ("101", "J0001", "1010.00", "A", "B", "正常")
+        rows[2] = ("102", "J0001", "420.50", "B", "C", "关注")
+    lines = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        '<报送 xmlns="urn:sample:loan:v1" 报告日="20261130">',
+        "  <明细>",
+    ]
+    for org, key, amt, customer, loan, status in rows:
+        lines.extend(
+            [
+                f'    <贷款 机构号="{org}" 借据号="{key}">',
+                f"      <客户><等级>{customer}</等级></客户><借贷><等级>{loan}</等级></借贷>",
+                f"      <本金余额>{amt}</本金余额><分类>{status}</分类>",
+                "    </贷款>",
+            ]
+        )
+    lines.extend(["  </明细>", "  <笔数>4</笔数>", "</报送>"])
+    return ("\n".join(lines) + "\n").encode()
+
+
+def xml_opening(service, project, body):
+    def doc(stage):
+        raw = xml_sample(stage)
+        name = ["借据历史.csv", "借据本次.xml", "借据复测.xml"][stage]
+        return materials.store(service, project, name, len(raw), io.BytesIO(raw))
+
+    if body.get("repair") is True:
+        return doc(2)
+    left, right = doc(1), doc(0)
+    start = "/n1:报送"
+    config = dict(record=start + "/n1:明细/n1:贷款", count=start + "/n1:笔数", day=start + "/@报告日")
+    columns = [
+        dict(left=field, right=other, kind=kind, required=True)
+        for field, other, kind in [
+            ("机构号", "机构号", "key"),
+            ("借据号", "借据号", "key"),
+            ("本金余额", "本金余额", "money"),
+            ("n1:客户/n1:等级", "客户等级", "text"),
+            ("n1:借贷/n1:等级", "贷款等级", "text"),
+            ("分类", "分类", "text"),
+        ]
+    ]
+    plan = dict(
+        name="借据 XML 与历史明细 · 合成练习",
+        date="2026-11-30",
+        scheme="历史报送",
+        units=dict(left="元", right="元"),
+        columns=columns,
+        left=dict(id=left["id"], method="xml", xml=config),
+        right=dict(id=right["id"], method="table"),
+    )
+    return dict(docs=dict(left=left, right=right), plan=plan)

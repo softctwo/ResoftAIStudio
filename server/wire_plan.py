@@ -128,6 +128,10 @@ def form(project, plan, reads):
     return config
 
 
+def dated(cfg):
+    return all(cfg["dates"][s] or cfg[s].get("xml", {}).get("day") for s in rec.SIDES)
+
+
 def prepare(service, project, body):
     parent = checked(body.get("parent", ""), 40)
     with service.db() as db:
@@ -170,6 +174,11 @@ def prepare(service, project, body):
     if parent:
         for side in rec.SIDES:
             previous = prior[side]
+            if previous.get("method") == "xml" and (
+                previous["xml"] != cfg[side].get("xml")
+                or previous.get("encoding") != cfg[side].get("encoding")
+            ):
+                raise ValueError("复测仅可更换本次同结构、同编码的 XML 报文")
             if previous.get("method") == "fixed" and previous["fixed"] != cfg[side].get("fixed"):
                 raise ValueError("复测的定长报文结构已变化，请用原批次格式")
         if prior["wire"]["headers"] != w["headers"]:
@@ -196,18 +205,22 @@ def prepare(service, project, body):
         count=len(cfg["keys"]),
         fields=sum(c["kind"] not in ("omit", "key", "day") for c in w["columns"]),
         omitted=sum(c["kind"] == "omit" for c in w["columns"]),
-        hasDay=bool(cfg["dates"]["left"]),
+        hasDay=dated(cfg),
     )
 
 
 def handle(service, project, body, op):
+    if op == "wireSchema":
+        from . import wire_xml
+
+        return wire_xml.schema(service, project, body)
     if op == "wireInspect":
         return fmt.inspect(service, project, body)
     if op == "wireDemo":
         from . import wire_sample
 
         return wire_sample.opening(service, project, body)
-    if op in ("wireCells", "wireStats", "wireSlice"):
+    if op in ("wireCells", "wireStats", "wireSlice", "wireRecord"):
         from . import wire_read
 
         return wire_read.handle(service, project, body, op)

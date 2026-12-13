@@ -27,12 +27,19 @@ HEAD = [
 
 def rows(db, cfg, cond="", args=(), window="", sort=True):
     items = {n: (r, i) for n, r, i in calc.spec(cfg)}
-    query = """SELECT l.k,l.line ll,r.line rl,m.col,m.category,m.reason,m.diff,l.raw xl,r.raw xr,
+    # Page the narrow mark index before reading large per-record JSON values.
+    # Only SQL clauses defined by this module are used here. All filter values are bound.
+    order = " ORDER BY m.line,m.col" if sort else ""
+    marks = "wire_marks"
+    if window:
+        marks = "(SELECT * FROM wire_marks m" + cond + order + window + ")"
+        cond = ""
+    query = f"""SELECT l.k,l.line ll,r.line rl,m.col,m.category,m.reason,m.diff,l.raw xl,r.raw xr,
            l.g gl,r.g gr,l.fields fl,r.fields fr
-           FROM wire_marks m JOIN raw l ON l.side=0 AND l.line=m.line
-           JOIN results t ON l.k=t.k JOIN raw r ON r.side=1 AND r.line=t.rl"""
+           FROM {marks} m CROSS JOIN raw l ON l.side=0 AND l.line=m.line
+           CROSS JOIN results t ON l.k=t.k CROSS JOIN raw r ON r.side=1 AND r.line=t.rl"""
     current = None
-    for row in db.execute(query + cond + (" ORDER BY m.line,m.col" if sort else "") + window, args):
+    for row in db.execute(query + cond + order, args):
         if row["ll"] != current:
             current = row["ll"]
             fields = [json.loads(row[s]) for s in ("fl", "fr")]
@@ -117,6 +124,10 @@ def handle(service, project, body, op):
         raise ValueError("请选择已完成的报文批次")
     summary = json.loads(run["summary"])["wire"]
     with batch_queries.reader(batches.result(service, project, run["id"])) as db:
+        if op == "wireRecord":
+            from . import wire_xml
+
+            return wire_xml.inspect_line(service, project, db, cfg, body)
         if op == "wireSlice":
             from . import wire_fixed
 
@@ -132,6 +143,10 @@ def export(archive, db, item, sheets, service, project):
     cfg = item["config"]
     w = cfg["wire"]
     s = item["summary"]["wire"]
+    if "xml" in s:
+        from . import wire_xml
+
+        wire_xml.export(archive, db, item, sheets, service, project)
     if "fixed" in s:
         from . import wire_fixed
 
@@ -201,6 +216,11 @@ def export(archive, db, item, sheets, service, project):
             ]
 
     titles = HEAD[:]
+    if "xml" in s:
+        for side, i, tag in [("left", 1, "本次"), ("right", 2, "基准")]:
+            if side in s["xml"]:
+                titles[i] = tag + "记录序号"
+                titles[i + 6] = tag + "解析值"
     if "fixed" in s:
         titles[7:9] = ["本次比对输入", "基准比对输入"]
     archive.csv("底稿/报文字段差异与格式.csv", titles, deltas())
@@ -215,4 +235,8 @@ def export(archive, db, item, sheets, service, project):
                 wire_plan.KINDS[r["kind"]],
             ]
 
-    archive.csv("底稿/报文无效值定位.csv", ["来源", "行号", "字段", "要求"], invalid())
+    archive.csv(
+        "底稿/报文无效值定位.csv",
+        ["来源", "XML 记录序号或表格行" if "xml" in s else "行号", "字段", "要求"],
+        invalid(),
+    )

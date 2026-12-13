@@ -13,6 +13,7 @@ import {
   type Side,
 } from './batch'
 import { defaults, initial, inferPairs, missing, spec, type Preview, type Reads, type WirePlan } from './wire'
+import { XmlPaths } from './XmlLayout'
 import WireSourceCard from './WireSourceCard'
 import WireColumns from './WireColumns'
 import './reportGrid.css'
@@ -44,7 +45,7 @@ export default function WireWizard({ project, actor, parent, copy, close, starte
   const names = ['材料与结构', '字段对应', '核对并提交']
   const demo =
     (!copy && !parent) ||
-    (parent?.demo === 4 && ['本次报文.dat', '定长本次.dat'].includes(parent.docs.left.name))
+    (parent?.demo === 4 && ['本次报文.dat', '定长本次.dat', '借据本次.xml'].includes(parent.docs.left.name))
   function patch(v: Partial<WirePlan>) {
     set((p) => ({ ...p, ...v }))
     fail('')
@@ -57,7 +58,7 @@ export default function WireWizard({ project, actor, parent, copy, close, starte
   }
   useEffect(() => {
     let active = true
-    batchApi<{ items: Material[] }>(project, 'materials')
+    batchApi<{ items: Material[] }>(project, 'materials', { includeXml: true })
       .then((r) => {
         if (active) remember(r.items)
       })
@@ -83,26 +84,33 @@ export default function WireWizard({ project, actor, parent, copy, close, starte
     }
   }
   function choose(s: Side, d?: Material) {
-    patch({ [s]: base ? { ...plan[s], id: d?.id || '' } : defaults(d) })
+    const current = plan[s]
+    if (parent && d && (current.method === 'xml') !== (d.format === 'xml')) {
+      fail('请使用与原批次一致的文件格式，复测将沿用上次记录路径和字段约定。')
+      return
+    }
+    const retain = base && (!d || (current.method === 'xml') === (d.format === 'xml'))
+    patch({ [s]: retain ? { ...current, id: d?.id || '' } : defaults(d) })
   }
   function upload(s: Side, f: File) {
     void action('正在上传', async () => {
-      const doc = await uploadFile(project, f, (n) => wait('上传 ' + n + '%'))
+      const doc = await uploadFile(project, f, (n) => wait('上传 ' + n + '%'), true)
       remember([doc])
       choose(s, doc)
     })
   }
-  function sample(fixed = false) {
+  function sample(fixed = false, xml = false) {
     void action('读取演练', async () => {
       if (parent) {
         const d = await batchApi<Material>(project, 'wireDemo', {
           repair: true,
           fixed: parent.docs.left.name === '定长本次.dat',
+          xml: parent.docs.left.name === '借据本次.xml',
         })
         remember([d])
         choose('left', d)
       } else {
-        const data = await batchApi<Demo>(project, 'wireDemo', { fixed })
+        const data = await batchApi<Demo>(project, 'wireDemo', { fixed, xml })
         remember(Object.values(data.docs))
         set({
           ...data.plan,
@@ -162,7 +170,11 @@ export default function WireWizard({ project, actor, parent, copy, close, starte
   }
   const disabled =
     step === 0
-      ? !plan.left.id || !plan.right.id || !plan.name.trim() || !plan.date
+      ? !plan.left.id ||
+        !plan.right.id ||
+        !plan.name.trim() ||
+        !plan.date ||
+        sides.some((s) => plan[s].method === 'xml' && !plan[s].xml?.record)
       : step === 1
         ? plan.columns.some(missing) || !plan.columns.some((c) => c.kind === 'key')
         : !confirmed
@@ -244,6 +256,12 @@ export default function WireWizard({ project, actor, parent, copy, close, starte
               <button className="secondary wf-demo" onClick={() => sample(true)}>
                 <FlaskConical size={15} />
                 载入定长示例
+              </button>
+            )}
+            {!reads && demo && !parent && (
+              <button className="secondary wf-demo" onClick={() => sample(false, true)}>
+                <FlaskConical size={15} />
+                载入 XML 示例
               </button>
             )}
           </div>
@@ -332,6 +350,7 @@ export default function WireWizard({ project, actor, parent, copy, close, starte
                       {spec(plan[side])} · {reads[side].headers.length} 列
                       {plan.columns.some((c) => c.kind === 'money') ? ' · 主金额按' + plan.units[side] : ''}
                     </small>
+                    <XmlPaths source={plan[side]} />
                     <div className="wm-samples">
                       <b>
                         {plan.columns
@@ -341,7 +360,9 @@ export default function WireWizard({ project, actor, parent, copy, close, starte
                       </b>
                       {keys.map((r) => (
                         <div key={r.line}>
-                          <small>第 {r.line} 行</small>
+                          <small>
+                            第 {r.line} {plan[side].method === 'xml' ? '笔' : '行'}
+                          </small>
                           <code>{keyLabel(r.key)}</code>
                         </div>
                       ))}
@@ -353,7 +374,10 @@ export default function WireWizard({ project, actor, parent, copy, close, starte
               {check.same && <div className="wm-warning">两份文件的内容相同，需核对基准独立性。</div>}
               {!check.hasDay && (
                 <div className="wm-warning">
-                  未指定报告日列。需根据来源资料另行确认两份文件均属于 {plan.date}。
+                  {sides.some((s) => plan[s].xml)
+                    ? '至少一侧未指定报告日列或文件报告日。'
+                    : '未指定报告日列。'}
+                  需根据来源资料另行确认两份文件均属于 {plan.date}。
                 </div>
               )}
               {plan.columns

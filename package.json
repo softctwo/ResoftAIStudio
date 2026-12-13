@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.77.0",
+  "version": "0.78.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -67,6 +67,7 @@
     "test:standards": "npm run build && node scripts/smoke-standards.cjs",
     "test:ledger": "npm run build && node scripts/smoke-ledger.cjs",
     "test:fixed": "npm run build && node scripts/smoke-wire-fixed.cjs",
+    "test:xml": "python3 -m unittest server.test_wire_xml && npm run build && node scripts/smoke-wire-xml.cjs && python3 scripts/bench-wire-xml.py",
     "test:wire": "npm run build && node scripts/smoke-wire.cjs",
     "test:replay": "npm run build && node scripts/smoke-delta-replay.cjs",
     "test:lineage": "npm run build && node scripts/smoke-delta-mapping.cjs",

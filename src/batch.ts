@@ -10,7 +10,7 @@ export type Material = {
   id: string
   name: string
   sha: string
-  format: 'csv' | 'xlsx'
+  format: 'csv' | 'xlsx' | 'xml'
   encoding: string
   delimiter: string
   size: number
@@ -225,9 +225,13 @@ export const uploadFile = async (
   project: string,
   file: File,
   progress: (n: number) => void,
+  allowXml = false,
 ): Promise<Material> => {
   const excel = /\.xlsx$/i.test(file.name)
-  if (!/\.(csv|tsv|txt|dat|xlsx)$/i.test(file.name)) throw Error('请选择 CSV、TSV、TXT、DAT 或 XLSX 文件')
+  if (!/\.(csv|tsv|txt|dat|xlsx)$/i.test(file.name) && !(allowXml && /\.xml$/i.test(file.name)))
+    throw Error(
+      allowXml ? '请选择 CSV、TSV、TXT、DAT、XML 或 XLSX 文件' : '请选择 CSV、TSV、TXT、DAT 或 XLSX 文件',
+    )
   if (!file.size || file.size > (excel ? 16 : 128) * 1024 * 1024)
     throw Error('请选择非空文件。Excel 上限 16 MB，文本上限 128 MB')
   return new Promise((resolve, reject) => {

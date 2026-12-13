@@ -1,0 +1,218 @@
+.wx-structure,
+.wx-evidence,
+.wx-origin,
+.wx-summary {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  grid-template-columns: minmax(0, 1fr);
+}
+.wx-structure select,
+.wx-structure label,
+.wx-pair,
+.wx-top > * {
+  min-width: 0;
+  max-width: 100%;
+}
+.wx-facts,
+.wx-top,
+.wx-top form,
+.wx-top label,
+.wx-origin > div {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.wx-facts {
+  font-size: 13px;
+  color: #325681;
+}
+.wx-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+.wx-structure summary,
+.wx-paths summary,
+.wx-evidence summary {
+  cursor: pointer;
+  color: var(--blue);
+  font-size: 12px;
+  font-weight: 600;
+}
+.wx-paths[open] {
+  border-top: 1px solid #dfe6ef;
+  padding-top: 9px;
+  max-height: 245px;
+  overflow: auto;
+}
+.wx-paths > div {
+  display: grid;
+  grid-template-columns: minmax(125px, 1fr) minmax(0, 2fr);
+  align-items: center;
+  padding: 7px 0 5px;
+  gap: 9px;
+  font-size: 12px;
+  border-bottom: 1px solid #eaf0f7;
+}
+.wx-paths {
+  min-width: 0;
+}
+.wx-paths b,
+.wx-top > b,
+.wx-table b,
+.wx-origin b,
+.wm-source > small {
+  overflow-wrap: anywhere;
+}
+.wx-structure code,
+.wx-paths code,
+.wx-evidence code {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 12px;
+  line-height: 1.55;
+  color: #345574;
+}
+.wx-structure details code,
+.wx-evidence details code {
+  margin-top: 8px;
+}
+.wx-evidence {
+  gap: 16px;
+}
+.wx-top {
+  justify-content: space-between;
+}
+.wx-top input[type='number'] {
+  width: 92px;
+}
+.wx-top form {
+  flex-wrap: nowrap;
+}
+.wx-top label {
+  flex: 0 1 285px;
+  flex-wrap: nowrap;
+}
+.wx-top label input {
+  min-width: 0;
+}
+.wx-top input {
+  display: block;
+  min-height: 32px;
+  padding: 6px 9px;
+  border-radius: 6px;
+  border: 1px solid #cfdcee;
+  color: #223951;
+  font-size: 13px;
+}
+.wx-top input:focus-visible {
+  outline: 2px solid #9fc9ff;
+  outline-offset: 1px;
+}
+.wm-scroll td small.wx-field-path {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 11px;
+  line-height: 1.45;
+  color: #41679d;
+}
+.wx-structure details[open],
+.wx-evidence details[open] {
+  padding-bottom: 5px;
+}
+.wx-top small,
+.wx-origin small,
+.wx-evidence > small {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.wx-origin {
+  padding: 15px;
+  background: #f3f8ff;
+  border-radius: 8px;
+  border-left: 3px solid var(--blue);
+  gap: 6px;
+}
+.wx-origin > div {
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid #d7e5f5;
+}
+.wx-origin > div code {
+  font-weight: 650;
+  color: #0f5fd8;
+  font-size: 14px;
+  max-width: 100%;
+}
+.wx-table {
+  max-height: 43vh;
+  overflow: auto;
+  border: 1px solid #dee7f3;
+  border-radius: 9px;
+}
+.wx-table table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  font-size: 13px;
+  text-align: left;
+  table-layout: fixed;
+  min-width: 530px;
+}
+.wx-table th {
+  color: #50657f;
+  position: sticky;
+  top: 0;
+  background: #f4f7fb;
+  font-weight: 600;
+}
+.wx-table td,
+.wx-table th {
+  padding: 10px 14px;
+  vertical-align: top;
+  color: #233f5b;
+  border-bottom: 1px solid #e4ebf5;
+  text-align: left;
+}
+.wx-table td:first-child code {
+  margin-top: 5px;
+  color: #6c7f96;
+}
+.wx-table th:first-child {
+  width: 46%;
+}
+.wx-table th:last-child {
+  width: 26%;
+}
+.wx-table .wx-active td {
+  background: #edf5ff;
+}
+.wx-table .wx-active b {
+  color: var(--blue);
+}
+.wx-summary {
+  margin: 5px 0 8px;
+}
+.wx-summary details {
+  padding: 0 10px;
+}
+@media (max-width: 560px) {
+  .wx-pair,
+  .wx-paths > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .wx-top form {
+    gap: 4px;
+  }
+  .wx-top input[type='number'] {
+    width: 79px;
+  }
+  .wx-top form button {
+    padding: 7px;
+  }
+}

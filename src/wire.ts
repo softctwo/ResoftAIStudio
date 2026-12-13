@@ -37,8 +37,23 @@ export const help: Record<Kind, string> = {
   omit: '必须列明排除依据。',
 }
 export type Column = Pair & { kind: Kind; required: boolean; note: string }
+export type XmlSpec = {
+  record: string
+  day: string
+  count: string
+  paths?: string[]
+  namespaces?: Record<string, string>
+}
+export type XmlControl = { line: number; col: number; value: string }
+export type XmlProfile = {
+  rows: number
+  record: string
+  columns: number
+  controls: { day?: XmlControl; count?: XmlControl }
+}
 export type WireSource = Source & {
-  method: 'plain' | 'table' | 'fixed'
+  method: 'plain' | 'table' | 'fixed' | 'xml'
+  xml?: XmlSpec
   fixed?: Layout
   sep: string
   terminated: boolean
@@ -74,6 +89,7 @@ export type Category = keyof typeof categories
 export type Counts = Record<Category, number>
 export type WireSummary = Counts & {
   fixed?: Partial<Record<Side, Totals>>
+  xml?: Partial<Record<Side, XmlProfile>>
   paired: number
   unpaired: number
   columns: (Counts & { index: number; leftBad: number; rightBad: number })[]
@@ -92,7 +108,7 @@ export type Cell = Pair & {
 }
 export const defaults = (d?: Material): WireSource => ({
   ...(d ? sourceFor(d) : blankSource()),
-  method: 'table',
+  method: d?.format === 'xml' ? 'xml' : 'table',
   sep: '|+|',
   terminated: false,
   names: [],
@@ -120,16 +136,21 @@ export function initial(run?: Batch): WirePlan {
   }
 }
 export const spec = (s: WireSource) =>
-  (s.names?.length ? '首笔第 ' : '表头第 ') +
-  s.header +
-  ' 行 · ' +
-  (s.sheet
-    ? '工作表'
-    : s.method === 'fixed' && s.fixed
-      ? describe(s.fixed)
-      : s.method === 'table'
-        ? '表格分隔 ' + (s.delimiter === '\t' ? 'Tab' : s.delimiter)
-        : '原文分隔 ' + (s.sep === '\t' ? 'Tab' : s.sep) + (s.terminated ? ' · 有尾符' : ''))
+  s.method === 'xml'
+    ? 'XML · ' +
+      (s.xml?.record || '未选择记录') +
+      (s.xml?.day ? ' · 核对报告日' : '') +
+      (s.xml?.count ? ' · 核对笔数' : '')
+    : (s.names?.length ? '首笔第 ' : '表头第 ') +
+      s.header +
+      ' 行 · ' +
+      (s.sheet
+        ? '工作表'
+        : s.method === 'fixed' && s.fixed
+          ? describe(s.fixed)
+          : s.method === 'table'
+            ? '表格分隔 ' + (s.delimiter === '\t' ? 'Tab' : s.delimiter)
+            : '原文分隔 ' + (s.sep === '\t' ? 'Tab' : s.sep) + (s.terminated ? ' · 有尾符' : ''))
 const synonyms: Record<string, string[]> = {
   key: [
     '业务编号',

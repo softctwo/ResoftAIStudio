@@ -50,6 +50,9 @@ def _summary(item):
         if not cfg["value"]["left"]:
             for row in matrix[:2]:
                 row[2] = "报文原行"
+        for side, i in (("left", 0), ("right", 1)):
+            if side in w.get("xml", {}):
+                matrix[i][2] = "XML 记录序号" + (" · " + cfg["units"][side] if cfg["value"][side] else "")
         matrix[3][2] = "按字段规则判断"
         matrix[5:6] = [
             ["逐字段核对", w["paired"], "两侧唯一配对的业务键"],
@@ -125,6 +128,11 @@ def _format(item, internal, public_note):
                     kind,
                     f"报送日 {cfg['date']}，{cfg['scheme']}，报文逐字段核对。排除项共 {count} 个。",
                 )
+            if kind == "p" and content.startswith("至少一侧未指定日期列"):
+                from .wire_plan import dated
+
+                if dated(cfg):
+                    blocks[i] = (kind, "两侧已按约定核实文件或记录的报告日。")
             if kind == "p" and content.startswith("统一为元后"):
                 blocks[i] = (
                     kind,
@@ -387,6 +395,11 @@ def _internal(archive, path, item, sheets, service, project):
             wire_read.export(archive, db, item, sheets, service, project)
         matrix = item["config"].get("grid")
         headers = HEAD.copy()
+        xml = item["summary"].get("wire", {}).get("xml", {})
+        if "left" in xml:
+            headers[10] = "本次 XML 记录序号"
+        if "right" in xml:
+            headers[11] = "基准 XML 记录序号"
         query = "SELECT * FROM results r"
         if matrix:
             query = """SELECT r.*,a.addr leftAddr,b.addr rightAddr FROM results r
@@ -435,7 +448,7 @@ def _internal(archive, path, item, sheets, service, project):
             "底稿/差异原始行.csv",
             [
                 "来源",
-                "投影序号" if matrix else "行号",
+                "投影序号" if matrix else "XML 记录序号或表格行" if xml else "行号",
                 "业务键",
                 "分组",
                 "原始值",
