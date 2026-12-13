@@ -548,10 +548,19 @@ def calculate(path, service, project, config, docs, progress, parent=None, *, ru
                 "PRAGMA journal_mode=OFF; PRAGMA synchronous=OFF; PRAGMA temp_store=FILE; PRAGMA cache_size=-16384;"
                 + _SCHEMA
             )
+
+            def finish(data):
+                if run is not None and (data["diff"] or data["groupDiff"] or data["changes"].get("已移除")):
+                    from . import delta_index
+
+                    progress("按字段与现象整理待查项", 0)
+                    delta_index.create(db, project, run["id"], config, progress)
+                return data
+
             if config.get("wire"):
                 from . import wire_engine
 
-                return wire_engine.calculate(db, service, project, config, docs, progress, parent)
+                return finish(wire_engine.calculate(db, service, project, config, docs, progress, parent))
             scope = batch_conditions.Coverage(db, config)
             profiles = {}
             currencies = set()
@@ -585,19 +594,21 @@ def calculate(path, service, project, config, docs, progress, parent=None, *, ru
             total = sum(detail.values())
             issues = flagged(detail)
             db.commit()
-            return dict(
-                **condition_stats,
-                profiles=profiles,
-                reasons=detail,
-                groups=groups,
-                ruleCounts=rule_counts,
-                changes=changes,
-                total=total,
-                matched=total - issues,
-                diff=issues,
-                groupCount=sum(groups.values()),
-                groupDiff=flagged(groups),
-                failures=sum(rule_counts.values()),
+            return finish(
+                dict(
+                    **condition_stats,
+                    profiles=profiles,
+                    reasons=detail,
+                    groups=groups,
+                    ruleCounts=rule_counts,
+                    changes=changes,
+                    total=total,
+                    matched=total - issues,
+                    diff=issues,
+                    groupCount=sum(groups.values()),
+                    groupDiff=flagged(groups),
+                    failures=sum(rule_counts.values()),
+                )
             )
     finally:
         db.close()

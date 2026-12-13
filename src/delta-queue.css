@@ -1,0 +1,214 @@
+.dt-desk .dq-switch {
+  margin-right: auto;
+}
+.dt-desk .dq-switch button {
+  padding: 6px 13px;
+}
+.dq-panel,
+.dq-group {
+  display: flex;
+  flex-direction: column;
+  gap: 13px;
+  min-width: 0;
+}
+.dq-note,
+.dq-name small,
+.dq-progress small {
+  color: #5e718b;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.dq-totals,
+.dq-direction,
+.dq-facts {
+  display: flex;
+  align-items: center;
+  gap: 9px 16px;
+  flex-wrap: wrap;
+}
+.dq-totals {
+  font-size: 13px;
+  color: #52647b;
+}
+.dq-totals span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.dq-totals span:before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+.dq-totals span:nth-of-type(1):before,
+.dq-progress i:first-child {
+  background: #bcc9da;
+}
+.dq-totals span:nth-of-type(2):before,
+.dq-progress i:nth-child(2) {
+  background: #3478e8;
+}
+.dq-totals span:nth-of-type(3):before,
+.dq-progress i:nth-child(3) {
+  background: #13967a;
+}
+.dt-desk .dq-table {
+  min-width: 790px;
+  table-layout: fixed;
+  width: 100%;
+}
+.dt-desk .dq-table :is(th, td) {
+  padding: 13px 12px;
+}
+.dq-table th:nth-child(2) {
+  width: 10%;
+}
+.dq-table th:nth-child(3) {
+  width: 21%;
+}
+.dq-table th:nth-child(4) {
+  width: 28%;
+}
+.dq-table th:nth-child(5) {
+  width: 132px;
+}
+.dq-progress {
+  min-width: 0;
+}
+.dq-progress > div {
+  display: flex;
+  overflow: hidden;
+  height: 5px;
+  border-radius: 4px;
+  margin: 4px 0 6px;
+  max-width: 300px;
+  width: 100%;
+}
+.dq-progress small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.dq-progress b,
+.dq-totals b,
+.dq-name strong {
+  color: #1d3657;
+  font-weight: 605;
+}
+.dq-name {
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.dq-name span {
+  font-size: 12px;
+  color: #637791;
+  margin-left: 4px;
+}
+.dt-desk .dq-name small {
+  display: block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+}
+.dq-table .dq-name small {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.dq-direction {
+  gap: 3px 12px;
+  line-height: 1.6;
+  font-size: 13px;
+  color: #4f647e;
+}
+.dq-direction .higher {
+  color: #ab4d1a;
+}
+.dq-direction .lower {
+  color: #0c668b;
+}
+.dq-facts {
+  border-bottom: 1px solid #e0e8f3;
+  padding-bottom: 14px;
+}
+.dq-facts .dq-name {
+  flex: 1 1 215px;
+  font-size: 14px;
+  max-height: 100px;
+  overflow: auto;
+}
+.dq-facts .dq-progress {
+  min-width: min(206px, 100%);
+}
+.dq-number {
+  text-align: right;
+}
+@media (max-width: 750px) {
+  .dt-desk .dq-switch {
+    order: 3;
+    flex-basis: 100%;
+    justify-content: center;
+  }
+  .dq-group .mt-opts,
+  .dq-panel .mt-opts {
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+  .dq-group .mt-opts > select,
+  .dq-panel .mt-opts > select {
+    max-width: 100%;
+  }
+}
+
+.dq-group .dt-pick :is(th, td).dq-number {
+  text-align: right;
+}
+.dq-group .dt-pick:has(.dq-values) {
+  min-width: 927px;
+}
+.dq-focus {
+  display: flex;
+  gap: 9px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.dq-focus > label {
+  font-size: 13px;
+  font-weight: 600;
+  color: #254464;
+}
+.dq-focus small {
+  color: #56708d;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dt-desk .dq-focus select {
+  max-width: min(100%, 360px);
+  width: auto;
+}
+.dq-values {
+  max-width: 230px;
+  min-width: 105px;
+}
+.dq-values summary {
+  cursor: pointer;
+  color: #225ea4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dq-values summary code {
+  font-size: 13px;
+}
+.dt-desk .dq-values small {
+  display: block;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  color: #385c7e;
+  line-height: 1.7;
+  margin-top: 4px;
+}

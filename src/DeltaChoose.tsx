@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react'
 import { ArrowUpRight, FileSearch, Layers3, Search, Sparkles } from 'lucide-react'
+import { DeltaQueue } from './DeltaQueue'
 import { Spinner } from './common'
 import { Pager } from './BatchRecords'
 import { batchApi, keyLabel, amount, count, type ResultRow, type Batch } from './batch'
@@ -25,6 +26,7 @@ export function Choose({
   family: (id: string) => void
 }) {
   const [id, pick] = useState(initial || db.runs[0]?.id || '')
+  const [choice, switchMode] = useState<'groups' | 'rows'>()
   const [view, show] = useState('results'),
     [filters, update] = useState({ q: '', reason: 'diff', page: 1 })
   const [term, write] = useState('')
@@ -34,6 +36,9 @@ export function Choose({
   const [error, fail] = useState(''),
     [selected, select] = useState<string[]>([])
   const size = 25
+  const head = db.runs.find((r) => r.id === id)
+  const rows = view === 'rollups' ? head?.groupDiff : (head?.diff || 0) + (head?.removed || 0)
+  const grouped = choice ? choice === 'groups' : (rows || 0) > 40
   const roll = view === 'rollups' && run?.mode === 'detail'
   useEffect(() => {
     let live = true
@@ -52,7 +57,7 @@ export function Choose({
     }
   }, [props.project, id])
   useEffect(() => {
-    if (!id) return
+    if (!id || grouped) return
     let live = true
     async function get() {
       put(undefined)
@@ -83,9 +88,10 @@ export function Choose({
     return () => {
       live = false
     }
-  }, [props.project, call, filters, id, view])
+  }, [props.project, call, filters, id, view, grouped])
   function reset(v: string) {
     show(v)
+    put(undefined)
     select([])
     write('')
     update({ q: '', reason: 'diff', page: 1 })
@@ -93,7 +99,6 @@ export function Choose({
   function refresh() {
     update({ ...filters, page: 1, q: term })
   }
-  const head = db.runs.find((r) => r.id === id)
   const available = page?.items.map((v) => v.k).filter((k) => !seen[k]) || []
   const checked = !!available.length && available.every((k) => selected.includes(k))
   const options =
@@ -110,6 +115,26 @@ export function Choose({
           <Layers3 size={17} />
           选择核对结果
         </h2>
+        {!!head && (
+          <div className="mt-tabs dq-switch">
+            <button
+              aria-pressed={!grouped}
+              className={grouped ? '' : 'on'}
+              onClick={() => switchMode('rows')}
+            >
+              逐项选择
+            </button>
+            <button
+              aria-pressed={grouped}
+              disabled={!!selected.length}
+              title={selected.length ? '请先清空已选项' : ''}
+              className={grouped ? 'on' : ''}
+              onClick={() => switchMode('groups')}
+            >
+              按差异分组
+            </button>
+          </div>
+        )}
         <button className="link" onClick={() => props.batch(id)}>
           打开交付批次
           <ArrowUpRight size={14} />
@@ -197,167 +222,177 @@ export function Choose({
           {head?.reviewed && (
             <div className="mt-caution">此版本已签收，只可查看既有记录。新调查请另建批次。</div>
           )}
-          <div className="mt-subhead">
-            <div className="mt-opts">
-              <label className="mt-search">
-                <Search size={14} />
-                <input
-                  type="search"
-                  value={term}
-                  placeholder="业务键或分组值"
-                  maxLength={160}
-                  onChange={(e) => write(e.target.value)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter') refresh()
-                  }}
-                />
-              </label>
-              <select
-                aria-label="差异现象"
-                value={filters.reason}
-                onChange={(e) => update({ page: 1, reason: e.target.value, q: term })}
-              >
-                <option value="diff">全部差异</option>
-                {options.map((k) => (
-                  <option key={k}>{k}</option>
-                ))}
-              </select>
-              <button className="secondary" onClick={refresh}>
-                查询
-              </button>
-            </div>
-            <div className="mt-opts">
-              <small>已选 {selected.length}/300 项</small>
-              {!!selected.length && (
-                <button className="link" onClick={() => select([])}>
-                  清空
-                </button>
-              )}
-              <button
-                className="primary"
-                disabled={!selected.length || !run || !!head?.reviewed}
-                onClick={() => start({ run: id, view, keys: selected })}
-              >
-                <Sparkles size={14} />
-                研判差异
-              </button>
-            </div>
-          </div>
-          {head?.removed && view === 'results' && filters.reason !== '已移除' ? (
-            <button
-              className="link"
-              onClick={() => {
-                update({ reason: '已移除', page: 1, q: '' })
-                write('')
-              }}
-            >
-              另有 {count(head.removed)} 项双方均已移除，单独核实
-            </button>
-          ) : null}
-          {!error && !page ? (
-            <Spinner />
+          {grouped ? (
+            run && run.id === id ? (
+              <DeltaQueue key={id + view} run={run} call={call} view={view} start={start} open={open} />
+            ) : (
+              !error && <Spinner />
+            )
           ) : (
-            page &&
-            run && (
-              <>
-                <div className="mt-scroll">
-                  <table className="mt-table dt-pick">
-                    <thead>
-                      <tr>
-                        <th>
-                          <input
-                            aria-label="选中本页未调查项"
-                            type="checkbox"
-                            checked={checked}
-                            disabled={!available.length || !!head?.reviewed}
-                            onChange={() =>
-                              select(
-                                checked
-                                  ? selected.filter((k) => !available.includes(k))
-                                  : [...new Set([...selected, ...available])].slice(0, 300),
-                              )
-                            }
-                          />
-                        </th>
-                        {[
-                          roll || run.mode === 'total' ? '分组或指标' : '业务键',
-                          '现象',
-                          '本次',
-                          '基准',
-                          '差额',
-                          '笔数',
-                          '调查状态',
-                        ].map((h) => (
-                          <th key={h}>{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {page.items.map((r, i) => {
-                        const done = seen[r.k],
-                          on = selected.includes(r.k)
-                        return (
-                          <tr key={r.k} className={on ? 'active' : ''}>
-                            <td>
+            <>
+              <div className="mt-subhead">
+                <div className="mt-opts">
+                  <label className="mt-search">
+                    <Search size={14} />
+                    <input
+                      type="search"
+                      value={term}
+                      placeholder="业务键或分组值"
+                      maxLength={160}
+                      onChange={(e) => write(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') refresh()
+                      }}
+                    />
+                  </label>
+                  <select
+                    aria-label="差异现象"
+                    value={filters.reason}
+                    onChange={(e) => update({ page: 1, reason: e.target.value, q: term })}
+                  >
+                    <option value="diff">全部差异</option>
+                    {options.map((k) => (
+                      <option key={k}>{k}</option>
+                    ))}
+                  </select>
+                  <button className="secondary" onClick={refresh}>
+                    查询
+                  </button>
+                </div>
+                <div className="mt-opts">
+                  <small>已选 {selected.length}/300 项</small>
+                  {!!selected.length && (
+                    <button className="link" onClick={() => select([])}>
+                      清空
+                    </button>
+                  )}
+                  <button
+                    className="primary"
+                    disabled={!selected.length || !run || !!head?.reviewed}
+                    onClick={() => start({ run: id, view, keys: selected })}
+                  >
+                    <Sparkles size={14} />
+                    研判差异
+                  </button>
+                </div>
+              </div>
+              {head?.removed && view === 'results' && filters.reason !== '已移除' ? (
+                <button
+                  className="link"
+                  onClick={() => {
+                    update({ reason: '已移除', page: 1, q: '' })
+                    write('')
+                  }}
+                >
+                  另有 {count(head.removed)} 项双方均已移除，单独核实
+                </button>
+              ) : null}
+              {!error && !page ? (
+                <Spinner />
+              ) : (
+                page &&
+                run && (
+                  <>
+                    <div className="mt-scroll">
+                      <table className="mt-table dt-pick">
+                        <thead>
+                          <tr>
+                            <th>
                               <input
+                                aria-label="选中本页未调查项"
                                 type="checkbox"
-                                aria-label={'选取差异 ' + (i + 1)}
-                                disabled={!!done || !!head?.reviewed || (!on && selected.length >= 300)}
-                                checked={on}
+                                checked={checked}
+                                disabled={!available.length || !!head?.reviewed}
                                 onChange={() =>
-                                  select(on ? selected.filter((k) => k !== r.k) : [...selected, r.k])
+                                  select(
+                                    checked
+                                      ? selected.filter((k) => !available.includes(k))
+                                      : [...new Set([...selected, ...available])].slice(0, 300),
+                                  )
                                 }
                               />
-                            </td>
-                            <td>
-                              <b>{keyLabel(r.key)}</b>
-                              {!roll && run.mode === 'detail' && !!r.group.length && (
-                                <small>{keyLabel(r.group)}</small>
-                              )}
-                            </td>
-                            <td>
-                              {r.reason}
-                              <small>{r.change}</small>
-                            </td>
-                            <td>{amount(r.lv)}</td>
-                            <td>{amount(r.rv)}</td>
-                            <td className={r.delta && r.delta !== '0' ? 'dt-difference' : ''}>
-                              {amount(r.delta)}
-                            </td>
-                            <td>
-                              {r.lc} / {r.rc}
-                            </td>
-                            <td>
-                              {done ? (
-                                <button className="link" title={done.title} onClick={() => open(done.id)}>
-                                  {done.state}
-                                  <ArrowUpRight size={13} />
-                                </button>
-                              ) : (
-                                <span className="dt-dim">未登记</span>
-                              )}
-                            </td>
+                            </th>
+                            {[
+                              roll || run.mode === 'total' ? '分组或指标' : '业务键',
+                              '现象',
+                              '本次',
+                              '基准',
+                              '差额',
+                              '笔数',
+                              '调查状态',
+                            ].map((h) => (
+                              <th key={h}>{h}</th>
+                            ))}
                           </tr>
-                        )
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-                {!page.total && <p className="mt-empty">没有符合条件的差异记录。</p>}
-                <div className="mt-subhead">
-                  <small>
-                    共 {count(page.total)} 项 · 按绝对差额排序。原因或处置路径不同的记录应分开调查。
-                  </small>
-                  {!!page.total && (
-                    <Pager
-                      page={filters.page}
-                      pages={Math.ceil(page.total / size)}
-                      go={(n) => update({ ...filters, page: n })}
-                    />
-                  )}
-                </div>
-              </>
-            )
+                        </thead>
+                        <tbody>
+                          {page.items.map((r, i) => {
+                            const done = seen[r.k],
+                              on = selected.includes(r.k)
+                            return (
+                              <tr key={r.k} className={on ? 'active' : ''}>
+                                <td>
+                                  <input
+                                    type="checkbox"
+                                    aria-label={'选取差异 ' + (i + 1)}
+                                    disabled={!!done || !!head?.reviewed || (!on && selected.length >= 300)}
+                                    checked={on}
+                                    onChange={() =>
+                                      select(on ? selected.filter((k) => k !== r.k) : [...selected, r.k])
+                                    }
+                                  />
+                                </td>
+                                <td>
+                                  <b>{keyLabel(r.key)}</b>
+                                  {!roll && run.mode === 'detail' && !!r.group.length && (
+                                    <small>{keyLabel(r.group)}</small>
+                                  )}
+                                </td>
+                                <td>
+                                  {r.reason}
+                                  <small>{r.change}</small>
+                                </td>
+                                <td>{amount(r.lv)}</td>
+                                <td>{amount(r.rv)}</td>
+                                <td className={r.delta && r.delta !== '0' ? 'dt-difference' : ''}>
+                                  {amount(r.delta)}
+                                </td>
+                                <td>
+                                  {r.lc} / {r.rc}
+                                </td>
+                                <td>
+                                  {done ? (
+                                    <button className="link" title={done.title} onClick={() => open(done.id)}>
+                                      {done.state}
+                                      <ArrowUpRight size={13} />
+                                    </button>
+                                  ) : (
+                                    <span className="dt-dim">未登记</span>
+                                  )}
+                                </td>
+                              </tr>
+                            )
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                    {!page.total && <p className="mt-empty">没有符合条件的差异记录。</p>}
+                    <div className="mt-subhead">
+                      <small>
+                        共 {count(page.total)} 项 · 按绝对差额排序。原因或处置路径不同的记录应分开调查。
+                      </small>
+                      {!!page.total && (
+                        <Pager
+                          page={filters.page}
+                          pages={Math.ceil(page.total / size)}
+                          go={(n) => update({ ...filters, page: n })}
+                        />
+                      )}
+                    </div>
+                  </>
+                )
+              )}
+            </>
           )}
         </>
       )}

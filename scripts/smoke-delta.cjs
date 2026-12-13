@@ -130,6 +130,8 @@ run(
     await choose('刷新调查')
     await choose('新建调查')
     await label('含差异或移除项的批次').selectOption(created.id)
+    await text('1 组 · 45 项', desk)
+    await choose('逐项选择')
     await label('选中本页未调查项').check()
     await text('已选 25/300 项')
     await choose('下一页')

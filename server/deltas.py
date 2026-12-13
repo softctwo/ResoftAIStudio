@@ -310,6 +310,10 @@ def _handle(service, body, person):
                 replacement=required(body.get("retest", ""), 40, "请选择新批次"),
                 proof=d["proof"],
             )
+        if op in ("patterns", "patternRows"):
+            from . import delta_queue
+
+            return delta_queue.handle(service, db, project, body)
         if op == "assigned":
             run = batches._run(db, project, body.get("run"), True)
             table, _ = evidence.where(json.loads(run["config"]), body.get("view", "results"))
