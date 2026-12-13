@@ -78,6 +78,7 @@ npm run test:acceptance
 npm run test:meeting
 npm run test:rulebook
 npm run test:delta
+npm run test:parts
 npm run test:ledger
 npm run test:source
 npm run test:source-volume

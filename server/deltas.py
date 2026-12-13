@@ -123,7 +123,17 @@ def start(service, db, project, body, person):
     row = store.old_version(db, project, body)
     if op in DECISIONS:
         return finalize(service, db, project, row, person, body)
-    if op not in ("analyze", "preview", "save", "submit", "template", "import", "advise"):
+    if op not in (
+        "analyze",
+        "preview",
+        "save",
+        "submit",
+        "template",
+        "import",
+        "advise",
+        "partSheet",
+        "partCheck",
+    ):
         raise ValueError("未知差异调查操作")
     facts = evidence.prepare(service, db, project, body, verify=op in ("analyze", "save", "submit"))
     if op == "analyze":
@@ -162,6 +172,16 @@ def start(service, db, project, body, person):
         verify=op in ("save", "submit"),
         prior_alert=bool(row and row["high"]),
     )
+    if row and "coverage" in original["proof"] and "coverage" not in proof:
+        raise ValueError("本调查已登记逐笔归因，请保留分段核查范围")
+    if op in ("partSheet", "partCheck"):
+        from . import delta_parts_files
+
+        if "coverage" not in proof:
+            raise ValueError("请先开启逐笔归因")
+        if op == "partSheet":
+            return delta_parts_files.template(facts, proof)
+        return delta_parts_files.parse(facts, proof, body.get("data"))
     if op == "advise":
         from . import delta_advice
 

@@ -11,6 +11,7 @@ import {
   RefreshCw,
   Save,
 } from 'lucide-react'
+import { Allocation } from './DeltaParts'
 import { Spinner } from './common'
 import { batchApi } from './batch'
 import { useAccess } from './Access'
@@ -216,6 +217,15 @@ export default function DeltaDesk(props: Props) {
     mark(true)
     fail('')
   }
+  const checkParts = (updates?: Form['allocations']) =>
+    act(async () => {
+      if (!x) return
+      const form = updates ? { ...x.form, allocations: updates } : x.form
+      const proof = await call<Proof>('preview', { ...source(x), form })
+      set({ ...x, proof, form: proof.form, fresh: true })
+      if (updates) mark(true)
+      agree(false)
+    })
   async function preview(n = step) {
     if (!x) return
     const proof = await call<Proof>('preview', { ...source(x), form: x.form })
@@ -445,6 +455,7 @@ export default function DeltaDesk(props: Props) {
                           onChange={(e) => edit({ title: e.target.value })}
                         />
                       </label>
+                      <Allocation {...{ x, edit, act, call }} project={props.project} check={checkParts} />
                       <Causes x={x} edit={edit} db={db} act={act} call={call} props={props} />
                       <div className="mt-subhead">
                         <small>先记录证据与处理范围。无法确定原因时可保存草稿，稍后继续。</small>

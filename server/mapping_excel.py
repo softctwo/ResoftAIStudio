@@ -535,7 +535,7 @@ def _worksheet(sheet, limits):
     feedback = sheet["name"] == "整改反馈" and header == 1
     # Only server-generated forms can choose the coloured input area. Data
     # remains ordinary text and never creates formulas or cell protection.
-    trial = sheet.get("entry") if sheet.get("entry") in ("case", "sample", "meta", "brief") else ""
+    trial = sheet.get("entry") if sheet.get("entry") in ("case", "sample", "meta", "brief", "parts") else ""
     nodes = 20 + width + len(refs)
     for i in range(1, height + 1):
         row = rows[i - 1] if i <= len(rows) else []
@@ -550,6 +550,7 @@ def _worksheet(sheet, limits):
                 or (trial == "sample" and i >= header and j >= 5)
                 or (trial == "meta" and 2 <= i <= 4 and j == 2)
                 or (trial == "brief" and 5 <= j <= 9)
+                or (trial == "parts" and 8 <= j <= 12)
             )
             cell_style = (6 if i == header else 7) if editable else style
             if not value:
@@ -605,6 +606,9 @@ def _worksheet(sheet, limits):
                 "核实原因": "源数据问题,取数映射问题,产品问题,口径理解差异,校验规则问题,历史报送差错,手工台账缺失,人工调整待核,其他"
             },
             "会前答复": {"回复状态": "已答复,需补证"},
+            "归因填报": {
+                "核实原因": "历史报送差错,系统加工逻辑,人工调整,手工台账缺口,源数据质量,统计口径差异,日期或版本差异,身份与维度映射"
+            },
             "岗位答复": {"回复状态": "已答复,需补证"},
             "访谈问题": {"状态": "待确认,已反馈,已关闭"},
         }.get(sheet["name"], {})

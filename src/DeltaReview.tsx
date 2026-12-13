@@ -1,3 +1,4 @@
+import { PartsView } from './DeltaParts'
 import { useState } from 'react'
 import {
   ArrowLeft,
@@ -179,6 +180,7 @@ export function Summary({ d }: { d: Snapshot }) {
           {v.owner || '待指派'} · {v.due || '未定计划'}
         </small>
       </header>
+      <PartsView d={d} />
       <div className="dt-origin">
         <span>{v.causes.join(' / ') || '原因待核实'}</span>
         <b>{v.route}</b>

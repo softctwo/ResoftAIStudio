@@ -3,7 +3,7 @@
 from __future__ import annotations
 import re
 
-from . import delta_math, materials, requirements, standard_spec
+from . import delta_math, delta_parts, materials, requirements, standard_spec
 from .reconciliation import required
 from .workbench import checked
 
@@ -174,6 +174,8 @@ def inspect(service, db, project, facts, raw, *, verify=False, prior_alert=False
     refs = references(service, db, project, raw.get("references", []), verify)
     math = delta_math.compare(facts["items"], raw.get("answers", {}))
     counts = math["counts"]
+    lines = delta_parts.normalize(facts, raw["allocations"], CAUSES) if "allocations" in raw else None
+    notes = [v for rows in (lines or {}).values() for line in rows for v in (line["note"], line["receipt"])]
     assigned = {
         "owner": "整改责任人",
         "due": "计划完成日期",
@@ -211,7 +213,9 @@ def inspect(service, db, project, facts, raw, *, verify=False, prior_alert=False
         alerts.append("已涉及人工调整。保留报送原件和调前资料，核实授权，不以差额推断动机。")
     alert = risk in RISKS[2:] or bool(
         RISK.search(
-            " ".join([*form.values(), *(v["note"] for v in refs), *(v["note"] for v in math["items"])])
+            " ".join(
+                [*form.values(), *(v["note"] for v in refs), *(v["note"] for v in math["items"]), *notes]
+            )
         )
     )
     if alert:
@@ -293,5 +297,9 @@ def inspect(service, db, project, facts, raw, *, verify=False, prior_alert=False
         needs=sorted(required_types),
         suggestions=tip(facts, math),
     )
+    if lines is not None:
+        form["allocations"] = lines
+        proof["coverage"] = delta_parts.analyze(facts, math, lines, causes, CAUSES)
+        delta_parts.requirements(proof["coverage"], missing, alerts)
     proof["digest"] = standard_spec.digest([facts["stamp"], proof])
     return proof

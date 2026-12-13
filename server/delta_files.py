@@ -312,6 +312,10 @@ def workbook(name, d):
                 [9, 24, 18, 18, 21, 21, 21, 75],
             )
         )
+    if "coverage" in proof:
+        from .delta_parts_files import exhibits
+
+        tabs.extend(exhibits(d["facts"], proof))
     return mapping_excel.write_workbook(tabs)
 
 
@@ -321,7 +325,7 @@ def document(name, d):
     forms = proof["form"]
     blocks = [
         ("title", "报送差异调查与整改说明"),
-        ("meta", f"{name}    /    项目内部    /    {summary[5][1]}    /    {summary[1][1]}"),
+        ("meta", f"{name}    /    {summary[5][1]}    /    {summary[1][1]}"),
         ("p", summary[2][1]),
         ("table", (["核查事项", "说明"], summary[3:10], [1900, 7700])),
         ("section", "差异范围与独立复算"),
@@ -347,10 +351,14 @@ def document(name, d):
                 ),
             ]
         )
+    if "coverage" in proof:
+        from .delta_parts_files import explanation
+
+        blocks.extend(explanation(proof))
     blocks.append(("section", "排查结果、整改与验证"))
     for k, v in summary[10:18]:
         if v:
-            blocks.extend([("meta", k), ("p", v)])
+            blocks.extend([("keep-meta", k), ("p", v)])
     if proof["missing"]:
         blocks.append(("meta", "未完成核实 · " + "、".join(proof["missing"][:12])))
     for t in proof["alerts"]:
@@ -385,7 +393,19 @@ def document(name, d):
             )
     if later := d.get("verification", {}).get("later"):
         blocks.append(("meta", f"验证时复测 V{later['revision']} · {later['sha']}"))
-    blocks.extend([("meta", k + "　" + v) for k, v in summary[18:]])
+    if "coverage" in proof:
+        from .delta_parts_files import assignment_rows
+
+        blocks.extend(assignment_rows(d["facts"], proof))
+        blocks.extend(
+            [
+                ("section", "复核材料与摘要"),
+                ("table", (["材料", "归档位置与 SHA-256"], summary[18:22], [2200, 7500])),
+                ("meta", summary[22][1]),
+            ]
+        )
+    else:
+        blocks.extend([("meta", k + "　" + v) for k, v in summary[18:]])
     clean = []
     for style, v in blocks:
         if style == "table":

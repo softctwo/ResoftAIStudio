@@ -75,6 +75,7 @@ export type Reference = {
   sha?: string
 }
 export type Form = {
+  allocations?: import('./delta-parts').Allocations
   title: string
   owner: string
   due: string
@@ -125,6 +126,7 @@ export type Advice = {
   }[]
 }
 export type Proof = {
+  coverage?: import('./delta-parts').Coverage
   digest: string
   form: Form
   math: Group & { nonAdditive?: boolean; items: Numbers[]; groups: (Group & { currency: string })[] }

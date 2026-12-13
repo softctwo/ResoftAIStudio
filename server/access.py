@@ -131,6 +131,8 @@ DELTAS = {
     "analyze": ("analysis", "核对差异原始依据"),
     "preview": ("analysis", "分解本次与基准差额"),
     "import": ("analysis", "核对调查回填表"),
+    "partSheet": ("internal", "导出分段归因回填表"),
+    "partCheck": ("analysis", "核实归因分段与凭据"),
     "save": ("issue", "保存差异调查"),
     "submit": ("issue", "提交差异调查"),
     "withdraw": ("issue", "撤回差异调查"),
