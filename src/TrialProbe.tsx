@@ -13,6 +13,7 @@ import { useAccess } from './Access'
 import { Overlay, Spinner } from './common'
 import { payload, type Session, type Call } from './meeting'
 import { workbook, type Trial } from './trial'
+import TrialSupplement from './TrialSupplement'
 import './trial-probe.css'
 
 type Input = { project: string; session: Session; call: Call; trial: Trial; busy: boolean }
@@ -164,6 +165,14 @@ export default function TrialProbe({ project, session, call, trial, busy }: Inpu
                 <ArrowLeft size={14} />
                 返回验算底稿
               </button>
+              {result && result.counts.gap > 0 && (
+                <TrialSupplement
+                  key={result.token}
+                  {...{ project, call, args, trial }}
+                  check={result}
+                  disabled={loadingNow}
+                />
+              )}
               {can('internal') && (
                 <button
                   className="primary"

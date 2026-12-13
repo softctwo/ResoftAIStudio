@@ -36,7 +36,13 @@ export function Difference({ packet }: { packet: TrialData }) {
         </b>
       ) : (
         <b>
-          {c.sameInput ? '预期已变' : '输入、日期或结构已变'}，不计算修复数。{detail('新增', c.added)}
+          {c.preserved
+            ? '保留 ' + c.preserved + ' 笔原输入和预期'
+            : c.sameInput
+              ? '预期已变'
+              : '输入、日期或结构已变'}
+          ，不计算修复数。{detail('新增', c.added)}
+          {detail('新增关联行', c.lookups)}
           {detail('移除', c.removed)}
           {detail('预期变更', c.edited)}
         </b>

@@ -69,6 +69,9 @@ def workbook(h, packet):
             if change["same"]
             else "不计算修复数"
         )
+        if change.get("preserved"):
+            state = f"保留 {change['preserved']} 笔原输入和预期"
+            note = "新增 " + "、".join(change["added"] + change.get("lookups", [])) + "。不计算修复数"
         meta.append(["与第 " + str(change["number"]) + " 轮比较", state, note])
     meta.extend(["待补", "覆盖不足", x] for x in r["gaps"])
     scenarios = []

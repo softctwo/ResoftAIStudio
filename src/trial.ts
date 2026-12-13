@@ -64,6 +64,8 @@ type Change = {
   number?: number
   same?: boolean
   sameInput?: boolean
+  preserved?: number
+  lookups?: string[]
   added?: string[]
   removed?: string[]
   edited?: string[]
@@ -125,6 +127,7 @@ export async function workbook(
     | 'briefSurveySheet'
     | 'briefForm'
     | 'rangeExcel'
+    | 'trialSupplementFile'
     | 'trialProbeFile'
     | 'trialSeedFile'
     | 'trialTemplate'

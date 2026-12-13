@@ -7,7 +7,8 @@ from itertools import chain
 from . import mapping_excel, standard_spec as spec, standards, trial_compute, trial_variants as variants
 from .trial_report import render, page
 
-OPS = {"trialProbe", "trialProbeFile"}
+SUPPLEMENT = {"trialSupplement", "trialSupplementFile"}
+OPS = {"trialProbe", "trialProbeFile"} | SUPPLEMENT
 SIZE = 24
 HIT = "样例检出"
 GAP = "未检出"
@@ -203,6 +204,12 @@ def check(root, design, impact, analysis, packet, h, body):
         quotes={"P" + str(r): analysis["lines"][r - 1] for r in refs},
     )
     result["token"] = spec.digest(["trial-probes-1", h["digest"], result])
+    if body["op"] in SUPPLEMENT:
+        from . import trial_supplement
+
+        if body.get("probeToken") != result["token"]:
+            raise ValueError("检查范围或结果已变化，请重新检查样例")
+        return trial_supplement.prepare(root, design, packet, body, choices, result)
     if body["op"] == "trialProbeFile":
         if result["token"] != body.get("token"):
             raise ValueError("检查结果已变化，请重新预览")

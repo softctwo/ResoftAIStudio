@@ -165,6 +165,24 @@ def _comparison(prev, packet):
             removed=[k for k in old if k not in new],
             edited=[k for k in new if k in old and any(new[k].get(f) != old[k].get(f) for f in fields)],
         )
+        if (
+            comparison["added"]
+            and not comparison["removed"]
+            and not comparison["edited"]
+            and before["date"] == data["date"]
+            and original["schema"] == packet["schema"]
+        ):
+            extra = []
+            for i, (was, now) in enumerate(zip(before["inputs"], data["inputs"], strict=True)):
+                found = {r["id"]: r["values"] for r in now}
+                if any(found.get(r["id"]) != r["values"] for r in was):
+                    break
+                if i:
+                    known = {r["id"] for r in was}
+                    extra.extend(f"关联输入{i} · {k}" for k in found if k not in known)
+            else:
+                comparison["preserved"] = len(old)
+                comparison["lookups"] = extra
     if same and after:
         comparison.update(
             fixed=[k for k, v in prior.items() if v["issue"] and not after[k]["issue"]],

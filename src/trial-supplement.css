@@ -1,0 +1,150 @@
+.tx-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 0.42fr) minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.tx-layout > section,
+.tx-preview {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 11px;
+}
+.tx-layout > section {
+  border-radius: 9px;
+  border: 1px solid #dae5f0;
+  padding: 14px;
+}
+.tx-layout > section button {
+  justify-content: center;
+  width: 100%;
+  color: #1955a4;
+}
+.tx-layout .ts-empty {
+  margin-top: 0;
+}
+.tx-layout p {
+  margin: 6px 0 0;
+}
+.tx-layout .ts-review p {
+  font-size: 12px;
+  color: #435f7c;
+}
+.tx-pick {
+  max-height: 365px;
+  overflow-y: auto;
+}
+.mt-work .tx-window .tx-pick label {
+  display: flex;
+  flex-direction: row;
+  justify-content: flex-start;
+  text-align: left;
+  gap: 10px;
+  align-items: center;
+  padding: 10px 4px;
+  cursor: pointer;
+  color: #3f5c7c;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.tx-pick label + label {
+  border-top: 1px solid #e8eff7;
+}
+.tx-pick label b {
+  display: block;
+  font-weight: 580;
+  font-size: 13px;
+  color: #223f61;
+  margin-top: 2px;
+}
+.tx-pick input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  accent-color: #1160bf;
+  margin: 0;
+}
+.mt-work .tx-window .tx-pick label:has(input:checked) {
+  color: #125fbd;
+}
+.tx-ready,
+.tx-review em {
+  color: #066954;
+  background: #eaf9f4;
+  font-size: 12px;
+  border-radius: 5px;
+  padding: 4px 8px;
+  font-style: normal;
+}
+.tx-ready {
+  font-size: 13px;
+  padding: 12px;
+}
+.tx-content .tx-review {
+  padding: 15px;
+  gap: 6px;
+}
+.tx-source {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  min-width: 0;
+}
+.tx-table {
+  min-width: 0;
+  overflow-x: auto;
+  border: 1px solid #dce6f0;
+  border-radius: 6px;
+}
+.tx-table table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 540px;
+  table-layout: fixed;
+}
+.tx-table tr[data-trigger='true'] {
+  color: #056856;
+  background: #f0faf6;
+}
+.tx-table :is(td, th) {
+  padding: 7px 9px;
+  text-align: left;
+  white-space: pre-wrap;
+  word-break: break-all;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+}
+.tx-table :is(th, td):first-child {
+  width: 56px;
+}
+.tx-table :is(th, td):last-child {
+  width: 83px;
+}
+.tx-table :is(th, td):nth-child(2) {
+  width: 25%;
+}
+.tx-table th {
+  color: #556e8e;
+  background: #f3f7fc;
+  font-weight: 520;
+}
+.tx-table td {
+  border-top: 1px solid #e7eef4;
+}
+.tx-table td small {
+  display: block;
+  font-size: 11px;
+}
+@media (max-width: 830px) {
+  .tx-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tx-pick {
+    max-height: 156px;
+  }
+  .tx-layout > section,
+  .tx-content .tx-review {
+    padding: 12px;
+  }
+}

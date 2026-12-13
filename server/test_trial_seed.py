@@ -28,7 +28,7 @@ def business_return(raw):
         if r.get("ORG"):
             secondary[r["ORG"], r["CLIENT_NO"]] = r
     for i, case in enumerate(rows[trial_sheet.CASE][1:]):
-        if len(case) < 4 or not case[3]:
+        if len(case) < 4 or not case[3] or case[1]:
             continue
         j = i + 4
         a = at(trial_sheet.MAIN, j)

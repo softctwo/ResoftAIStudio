@@ -13,7 +13,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from server import workbench, meetings, mapping_excel
 
 
-def bench(service, n, probes=False, all_pages=False):
+def bench(service, n, probes=False, all_pages=False, supplement=False):
+    size = 14 if supplement else 20
     start = time.monotonic()
     project = service.new_project("合成大表验收")["id"]
 
@@ -61,7 +62,7 @@ def bench(service, n, probes=False, all_pages=False):
     before = time.monotonic()
     meta, cases, source, expected = [s["rows"] for s in blank]
     meta[1][1], meta[2][1], meta[3][1] = "2026-11-30", "合成练习", "业务确认合成用例"
-    for j in range(20):
+    for j in range(size):
         cases[j + 1][1:4] = ["纳入", "正常", f"独立记录号 {j + 1}"]
         for i in range(n):
             for matrix in [source, expected]:
@@ -76,7 +77,7 @@ def bench(service, n, probes=False, all_pages=False):
     result = call("trialRun", **data, confirmed=True, token=check["token"])["trial"]
     finished = time.monotonic()
     stats = result["header"]["stats"]
-    assert stats["checked"] == 20 * n and not stats["changed"] and stats["status"] == "通过"
+    assert stats["checked"] == size * n and not stats["changed"] and stats["status"] == "通过"
     with call("trialReport", trialId=result["header"]["id"]).stream as f:
         workbook = f.read()
     end = time.monotonic()
@@ -86,7 +87,7 @@ def bench(service, n, probes=False, all_pages=False):
         % (at - start, before - at, first - before, checked - first, finished - checked, end - finished)
     )
 
-    if not (probes or all_pages):
+    if not (probes or all_pages or supplement):
         return
     data.pop("file")
     data.pop("mode")
@@ -103,7 +104,7 @@ def bench(service, n, probes=False, all_pages=False):
             assert v["number"] not in seen
             seen.add(v["number"])
             assert v["state"] == ("样例检出" if v["number"] <= n else "未检出")
-            assert len(v["ids"]) == (20 if v["number"] <= n else 0)
+            assert len(v["ids"]) == (size if v["number"] <= n else 0)
     if all_pages:
         assert len(seen) == 2 * n - 1
     field = call("trialProbe", **data, target=f"OUT_{n - 1:03d}")
@@ -113,12 +114,61 @@ def bench(service, n, probes=False, all_pages=False):
         f"复现基准和首批改动 {timestamp - end:.2f}s，已核对 {len(seen)} / {2 * n - 1} 项，选中末列并重跑，共 {time.monotonic() - end:.2f}s"
     )
 
+    if supplement:
+        verify_additions(call, n, size, data, review, result)
+
+
+def verify_additions(call, n, size, data, review, before):
+    gaps = [v for v in review["items"] if v["state"] == "未检出"][-6:]
+    selected = [v["number"] for v in gaps]
+    assert selected
+    args = data | dict(page=review["page"], probeToken=review["token"], numbers=selected)
+    at = time.monotonic()
+    plan = call("trialSupplement", **args)
+    assert len(plan["rows"]) == len(gaps)
+    prepared = time.monotonic()
+    with call("trialSupplementFile", **args, token=plan["token"]).stream as f:
+        raw = f.read()
+    saved = time.monotonic()
+    book = mapping_excel.read_workbook("补测.xlsx", base64.b64encode(raw).decode())["sheets"]
+    meta, cases, source, expected = [s["rows"] for s in book]
+    assert not meta[2][1] and not meta[3][1]
+    meta[2][1], meta[3][1] = "合成练习", "人工独立核实全表必填约束"
+    for index, g in enumerate(gaps, size):
+        col = index + 4
+        assert not cases[index + 1][1]
+        missing = [r[0] for r in source[2:] if r[col] == "【空】"]
+        assert len(missing) == 1
+        target = missing[0].replace("IN_", "OUT_")
+        assert target == g["target"], (target, g["target"])
+        assert all(not any(r[col:]) for r in expected[2:])
+        cases[index + 1][1:] = ["拦截", "空值", "约定所有值必填，逐列核实缺失", target, "必填字段为空"]
+    file = dict(name="业务确认.xlsx", encoded=base64.b64encode(mapping_excel.write_workbook(book)).decode())
+    upload = data | dict(file=file, mode="upload")
+    confirmed = call("trialInspect", **upload)
+    second = call("trialRun", **upload, token=confirmed["token"], confirmed=True)["trial"]
+    assert second["header"]["state"] == "通过"
+    assert second["comparison"]["preserved"] == size
+    assert second["result"]["items"][:size] == before["result"]["items"]
+    args = data | dict(trialId=second["header"]["id"], revision=second["header"]["revision"])
+    again = call("trialProbe", **args, page=review["page"])
+    observed = [v for v in again["items"] if v["number"] in selected]
+    assert len(observed) == len(selected)
+    for i, v in enumerate(observed, size + 1):
+        assert v["ids"] == [f"A{i:02d}"] and v["state"] == "样例检出"
+    print(
+        f"{n} 目标字段 · 保留 {size} 笔 · 追加 {len(gaps)} 笔 · {prepared - at:.2f}s 生成 · {saved - prepared:.2f}s 复算和导出 · {time.monotonic() - saved:.2f}s 独立回填、执行及再次验证"
+    )
+
 
 if __name__ == "__main__":
     options = argparse.ArgumentParser()
     options.add_argument("--fields", type=int, default=512)
     options.add_argument("--probe", action="store_true", help="验证模拟错取与漏检的首页、末页和末列")
     options.add_argument("--probe-all", action="store_true", help="验证每一页的每一种模拟改动")
+    options.add_argument(
+        "--supplement", action="store_true", help="核实缺值补测、保留原输入预期和新样例检出结果"
+    )
     args = options.parse_args()
     if not 2 <= args.fields <= 512:
         options.error("Use 2–512 target fields")
@@ -126,6 +176,6 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         s = workbench.Workbench(tmp)
         try:
-            bench(s, args.fields, args.probe, args.probe_all)
+            bench(s, args.fields, args.probe, args.probe_all, args.supplement)
         finally:
             s.workers.shutdown()
