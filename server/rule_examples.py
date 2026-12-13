@@ -8,7 +8,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 
-from . import quality_core, rule_conditions
+from . import quality_core, rule_conditions, rule_order
 from .reconciliation import required
 from .workbench import checked
 
@@ -21,7 +21,7 @@ def dependencies(rule):
     kind, arg = rule["check"], rule["arg"]
     if kind in ("sum", "unique_with"):
         return arg.split("|")
-    if kind in ("equal", "not_after"):
+    if kind in ("equal", "not_after", *rule_order.OPERATIONS):
         return [arg]
     if kind in rule_conditions.CONDITIONAL:
         return rule_conditions.dependencies(rule)
@@ -84,6 +84,18 @@ def fixtures(r):
     elif kind == "equal":
         add("完全一致", "001", others=["001"])
         add("前导零不同", "001", FAIL, ["1"])
+    elif kind in rule_order.OPERATIONS:
+        lower = kind in ("number_lt", "number_le")
+        inclusive = kind in ("number_le", "number_ge")
+        add("相同数值，不同小数位", "01.00", GOOD if inclusive else FAIL, ["1"])
+        add("仅低一分", "9999999999999999.98", GOOD if lower else FAIL, ["9999999999999999.99"])
+        add("负数高一分", "-0.01", FAIL if lower else GOOD, ["-0.02"])
+        add("检查列非十进制", "1E3", FAIL, ["2000"])
+        add("对照列非十进制", "0", FAIL, ["NaN"])
+        add("对照列为空", "1", FAIL, [""])
+        add("数字超过 38 位", "9" * 39, FAIL, ["1"])
+        if not r["skipBlank"]:
+            add("检查列为空", "", FAIL, ["1"])
     elif kind == "not_after":
         add("先于", "2024-02-28", others=["2024-02-29"])
         add("同一天", "2024-02-29", others=["2024-02-29"])

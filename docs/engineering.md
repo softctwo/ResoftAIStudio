@@ -78,6 +78,8 @@ npm run test:standards
 npm run test:acceptance
 npm run test:meeting
 npm run test:reading
+npm run test:order
+python3 scripts/bench-rule-order.py --rows 1000000
 python3 scripts/bench-rule-reading.py --model
 npm run test:rulebook
 npm run test:delta

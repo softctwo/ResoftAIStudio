@@ -1,3 +1,4 @@
+import { reference, bound } from './rule-order'
 import { TriggerEditor, wording } from './TriggerEditor'
 import { PopulationScope } from './PopulationScope'
 import { useState, useRef, useEffect } from 'react'
@@ -47,7 +48,7 @@ function RuleForm({
 }) {
   const update = (diff: Partial<CheckRule>) => replace({ ...r, ...diff })
   const [, hint, help] = checks[r.check] || ['', '参数', '请重新选择检查类型']
-  const single = ['equal', 'not_after'].includes(r.check)
+  const single = reference(r.check)
   const options = fields.map((f) => (
     <option key={f.field} value={f.field}>
       {label(f)}
@@ -96,7 +97,13 @@ function RuleForm({
           {single ? (
             <select value={r.arg} onChange={(e) => update({ arg: e.target.value })}>
               <option value="">选择参照列</option>
-              {options}
+              {bound(r.check)
+                ? fields.map((f) => (
+                    <option key={f.field} value={f.field} disabled={f.field === r.field}>
+                      {label(f)} · {f.type || '类型待核'}
+                    </option>
+                  ))
+                : options}
             </select>
           ) : (
             <input

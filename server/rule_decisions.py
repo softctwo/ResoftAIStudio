@@ -9,6 +9,7 @@ from . import (
     quality_population,
     requirements,
     rule_conditions,
+    rule_order,
     rule_examples,
     rule_effects,
     standard_spec,
@@ -157,6 +158,7 @@ def conflicts(rules):
             if checks and not any(all(test(0, {f: value})[0] for test in checks) for value in allowed):
                 raise ValueError(f + " 的所有允许值均不满足其他检查，请核实")
 
+    rule_order.consistency(rules, domains)
     for rule in rules:
         if rule["check"] == "required_when":
             include, exceptions = rule_conditions.compile_terms(rule)

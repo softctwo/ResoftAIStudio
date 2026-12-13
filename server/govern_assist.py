@@ -100,7 +100,7 @@ def suggest(db, r, cfg, rule, item, proof, model=False):
         paths.append("movement")
     if item["reopened"]:
         paths.append("regression")
-    if typ in ("money", "nonnegative", "sum", "range"):
+    if typ in ("money", "nonnegative", "sum", "range", "number_le", "number_ge", "number_lt", "number_gt"):
         paths.append("number")
     elif typ in ("required", "required_if", "required_when"):
         paths.append("book")

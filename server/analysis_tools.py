@@ -57,6 +57,7 @@ def templates() -> dict:
     rule_help = (
         "CSV · 编号、字段、检查、参数、说明。支持 required、unique、money、nonnegative、date、"
         "date8、enum（选项用 | 分隔）、is（固定值）、equal（另一字段名）、not_after（日期上限字段）、"
+        "number_le、number_ge、number_lt、number_gt（依次为 ≤、≥、<、>，参数填同单位数值对照列名）、"
         "length（最大长度）、range（下限|上限）、required_if（字段=值）、required_when（字段=码1|码2&类型=A!核销=Y）、unique_with（附加主键用 | 分隔）、"
         "sum（分项字段用 | 分隔）。可加 severity、reference 两列记录级别和依据。"
     )

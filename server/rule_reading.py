@@ -4,10 +4,10 @@ from __future__ import annotations
 import re
 import unicodedata
 
-from . import rule_parse
+from . import rule_parse, rule_order
 
 
-def read(text, fields, options):
+def read(text, fields, options, typed=None):
     items = [dict(field=k, name=v) for k, v in fields.items()]
     normalized = unicodedata.normalize("NFKC", text)
     marked, _, _ = rule_parse.tokenise(items)(normalized)
@@ -47,6 +47,17 @@ def read(text, fields, options):
         multi = bool(re.search(r"组合|联合", plain))
         allow = {"unique_with"} if multi else {"unique", "required"}
         facts.append("键涉及 " + str(len(mentioned)) + " 列")
+    elif (
+        len(mentioned) == 2
+        and typed
+        and (bound := re.search(r"#\s*(?:应当|应|须|必须|需)?\s*(" + rule_order.PATTERN + r")\s*#", plain))
+        and all(rule_order.numeric(typed[f]) for f in mentioned)
+    ):
+        code = rule_order.kind(bound[1])
+        sign = rule_order.OPERATIONS[code][2]
+        subjects = mentioned[:1]
+        allow = {code}
+        facts.append(f"检查 {mentioned[0]} {sign} {mentioned[1]}，核实币种和单位")
     elif "not_after" in allow and len(mentioned) > 1 and re.search(r"(?:于|<=|≤)\s*#", plain):
         facts.append("按出现顺序核实前后日期")
         allow = {"not_after"}

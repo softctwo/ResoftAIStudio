@@ -11,7 +11,7 @@ import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
-from . import rule_conditions
+from . import rule_conditions, rule_order
 
 MONEY = re.compile(r"-?[0-9]{1,16}(?:\.[0-9]{1,2})?")
 _NUMBER = re.compile(r"-?[0-9]{1,18}(?:\.[0-9]{1,8})?")
@@ -110,6 +110,9 @@ def _rule(rule, data):
         return lambda i, r: (r[field] in options, f"允许 {arg}")
     if check == "is":
         return lambda i, r: (r[field] == arg, f"等于 {arg}")
+    if check in rule_order.OPERATIONS:
+        verify_fields([field, arg])
+        return rule_order.predicate(field, check, arg)
     if check in ("equal", "not_after"):
         verify_fields([arg])
         if check == "equal":

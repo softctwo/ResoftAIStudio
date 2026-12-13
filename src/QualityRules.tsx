@@ -1,3 +1,5 @@
+import { bound } from './rule-order'
+import { BoundField } from './BoundField'
 import { TriggerEditor } from './TriggerEditor'
 import { useEffect, useState, useRef } from 'react'
 import {
@@ -509,14 +511,25 @@ export function RulesEditor({
                       </select>
                     </td>
                     <td>
-                      <input
-                        aria-label={'参数 ' + (i + 1)}
-                        disabled={!checks[r.check][1]}
-                        value={r.arg}
-                        maxLength={256}
-                        placeholder={checks[r.check][1] || '—'}
-                        onChange={(e) => patch(i, { arg: e.target.value })}
-                      />
+                      {bound(r.check) ? (
+                        <BoundField
+                          name={'参数 ' + (i + 1)}
+                          target={r.field}
+                          kind={r.check}
+                          value={r.arg}
+                          fields={headers}
+                          change={(arg) => patch(i, { arg })}
+                        />
+                      ) : (
+                        <input
+                          aria-label={'参数 ' + (i + 1)}
+                          disabled={!checks[r.check][1]}
+                          value={r.arg}
+                          maxLength={256}
+                          placeholder={checks[r.check][1] || '—'}
+                          onChange={(e) => patch(i, { arg: e.target.value })}
+                        />
+                      )}
                       {r.check === 'required_when' && (
                         <TriggerEditor
                           target={r.field}

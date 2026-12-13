@@ -137,7 +137,7 @@ class Review(TestCase):
                 (r,) = eligible["rules"]
                 self.assertEqual((r["check"], r["arg"]), ("not_after", "BY"))
                 for left, right in [
-                    (("交易金额", "DECIMAL(12,2)"), ("核准限额", "DECIMAL(12,2)")),
+                    (("交易金额", "DECIMAL(12,2)"), ("核准限额", "CHAR(10)")),
                     (("开始日期", "CHAR(8)"), ("结束日期", "CHAR(8)")),
                     (("交易时点", "DATETIME"), ("到期日", "DATE")),
                     (("放款日", "DATE"), ("余额", "CHAR(20)")),

@@ -1,3 +1,4 @@
+import { boundChecks } from './rule-order'
 import { api, saveBlob } from './domain'
 import { requireLogin } from './Access'
 import type { Material, Sample, Source } from './batch'
@@ -221,6 +222,7 @@ export const checks: Record<string, [string, string, string]> = {
   enum: ['码值范围', 'CNY|USD', '允许的码值之间用竖线分隔'],
   is: ['固定值', 'CNY', '字段与固定值须完全匹配'],
   equal: ['字段相等', '字段名', '与参数列的文本值比较'],
+  ...boundChecks,
   not_after: ['日期先后', '到期日', '检查日期不得晚于参数列，均须为 YYYY-MM-DD'],
   required_if: ['条件必填', '状态=逾期', '按原码精确匹配。触发列为空或有首尾空格时必须复核'],
   required_when: [

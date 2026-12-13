@@ -7,7 +7,7 @@ import io
 import json
 import re
 
-from . import customer, intake, mapping_excel, materials
+from . import customer, intake, mapping_excel, materials, rule_order
 from .analysis_tools import _table
 from .handover import Download, _sheet
 from .quality_core import MAX_RULES, normalize
@@ -26,6 +26,10 @@ TYPES = [
     ("enum", "码值范围", "CNY|USD", "等于其中一个值"),
     ("is", "固定值", "CNY", "精确匹配"),
     ("equal", "字段相等", "另一个字段", "两个字段文本必须相同"),
+    *(
+        (k, title, ref, f"检查列 {sign} 对照列。{rule_order.NOTE}")
+        for k, (title, _, sign, _, ref) in rule_order.OPERATIONS.items()
+    ),
     ("not_after", "日期先后", "结束日期", "两个 YYYY-MM-DD 日期，检查字段不晚于参数列"),
     (
         "required_if",

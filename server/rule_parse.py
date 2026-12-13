@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 import re
 import unicodedata
-from . import quality_core, mapping_engine
+from . import quality_core, mapping_engine, rule_order
 from .meeting_notes import names
 from .standard_spec import digest
 
@@ -40,6 +40,10 @@ WHY = {
     "date": "检查真实日历日期，格式 YYYY-MM-DD。",
     "date8": "检查真实日历日期，格式 YYYYMMDD。",
     "range": "含上下限。最多 18 位整数与 8 位小数。",
+    **{
+        k: f"检查列 {sign} 对照列。{rule_order.NOTE}。"
+        for k, (_, _, sign, *_) in rule_order.OPERATIONS.items()
+    },
     "not_after": "两侧均要求 YYYY-MM-DD 日历日期，允许同一天。",
     "equal": "按原始文本核对两列，前导零和大小写影响结果。",
     "sum": "分项与合计均按金额格式检查，精确求和，差一分也命中。",
@@ -163,14 +167,14 @@ def date_operand(field, explicit=False):
     """not_after only handles real YYYY-MM-DD dates. A bare comparator is not a date signal."""
     typ = unicodedata.normalize("NFKC", field.get("type", "") or "").strip().upper()
     kind = mapping_engine._parse_type(typ)
-    if kind and kind.family == "date":
-        return True
-    if kind and (kind.family != "text" or kind.size and kind.size < 10):
-        return False
     label = unicodedata.normalize("NFKC", field.get("name", "") or "")
     if re.search(
         r"YYYYMMDD|8位日期|八位日期|金额|余额|数量|利率|额度|天数|笔数|本金|费用|占比|时间戳", label, re.I
     ):
+        return False
+    if kind and kind.family == "date":
+        return True
+    if kind and (kind.family != "text" or kind.size and kind.size < 10):
         return False
     if typ and not kind and typ not in ("STRING", "TEXT", "字符型", "字符", "YYYY-MM-DD"):
         return False
@@ -209,6 +213,8 @@ def infer(clause, fields, tokenize):
             risks.append("请确认金额格式、单位和整数位限制")
         if kind in ("required_if", "required_when"):
             risks.append("请确认触发值与接口实际码值一致")
+        if kind in rule_order.OPERATIONS:
+            risks.append("请核实两列币种、单位和统计口径。对照列缺失时会命中，另行确认检查列的必填要求")
         if kind == "not_after":
             risks.append("请确认两个日期字段的格式")
         if skip is None:
@@ -357,15 +363,29 @@ def infer(clause, fields, tokenize):
                     risks.append("区间是否包含两个端点尚未明确")
             elif m := re.fullmatch(
                 TOKEN
-                + r"(?:应当|应|须|必须)?(不晚于|不得晚于|不能晚于|不应晚于|<=|≤|小于等于|不大于|早于或等于)"
+                + r"(?:应当|应|须|必须|需)?(不晚于|不得晚于|不能晚于|不应晚于|早于或等于|"
+                + rule_order.PATTERN
+                + ")"
                 + TOKEN,
                 v,
             ):
                 explicit = "晚于" in m[2] or "早于" in m[2]
-                if all(date_operand(fields[int(n)], explicit) for n in (m[1], m[3])):
+                left, right = fields[int(m[1])], fields[int(m[3])]
+                check = rule_order.kind(m[2])
+                if left["field"] == right["field"]:
+                    risks.append("检查字段不能和对照字段相同")
+                elif (
+                    explicit
+                    or check == "number_le"
+                    and m[2] in ("<=", "≤", "不大于", "小于等于", "小于或等于")
+                ) and all(date_operand(x, explicit) for x in (left, right)):
                     add(m[1], "not_after", col(m[3]))
+                elif explicit:
+                    risks.append("请核对两列的日期格式，不能直接按 YYYY-MM-DD 判断先后")
+                elif issue := rule_order.caution(left, right):
+                    risks.append(issue)
                 else:
-                    risks.append("请核对两列的数值单位或日期格式，不能直接按 YYYY-MM-DD 判断先后")
+                    add(m[1], check, col(m[3]))
             elif m := re.fullmatch(TOKEN + r"(?:应|须|必须)?与" + TOKEN + r"(?:一致|相同|相等)", v):
                 add(m[1], "equal", col(m[2]))
             elif m := re.fullmatch(TOKEN + EQUALITY + TOKEN + r"(?:一致|相同|相等)?", v):

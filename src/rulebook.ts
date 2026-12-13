@@ -1,3 +1,4 @@
+import { reference } from './rule-order'
 import { conditional, triggers } from './trigger-fields'
 import { api, saveBlob } from './domain'
 import { requireLogin } from './Access'
@@ -255,7 +256,7 @@ export function dependencies(r: CheckRule) {
     ? triggers(r)
     : ['sum', 'unique_with'].includes(r.check)
       ? r.arg.split('|')
-      : ['equal', 'not_after'].includes(r.check)
+      : reference(r.check)
         ? [r.arg]
         : []
   return [...new Set([r.field, ...list])]

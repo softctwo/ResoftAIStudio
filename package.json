@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.76.0",
+  "version": "0.77.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -83,6 +83,7 @@
     "test:parts": "npm run build && node scripts/smoke-delta.cjs --parts",
     "test:delta": "npm run build && node scripts/smoke-delta.cjs",
     "test:conditions": "npm run build && node scripts/smoke-conditions.cjs && node scripts/smoke-batch-conditions.cjs && node scripts/smoke-compound.cjs",
+    "test:order": "python3 -m unittest server.test_rule_order && python3 scripts/bench-rule-order.py && npm run build && node scripts/smoke-rule-order.cjs",
     "test:reading": "python3 scripts/check-rule-assist.py --additional && python3 scripts/bench-rule-reading.py",
     "test:rule-assist": "python3 scripts/check-rule-assist.py && npm run build && node scripts/smoke-rule-assist.cjs",
     "test:rule-impact": "python3 scripts/bench-rule-impact.py && npm run build && node scripts/smoke-rule-impact.cjs",

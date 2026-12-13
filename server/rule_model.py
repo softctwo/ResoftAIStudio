@@ -4,7 +4,7 @@ import re
 import json
 import unicodedata
 
-from . import knowledge, local_model, rule_reading
+from . import knowledge, local_model, rule_reading, rule_order
 
 # These are broad, overlapping lexical clues. Only the deterministic parser
 # can propose a rule for execution. A model cannot author or edit parameters.
@@ -23,6 +23,7 @@ SIGNALS = (
     ("短线日期", "date", r"日期|YYYY|格式"),
     ("紧凑日期", "date8", r"日期|YYYY|格式"),
     ("数值区间", "range", r"取值|范围|大于|小于|区间|介于|\["),
+    *((title, name, pattern) for name, (title, pattern, *_) in rule_order.OPERATIONS.items()),
     ("日期先后", "not_after", r"早于|晚于|小于|不超过|不大于|<=|≤"),
     ("字段相等", "equal", r"一致|相同|相等|等于|="),
     ("求和", "sum", r"和|合计|加总|之和|\+"),
@@ -47,7 +48,8 @@ def restrictions(a, c):
     fields = {key: names[key] for key in related if key in names}
     if not fields or len(fields) > 20 or len(c["text"]) > 1000:
         return None
-    evidence, candidates = rule_reading.read(c["text"], fields, options(c["text"]))
+    typed = {row["field"]: row for row in a["target"]["fields"] if row["field"] in fields}
+    evidence, candidates = rule_reading.read(c["text"], fields, options(c["text"]), typed)
     return fields, evidence, candidates
 
 

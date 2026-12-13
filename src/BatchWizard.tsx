@@ -64,6 +64,8 @@ const delimiterOptions: [[string, string], ...[string, string][]] = [
   ['|', '竖线'],
   [';', '分号'],
 ]
+import { boundOptions, bound } from './rule-order'
+import { BoundField } from './BoundField'
 import { TriggerEditor } from './TriggerEditor'
 const ops: Record<string, [string, string]> = {
   required: ['非空', ''],
@@ -78,6 +80,7 @@ const ops: Record<string, [string, string]> = {
   range: ['数值区间', '0|100'],
   length: ['最大长度', '32'],
   equal: ['字段相等', '另一列名'],
+  ...boundOptions,
   not_after: ['日期不晚于', '到期日'],
   required_if: ['条件必填', '类型=A'],
   required_when: ['组合条件必填', '状态=01|02&类型=A!核销=Y'],
@@ -622,13 +625,24 @@ function Rules({
             <div className="te-arg">
               <label>
                 参数
-                <input
-                  maxLength={r.check === 'required_when' ? 256 : 400}
-                  value={r.arg}
-                  placeholder={ops[r.check]?.[1] || '无需填写'}
-                  disabled={!ops[r.check]?.[1]}
-                  onChange={(e) => patch({ arg: e.target.value })}
-                />
+                {bound(r.check) ? (
+                  <BoundField
+                    name="参数"
+                    target={r.field}
+                    kind={r.check}
+                    fields={headers}
+                    value={r.arg}
+                    change={(arg) => patch({ arg })}
+                  />
+                ) : (
+                  <input
+                    maxLength={r.check === 'required_when' ? 256 : 400}
+                    value={r.arg}
+                    placeholder={ops[r.check]?.[1] || '无需填写'}
+                    disabled={!ops[r.check]?.[1]}
+                    onChange={(e) => patch({ arg: e.target.value })}
+                  />
+                )}
               </label>
               {r.check === 'required_when' && (
                 <TriggerEditor

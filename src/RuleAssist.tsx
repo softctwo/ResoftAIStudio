@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, CirclePause, ScanText, Sparkles, ListTree } from 'lucide-react'
 import { Overlay, Spinner } from './common'
+import { bound } from './rule-order'
 import { checks, type CheckRule } from './quality'
 import {
   here,
@@ -80,6 +81,7 @@ function guidance(c: Clause, d: Decision) {
     return '明确业务键与检查粒度，验证重复值、空值及跨机构同号。'
   if (d.rules.some((r) => ['date', 'date8', 'not_after'].includes(r.check)))
     return '核对日期分隔符、起止方向与同日边界，关注无效日期。'
+  if (d.rules.some((r) => bound(r.check))) return '确认币种、单位、比较方向、相等是否合规，并核对两侧空值。'
   if (d.rules.some((r) => ['decimal', 'nonnegative', 'money', 'sum', 'range'].includes(r.check)))
     return '核实单位、精度、舍入和允许区间，补充临界值及越界样例。'
   return c.hints.alerts[0] || '对齐业务含义、检查对象和空值处理，保留复核依据。'

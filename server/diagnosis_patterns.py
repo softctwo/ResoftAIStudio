@@ -85,6 +85,7 @@ CHECKS = {
     "unique_with": "重复与粒度",
     "money": "金额与加总",
     "nonnegative": "单位与方向",
+    **{k: "单位与方向" for k in ("number_le", "number_ge", "number_lt", "number_gt")},
     "decimal": "金额与加总",
     "sum": "金额与加总",
     "date": "日期与时点",
