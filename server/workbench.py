@@ -106,6 +106,7 @@ class Workbench:
             batches,
             knowledge,
             library_exchange,
+            standards,
             interviews,
             dossiers,
             schedule,
@@ -154,6 +155,7 @@ class Workbench:
             )
             db.executescript(knowledge.SCHEMA)
             db.executescript(library_exchange.SCHEMA)
+            db.executescript(standards.SCHEMA)
             db.executescript(product.SCHEMA)
             product.backfill(db)
             db.executescript(catalog.SCHEMA)

@@ -73,6 +73,17 @@ DOSSIERS = {
     "internal": ("internal", "下载项目交接底稿"),
     "client": ("handover", "下载项目交接摘要"),
 }
+STANDARDS = {
+    **{k: ("read", "") for k in ("index", "detail", "usage", "example")},
+    "prepare": ("share", ""),
+    "propose": ("share", "登记标准接口版本"),
+    "resolve": ("publish", "复核标准接口"),
+    "withdraw": ("share", "撤回标准接口"),
+    "preview": ("mapping", ""),
+    "apply": ("mapping", "采纳标准接口"),
+    "download": ("internal", "下载标准接口"),
+    "report": ("internal", "导出标准对照表"),
+}
 INTERVIEWS = {
     **{name: ("read", "") for name in ("index", "history", "change")},
     "create": ("mapping", "创建访谈批次"),
@@ -269,6 +280,8 @@ def action(path, body):
         return SCHEDULE.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/dossiers":
         return DOSSIERS.get(checked(body.get("op"), 20), ("", ""))
+    if path == "/api/standards":
+        return STANDARDS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/interviews":
         return INTERVIEWS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/library":
@@ -317,6 +330,7 @@ def guard(service, person, path, body):
             "/api/batches/export",
             "/api/knowledge",
             "/api/library",
+            "/api/standards",
             "/api/interviews",
             "/api/schedule",
             "/api/assistant",

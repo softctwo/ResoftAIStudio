@@ -1,6 +1,7 @@
 import { useState, useEffect, lazy, Suspense } from 'react'
 import {
   BookMarked,
+  LibraryBig,
   BookOpenCheck,
   ChevronRight,
   FileCheck2,
@@ -228,6 +229,7 @@ export function PublishForm({
   )
 }
 export function Library({
+  standards,
   initial,
   review,
   state,
@@ -238,6 +240,7 @@ export function Library({
   message,
 }: {
   state: State
+  standards: () => void
   initial?: string
   review?: string
   edit: (item: Publish) => void
@@ -292,6 +295,10 @@ export function Library({
           <small>共享已脱敏的实施经验和规则。项目引用保留版本快照。</small>
         </div>
         <div className="rp-buttons">
+          <button className="secondary" onClick={standards}>
+            <LibraryBig size={15} />
+            标准接口库
+          </button>
           <button className="secondary" disabled={!entries} onClick={() => exchange(true)}>
             <FolderSync size={15} />
             离线交换

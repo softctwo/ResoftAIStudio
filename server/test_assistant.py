@@ -52,6 +52,8 @@ class Assistant(unittest.TestCase):
             ("请批量复测一下", "rerun"),
             ("帮我发放访谈表", "interview"),
             ("打开全簿检查", "extract"),
+            ("打开标准接口库", "standard"),
+            ("核对工程回执", "pg"),
             ("整理交接清单", "handover"),
             ("制定里程碑", "schedule"),
             ("查看产品需求池", "product"),

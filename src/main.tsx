@@ -72,6 +72,7 @@ import './batches.css'
 import './style.css'
 import './studio.css'
 
+const StandardsDesk = lazy(() => import('./StandardsDesk'))
 const VaultDesk = lazy(() => import('./VaultDesk'))
 const ReleaseDesk = lazy(() => import('./ReleaseDesk'))
 const Assets = lazy(async () => ({ default: (await import('./Assets')).Assets }))
@@ -112,6 +113,12 @@ function App() {
   const [publication, publish] = useState<Publish>({})
   const [libraryRevision, bump] = useState(0)
   const [mappingMounted, mount] = useState(false)
+  const [mappingKey, remountMapping] = useState(0)
+  const [standardLink, setStandardLink] = useState<{ id: string; review: boolean }>()
+  const standards = () => {
+    setStandardLink(undefined)
+    show('标准接口库')
+  }
   const [dirty, setDirty] = useState(false)
   const [batchRequest, sendBatch] = useState<{
     id?: string
@@ -565,6 +572,10 @@ function App() {
         locate({ kind: 'requirement', id: '', term: id })
         bump((v) => v + 1)
         return
+      case 'standard':
+        return standards()
+      case 'pg':
+        return locateTarget({ kind: 'pg', id })
       case 'extract':
       case 'interview':
         sendMapping(kind === 'extract' ? { extractId: id } : { interviewId: id })
@@ -615,6 +626,14 @@ function App() {
       bumpQuality((v) => v + 1)
       locate(item)
       return
+    }
+    if (item.kind === 'standard' || item.kind === 'standardReview') {
+      setStandardLink({ id: item.id, review: item.kind === 'standardReview' })
+      return show('标准接口库')
+    }
+    if (item.kind === 'pg') {
+      sendMapping({ extractId: 'pg:' + item.id })
+      return goto('ETL 开发')
     }
     if (item.kind === 'interview') {
       sendMapping({ interviewId: item.id })
@@ -767,6 +786,8 @@ function App() {
               {mappingMounted && (
                 <div hidden={page !== 'ETL 开发'}>
                   <Mapping
+                    standards={standards}
+                    key={mappingKey}
                     actor={name}
                     caseRefresh={caseRefresh}
                     edit={edit}
@@ -1063,6 +1084,7 @@ function App() {
                 />
               ) : page === '公司知识库' ? (
                 <Library
+                  standards={standards}
                   initial={focus?.kind === 'knowledge' ? focus.id : ''}
                   review={focus?.kind === 'review' ? focus.id : ''}
                   key={page + libraryRevision}
@@ -1456,6 +1478,38 @@ function App() {
               <ChevronRight size={16} />
             </button>
           </Overlay>
+        )}
+        {modal === '标准接口库' && (
+          <Suspense
+            fallback={
+              <Overlay title="标准接口库" onClose={close}>
+                <Spinner />
+              </Overlay>
+            }
+          >
+            <StandardsDesk
+              entry={standardLink}
+              key={project}
+              project={project}
+              actor={name}
+              dirty={dirty}
+              close={(changed) => {
+                if (changed) {
+                  sendMapping(undefined)
+                  remountMapping((v) => v + 1)
+                  void refresh()
+                }
+                close()
+              }}
+              openBook={() => {
+                if (dirty) return message('请先保存当前工作簿')
+                sendMapping(undefined)
+                remountMapping((v) => v + 1)
+                goto('ETL 开发')
+                void refresh()
+              }}
+            />
+          </Suspense>
         )}
         {modal === '备份与恢复' && (
           <Suspense

@@ -27,6 +27,19 @@ def events(service, project):
                     (project,),
                 )
             ],
+            standards=[
+                dict(r)
+                for r in db.execute(
+                    """SELECT u.created,u.version,e.code,e.version edition,
+                     json_extract(u.summary,'$.amount') tables,json_extract(u.summary,'$.counts.fields') added,
+                     json_extract(u.summary,'$.counts.mappings') pending,json_extract(u.summary,'$.counts.conflicts') kept,
+                     json_extract(u.summary,'$.counts.order') sequence
+                     FROM standard_uses u JOIN standard_editions e ON e.id=u.edition
+                     WHERE u.project=? AND e.state='已发布' AND (e.project=? OR e.space='*')
+                     ORDER BY u.created DESC,u.rowid DESC""",
+                    (project, project),
+                )
+            ],
             pgReturns=[
                 dict(r)
                 for r in db.execute(
@@ -131,6 +144,37 @@ def append(records, start, end, blocks, sections, stats):
                 for r in edits
             ],
             [2130, 2350, 1250, 1900, 2070],
+        )
+    adoption = [r for r in records.get("standards", []) if start <= _day(r) <= end]
+    if adoption:
+        stats.update(
+            standardAdoptions=len(adoption),
+            standardFields=sum(r["added"] for r in adoption),
+            standardPending=sum(r["pending"] for r in adoption),
+        )
+        blocks.append(
+            (
+                "p",
+                f"本期登记 {len(adoption)} 次标准接口采纳和核对，新增 {stats['standardFields']:,} 个目标字段与 {stats['standardPending']:,} 条待补映射。按采纳时记录，后续完善情况以当前工作簿为准。",
+            )
+        )
+        _table_block(
+            blocks,
+            sections,
+            "报送接口复用",
+            ["登记日期", "标准及版本", "工作簿", "表数", "新增字段", "保留差异 / 列序"],
+            [
+                [
+                    _day(r),
+                    r["code"] + " · V" + str(r["edition"]),
+                    "V" + str(r["version"]),
+                    r["tables"],
+                    r["added"],
+                    str(r["kept"]) + " / " + str(r["sequence"] or 0),
+                ]
+                for r in adoption
+            ],
+            [1660, 2300, 1000, 850, 1440, 2450],
         )
     returned = [r for r in records.get("pgReturns", []) if start <= _day(r) <= end]
     if returned:

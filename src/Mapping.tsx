@@ -14,6 +14,7 @@ import {
   History,
   KeyRound,
   Layers,
+  LibraryBig,
   PanelRight,
   Play,
   Plus,
@@ -74,6 +75,7 @@ export async function encodeFile(file: File) {
 }
 const getError = (e: unknown) => (e as Error).message
 export function Mapping({
+  standards,
   actor,
   compare,
   test,
@@ -90,6 +92,7 @@ export function Mapping({
   analyze,
 }: {
   actor: string
+  standards: () => void
   caseRefresh: number
   compare: DeskProps['compare']
   test: DeskProps['test']
@@ -797,6 +800,10 @@ export function Mapping({
             )
           })}
           <div className="mp-right" />
+          <button onClick={standards}>
+            <LibraryBig size={15} />
+            标准接口库
+          </button>
           <button onClick={() => exportBook(true)}>
             <BookOpen size={15} />
             标准模板
@@ -916,6 +923,10 @@ export function Mapping({
                 <button className="primary" onClick={() => fileRef.current?.click()}>
                   <FileUp size={16} />
                   导入映射资料
+                </button>
+                <button className="secondary" onClick={standards}>
+                  <LibraryBig size={16} />
+                  从标准接口建立
                 </button>
                 <button className="secondary" onClick={() => create('新增目标表')}>
                   <Plus size={16} />

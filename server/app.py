@@ -162,7 +162,13 @@ class Handler(BaseHTTPRequestHandler):
             limit = (
                 32_000_000
                 if path
-                in {"/api/mapping/read", "/api/mapping/save", "/api/mapping/export", "/api/interviews"}
+                in {
+                    "/api/mapping/read",
+                    "/api/mapping/save",
+                    "/api/mapping/export",
+                    "/api/interviews",
+                    "/api/standards",
+                }
                 else MAX_BODY
             )
             if not 0 < size <= limit or self.headers.get_content_type() != "application/json":
@@ -264,6 +270,10 @@ class Handler(BaseHTTPRequestHandler):
                 from . import dossiers
 
                 return dossiers.handle(service, body, self.person)
+            if path == "/api/standards":
+                from . import standards
+
+                return standards.handle(service, body, self.person)
             if path == "/api/interviews":
                 from . import interviews
 

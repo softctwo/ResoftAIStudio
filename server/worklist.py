@@ -1,6 +1,7 @@
 """Find project records without returning raw evidence, document bodies or task payloads."""
 
 import datetime as dt
+import json
 from .operations import _require_project
 from .workbench import NAMES, checked
 from .report import CST
@@ -299,6 +300,63 @@ def _find(db, project, q, person, inbox):
                     r["created"],
                     term=field,
                 )
+    if inbox and person and "publish" in person.rights(project):
+        for row in db.execute(
+            """SELECT id,title,version,created,author FROM standard_editions
+          WHERE project=? AND state='待复核' AND member<>?
+          AND instr(lower(code||' '||title||' '||author),?)>0 ORDER BY created LIMIT ?""",
+            (project, person.id, q, limit),
+        ):
+            append(
+                "standardReview",
+                row["id"],
+                row["title"],
+                f"接口 V{row['version']} · {row['author']}",
+                "待复核",
+                row["created"],
+                2,
+            )
+    if q or inbox:
+        for row in db.execute(
+            """WITH used AS (
+                  SELECT v.series,max(v.version) adopted FROM standard_uses u JOIN standard_editions v ON u.edition=v.id
+                  WHERE u.project=? GROUP BY v.series
+           ) SELECT id,code,title,version,reviewed,adopted FROM (
+           SELECT s.id,s.code,s.title,s.version,s.reviewed,used.adopted,
+             row_number() OVER (PARTITION BY s.series ORDER BY s.version DESC) slot
+           FROM standard_editions s LEFT JOIN used ON used.series=s.series
+           WHERE s.state='已发布' AND (s.project=? OR s.space='*')
+        ) WHERE slot=1 AND instr(lower(code||' '||title),?)>0 AND (?=0 OR adopted<version)
+        ORDER BY reviewed DESC LIMIT ?""",
+            (project, project, q, inbox, limit),
+        ):
+            prior = row["adopted"]
+            update = prior and prior < row["version"]
+            append(
+                "standard",
+                row["id"],
+                row["title"],
+                row["code"] + " · V" + str(row["version"]) + (" · 已采纳 V" + str(prior) if prior else ""),
+                "标准有更新" if update else "接口定义",
+                row["reviewed"],
+                3,
+            )
+    if q and not inbox:
+        for row in db.execute(
+            """SELECT id,created,summary FROM pg_receipts
+        WHERE project=? AND instr(lower(id||' '||json_extract(summary,'$.scene')||' '||json_extract(summary,'$.target')
+          ||' '||json_extract(summary,'$.date')||' '||'PostgreSQL 工程回执'),?)>0 ORDER BY created DESC LIMIT ?""",
+            (project, q, limit),
+        ):
+            x = json.loads(row["summary"])
+            append(
+                "pg",
+                row["id"],
+                x["target"],
+                f"{x['scene']} · {x['date']} · {x['status']}",
+                "工程回执",
+                row["created"],
+            )
     if inbox:
         return sorted(items, key=lambda r: (r["rank"], -r["updated"]))
     return sorted(items, key=lambda r: (not (q and q in r["title"].lower()), -r["updated"]))

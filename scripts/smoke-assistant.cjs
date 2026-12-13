@@ -60,6 +60,8 @@ run('assistant', async ({ p, server, hit, go, text, dialog, fit, assert, shot, c
     ['实施计划', '.sc-window[open]'],
     ['多项目概览', '[aria-label="筛选项目"]'],
     ['客户元数据', 'text=导入首份字典'],
+    ['标准接口库', '.std-window[open]'],
+    ['工程回执', '.pgr-root'],
     ['访谈协同', '.iv-desk'],
     ['源表联调', '.ex-root'],
     ['跨表勾稽', 'text=按机构和币种核对多套报表'],
