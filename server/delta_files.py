@@ -324,6 +324,10 @@ def workbook(name, d):
             [42, 32, 14],
         ),
     ]
+    if "quality" in d["facts"]["run"]:
+        from .delta_quality_files import exhibits as quality_exhibits
+
+        tabs.extend(quality_exhibits(d["facts"], later))
     if later and later["items"]:
         tabs.append(
             handover._sheet(
@@ -433,6 +437,10 @@ def document(name, d):
         from .delta_field_files import explanation as field_explanation
 
         blocks.extend(field_explanation(proof["fieldTrace"]))
+    if "quality" in d["facts"]["run"]:
+        from .delta_quality_files import narrative as quality_narrative
+
+        blocks.extend(quality_narrative(d["facts"], d.get("verification", {}).get("later")))
     blocks.append(("section", "引用的凭据与关联问题"))
     for ref in forms["references"]:
         if any(all(ref.get(k) == v for k, v in p["pointer"].items()) for p in proof.get("matches", [])):

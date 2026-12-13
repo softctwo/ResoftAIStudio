@@ -100,6 +100,10 @@ def tip(facts, math):
         for name in names:
             result.setdefault(name, []).append(why)
 
+    if facts["run"].get("quality"):
+        from .delta_quality import suggest
+
+        suggest(facts, add)
     if marks & {"主键重复", "维度差异", "主键缺失", "属性差异", "笔数差异", "分组缺失"}:
         add(["身份与维度映射", "源数据质量"], "键、属性、维度或笔数不一致，先排除错误配对")
     if "本次缺失" in marks:
@@ -206,6 +210,10 @@ def inspect(service, db, project, facts, raw, *, verify=False, prior_alert=False
     if not causes:
         missing.append("原因尚未明确，请先记录现有证据并保存草稿")
     alerts = []
+    if "quality" in facts["run"]:
+        from . import delta_quality
+
+        delta_quality.assess(facts, math, causes, route, missing, alerts)
     required_types = {v for cause in causes for v in CAUSES[cause][2]}
     if counts["numbers"]:
         required_types.add("独立复算")

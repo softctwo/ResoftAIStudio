@@ -36,7 +36,7 @@ def template(facts, guide, chosen, mapped):
         ["报告日", run["date"]],
         [
             "填写范围",
-            "一行一个业务键。请在独立应报页填写每个待核字段，其他环节按有据可查的内容填写。只读取原始差异项。",
+            "一行一个业务键。请在独立应报页填写每个待核字段，其他环节按有据可查的内容填写。只读取本次待核项。",
         ],
         ["独立性", "依据同一报告时点、机构、币种和代码域另行复算。禁止直接抄录历史报送或当前系统值。"],
         [
@@ -242,10 +242,10 @@ def explanation(trace):
         return "、".join(f"{k} {v} 处" for k, v in counts.items())
 
     lines = [
-        ("section", "字段差异逐环节核查"),
+        ("section", "字段取值逐环节核查" if trace["counts"].get("两侧符合应报") else "字段差异逐环节核查"),
         (
             "p",
-            f"按 {trace['keys']} 个业务键核对 {len(trace['records'])} 个差异字段。{brief(trace['counts'])}。",
+            f"按 {trace['keys']} 个业务键核对 {len(trace['records'])} 处待核字段。{brief(trace['counts'])}。",
         ),
         (
             "p",

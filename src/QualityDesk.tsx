@@ -33,6 +33,7 @@ function Outcome({
   run,
   showRulebook,
   showWire,
+  investigate,
   visit,
   open,
   start,
@@ -42,7 +43,7 @@ function Outcome({
   showScope,
 }: Pick<
   QualityProps,
-  'project' | 'actor' | 'model' | 'focus' | 'visit' | 'open' | 'showRulebook' | 'showWire'
+  'project' | 'actor' | 'model' | 'focus' | 'visit' | 'open' | 'showRulebook' | 'showWire' | 'investigate'
 > & {
   run: Detail
   start: (s: Start) => void
@@ -141,6 +142,7 @@ function Outcome({
         <WireBasis wire={run.config.wire} open={showWire}>
           <QualityTwins
             start={start}
+            investigate={investigate}
             project={project}
             run={run}
             choose={choose}

@@ -119,7 +119,7 @@ function Dialog({ x, call, updateProof, close }: Props & { close: () => void }) 
       title={
         <>
           <GitBranch size={17} />
-          从差异反查 Mapping
+          {x.facts.run.quality ? '从质量命中反查 Mapping' : '从差异反查 Mapping'}
         </>
       }
       onClose={() => {
@@ -252,7 +252,8 @@ function Dialog({ x, call, updateProof, close }: Props & { close: () => void }) 
                           .filter((s) => s.id === m.scene || visibleScenes.has(s.id))
                           .map((s) => (
                             <option key={s.id} value={s.id}>
-                              {s.name} · {s.table} · 命中差异 {s.hits} 列
+                              {s.name} · {s.table} · {x.facts.run.quality ? '命中待核' : '命中差异'} {s.hits}{' '}
+                              列
                             </option>
                           ))}
                       </select>
@@ -277,7 +278,7 @@ function Dialog({ x, call, updateProof, close }: Props & { close: () => void }) 
                       <span>{m.scenes.length} 个场景 · 按本次列与目标物理名匹配度排序</span>
                     </div>
                     <small>
-                      仅预选唯一场景内同物理名的差异列。请根据实际作业选择，核实异名、跨场景同名和前后版本。
+                      仅预选唯一场景内同物理名的待核列。请根据实际作业选择，核实异名、跨场景同名和前后版本。
                       {existing ? '带入后会替换本稿的原关联。' : ''}
                     </small>
 
@@ -331,7 +332,7 @@ function Dialog({ x, call, updateProof, close }: Props & { close: () => void }) 
                     <div className="dml-rows">
                       <div className="dml-row dml-head">
                         <span>本次列 / 基准列</span>
-                        <span>差异记录</span>
+                        <span>{x.facts.run.quality ? '待核记录' : '差异记录'}</span>
                         <span>对应目标字段</span>
                         <span>匹配提示</span>
                       </div>

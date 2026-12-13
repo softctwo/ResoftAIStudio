@@ -22,6 +22,7 @@ type Evidence = {
 }
 type Aligned = Pair<CheckRule> & { id: string; inputs: Pair<string>[] }
 type Item = {
+  study?: { id: string; state: string; title: string }
   id: number
   rule: string
   k: string
@@ -250,12 +251,33 @@ export function QualityTwinResult({
   visit,
   basis,
   pending,
-}: Props & { pending: boolean; load: (query: Query, page?: number) => void }) {
+  investigate,
+  write,
+}: Props & {
+  investigate?: (v: import('./deltas').Origin) => void
+  write: boolean
+  pending: boolean
+  load: (query: Query, page?: number) => void
+}) {
   const [detail, open] = useState<Item>()
   const [query, edit] = useState(v.filters.q)
   const { totals: t, rows, filters: f } = v
   const pages = Math.max(1, Math.ceil(rows.total / rows.size))
+  const [selected, pick] = useState<string[]>([])
+  const selectable = (row: Item) =>
+    !row.study && row.lc === 1 && row.rc === 1 && !['currency', 'ambiguous'].includes(row.kind)
+  const pageKeys = Array.from(new Set(rows.items.filter(selectable).map((r) => r.k)))
+  const launch = (keys: string[]) =>
+    investigate?.({
+      run: v.run,
+      view: 'results',
+      keys,
+      quality: { id: v.left.id, peer: v.right.id, token: v.token },
+    })
+  const onPage = pageKeys.length > 0 && pageKeys.every((k) => selected.includes(k))
+  const all = Array.from(new Set([...selected, ...pageKeys]))
   const filter = (patch: Partial<Query>, reset = false) => {
+    pick([])
     const next = { ...(reset ? blank : f), ...patch }
     edit(next.q)
     load(next)
@@ -383,7 +405,32 @@ export function QualityTwinResult({
       <div className="qa-line qt-range">
         <b>筛选结果 {count(rows.total)} 项</b>
         {f.q && <span>已查业务键　{f.q}</span>}
-        <small>下方为检查列原值，可点开全部引用列</small>
+        {investigate && write && (
+          <>
+            <button
+              className="link"
+              disabled={pending || !pageKeys.length || (!onPage && all.length > 300)}
+              onClick={() => pick(onPage ? selected.filter((k) => !pageKeys.includes(k)) : all)}
+            >
+              {onPage ? '取消本页' : '选本页可调查键'}
+            </button>
+            {selected.length > 0 && (
+              <button className="link" disabled={pending} onClick={() => pick([])}>
+                清空选择
+              </button>
+            )}
+            <button
+              className="primary"
+              disabled={pending || !selected.length}
+              onClick={() => launch(selected)}
+            >
+              调查所选 · {selected.length} 键
+            </button>
+          </>
+        )}
+        <small>
+          {write ? '同键纳入全部同口径命中，改筛选会清空选择' : '下方为检查列原值，可点开全部引用列'}
+        </small>
       </div>
       {rows.total ? (
         <div className="qa-scroll qt-events" key={JSON.stringify(f) + rows.page}>
@@ -405,6 +452,19 @@ export function QualityTwinResult({
                 return (
                   <tr key={row.id}>
                     <td>
+                      {investigate && write && selectable(row) && (
+                        <input
+                          type="checkbox"
+                          aria-label={'选择调查 ' + row.k + ' ' + row.rule}
+                          disabled={pending || (!selected.includes(row.k) && selected.length >= 300)}
+                          checked={selected.includes(row.k)}
+                          onChange={(e) =>
+                            pick(
+                              e.target.checked ? [...selected, row.k] : selected.filter((k) => k !== row.k),
+                            )
+                          }
+                        />
+                      )}
                       <code>{row.k}</code>
                     </td>
                     <td>
@@ -430,6 +490,26 @@ export function QualityTwinResult({
                         <FileSearch size={14} />
                         核实依据
                       </button>
+                      {investigate &&
+                        (row.study ? (
+                          <button
+                            type="button"
+                            className="link"
+                            title={row.study.title + ' · ' + row.study.state}
+                            onClick={() => investigate({ id: row.study!.id })}
+                          >
+                            已有调查
+                          </button>
+                        ) : write && selectable(row) ? (
+                          <button
+                            type="button"
+                            className="link"
+                            disabled={pending}
+                            onClick={() => launch([row.k])}
+                          >
+                            调查此键
+                          </button>
+                        ) : null)}
                     </td>
                   </tr>
                 )

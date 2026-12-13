@@ -1,3 +1,4 @@
+import { QualityOrigin, QualityRetest } from './DeltaQuality'
 import { ReplayEvidence } from './ReplayEvidence'
 import { MappingEvidence } from './MappingEvidence'
 import FieldEvidence from './FieldEvidence'
@@ -186,6 +187,7 @@ export function Summary({ d, audit }: { d: Snapshot; audit?: ArchiveAccess }) {
           {v.owner || '待指派'} · {v.due || '未定计划'}
         </small>
       </header>
+      <QualityOrigin info={d.facts.run.quality} />
       <MappingEvidence data={d.proof.mapTrace} />
       <ReplayEvidence t={d.proof.replayTrace} />
       <FieldEvidence trace={d.proof.fieldTrace} facts={d.facts} />
@@ -317,6 +319,7 @@ export function Review({ props, d, act, call, team, close, open, edit, finish }:
       confirmed: yes,
       retest: later?.id,
       sha: later?.sha,
+      qualityToken: later?.quality?.token,
     })
     await finish(row)
   }
@@ -433,6 +436,7 @@ export function Review({ props, d, act, call, team, close, open, edit, finish }:
             </button>
           </div>
         )}
+        <QualityRetest data={later} />
         {later ? (
           <div className="mt-subhead dt-origin">
             <span>

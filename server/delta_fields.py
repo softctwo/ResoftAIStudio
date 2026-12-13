@@ -38,6 +38,11 @@ def applicable(r):
     return True
 
 
+def investigate(item):
+    fields = [v["field"] for v in item["changes"]]
+    return list(dict.fromkeys(fields + item.get("qualityFields", []))) if "quality" in item else fields
+
+
 def menu(db, project, facts):
     run = facts["run"]
     if run["grain"] != "明细" or not run["fields"]:
@@ -67,7 +72,7 @@ def menu(db, project, facts):
         if not applicable(item):
             skipped += 1
             continue
-        different = [v["field"] for v in item["changes"] if v["field"] in columns]
+        different = [v for v in investigate(item) if v in columns]
         counts.update(different)
         if item["currency"]:
             currencies.update(different)
@@ -91,13 +96,13 @@ def selection(db, project, facts, fields):
         or any(not isinstance(k, str) or k not in available for k in fields)
         or len(set(fields)) != len(fields)
     ):
-        raise ValueError(f"请选择 1 至 {MAX_FIELDS} 个有成对差异的非金额字段")
+        raise ValueError(f"请选择 1 至 {MAX_FIELDS} 个有成对差异或质量命中的非金额字段")
     if sum(available[k]["count"] for k in fields) > MAX_CELLS:
         raise ValueError(f"本次超过 {MAX_CELLS} 个待查单元格，请拆分字段或调查项")
     mapped = {}
     for r in facts["items"]:
         if applicable(r):
-            names = {c["field"] for c in r["changes"]}
+            names = set(investigate(r))
             want = [k for k in fields if k in names]
             if want:
                 mapped[r["ref"]] = want
@@ -337,7 +342,7 @@ def changed(a, b):
     return a["raw"] != b["raw"] and not same(a, b)
 
 
-def classify(left, right, cells):
+def classify(left, right, cells, *, quality=False):
     base = cells["base"]
     errors = [ROLES[k][0] + " · " + v["error"] for k, v in cells.items() if v.get("error")]
     if base.get("absent"):
@@ -353,10 +358,14 @@ def classify(left, right, cells):
     ledger = matched.get("ledger")
     current = not same(left, base)
     historical = not same(right, base)
-    if not current and not historical:
-        raise ValueError("所选字段与原始异常口径不符，请重新选择")
-    state = ORDER[2] if current and historical else ORDER[0] if current else ORDER[1]
     signals = []
+    if not current and not historical:
+        if not quality:
+            raise ValueError("所选字段与原始异常口径不符，请重新选择")
+        state = "两侧符合应报"
+        signals.append("核实规则适用性")
+    else:
+        state = ORDER[2] if current and historical else ORDER[0] if current else ORDER[1]
     steps = []
     if source:
         if not same(source, base):
@@ -415,7 +424,7 @@ def trace(service, db, project, facts, raw):
                 for stage, c in cells.items():
                     if not c.get("error") and not c.get("absent"):
                         seen[stage] += 1
-                result = classify(left, right, cells)
+                result = classify(left, right, cells, quality=field in r.get("qualityFields", []))
                 counts[result["state"]] += 1
                 signals.update(result["signals"])
                 steps.update(result["steps"])
@@ -425,14 +434,14 @@ def trace(service, db, project, facts, raw):
                     dict(ref=ref, field=field, ll=ll, rl=rl, left=left, right=right, cells=cells, **result)
                 )
     if not records:
-        raise ValueError("没有可核实的成对字段差异")
+        raise ValueError("没有可核实的成对字段")
     for source in sources:
         stage = source["stage"]
         source["filled"] = seen[stage]
         if not seen[stage]:
             blockers.append(ROLES[stage][0] + "没有可引用的值，请检查列或取消该来源")
     shared = len({d["sha"] for d in docs.values()}) < len(docs)
-    changes = sum(len(r["changes"]) for r in facts["items"])
+    changes = sum(len(investigate(r)) for r in facts["items"])
     unpaired = len(facts["items"]) - len(mapped)
     other = any(r["delta"] not in (None, "", "0") or r["checks"] for r in facts["items"])
     plan = dict(
@@ -485,6 +494,10 @@ def requirements(facts, proof, trace_data):
     history = facts["run"]["scheme"] == "历史报送"
     if not trace_data["coverage"]["full"]:
         alerts.append("字段核查只覆盖部分调查事项，其他字段、未配对项、金额或规则异常需另补依据。")
+    if signals.get("核实规则适用性"):
+        alerts.append(
+            "有质量命中字段与独立应报相符，请再核发文、触发条件、码值表及规则版本，勿直接要求改数。"
+        )
     if trace_data["shared"]:
         alerts.append("有多个环节引用同一文件，请核实各列独立来源和同一代码域。")
     if any(s["filled"] < len(trace_data["records"]) for s in trace_data["sources"]):

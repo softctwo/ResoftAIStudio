@@ -6,7 +6,16 @@ export function client(project: string, actor: string) {
 }
 export type Call = ReturnType<typeof client>
 export type Act = (f: () => Promise<void>) => void
-export type Origin = { run?: string; k?: string; view?: string; ticket?: string; id?: string }
+export type QualityPin = { id: string; peer: string; token: string }
+export type Origin = {
+  keys?: string[]
+  quality?: QualityPin
+  run?: string
+  k?: string
+  view?: string
+  ticket?: string
+  id?: string
+}
 export type Props = {
   project: string
   actor: string
@@ -22,8 +31,15 @@ export type Props = {
   issue: (id: string) => void
 }
 export type Run = BatchHead & { groupDiff: number; removed: number }
-export type Scope = { run: string; view: string; keys: string[] }
+export type Scope = { quality?: QualityPin; run: string; view: string; keys: string[] }
+type HitPosition = { hit: number | null; state: string; values: string[] }
+export type QualityFinding = { id: string; left: HitPosition; right: HitPosition; same: boolean }
+export type QualityTrace = Pick<
+  import('./QualityTwinResult').Review,
+  'rules' | 'left' | 'right' | 'book' | 'scope'
+> & { pin: QualityPin; consistent: number; total: number }
 export type Meta = {
+  quality?: QualityTrace
   matrix?: boolean
   wire?: boolean
   id: string
@@ -46,6 +62,8 @@ export type Meta = {
   docs: Record<'left' | 'right', Pick<Material, 'name' | 'id' | 'sha'>>
 }
 export type Item = ResultRow & {
+  qualityFields?: string[]
+  quality?: QualityFinding[]
   amountBlocked?: boolean
   ref: string
   currency: string
@@ -188,6 +206,7 @@ export type Workspace = Archive & {
 export type Snapshot = { facts: Facts; proof: Proof }
 export type Study = Snapshot & { form: Form; record?: Header; fresh: boolean }
 export type Later = {
+  quality?: { left?: string; right?: string; token: string; holds: string[] }
   id: string
   revision: number
   sha: string
@@ -205,6 +224,7 @@ export type Later = {
     lv: string | null
     rv: string | null
     expected: string | null
+    qualityChecks?: { id: string; left: string; right: string }[]
     fieldChecks?: {
       field: string
       expected: string
@@ -253,6 +273,7 @@ export const source = (x: Study) => ({
   view: x.facts.run.view,
   keys: x.facts.items.map((t) => t.k),
   stamp: x.facts.stamp,
+  quality: x.facts.run.quality?.pin,
 })
 export const abbreviated = (v: string) => v.slice(0, 8).toUpperCase()
 export const labels: Record<keyof Values, string> = {

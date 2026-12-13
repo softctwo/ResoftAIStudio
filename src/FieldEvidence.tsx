@@ -159,7 +159,7 @@ export function EvidenceGrid({ trace, facts }: { trace: Trace; facts: Facts }) {
     <div className="df-inspect">
       <div className="df-flex">
         <div className="df-tabs">
-          {['', ...names].map((s) => (
+          {['', ...names, ...(trace.counts['两侧符合应报'] ? ['两侧符合应报'] : [])].map((s) => (
             <button
               key={s}
               aria-pressed={filter === s}
@@ -201,7 +201,7 @@ export function EvidenceGrid({ trace, facts }: { trace: Trace; facts: Facts }) {
       </div>
       {!trace.coverage.full && (
         <div className="df-issue">
-          调查项共 {trace.coverage.changes} 处字段变化，当前核查 {trace.records.length} 处。
+          调查项共 {trace.coverage.changes} 处待核字段，当前核查 {trace.records.length} 处。
           {trace.coverage.uncoveredKeys > 0 && (
             <span>另有 {trace.coverage.uncoveredKeys} 个业务键未覆盖。</span>
           )}
@@ -299,7 +299,7 @@ export default function FieldEvidence({
         <Waypoints size={16} />
         <b>字段核查</b>
         <span>
-          {trace.keys} 个业务键 · {trace.records.length} 处差异
+          {trace.keys} 个业务键 · {trace.records.length} 处取值
         </span>
         {!trace.coverage.full && <strong>部分核查</strong>}
         {Object.entries(trace.counts).map(([k, n]) => (

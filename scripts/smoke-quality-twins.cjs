@@ -1,9 +1,19 @@
 /** Reordered XML and CSV · the history and the initialized report can both be wrong. */
 const run = require('./scenario.cjs')
+const field = process.argv.includes('--fields')
+const inquiry = process.argv.includes('--investigate') || field
 const pages = process.argv.includes('--pages')
 const mirror = process.argv.includes('--mirror')
 run(
-  mirror ? 'quality-mirror' : pages ? 'quality-twin-pages' : 'quality-twins',
+  inquiry
+    ? field
+      ? 'quality-field-investigation'
+      : 'quality-investigation'
+    : mirror
+      ? 'quality-mirror'
+      : pages
+        ? 'quality-twin-pages'
+        : 'quality-twins',
   async ({ p, server, go, hit, text, dialog, close, fit, shot, assert, check }) => {
     await p.locator('.project-switch').click()
     await hit('新建项目')
@@ -73,7 +83,7 @@ run(
       columns: ['机构号', '账号', '本金余额'].map((left) => ({
         left,
         right: left === '本金余额' ? '账面金额' : left,
-        kind: left === '本金余额' ? 'money' : 'key',
+        kind: left === '本金余额' ? (field ? 'number' : 'money') : 'key',
       })),
     }
     const { stamp } = await api('batches', 'wireCheck', { plan })
@@ -153,6 +163,51 @@ run(
     await shot('quality-twins')
     await dialog.locator('.qt-totals button').filter({ hasText: '报文一致仍命中' }).click()
     await text('筛选结果 2 项', dialog)
+    if (inquiry) {
+      const desk = p.locator('main .dt-desk').first()
+      await hit('选本页可调查键', dialog)
+      await text('调查所选 · 2 键', dialog)
+      await fit()
+      await shot('quality-inquiry-pick')
+      await hit('调查所选 · 2 键', dialog)
+      await text('核实原因', desk)
+      await text('同键质量命中 · 1 项', desk)
+      await text('双侧质量命中 2 项 · 1 条规则 · 原报文一致 2 键', desk)
+      await desk.locator('.dt-rule-origin summary').first().click()
+      await desk
+        .locator('.dt-rule-origin')
+        .first()
+        .evaluate((e) => e.scrollIntoView({ block: 'center' }))
+      await shot('quality-inquiry-proof')
+      if (field) {
+        await hit('追查字段', desk)
+        await text('命中质量规则或存在比对差异的字段', dialog)
+        await text('已选 1 个字段 · 2 处待核', dialog)
+        const download = p.waitForEvent('download')
+        await hit('下载取证表', dialog)
+        assert.equal(await (await download).failure(), null)
+        await fit()
+        await close()
+      }
+      await fit()
+      await hit('保存调查草稿', desk)
+      await text('已保存 R1', desk)
+      await go('数据测试')
+      await hit('双侧命中核对')
+      await hit('核对两侧', dialog)
+      await text('已有调查', dialog)
+      assert.equal(await dialog.getByRole('button', { name: '已有调查', exact: true }).count(), 2)
+      await hit('已有调查', dialog)
+      await text('调查说明', desk)
+      await text('调查底稿', desk)
+      await fit()
+      for (const name of ['调查底稿', '调查说明']) {
+        const pending = p.waitForEvent('download')
+        await hit(name, desk)
+        assert.equal(await (await pending).failure(), null)
+      }
+      return
+    }
     await dialog.getByLabel('按业务键搜索').fill('JK000')
     await hit('查找业务键', dialog)
     await text('筛选结果 1 项', dialog)

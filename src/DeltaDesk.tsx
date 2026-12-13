@@ -16,6 +16,7 @@ import { Spinner } from './common'
 import { batchApi } from './batch'
 import { useAccess } from './Access'
 import { Choose } from './DeltaChoose'
+import { QualityOrigin } from './DeltaQuality'
 import { Causes } from './DeltaCause'
 import { Recalc, Totals } from './DeltaRecalc'
 import { Summary, Register, Review } from './DeltaReview'
@@ -130,6 +131,7 @@ export default function DeltaDesk(props: Props) {
       x &&
       x.facts.run.id === scope.run &&
       x.facts.run.view === scope.view &&
+      x.facts.run.quality?.pin.token === scope.quality?.token &&
       x.facts.items.length === scope.keys.length &&
       x.facts.items.every((v, i) => v.k === scope.keys[i]) &&
       dirty
@@ -138,11 +140,14 @@ export default function DeltaDesk(props: Props) {
       go(1)
       return
     }
-    if (scope.keys.length === 1) {
+    if (scope.keys.length === 1 || scope.quality) {
       const known = await call<{ items: Record<string, { id: string }> }>('assigned', scope)
       if (!live()) return
+      if (scope.keys.length > 1 && Object.keys(known.items).length)
+        throw Error('有业务键已经归入其他调查，请刷新双侧命中核对后选择未调查项。')
       const prior = known.items[scope.keys[0]]
       if (prior) {
+        if (!discard()) return
         await read(prior.id)
         return
       }
@@ -175,8 +180,13 @@ export default function DeltaDesk(props: Props) {
           await read(target.id)
           return
         }
-        if (target?.run && target.k) {
-          const scope = { run: target.run, view: target.view || 'results', keys: [target.k] }
+        if (target?.run && (target.k || target.keys?.length)) {
+          const scope = {
+            run: target.run,
+            view: target.view || 'results',
+            keys: target.keys?.length ? target.keys : [target.k!],
+            quality: target.quality,
+          }
           if (writer) {
             await inquire(scope, () => live)
             return
@@ -445,6 +455,7 @@ export default function DeltaDesk(props: Props) {
                       <ArrowUpRight size={14} />
                     </button>
                   </div>
+                  {step !== 3 && <QualityOrigin info={h.quality} />}
                   {step !== 2 && <Totals proof={x.proof} dirty={!x.fresh} />}
                   {step === 1 && (
                     <Recalc

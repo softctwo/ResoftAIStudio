@@ -92,6 +92,7 @@ export type QualityProps = {
   kind: QualityKind
   focus?: Request
   showWire?: (id: string) => void
+  investigate?: (origin: import('./deltas').Origin) => void
   showRulebook?: (id: string) => void
   visit: (id: string) => void
   open: (id: string) => void

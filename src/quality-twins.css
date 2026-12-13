@@ -202,3 +202,10 @@
     margin-left: 0;
   }
 }
+.qt-events td:first-child > input {
+  float: left;
+  margin: 4px 8px 4px 0;
+}
+.qt-events td:last-child .link {
+  display: flex;
+}

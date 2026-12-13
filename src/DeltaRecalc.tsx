@@ -31,6 +31,7 @@ import {
   type Later,
 } from './deltas'
 
+import { QualityRows } from './DeltaQuality'
 export function Totals({ proof: p, dirty = false }: { proof: Proof; dirty?: boolean }) {
   const { totals: t, counts: c, groups } = p.math
   if (!c.matched && p.fieldTrace) {
@@ -39,8 +40,9 @@ export function Totals({ proof: p, dirty = false }: { proof: Proof; dirty?: bool
       <div className="rb-metrics dt-metrics">
         {[
           ['调查项', c.rows],
-          ['已核字段差异', trace.records.length],
+          ['已核字段取值', trace.records.length],
           ...['本次偏离', '基准偏离', '两侧偏离'].map((s) => [s, trace.counts[s] || 0]),
+          ...(trace.counts['两侧符合应报'] ? [['两侧符合应报', trace.counts['两侧符合应报']]] : []),
         ].map(([k, n]) => (
           <div key={k}>
             <b>{dirty ? '—' : n}</b>
@@ -55,7 +57,7 @@ export function Totals({ proof: p, dirty = false }: { proof: Proof; dirty?: bool
       <div className="rb-metrics dt-metrics">
         <div>
           <b>{c.rows}</b>
-          <span>差异项</span>
+          <span>调查项</span>
         </div>
         <div>
           <b>{c.matched}</b>
@@ -239,6 +241,7 @@ export function RowValues({
           ))}
         </div>
       )}
+      <QualityRows info={facts.run.quality} item={r} />
       {!!r.changes.length && (
         <div className="mt-caution">
           {r.changes.map((m, i) => (
@@ -261,6 +264,11 @@ export function RowValues({
               　{amount(later.lv)} / {amount(later.rv)}　差额 {amount(later.delta)}
             </>
           )}
+          {later.qualityChecks?.map((c) => (
+            <p key={c.id}>
+              {c.id} · 本次{c.left}　基准{c.right}
+            </p>
+          ))}
           {later.fieldChecks?.map((c) => (
             <p key={c.field}>
               {c.field} · 应报 {display(c.expected)}　复测本次 {display(c.left)} / 基准 {display(c.right)}　
@@ -452,7 +460,11 @@ export function Recalc({ x, edit, act, call, project, refresh, idx, select, upda
                   <b>{keyLabel(c.key)}</b>
                   <small>
                     {c.currency}　
-                    {facts.run.value.left ? '差额 ' + amount(c.delta) : c.changes.length + ' 处字段异常'}
+                    {facts.run.value.left
+                      ? '差额 ' + amount(c.delta)
+                      : c.quality?.length
+                        ? c.quality.length + ' 项质量命中'
+                        : c.changes.length + ' 处字段异常'}
                   </small>
                 </button>
               ))}

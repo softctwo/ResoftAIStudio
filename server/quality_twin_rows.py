@@ -87,8 +87,8 @@ def insert(db, second):
         SELECT h.rule,f.k,t.reason,
         CASE WHEN f.miss OR t.lc>1 OR t.rc>1 THEN 'ambiguous'
              WHEN t.lc=0 OR t.rc=0 THEN 'absent'
-             WHEN other.line IS NULL THEN 'outside'
              WHEN t.reason IN ('币种不符','分组缺失') OR instr(t.tags,'"币种不符"')>0 THEN 'currency'
+             WHEN other.line IS NULL THEN 'outside'
              WHEN o.line IS NOT NULL THEN paired(h.rule,x.raw,other.raw)
              ELSE peer_{u}(h.rule,other.raw) END,
         t.lc,t.rc,{cols}

@@ -32,7 +32,7 @@ def similar(db, project, facts, proof=None):
         WHERE project=? AND run<>? AND state='已验证' AND high=0 ORDER BY updated DESC,rowid DESC LIMIT 80""",
         (project, run["id"]),
     )
-    marks = {c["reason"] for c in facts["cues"]}
+    marks = {c["reason"] for c in facts["cues"]} - {"一致"}
     changed = _fields(facts)
     pins = _pins(proof or {})
     items = []
@@ -42,6 +42,16 @@ def similar(db, project, facts, proof=None):
         if other["run"]["demo"] != run["demo"] or other["run"]["grain"] != run["grain"]:
             continue
         common = marks.intersection(c["reason"] for c in other["cues"])
+        if "同口径质量命中" in common:
+
+            def signatures(run):
+                return {
+                    (r["left"]["check"], r["left"]["field"], r["left"]["arg"])
+                    for r in run.get("quality", {}).get("rules", [])
+                }
+
+            if not signatures(run).intersection(signatures(other["run"])):
+                common.remove("同口径质量命中")
         if not common:
             continue
         field = (
@@ -86,6 +96,8 @@ def rank(facts, proof, prior, model):
     mode = "规则研判"
     grounded = []
     signals = proof.get("fieldTrace", {}).get("signals", {})
+    if signals.get("核实规则适用性"):
+        grounded.append("统计口径差异")
     if signals.get("调前与报送不一致"):
         grounded.append("人工调整")
     replay = proof.get("replayTrace")
@@ -126,6 +138,10 @@ def rank(facts, proof, prior, model):
             统计=counts,
         )
         # Send fixed categories and counts, never project columns, aliases, source values or quotes.
+        if facts["run"].get("quality"):
+            from .delta_quality import aggregate
+
+            safe["双侧质量命中"] = aggregate(facts)
         if proof.get("mapTrace"):
             t = proof["mapTrace"]
             safe["映射核对"] = dict(

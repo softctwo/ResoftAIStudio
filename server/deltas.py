@@ -45,6 +45,8 @@ def package(service, db, project, row, body):
     frozen = original["facts"]
     run = frozen["run"]
     src = dict(run=run["id"], view=run["view"], keys=[v["k"] for v in frozen["items"]])
+    if "quality" in run:
+        src["quality"] = run["quality"]["pin"]
     facts = evidence.prepare(service, db, project, src, verify=True)
     if facts["stamp"] != frozen["stamp"]:
         raise ValueError("原始比对证据已有变化，请核实")
@@ -117,6 +119,8 @@ def finalize(service, db, project, row, person, body):
                 raise ValueError("最新复测尚未覆盖并消除全部调查项，或仍偏离独立复算。记录移除不作为修复")
             if later["id"] != body.get("retest") or later["sha"] != body.get("sha"):
                 raise ValueError("复测依据已更新，请刷新后核对最新结果")
+            if "quality" in later and body.get("qualityToken") != later["quality"]["token"]:
+                raise ValueError("两侧质量复测依据已更新，请刷新后重新核实")
             latest = batches._run(db, project, later["id"], True)
             for doc in batches._docs(db, project, json.loads(latest["config"])).values():
                 materials.verify(service, project, doc)
@@ -166,7 +170,14 @@ def start(service, db, project, body, person):
                 db,
                 project,
                 facts,
-                {"title": (facts["run"]["name"] + " · " + facts["items"][0]["reason"] + "调查")[:120]},
+                {
+                    "title": (
+                        facts["run"]["name"]
+                        + " · "
+                        + ("质量命中" if "quality" in facts["run"] else facts["items"][0]["reason"])
+                        + "调查"
+                    )[:120]
+                },
             ),
         )
     if facts["stamp"] != body.get("stamp"):

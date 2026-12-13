@@ -27,7 +27,11 @@ export default function FieldWizard(props: Props) {
   const { facts, form } = props.x
   if (
     facts.run.grain !== '明细' ||
-    !facts.items.some((r) => r.changes.some((m) => facts.run.attributes.some((a) => a.left === m.field)))
+    !facts.items.some((r) =>
+      facts.run.attributes.some(
+        (a) => r.qualityFields?.includes(a.left) || r.changes.some((m) => m.field === a.left),
+      ),
+    )
   )
     return null
   return (
@@ -190,7 +194,7 @@ function Dialog({ x, project, call, updateProof, close }: Props & { close: () =>
             {progress != null
               ? '上传取证表 ' + progress + '%'
               : step === 0
-                ? '已选 ' + fields.length + ' 个字段 · ' + count + ' 处差异'
+                ? '已选 ' + fields.length + ' 个字段 · ' + count + (facts.run.quality ? ' 处待核' : ' 处差异')
                 : step === 1
                   ? '已配置 ' +
                     done.filter((k) => ready(inputs[k], currency)).length +
@@ -233,7 +237,7 @@ function Dialog({ x, project, call, updateProof, close }: Props & { close: () =>
     >
       <div className="dl-body df-body" key={step}>
         <div className="df-flex df-heading">
-          {['选择差异字段', '对齐各环节', '核对证据'].map((s, i) => (
+          {[facts.run.quality ? '选择待核字段' : '选择差异字段', '对齐各环节', '核对证据'].map((s, i) => (
             <span key={i} className={i === step ? 'current' : ''}>
               {i > 0 && <ChevronRight size={13} />}
               {i + 1}　{s}
@@ -248,7 +252,7 @@ function Dialog({ x, project, call, updateProof, close }: Props & { close: () =>
         {menu && step === 0 && (
           <>
             <div className="df-flex">
-              <b>原比对中存在差异的字段</b>
+              <b>{facts.run.quality ? '命中质量规则或存在比对差异的字段' : '原比对中存在差异的字段'}</b>
               <small>
                 最多 {menu.limit} 列、{menu.maxCells} 处
               </small>
@@ -267,7 +271,7 @@ function Dialog({ x, project, call, updateProof, close }: Props & { close: () =>
                 <span>本次字段</span>
                 <span>基准字段</span>
                 <span>比较方式与约束</span>
-                <span>差异数</span>
+                <span>{facts.run.quality ? '待核数' : '差异数'}</span>
               </div>
               {current.map((v) => {
                 const used = fields.includes(v.left)

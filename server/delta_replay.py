@@ -171,14 +171,14 @@ def compile_plan(db, project, facts, trace, dual):
     for item in facts["items"]:
         if not delta_fields.applicable(item):
             continue
-        names = {c["field"] for c in item["changes"]}
+        names = set(delta_fields.investigate(item))
         positions = [
             j
             for j, rule in enumerate(rules)
             if (
                 rule["kind"] == "money"
                 and not item.get("amountBlocked")
-                and item["delta"] not in ("0", None, "")
+                and (item["delta"] not in ("0", None, "") or rule["left"] in item.get("qualityFields", []))
             )
             or (rule["kind"] != "money" and rule["left"] in names)
         ]

@@ -24,7 +24,9 @@ def norm(s):
 def topics(facts):
     run = facts["run"]
     rows = facts["items"]
-    changes = Counter(v["field"] for r in rows for v in r["changes"])
+    from .delta_fields import investigate
+
+    changes = Counter(field for r in rows for field in investigate(r))
     result = []
     used = set()
 
@@ -35,7 +37,15 @@ def topics(facts):
         used.add((left, pair["right"]))
         result.append(dict(id=kind + str(index + 1), kind=kind, left=left, right=pair["right"], count=count))
 
-    add("金额", 0, run["value"], sum(r["delta"] not in (None, "", "0") for r in rows))
+    add(
+        "金额",
+        0,
+        run["value"],
+        sum(
+            r["delta"] not in (None, "", "0") or run["value"]["left"] in r.get("qualityFields", [])
+            for r in rows
+        ),
+    )
     for i, pair in enumerate(run["attributes"]):
         if changes[pair["left"]]:
             add("字段", i, pair, changes[pair["left"]])

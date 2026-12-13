@@ -20,7 +20,7 @@ type Peer = {
   hold: string
 }
 type Choices = { side: 'left' | 'right'; choices: Peer[] }
-type Props = Pick<QualityProps, 'project' | 'showWire' | 'showRulebook'> & {
+type Props = Pick<QualityProps, 'project' | 'showWire' | 'showRulebook' | 'investigate'> & {
   run: Detail
   start: (v: { twin: TwinDraft }) => void
   choose: (id: string) => void
@@ -47,6 +47,7 @@ function ReviewDesk({
   choose,
   showWire,
   showRulebook,
+  investigate,
   close,
 }: Props & { close: () => void }) {
   const { can } = useAccess()
@@ -251,6 +252,15 @@ function ReviewDesk({
           <QualityTwinResult
             project={project}
             value={value}
+            investigate={
+              investigate
+                ? (origin) => {
+                    close()
+                    investigate(origin)
+                  }
+                : undefined
+            }
+            write={can('issue') && can('analysis')}
             pending={busy}
             load={(query, page) => load(peer!, query, page)}
             visit={visit}

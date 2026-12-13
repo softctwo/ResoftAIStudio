@@ -61,7 +61,7 @@ def prepare(service, db, project, body, *, verify=False):
     with batch_queries.reader(path) as result:
         for k in keys:
             row = result.execute(f"SELECT * FROM {table} WHERE k=?", (k,)).fetchone()
-            if not row or not (row["flag"] or row["reason"] == "已移除"):
+            if not row or not (row["flag"] or row["reason"] == "已移除" or "quality" in body):
                 raise ValueError("所选项不在该版异常清单内，请重新选择")
             d = batch_queries._entry(row)
             if cfg.get("grid"):
@@ -75,7 +75,7 @@ def prepare(service, db, project, body, *, verify=False):
             links = set()
             if table == "rollups":
                 links.add("汇总不平")
-            elif d["reason"] != "规则未通过":
+            elif d["reason"] != "规则未通过" and (d["flag"] or d["reason"] != "一致"):
                 links.add(d["reason"])
             links.update("规则 · " + r for r in checks)
             issues.update(links)
@@ -150,11 +150,24 @@ def prepare(service, db, project, body, *, verify=False):
         meta["wire"] = True
     if cfg.get("grid"):
         meta["matrix"] = True
+    if "quality" in body:
+        from . import delta_quality
+
+        delta_quality.attach(service, db, project, meta, items, links, body["quality"], verify)
     reasons = Counter(r["reason"] for r in items)
     cues = [
         dict(reason=key, count=count, tip=TIPS.get(key, "逐项核对两侧记录"))
         for key, count in reasons.most_common()
     ]
+    if "quality" in meta:
+        cues.insert(
+            0,
+            dict(
+                reason="同口径质量命中",
+                count=meta["quality"]["total"],
+                tip="双侧测试已定位，需另核实规则适用条件和应报值。",
+            ),
+        )
     data = dict(run=meta, items=items, links=links, cues=cues)
     data["stamp"] = standard_spec.digest([project, meta, items, links])
     return data
@@ -278,6 +291,8 @@ def compare_later(service, db, project, facts, *, verify=False, replacement="", 
                     if not all(c["ok"] for c in check):
                         state = "仍偏离应报字段"
             fields = ("reason", "lc", "rc", "lv", "rv", "delta", "change")
+            if "quality" in src:
+                fields += ("ll", "rl")
             entries.append(
                 dict(
                     ref=row["ref"],
@@ -287,5 +302,9 @@ def compare_later(service, db, project, facts, *, verify=False, replacement="", 
                     **{k: r[k] if r else None for k in fields},
                 )
             )
+    if "quality" in src:
+        from . import delta_quality
+
+        header["quality"] = delta_quality.retest(service, db, project, facts, run, entries, verify)
     counts = Counter(d["state"] for d in entries)
     return dict(**header, items=entries, counts=dict(counts), clear=counts["未再检出"] == len(entries))

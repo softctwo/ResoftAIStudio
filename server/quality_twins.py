@@ -166,4 +166,9 @@ def handle(service, project, body):
             from . import quality_twin_files
 
             return quality_twin_files.download(db, pair, info)
-        return info | dict(rows=cells.view(db, pair, params, body.get("page", 1)))
+        rows = cells.view(db, pair, params, body.get("page", 1))
+    from . import delta_quality
+
+    with service.db() as db:
+        delta_quality.assigned(db, project, pair.batch["id"], rows["items"])
+    return info | dict(rows=rows)

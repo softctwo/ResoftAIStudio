@@ -1,0 +1,50 @@
+.dt-rule-origin,
+.dt-rule-evidence {
+  border: 1px solid #dfe7f3;
+  border-radius: 8px;
+  background: #f5f9ff;
+  padding: 10px 14px;
+  color: #314b70;
+  font-size: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.dt-rule-evidence {
+  background: white;
+}
+.dt-rule-evidence details {
+  padding: 6px 0 3px;
+  border-top: 1px solid #edf1f7;
+  margin-top: 6px;
+}
+.dt-rule-evidence small {
+  color: #697b95;
+}
+.dt-rule-origin summary,
+.dt-rule-evidence summary {
+  cursor: pointer;
+  color: #215ba0;
+  font-weight: 600;
+}
+.dt-rule-origin svg {
+  vertical-align: text-bottom;
+}
+.dt-rule-origin p,
+.dt-rule-evidence p {
+  margin: 5px 0 0;
+}
+.dt-rule-pair {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
+  gap: 10px;
+  margin: 6px 0;
+}
+.dt-rule-pair > div {
+  padding: 8px 11px;
+  background: #f5f8fc;
+  border-radius: 6px;
+}
+.dt-rule-pair code {
+  white-space: pre-wrap;
+  color: #214a84;
+}

@@ -64,6 +64,8 @@ npm run test:quality
 npm run test:quality-wire
 npm run test:quality-twins
 npm run test:quality-mirror
+npm run test:quality-investigation
+python3 scripts/bench-delta-quality.py --model --rows 1000000
 python3 scripts/bench-quality-twins.py --rows 1000000 --mirror --rate 1
 npm run test:quality-direct
 python3 scripts/bench-wire-xml.py --parent --direct --rows 1000000

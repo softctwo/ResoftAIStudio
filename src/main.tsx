@@ -1395,6 +1395,7 @@ function App() {
                           actor: name,
                           kind: page === '数据测试' ? 'test' : 'compliance',
                           focus: qualityFocus,
+                          investigate: deltaLink,
                           showWire: (id) => {
                             sendBatch({ id })
                             goto('交付批次')
