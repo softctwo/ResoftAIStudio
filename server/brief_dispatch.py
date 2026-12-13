@@ -14,6 +14,7 @@ from . import (
     brief_forms as forms,
     brief_questions as questions,
     brief_progress,
+    brief_targeted,
     briefings,
     handover,
     interviews,
@@ -119,7 +120,13 @@ def selection(values, allowed, cap, message):
     return values
 
 
-MODES = {"open": "未答复和需补证", "all": "全部问题", "need": "仅需补证", "blank": "仅未答复"}
+MODES = {
+    "open": "未答复和需补证",
+    "all": "全部问题",
+    "need": "仅需补证",
+    "blank": "仅未答复",
+    "topic": "答复核查 · 选定原题",
+}
 
 
 def batch_info(body):
@@ -139,6 +146,8 @@ def batch_info(body):
 def follow_plan(db, project, body, info):
     """Reissue only in-scope unanswered questions. Never extend a former recipient's scope."""
     row, data, stopped = load(db, project, body["follow"])
+    if row["mode"] == "topic" or info["mode"] == "topic":
+        raise ValueError("单项补访请重新进入答复核查选择原题")
     if stopped:
         raise ValueError("原批次已停发，请重新编排")
     role = body.get("role")
@@ -187,13 +196,22 @@ def follow_plan(db, project, body, info):
 
 def plan(db, project, body):
     info = batch_info(body)
+    if "review" in body and info["mode"] != "topic":
+        raise ValueError("单项补访只能按选定原题生成")
     if "follow" in body:
         return follow_plan(db, project, body, info)
     mode = info["mode"]
-    if mode not in ("all", "open"):
+    if mode not in ("all", "open", "topic"):
         raise ValueError("新发放请使用全部或未答复和需补证")
     ids = selection(body.get("ids"), None, CAP, "请选择 1 至 200 份独立提纲")
-    roles = selection(body.get("roles"), questions.ROLES, 4, "请选择需要发放的岗位")
+    focus = {}
+    if mode == "topic":
+        if "roles" in body:
+            raise ValueError("原题的岗位不能另行指定")
+        focus, info["review"] = brief_targeted.scope(db, project, body, ids)
+        roles = questions.ROLES
+    else:
+        roles = selection(body.get("roles"), questions.ROLES, 4, "请选择需要发放的岗位")
     members = []
     counts = Counter()
     demo = None
@@ -225,6 +243,8 @@ def plan(db, project, body):
         for c in packet["cards"]:
             role = c["role"]
             k = c["keyId"]
+            if focus and k != focus[key]:
+                continue
             if role not in roles or mode == "open" and packet["answers"].get(k, {}).get("resolved"):
                 continue
             entries.setdefault(role, []).append(k)
@@ -270,6 +290,8 @@ def save(db, project, body, person):
     payload = dict(
         members=data.pop("members"), counts=data.pop("counts"), token=token, follow=data.pop("follow", None)
     )
+    if "review" in data:
+        payload["review"] = data.pop("review")
     row = data | actor(person, body) | dict(id=uuid4().hex, project=project)
     entry = row | dict(digest=spec.digest([row, payload]), payload=standards.pack(payload))
     db.execute(
@@ -354,6 +376,12 @@ def detail(db, project, key):
             else:
                 for k in keys:
                     a = p["answers"].get(k)
+                    if (
+                        a
+                        and row["mode"] == "topic"
+                        and not brief_targeted.received(db, project, row["id"], s, latest, k)
+                    ):
+                        a = None
                     v["blank" if not a else "resolved" if a["resolved"] else "need"] += 1
             if hold:
                 v["held"] = len(keys)
@@ -361,7 +389,13 @@ def detail(db, project, key):
             roles[role] = dict(v)
         members.append(
             {k: s[k] for k in ("id", "code", "title", "table", "day", "revision", "scene")}
-            | dict(roles=roles, latest=latest["id"], version=latest["revision"], hold=hold)
+            | dict(
+                roles=roles,
+                latest=latest["id"],
+                version=latest["revision"],
+                hold=hold,
+                question=next(iter(s["entries"].values()))[0] if row["mode"] == "topic" else "",
+            )
         )
     return dict(
         record={k: row[k] for k in META.split(",")},
@@ -370,6 +404,7 @@ def detail(db, project, key):
         stopped=stopped,
         today=interviews._today(),
         follow=data.get("follow"),
+        review=data.get("review"),
     )
 
 
@@ -411,6 +446,16 @@ def sheets(db, row, data, role, exporting=False):
             "交给本批次回收负责人。可分次回传，需补证的内容不会进入取数依据。核对标识不证明答复人身份。",
         ],
     ]
+    if row["mode"] == "topic":
+        intro.extend(
+            [
+                ["本次补访", data["review"]["prompt"]],
+                [
+                    "重新确认",
+                    "请给出完整答复、本次确认日期和新依据编号。各场景独立核实，原样重复的存档不计为本批新答复。",
+                ],
+            ]
+        )
     register = [["场次", "访谈主题", "目标表", "场景编号", "访谈日", "提纲版次", "岗位题数"]]
     form = [HEADER]
     guide = [["场次题号", "优先级", "负责岗位", "接口字段或关系", "目标类型", "要求", "建议核验样例"]]
@@ -436,6 +481,8 @@ def sheets(db, row, data, role, exporting=False):
             form.append(
                 [label, (m["scene"] + " / " if m["scene"] else "") + m["table"], *by_key[key][2:9], ident]
             )
+            if row["mode"] == "topic":
+                form[-1][3] += " 【本次补访】" + data["review"]["prompt"]
             guide.append([label, *hints[key][1:]])
             bindings[label] = (m, key)
     return [

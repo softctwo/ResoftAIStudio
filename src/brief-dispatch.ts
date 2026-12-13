@@ -29,8 +29,17 @@ export type PoolItem = {
 export type Page<T> = { items: T[]; offset: number; more: boolean }
 export type Pool = Page<PoolItem> & { roles: string[] }
 type Parent = { id: string; role: string; digest: string; skipped: { code: string; reason: string }[] }
+type Clarification = {
+  version: number
+  topic: string
+  name: string
+  field: string
+  prior: number
+  prompt: string
+}
 export type Plan = Pick<Header, 'title' | 'demo' | 'due' | 'owner' | 'total' | 'scenes' | 'mode'> & {
   follow?: Parent
+  review?: Clarification
   token: string
   counts: Record<string, number>
   members: {
@@ -53,11 +62,13 @@ export type Progress = {
 }
 export type Recorded = {
   follow?: Parent
+  review?: Clarification
   today: string
   record: Header
   stopped?: { created: number; reason: string; actor: string }
   members: {
     id: string
+    question?: string
     latest: string
     revision: number
     version: number

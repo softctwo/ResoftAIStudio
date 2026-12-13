@@ -1,6 +1,6 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.84 帮助已有监管报送产品的团队完成现场实施。把业务原话落实到 IT-Mapping，把发文落实到可测试的规则，再用同一批业务键追查新旧报送差异。已有产品继续负责正式报送。
+RegPilot 0.85 帮助已有监管报送产品的团队完成现场实施。把业务原话落实到 IT-Mapping，把发文落实到可测试的规则，再用同一批业务键追查新旧报送差异。已有产品继续负责正式报送。
 
 [空白项目上手](docs/intake.md) · [分环节操作与截图](docs/workflows.md) · [团队版](docs/team.md) · [桌面版](desktop/README.md) · [开发与验证](docs/engineering.md)
 
@@ -31,7 +31,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 
 ## 先核对三个关键结果
 
-1. **业务口径是否编对。** 已有项目工作簿时先用[访谈统筹](docs/brief-survey.md)筛出同名但定义、来源或加工配置不同的字段。多场答复回收后[逐项核对答复和原 Mapping](docs/brief-consistency.md)。初次体验可在「需求访谈」载入访谈示例，用[取数依据核对](docs/dialogue.md)把分段问答、口径改动和补录需求对应到字段，查看每项来源、原话、单位、过滤和默认值。按取数设计[生成合成输入](docs/trial-seed.md)，由业务独立回填预期。进入[业务验算](docs/meeting-trials.md)，用应纳入、应排除和应拦截的例子核实取数结果。通过后再[模拟常见取数错误](docs/trial-probe.md)检查是否还缺反例。对未检出项[追加补测输入](docs/trial-supplement.md)，保留原有预期，重验后交给另一位同事复核。[Excel 模板](docs/IT-Mapping.xlsx)和[合成工作簿](docs/IT-Mapping-Example.xlsx)可离线填写。
+1. **业务口径是否编对。** 已有项目工作簿时先用[访谈统筹](docs/brief-survey.md)筛出同名但定义、来源或加工配置不同的字段。多场答复回收后[逐项核对答复和原 Mapping](docs/brief-consistency.md)，[只对所选原题发起补访](docs/brief-targeted.md)。初次体验可在「需求访谈」载入访谈示例，用[取数依据核对](docs/dialogue.md)把分段问答、口径改动和补录需求对应到字段，查看每项来源、原话、单位、过滤和默认值。按取数设计[生成合成输入](docs/trial-seed.md)，由业务独立回填预期。进入[业务验算](docs/meeting-trials.md)，用应纳入、应排除和应拦截的例子核实取数结果。通过后再[模拟常见取数错误](docs/trial-probe.md)检查是否还缺反例。对未检出项[追加补测输入](docs/trial-supplement.md)，保留原有预期，重验后交给另一位同事复核。[Excel 模板](docs/IT-Mapping.xlsx)和[合成工作簿](docs/IT-Mapping-Example.xlsx)可离线填写。
 2. **规则能否检出预期错误。** 在「质量规则」打开贷款明细演练，对照原文和触发条件，查看[规则改动前后的实际命中](docs/rule-impact.md)。首期无历史基准时可[直接送测单份报文](docs/quality-direct.md)。报文比对一致也要[检查双方是否同错](docs/quality-wire.md)。按日期、机构和业务维度确认[送测范围](docs/quality-population.md)，再按责任组整改，核实原出错业务键有无复测、是否换了范围。
 3. **差异为什么发生。** 在「交付批次」用[报表表样](docs/report-grid.md)核对指标，或用[报文比对](docs/wire.md)对齐业务键并逐列追查原始差异。[定长报文](docs/wire-fixed.md)可按字节或字符核对控制记录和原文位置。[XML 报文](docs/wire-xml.md)能按记录路径查到差异所在的元素、属性与原件位置。跨机构合同号重复时，可[取上级机构和合同组成联合键](docs/wire-context.md)。按[分轮比对演练](docs/batch-delivery.md)从汇总下钻到原始行。大量差异可[按字段和规则分组](docs/delta-queue.md)，查看[取值分布](docs/delta-pairs.md)，再分批选取尚未调查的业务键。用[字段核查](docs/delta-fields.md)追到原文件和加工前后的具体取值。再[反查 Mapping](docs/delta-mapping.md)，对照取数约定、原访谈和版本变化。可用[同源回放](docs/delta-replay.md)让两版 ETL 在同一份源快照上执行，逐笔核实哪些差异可以复现。结合源账、加工重算、历史回执和审批凭据，分别调查历史错报、加工偏差、人工调整和手工台账缺口。证据不足时保留待查，涉及调整时走专项核查。缺失项通过[补录台账](docs/ledgers.md)单独审核并保留原始基线。
 

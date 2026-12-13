@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.84.0",
+  "version": "0.85.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -98,6 +98,7 @@
     "test:continuity": "npm run build && node scripts/smoke-continuity.cjs",
     "test:dispatch": "python3 scripts/bench-dispatch.py && npm run build && node scripts/smoke-dispatch.cjs",
     "test:brief-returns": "python3 scripts/bench-brief-returns.py && npm run build && node scripts/smoke-brief-returns.cjs",
+    "test:targeted": "python3 -m unittest server.test_brief_targeted server.test_brief_dispatch && npm run build && node scripts/smoke-brief-targeted.cjs && python3 scripts/bench-brief-consistency.py",
     "test:reply-review": "python3 -m unittest server.test_brief_consistency && npm run build && node scripts/smoke-brief-consistency.cjs && python3 scripts/bench-brief-consistency.py",
     "test:survey": "python3 scripts/bench-survey.py && npm run build && node scripts/smoke-survey.cjs",
     "test:briefing": "npm run build && node scripts/smoke-briefing.cjs",

@@ -14,9 +14,11 @@ import { workbook } from './trial'
 import { fmt } from './survey'
 import type { Answer } from './briefing'
 import type { Call } from './meeting'
+import type { Recorded } from './brief-dispatch'
+import BriefTargeted from './BriefTargeted'
 import './brief-replies.css'
 
-type Topic = {
+export type Topic = {
   id: string
   field: string
   name: string
@@ -46,6 +48,7 @@ type Entry = {
     digest: string
     day: string
     meeting: string
+    hold: string
   }
   key: string
   question?: string
@@ -79,7 +82,19 @@ type Details = { token: string; topic: Topic; entries: Entry[]; offset: number; 
 type Jump = (id: string, question: string) => void
 const STEP = 32
 
-function EntryRow({ v, open }: { v: Entry; open: Jump }) {
+function EntryRow({
+  v,
+  open,
+  pick,
+  tick,
+  capped,
+}: {
+  v: Entry
+  open: Jump
+  pick: (id: string) => void
+  tick: boolean
+  capped: boolean
+}) {
   const r = v.packet,
     ans = v.answer
   return (
@@ -101,6 +116,16 @@ function EntryRow({ v, open }: { v: Entry; open: Jump }) {
         ) : (
           <small>未关联当前提纲</small>
         )}
+        {r &&
+          v.key &&
+          (r.hold ? (
+            <small>{r.hold} · 暂不可发放</small>
+          ) : (
+            <label className="bt-select mt-check">
+              <input type="checkbox" checked={tick} disabled={capped && !tick} onChange={() => pick(r.id)} />
+              选入补访 <small>{v.role}</small>
+            </label>
+          ))}
       </section>
       <section>
         <div className="bq-label">原 Mapping</div>
@@ -160,6 +185,8 @@ export default function BriefReplies({
   call,
   model,
   suspended,
+  day,
+  issued,
   close,
   open,
 }: {
@@ -167,12 +194,21 @@ export default function BriefReplies({
   call: Call
   model: boolean
   suspended: boolean
+  day: string
+  issued: (record: Recorded) => void
   close: () => void
   open: Jump
 }) {
   const { can } = useAccess()
   const [index, load] = useState<List>()
   const [selected, select] = useState('')
+  const [ids, setIds] = useState<string[]>([])
+  const [draft, drafting] = useState(false)
+  function pick(id: string) {
+    setIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : prev.length < 200 ? [...prev, id] : prev,
+    )
+  }
   const [filter, choose] = useState('')
   const [query, search] = useState('')
   const [scope, group] = useState('全部字段')
@@ -216,6 +252,10 @@ export default function BriefReplies({
     ) || []
   const topic = items.find((t) => t.id === selected) || items[0]
   const topicId = topic?.id
+  useEffect(() => {
+    setIds([])
+    drafting(false)
+  }, [index, topicId, query, filter, scope])
   useEffect(() => {
     if (suspended || !index || !topicId) return
     let live = true
@@ -463,6 +503,43 @@ export default function BriefReplies({
                   </div>
                   {active && (
                     <>
+                      {active.entries.some((v) => v.packet && !v.packet.hold && v.key) || ids.length > 0 ? (
+                        <div className="bt-bar">
+                          <button
+                            className="link"
+                            disabled={ids.length >= 200}
+                            onClick={() =>
+                              setIds(
+                                Array.from(
+                                  new Set([
+                                    ...ids,
+                                    ...active.entries.flatMap((v) =>
+                                      v.packet && !v.packet.hold && v.key ? [v.packet.id] : [],
+                                    ),
+                                  ]),
+                                ).slice(0, 200),
+                              )
+                            }
+                          >
+                            选本页可访题
+                          </button>
+                          {ids.length > 0 && (
+                            <button className="link" onClick={() => setIds([])}>
+                              清空
+                            </button>
+                          )}
+                          <small>
+                            {ids.length === 200 ? '本批已选满 200 题' : '可选已答原题，每批至多 200 题'}
+                          </small>
+                          <button
+                            className="secondary"
+                            disabled={!ids.length || exporting}
+                            onClick={() => drafting(true)}
+                          >
+                            补访所选 {ids.length} 题
+                          </button>
+                        </div>
+                      ) : null}
                       <div className="bq-headrow">
                         <b>取数场景</b>
                         <b>原 Mapping</b>
@@ -472,6 +549,9 @@ export default function BriefReplies({
                         <EntryRow
                           key={v.scene + '-' + v.fieldId + '-' + (v.packet?.id || '')}
                           v={v}
+                          pick={pick}
+                          tick={!!v.packet && ids.includes(v.packet.id)}
+                          capped={ids.length >= 200}
                           open={open}
                         />
                       ))}
@@ -507,6 +587,14 @@ export default function BriefReplies({
             </div>
           </div>
         </>
+      )}
+      {topic && index && draft && ids.length > 0 && (
+        <BriefTargeted
+          {...{ call, topic, ids, issued, day }}
+          token={index.token}
+          stamp={index.stamp}
+          close={() => drafting(false)}
+        />
       )}
     </Overlay>
   )

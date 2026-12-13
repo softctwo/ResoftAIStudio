@@ -36,6 +36,7 @@ import { blocked as rangeBlock } from './boundary'
 import { blocked as caseBlock } from './trial-cases'
 import { MeetingTrial } from './MeetingTrial'
 import { blocked as trialBlock } from './trial'
+import type { Recorded as DispatchRecord } from './brief-dispatch'
 import { BriefDispatch } from './BriefDispatch'
 import { BriefReturns } from './BriefReturns'
 import BriefReplies from './BriefReplies'
@@ -77,7 +78,7 @@ export default function MeetingDesk({
   const call = useMemo(() => service(project, name), [project, name])
   const { can } = useAccess()
   const [data, index] = useState<Index>()
-  const [dispatching, dispatch] = useState(false)
+  const [dispatching, dispatch] = useState<boolean | DispatchRecord>(false)
   const [returns, receive] = useState(false)
   const [survey, organize] = useState(false)
   const [checking, checkReplies] = useState(false)
@@ -457,6 +458,7 @@ export default function MeetingDesk({
       </div>
       {dispatching && (
         <BriefDispatch
+          initial={typeof dispatching === 'object' ? dispatching : undefined}
           {...{ project, call, dirty }}
           day={data.day}
           close={() => dispatch(false)}
@@ -507,6 +509,11 @@ export default function MeetingDesk({
       )}
       {checking && (
         <BriefReplies
+          day={data.day}
+          issued={(record) => {
+            checkReplies(false)
+            dispatch(record)
+          }}
           project={project}
           model={model}
           call={call}

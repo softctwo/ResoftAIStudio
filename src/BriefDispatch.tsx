@@ -34,6 +34,7 @@ type Run = (f: () => Promise<void>) => void
 type Props = {
   project: string
   call: Call
+  initial?: Recorded
   day: string
   dirty: boolean
   close: () => void
@@ -242,6 +243,18 @@ function Tracking({
           </button>
         )}
       </div>
+      {ticket.review && (
+        <div className="bt-issued">
+          <b>
+            单项补访 · {ticket.review.name}　{ticket.review.field}　V{ticket.review.version}
+          </b>
+          <p>{ticket.review.prompt}</p>
+          <small>
+            本批有 {ticket.review.prior}{' '}
+            题曾有答复。进度只统计从本批采纳且仍有效的答复。原样重复提交不计。再次补访请回到答复核查。
+          </small>
+        </div>
+      )}
       {stopped && (
         <div className="bs-problems">
           已停发 · {date(stopped.created)}　{stopped.actor}　{stopped.reason}
@@ -296,8 +309,11 @@ function Tracking({
           <option value="ready">全部已答</option>
           <option value="hold">范围有变</option>
         </select>
-        <span>{rows.length} 场 · 统计同题的当前状态，包含其他渠道登记的答复。</span>
-        {allow && !stopped && !again && !stop && (
+        <span>
+          {rows.length} 场 ·{' '}
+          {ticket.review ? '按本批有效答复统计。' : '统计同题的当前状态，包含其他渠道登记的答复。'}
+        </span>
+        {allow && !ticket.review && !stopped && !again && !stop && (
           <button
             className="secondary"
             disabled={
@@ -380,7 +396,10 @@ function Tracking({
                   <td>{m.code}</td>
                   <td>
                     <b>{m.title}</b>
-                    <small>{m.table}</small>
+                    <small>
+                      {m.table}
+                      {m.question ? ' · ' + m.code + '-' + m.question : ''}
+                    </small>
                   </td>
                   <td>
                     R{m.revision} → R{m.version}
@@ -444,12 +463,12 @@ function Tracking({
   )
 }
 
-export function BriefDispatch({ project, call, day, dirty, close, open, receive }: Props) {
+export function BriefDispatch({ project, call, day, dirty, close, open, receive, initial }: Props) {
   const { can } = useAccess()
   const allow = can('analysis')
   const [busy, lock] = useState(false)
   const [error, fail] = useState('')
-  const [ticket, show] = useState<Recorded>()
+  const [ticket, show] = useState<Recorded | undefined>(initial)
   const [history, archive] = useState<Page<Header>>()
   const [pool, loaded] = useState<Pool>()
   const [roles, setRoles] = useState<string[]>([])
@@ -500,6 +519,7 @@ export function BriefDispatch({ project, call, day, dirty, close, open, receive 
     run(async () => show(await call<Recorded>('briefDispatch', { id })))
   }
   useEffect(() => {
+    if (initial) return
     const n = ++sequence.current
     lock(true)
     const init = async () => {
@@ -524,7 +544,7 @@ export function BriefDispatch({ project, call, day, dirty, close, open, receive 
     return () => {
       sequence.current++
     }
-  }, [call, allow])
+  }, [call, allow, initial])
   const entries = (s: PoolItem) => (mode === 'all' ? s.roles : s.pending)
   const count = (s: PoolItem) => sum(roles.map((k) => entries(s)[k] || 0))
   const rows = pool?.items.filter((s) => s.demo === demo) || []

@@ -96,6 +96,62 @@ def exercise(t, n, model):
         f"{len(packets)} 场 {len(files)} 个岗位文件 {total:,} 题 · 建档至回收 {t1 - t0:.2f}s · 核对 {len(result):,} 个字段位置 {t2 - t1:.2f}s · 逐页核实一个议题 {t3 - t2:.2f}s · 内部底稿往返 {perf_counter() - t3:.2f}s"
     )
     print(counts)
+    challenge(t, ref, tid, rows)
+    assert mapping_store.load(t.s, t.p)["book"] == source
+
+
+def challenge(t, ref, tid, rows):
+    # Choose one recurring field across every scene, then accept only alternating replies.
+    from server import interviews
+
+    args = dict(
+        title="单位核实",
+        owner="复核负责人",
+        due=interviews._today(),
+        mode="topic",
+        ids=[r["packet"]["id"] for r in rows],
+        review=ref | dict(topic=tid, prompt="请补充合成输入、换算方法和独立应报结果。"),
+    )
+    count = len(rows)
+    t0 = perf_counter()
+    draft = t.op("briefDispatchPlan", t.eng, **args)
+    batch = t.op("briefDispatchSave", t.eng, token=draft["token"], confirmed=True, **args)
+    assert batch["record"]["total"] == batch["review"]["prior"] == count
+    assert sum(v.get("blank", 0) for v in batch["roles"].values()) == count
+    raw = t.export(batch, "全部岗位")
+    files = []
+    selected = set()
+    with ZipFile(BytesIO(raw)) as archive:
+        for name in archive.namelist():
+            form = kit.opened(archive.read(name))
+            for r in form[2]["rows"][1:]:
+                assert r[0].endswith("-Q009") and not any(r[4:9]) and "【本次补访】" in r[3]
+                assert r[0] not in selected
+                selected.add(r[0])
+                if int(r[0][1:4]) % 2:
+                    r[4:9] = [
+                        "已答复",
+                        "合成样例和单位说明见补访签认单。",
+                        "确认岗",
+                        "2026-01-20",
+                        r[0] + "补件",
+                    ]
+            if any(r[4] for r in form[2]["rows"][1:]):
+                files.append(kit.kit.file(form))
+    assert len(selected) == count
+    t1 = perf_counter()
+    review = t.check(files)
+    assert review["stats"]["changes"] == count // 2
+    t.accept(files, review, [dict(id=x["id"], reason="据本轮补件签认") for x in review["items"]])
+    old = t.op("briefDispatch", t.eng, id=batch["record"]["id"])
+    assert all(
+        next(iter(m["roles"].values())).get("resolved" if (i + 1) % 2 else "blank") == 1
+        and m["version"] == m["revision"] + (i + 1) % 2
+        for i, m in enumerate(old["members"])
+    )
+    print(
+        f"单项补访 {len(selected)} 题 · 预检、冻结、分发与回读 {t1 - t0:.2f}s · 采纳 {len(review['items'])} 题、逐场核对 {perf_counter() - t1:.2f}s"
+    )
 
 
 if __name__ == "__main__":

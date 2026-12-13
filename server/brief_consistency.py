@@ -5,7 +5,15 @@ from __future__ import annotations
 from collections import Counter, defaultdict
 import re
 
-from . import brief_alignment, brief_inventory, brief_questions, local_model, meeting_notes, standard_spec
+from . import (
+    brief_alignment,
+    brief_inventory,
+    brief_names,
+    brief_questions,
+    local_model,
+    meeting_notes,
+    standard_spec,
+)
 from .workbench import checked
 
 PAGE = 40
@@ -122,6 +130,7 @@ def position_rows(data, pos, items):
             name=row["title"],
             day=row["day"],
             meeting=row["meeting"],
+            hold="已转访谈" if row["meeting"] else "核名待复核" if row["kind"] == brief_names.PENDING else "",
         )
         if stale or not c or c["field"] != pos["field"] or c["row"] != pos["line"]:
             # A reused ID in an older workbook need not mean the same field. Never
