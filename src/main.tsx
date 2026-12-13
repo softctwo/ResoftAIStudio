@@ -138,6 +138,7 @@ function App() {
     goto('质量规则')
     setRuleFocus(link)
   }
+  const [meetingFocus, pickMeeting] = useState<{ id: string }>()
   const [meetingMounted, showMeeting] = useState(false)
   const [meetingDirty, markMeeting] = useState(false)
   const [mappingMounted, mount] = useState(false)
@@ -319,6 +320,7 @@ function App() {
     showRule(false)
     setRuleFocus(undefined)
     showMeeting(false)
+    pickMeeting(undefined)
     markMeeting(false)
     setDirty(false)
     mount(false)
@@ -621,13 +623,10 @@ function App() {
         bump((v) => v + 1)
         return
       case 'ledger':
-        return goto('补录台账')
       case 'delta':
-        return goto('差异调查')
       case 'rulebook':
-        return goto('质量规则')
       case 'meeting':
-        return goto('需求访谈')
+        return locateTarget({ kind, id })
       case 'source':
         sendMapping({ sourceDesign: true })
         return goto('ETL 开发')
@@ -680,6 +679,13 @@ function App() {
       bump((v) => v + 1)
       return
     }
+    if (item.kind === 'meeting') {
+      if (item.id) pickMeeting({ id: item.id })
+      return goto('需求访谈')
+    }
+    if (item.kind === 'rulebook') return item.id ? ruleLink({ id: item.id }) : goto('质量规则')
+    if (item.kind === 'delta') return item.id ? deltaLink({ id: item.id }) : goto('差异调查')
+    if (item.kind === 'ledger') return item.id ? ledgerLink({ id: item.id }) : goto('补录台账')
     if (item.kind === 'dossier') {
       goto('项目交付')
       bumpQuality((v) => v + 1)
@@ -921,6 +927,7 @@ function App() {
                     project={project}
                     name={name}
                     active={page === '需求访谈'}
+                    focus={meetingFocus}
                     model={model}
                     message={message}
                     dirty={dirty}

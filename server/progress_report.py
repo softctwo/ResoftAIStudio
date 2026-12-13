@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 import datetime as dt
-from . import schedule
+from . import schedule, implementation_history
 from .report import CST, _table_block
 
 
@@ -10,6 +10,7 @@ def events(service, project):
     with service.db() as db:
         db.execute("BEGIN")
         return dict(
+            implementation=implementation_history.events(db, project),
             plans=schedule.records(db, project),
             interviews=[
                 dict(r)
@@ -22,8 +23,9 @@ def events(service, project):
             accepted=[
                 dict(r)
                 for r in db.execute(
-                    """SELECT id,created,version,form,json_extract(summary,'$.rows') AS edits,
-                json_extract(summary,'$.scenes') AS scenes FROM interview_changes WHERE project=? ORDER BY version""",
+                    """SELECT i.id,i.created,i.version,i.form,m.id AS meeting,json_extract(i.summary,'$.rows') AS edits,
+                json_extract(i.summary,'$.scenes') AS scenes FROM interview_changes i LEFT JOIN meeting_revisions m
+                ON m.id=i.id AND m.project=i.project WHERE i.project=? ORDER BY i.version""",
                     (project,),
                 )
             ],
@@ -88,6 +90,7 @@ def _at(events, key, start, end):
 
 def append(records, start, end, blocks, sections, stats):
     schedule.progress(records.get("plans", []), end, blocks, sections, stats)
+    implementation_history.append(records.get("implementation", {}), start, end, blocks, sections, stats)
     forms, active = _at(records.get("interviews", []), "id", start, end)
     edits = [r for r in records.get("accepted", []) if start <= _day(r) <= end]
     active.update(r["form"] for r in edits if r["form"])
@@ -136,7 +139,7 @@ def append(records, start, end, blocks, sections, stats):
             [
                 [
                     _day(r),
-                    "访谈答复" if r["form"] else "字典匹配",
+                    "访谈答复" if r["form"] else "需求访谈" if r.get("meeting") else "字典匹配",
                     "V" + str(r["version"]),
                     r["edits"],
                     r["scenes"],

@@ -9,6 +9,8 @@ import json
 import tempfile
 import unittest
 import zipfile
+from unittest.mock import patch
+from uuid import UUID
 
 from . import issues, materials, operations, knowledge, mapping_excel, workbench, worklist, issue_source
 
@@ -141,6 +143,25 @@ class TestLedger(unittest.TestCase):
         self.assertNotIn("note", snap[0]["supplied"])
         self.assertEqual(len(snap[0]["sha"]), 64)
         self.assertIn("历史版本", self.op("preview", **self.prepare())["rows"][0]["risks"][0])
+
+    def test_external_reference_ignores_uuid_and_history_time_fragments(self):
+        request = self.prepare(HEADER + ROW + OTHER)
+        fixed = [UUID(x * 32) for x in "ab"] + [UUID("001" + "c" * 29)]
+        with (
+            patch("server.issues.uuid4", side_effect=fixed),
+            patch("server.issues.time.time", return_value=1797001023),
+        ):
+            self.add(request)
+        self.assertEqual([x["externalRef"]["external"] for x in self.items(q="001")], ["001"])
+        self.assertEqual(self.items(q="001ccccc")[0]["owner"], "何乙")
+        self.assertEqual(self.items(q=fixed[-1].hex)[0]["owner"], "何乙")
+        self.assertEqual(self.items(q="owner"), [])
+        found = worklist.handle(self.s, dict(op="search", project=self.p, q="001"))
+        self.assertEqual([x["id"] for x in found["items"] if x["kind"] == "case"], [fixed[1].hex])
+        raw = self.download(filters=dict(q="001"), expected=1)
+        book = mapping_excel.read_workbook("ledger.xlsx", base64.b64encode(raw).decode())
+        rows = next(s["rows"] for s in book["sheets"] if s["name"] == "问题台账")
+        self.assertEqual([r[14] for r in rows[1:]], ["001"])
 
     def test_skip_and_explicit_confirmation_keep_original_evidence(self):
         self.add()

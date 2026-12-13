@@ -179,10 +179,19 @@ def filters(project, body):
             params.append(value)
     q = checked(body.get("q", ""), 200)
     if q:
+        # A short external reference such as 001 must not match a random UUID
+        # or the Unix seconds embedded in the activity log. Search values, not JSON keys.
         cond.append(
-            """(instr(lower(c.content),lower(?))>0 OR instr(lower(c.id),lower(?))>0 OR lower(substr(c.id,1,8)||substr(c.id,33))=lower(?) OR instr(lower(i.label||' '||k.base),lower(?))>0)"""
+            """(
+             lower(c.id)=lower(?) OR lower(substr(c.id,1,8)||substr(c.id,33))=lower(?) OR
+             (? AND instr(lower(c.id),lower(?))>0) OR
+             instr(lower(i.label),lower(?))>0 OR
+             EXISTS (SELECT 1 FROM json_tree(c.content) t
+               WHERE t.type='text' AND (? OR t.key NOT IN ('task','retest','id','sha','digest'))
+               AND instr(lower(t.atom),lower(?))>0) OR
+             EXISTS (SELECT 1 FROM json_each(k.base) b WHERE b.type='text' AND instr(lower(b.atom),lower(?))>0))"""
         )
-        params.extend([q, q, q, q])
+        params.extend([q, q, len(q) >= 8, q, q, len(q) >= 8, q, q])
     channel = checked(body.get("channel", ""), 30)
     if channel:
         if channel == "external":

@@ -15,6 +15,7 @@ from . import (
     requirements,
     trace_proof,
     releases,
+    implementation_sources,
     interview_form,
     release_proof,
 )
@@ -23,13 +24,17 @@ TYPES = {
     "policy": "监管要求",
     "dictionary": "客户字典",
     "interview": "业务访谈",
+    "meeting": "需求访谈",
     "mapping": "取数设计",
+    "rulebook": "质量规则",
     "extract": "源表联调",
     "pg": "取数工程回执",
     "test": "数据测试",
     "compliance": "合规校验",
     "cross": "跨表勾稽",
     "batch": "报送比对",
+    "delta": "差异调查",
+    "ledger": "补录台账",
     "diagnosis": "归因复盘",
     "release": "部署回执",
     "report": "项目文档",
@@ -397,6 +402,8 @@ def inventory(db, project, selected=None):
         for kind in ["extract", "quality", "batch"]:
             if kind in groups or kind == "quality" and groups & {"test", "compliance", "cross"}:
                 yield from _runs(db, project, kind, p)
+        if groups & implementation_sources.KINDS:
+            yield from implementation_sources.records(db, project, groups, p.version)
         if "pg" in groups:
             yield from _pg_returns(db, project, p)
         if "diagnosis" in groups:
@@ -426,6 +433,9 @@ def check_files(service, db, project, items):
     for item in items:
         kind = item["kind"]
         key = item["id"]
+        if kind in implementation_sources.KINDS:
+            implementation_sources.verify(service, db, project, item, checked)
+            continue
         if kind not in {"batch", "test", "cross", "compliance", "extract", "dictionary", "release", "pg"}:
             continue
         if kind == "release":

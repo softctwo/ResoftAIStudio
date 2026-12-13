@@ -6,8 +6,8 @@ from .dossier_sources import TYPES
 from .dossiers import PROFILES
 
 RECOMMENDED = {
-    "联调移交": {"dictionary", "interview", "mapping", "extract", "pg"},
-    "测试交付": {"test", "compliance", "cross", "batch", "diagnosis"},
+    "联调移交": {"dictionary", "interview", "meeting", "mapping", "extract", "pg"},
+    "测试交付": {"test", "compliance", "cross", "batch", "diagnosis", "rulebook", "delta", "ledger"},
     "项目验收": set(TYPES) - {"report"},
     "部署移交": {"release", "test", "batch", "compliance", "cross"},
     "专项交接": set(TYPES) - {"report"},
@@ -15,6 +15,10 @@ RECOMMENDED = {
 ACTIONS = {
     "policy": "重验受影响的要求并补齐签收意见",
     "dictionary": "确认最新字典版本和影响字段",
+    "meeting": "逐字段复核依据，补访未决口径并确认入版",
+    "rulebook": "确认发文依据、规则用例、适用期和发布状态",
+    "delta": "按调查范围核实原始凭据，独立复核并逐键验证",
+    "ledger": "复核补录来源、查重及材料有效期",
     "mapping": "按场景处理阻断项，重新预检工作簿",
     "interview": "跟进业务答复，记录访谈结论",
     "pg": "核实外部工程来源、版本与本地联调结论，阻断项需修正后重新执行",

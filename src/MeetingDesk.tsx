@@ -39,6 +39,7 @@ type Props = {
   project: string
   name: string
   active: boolean
+  focus?: { id: string }
   model: boolean
   dirty: boolean
   message: (s: string) => void
@@ -52,6 +53,7 @@ export default function MeetingDesk({
   project,
   name,
   active,
+  focus,
   model,
   dirty,
   message,
@@ -107,6 +109,29 @@ export default function MeetingDesk({
     if (didMount.current && top.current && top.current.getBoundingClientRect().top < 52) window.scrollTo(0, 0)
     didMount.current = true
   }, [step, archive, saved?.record.id, error, active])
+  const opened = useRef<{ id: string } | undefined>(undefined)
+  useEffect(() => {
+    if (!focus || !active || focus === opened.current || busy) return
+    let live = true
+    switchView(true)
+    select(undefined)
+    void call<RecordDetail>('detail', { id: focus.id })
+      .then((d) => {
+        if (live) {
+          opened.current = focus
+          select(d)
+        }
+      })
+      .catch((e) => {
+        if (live) {
+          opened.current = focus
+          fail(e.message)
+        }
+      })
+    return () => {
+      live = false
+    }
+  }, [focus, active, call, busy])
   function act(job: () => Promise<void>) {
     if (busy) return
     block(true)
