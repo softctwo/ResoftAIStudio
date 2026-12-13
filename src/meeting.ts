@@ -68,7 +68,7 @@ export type Field = {
     backup?: string
     risk: string
     constant: string
-    quotes: { line: number; fields: string[]; rule: string; flags: string[] }[]
+    quotes: { prompt?: number; line: number; fields: string[]; rule: string; flags: string[] }[]
   }
 }
 export type Analysis = {

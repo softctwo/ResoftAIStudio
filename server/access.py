@@ -170,6 +170,8 @@ RULEBOOKS = {
     "template": ("internal", "导出已发布规则清单"),
 }
 MEETINGS = {
+    "fieldReview": ("analysis", ""),
+    "fieldAdvice": ("analysis", "请求本机核对访谈风险"),
     "briefList": ("read", ""),
     "briefPool": ("read", ""),
     "briefDispatchPlan": ("analysis", "预检跨场分岗范围"),

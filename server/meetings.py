@@ -411,7 +411,18 @@ def handle(service, body, person=None):
         if op in meeting_trials.ARCHIVE:
             return meeting_trials.archive(db, project, body)
         if (
-            op not in ("analyze", "draft", "preview", "submit", "advise", "rangeReview", "rangeExcel")
+            op
+            not in (
+                "analyze",
+                "draft",
+                "preview",
+                "submit",
+                "advise",
+                "rangeReview",
+                "rangeExcel",
+                "fieldReview",
+                "fieldAdvice",
+            )
             and op not in meeting_trials.DESIGN
         ):
             raise ValueError("未知访谈操作")
@@ -426,6 +437,12 @@ def handle(service, body, person=None):
             return advise(a, body)
         series, rev, _ = version(db, project, body, person)
         plan = meeting_book.selections(ctx, body.get("plan"))
+        if op in ("fieldReview", "fieldAdvice"):
+            from . import meeting_review
+
+            summary = meeting_review.assess(ctx, a, plan, opening(a))
+            db.rollback()
+            return summary if op == "fieldReview" else meeting_review.rank(summary, body)
         if op in ("rangeReview", "rangeExcel"):
             result = meeting_boundary.inspect(a, plan)
             return result if op == "rangeReview" else meeting_boundary.export(result)

@@ -221,7 +221,10 @@ def new_values(ctx, field, pick, insight, catalogue, output, code_rows, edge):
 
 def evidence(ctx, field, insight, pick, data):
     """The operator cannot dismiss a disputed statement just by ticking a box."""
+    from . import meeting_dialogue
+
     s = insight["suggestion"]
+    meeting_dialogue.require_quote(s, pick["refs"])
     selected = relations.token(ctx, data[1], data[2])
     backup = relations.token(ctx, data[6], data[7])
     danger = {"人工调整", "人工补录", "口径冲突", "需确认", "复杂加工"}
@@ -282,7 +285,9 @@ def evidence(ctx, field, insight, pick, data):
         line = q["line"]
         if line not in refs or line <= max(risky, default=0) or danger.intersection(q["flags"]):
             continue
-        if conflict and line < max(s["lines"], default=0):
+        if conflict and (
+            line < max(s["lines"], default=0) or sum(o["line"] == line for o in s["quotes"]) != 1
+        ):
             continue
         if not q["confirmed"]:
             continue

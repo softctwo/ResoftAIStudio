@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.65.0",
+  "version": "0.66.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -64,6 +64,7 @@
     "test:receipts": "npm run build && python3 scripts/check-postgres.py --browser",
     "test:standards": "npm run build && node scripts/smoke-standards.cjs",
     "test:ledger": "npm run build && node scripts/smoke-ledger.cjs",
+    "test:dialogue": "npm run build && node scripts/smoke-dialogue.cjs",
     "test:lab": "npm run build && node scripts/smoke-lab.cjs",
     "test:reuse": "npm run build && node scripts/smoke-reuse.cjs",
     "test:rollup": "npm run build && node scripts/smoke-rollup.cjs",

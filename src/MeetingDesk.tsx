@@ -594,7 +594,13 @@ export default function MeetingDesk({
                 value={v}
               />
             ) : step === 1 && s ? (
-              <MeetingAgenda {...{ project, call }} session={s} data={data} update={edit} open={fields} />
+              <MeetingAgenda
+                {...{ project, call, model }}
+                session={s}
+                data={data}
+                update={edit}
+                open={fields}
+              />
             ) : step === 2 && s ? (
               <MeetingDecisions
                 {...{ s, data, ids, model, act, call }}

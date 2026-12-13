@@ -48,8 +48,14 @@ export function MeetingQuotes({
       })
       advise(prediction)
     })
+  const pair = (n: number) => f.suggestion.quotes.find((q) => q.prompt && (q.line === n || q.prompt === n))
+  const linked = (n: number) => {
+    const q = pair(n)
+    return q?.prompt ? [q.line, q.prompt] : [n]
+  }
+  const include = (n: number) => [...new Set([...d.refs, ...linked(n)])].sort((a, b) => a - b)
   const select = (n: number, on: boolean) =>
-    patch({ refs: on ? [...d.refs, n].sort((a, b) => a - b) : d.refs.filter((k) => k !== n) })
+    patch({ refs: on ? include(n) : d.refs.filter((k) => !linked(n).includes(k)) })
   return (
     <div className="mt-quotes">
       <div className="mt-card-head">
@@ -126,11 +132,19 @@ export function MeetingQuotes({
                 type="checkbox"
                 checked={d.refs.includes(n)}
                 onChange={(e) => select(n, e.target.checked)}
-                disabled={d.refs.length >= 12 && !d.refs.includes(n)}
+                disabled={include(n).length > 12 && !d.refs.includes(n)}
               />
             )}
             <b>P{n}</b>
-            <span>{a.lines[n - 1]}</span>
+            <span>
+              {pair(n) && (
+                <small className="mt-label">
+                  问答 · P{pair(n)!.prompt}
+                  {pair(n)!.prompt !== pair(n)!.line ? ' / P' + pair(n)!.line : ''}　
+                </small>
+              )}
+              {a.lines[n - 1]}
+            </span>
           </label>
         ))}
         {!shown.length && (

@@ -361,15 +361,14 @@ def analyze(ctx):
     cols = links.columns(ctx)
     joins = links.analyze(ctx)
     refs = {n for j in joins for n in j["refs"]}
-    if joins:
-        # A grain statement naming two business keys is not an instruction for sourcing them.
-        refs.update(
-            i
-            for i, s in enumerate(ctx.text, 1)
-            if re.match(r"^(?:记录粒度|业务粒度|数据粒度|粒度)[:：]", s)
-            and not notes.operation(s)[0]
-            and not notes.detail(s)
-        )
+    # Grain alone cannot establish a field source, including on single-table meetings.
+    refs.update(
+        i
+        for i, s in enumerate(ctx.text, 1)
+        if re.match(r"^(?:记录粒度|业务粒度|数据粒度|粒度)[:：]", s)
+        and not notes.operation(s)[0]
+        and not notes.detail(s)
+    )
     material = [s if i not in refs else "" for i, s in enumerate(ctx.text, 1)]
     rows, unmatched = notes.read_fields(material, ctx.fields, cols, ctx.origin.get("table", ""))
     hints, condition = answer_topics(ctx.text)

@@ -1,4 +1,5 @@
 import { CircleCheck, ClipboardList, ListFilter, NotebookPen } from 'lucide-react'
+import { MeetingReview } from './MeetingReview'
 import { BoundaryCheck } from './MeetingBoundary'
 import { type Call } from './meeting'
 import { MeetingLinks } from './MeetingLinks'
@@ -6,6 +7,7 @@ import { scope, type Index, type Plan, type Session } from './meeting'
 
 export function MeetingAgenda({
   project,
+  model,
   call,
   session: s,
   data,
@@ -13,11 +15,12 @@ export function MeetingAgenda({
   open,
 }: {
   project: string
+  model: boolean
   call: Call
   session: Session
   data: Index
   update: (v: Partial<Plan>) => void
-  open: (filter: string) => void
+  open: (filter: string, id?: string) => void
 }) {
   const { plan: p, analysis: a } = s
   const progress = data.topics.filter((t) => p.topics[t.id]?.trim()).length
@@ -91,6 +94,7 @@ export function MeetingAgenda({
               </button>
             ))}
           </div>
+          <MeetingReview {...{ s, model, call, update, open }} />
           {a.risk.map((r) => (
             <div className="mt-caution" key={r}>
               {r}

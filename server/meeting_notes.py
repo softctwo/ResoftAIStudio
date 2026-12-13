@@ -13,6 +13,7 @@ from xml.etree import ElementTree as ET
 import zipfile
 
 from . import mapping_excel as excel, interview_form as form, source_rank, local_model, knowledge
+from . import meeting_dialogue as dialogue
 from .reconciliation import required
 from .workbench import checked
 
@@ -40,7 +41,7 @@ MARKER = re.compile(r"^\s*(?:[-•*·]|\d+[、.．)）])\s*")
 ACTION_RULES = [
     (
         "分转元",
-        r"分转元|分(?:换算|转换|折算)为?元|(?:单位|原值|金额|余额|以)[为是按]?(?:人民币)?分.{0,16}(?:报送|输出|换算|转|按|用|为|以).{0,4}元|除以\s*100(?!\d)|/\s*100(?!\d)",
+        r"分转元|分(?:换算|转换|折算)为?元|(?:单位|原值|金额|余额|以)[为是按]?(?:人民币)?分.{0,16}(?:报送|输出|换算|转|按|用|为|以).{0,4}元|(?:除以|/|÷)\s*100(?![\d.eE%‰])",
     ),
     ("去空格", r"去(?:除|掉)?(?:前后|两端|首尾)?空格|两端去空|trim\b"),
     ("转大写", r"转(?:为|成)?大写|统一大写|upper\b"),
@@ -238,7 +239,7 @@ def detail(text):
         found.append("需确认")
     if NEGATIVE.search(text.replace("无需转换", "")):
         found.append("口径冲突")
-    if COMPLEX.search(text):
+    if COMPLEX.search(text) or dialogue.risky(text):
         found.append("复杂加工")
     return found
 
@@ -269,7 +270,7 @@ _DEFAULT = re.compile(
 )
 
 
-def excerpt(f, cols, fragments, reader, main_table, lookup):
+def excerpt(f, cols, fragments, reader, main_table, lookup, paired):
     ids = set()
     quotes = []
     found = []
@@ -299,6 +300,11 @@ def excerpt(f, cols, fragments, reader, main_table, lookup):
             rule = "优先级"
             backups.add(cols[priority[1]]["field"])
         notes = detail(text.replace("优先取", "先取") if priority else text) + conflict
+        link = paired.get(line)
+        if link:
+            ids.add(link.prompt)
+            if link.hold:
+                notes.append("需确认")
         for token in re.findall(r"(?:[a-z_][a-z0-9_]*\.){1,3}[a-z_][a-z0-9_]*", normalized(phrase)):
             table = token.rsplit(".", 1)[0]
             if multi:
@@ -307,6 +313,8 @@ def excerpt(f, cols, fragments, reader, main_table, lookup):
             elif table != main_table and not ("." not in table and main_table.endswith("." + table)):
                 notes.append("口径冲突")
         if multiple:
+            notes.append("口径冲突")
+        if link and rule and form.independent(rule) and reader(phrase)[1]:
             notes.append("口径冲突")
         if rule:
             effects.append(rule)
@@ -337,6 +345,15 @@ def excerpt(f, cols, fragments, reader, main_table, lookup):
             fields, physical = {priority[0]}, True
         if len(fields) > 1:
             notes.append("口径冲突")
+        if (
+            link
+            and fields
+            and multi
+            and not any(
+                normalized(cols[j]["field"]) in dialogue.TOKENS.findall(normalized(phrase)) for j in fields
+            )
+        ):
+            notes.append("需确认")
         if fields and not physical:
             notes.append("需确认")
         if physical and fields:
@@ -353,6 +370,7 @@ def excerpt(f, cols, fragments, reader, main_table, lookup):
         quotes.append(
             dict(
                 line=line,
+                **(dict(prompt=link.prompt) if link else {}),
                 fields=[cols[x]["field"] for x in sorted(fields)[:12]],
                 rule=rule,
                 constant=val[1] if rule == "常量" and val else "",
@@ -424,7 +442,9 @@ def excerpt(f, cols, fragments, reader, main_table, lookup):
 
 
 def read_fields(lines, fields, columns, table=""):
-    recognize = index_fields(fields)
+    recognize = dialogue.resolver(fields, index_fields(fields))
+    links = dialogue.bind(lines, recognize, columns, detail)
+    responses = {v.reply: v for v in links.values()}
     source_reader = source_hits(columns)
     lookup = corresponding(columns)
     occurrences = 0
@@ -433,12 +453,24 @@ def read_fields(lines, fields, columns, table=""):
     for index, line in enumerate(lines, 1):
         if line.startswith("〔答复记录〕"):
             continue
+        if index in links:
+            link = links[index]
+            fragments[link.target].append((link.reply, link.answer, link.answer, False, link.confirmed))
+            occurrences += 1
+            if occurrences > 9000:
+                raise ValueError("字段命中数超过 9,000，请按小议题分组核对")
+            continue
+        if index in responses:
+            continue
         hit = False
-        for sentence in re.split(r"[；;。]+", line):
+        sentences = re.split(r"[；;。]+", line)
+        last = set()
+        for sentence in sentences:
             if not sentence.strip():
                 continue
             fragment = MARKER.sub("", sentence.strip())
             confirmed = bool(re.search(r"确认|核实|核定|核对无误|最终|定稿|签认|^补访答复：", fragment))
+            tagged = fragment
             lead = LEAD.search(fragment)
             head = fragment[: lead.start()] if lead else fragment
             # A speaker label can precede the field being confirmed.
@@ -448,8 +480,18 @@ def read_fields(lines, fields, columns, table=""):
                 head = fragment[: lead.start()] if lead else fragment
             matched = recognize(head)
             phrase = fragment[lead.end() :] if lead else ""
+            # Preserve tentative or retracted speaker labels in the risk assessment.
+            if tagged != fragment and detail(tagged[: len(tagged) - len(fragment)]):
+                fragment = tagged
             if not matched:
+                if last and (
+                    dialogue.risky(fragment) or detail(fragment) or dialogue.CONTINUATION.search(fragment)
+                ):
+                    for i in last:
+                        line_no, old, prior, ambiguous, ok = fragments[i][-1]
+                        fragments[i][-1] = (line_no, old + "。" + fragment, prior, True, ok)
                 continue
+            last = matched
             if len(matched) > 24:
                 raise ValueError(f"P{index} 同时匹配超过 24 个目标，请按具体业务字段拆分")
             occurrences += len(matched)
@@ -461,7 +503,7 @@ def read_fields(lines, fields, columns, table=""):
         if not hit:
             unmatched.append(index)
     return [
-        excerpt(f, columns, fragments[i], source_reader, normalized(table), lookup)
+        excerpt(f, columns, fragments[i], source_reader, normalized(table), lookup, responses)
         for i, f in enumerate(fields)
     ], unmatched
 
