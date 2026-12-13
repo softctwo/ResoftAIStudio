@@ -112,49 +112,14 @@ run('delta', async ({ p, go, hit, button, dialog, text, shot, fit, assert, serve
   await choose('打开问题')
   await dialog.waitFor()
   await close()
-  const api = server.url.replace(/\/$/, '') + '/api/batches'
-  async function input(d) {
-    const content = [
+  const input = (d) =>
+    [
       'ID,金额',
       ...Array.from({ length: 45 }, (_, i) =>
         ['C' + String(i).padStart(4, '0'), i * (d + 1) + 1 + d].join(','),
       ),
     ].join('\n')
-    const res = await p.request.post(api + '/upload?project=huadong&name=items' + d + '.csv', {
-      data: Buffer.from(content),
-      headers: { 'Content-Type': 'application/octet-stream' },
-    })
-    const file = await res.json()
-    assert(res.ok(), file.error)
-    return { id: file.id }
-  }
-  const batch = async (op, body) => {
-    const res = await p.request.post(api, { data: { op, actor: '演练', project: 'huadong', ...body } })
-    const msg = await res.json()
-    assert(res.ok(), msg.error)
-    return msg
-  }
-  const pair = (x) => ({ left: x, right: x })
-  const created = await batch('submit', {
-    config: {
-      name: '跨页调查',
-      mode: 'detail',
-      scheme: '历史报送',
-      date: '2026-11-30',
-      units: pair('元'),
-      keys: [pair('ID')],
-      value: pair('金额'),
-      left: await input(1),
-      right: await input(0),
-    },
-  })
-  let task
-  for (let i = 0; i < 120; i++) {
-    task = await batch('detail', { id: created.id })
-    if (task.state === 'ready') break
-    await p.waitForTimeout(50)
-  }
-  assert.equal(task.state, 'ready', task.step)
+  const { created } = await require('./fixture-batch.cjs')(p, server, '跨页调查', input(1), input(0))
   await go('差异调查')
   await choose('刷新调查')
   await choose('新建调查')

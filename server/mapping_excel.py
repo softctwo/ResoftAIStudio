@@ -493,8 +493,9 @@ def _worksheet(sheet, limits):
         if type(size) not in (int, float) or not 0 < size <= 255:
             raise ValueError("列宽必须在 0 至 255 之间")
         widths[j] = size
+    fmt = ' style="4"' if sheet.get("name") in ("台账回填", "逐笔核实") else ""
     columns = "".join(
-        f'<col min="{j}" max="{j}" width="{size}" customWidth="1"/>' for j, size in enumerate(widths, 1)
+        f'<col min="{j}" max="{j}" width="{size}" customWidth="1"{fmt}/>' for j, size in enumerate(widths, 1)
     )
     last = _label(width) or "A"
     parts = [

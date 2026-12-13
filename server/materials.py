@@ -58,6 +58,12 @@ def is_exercise(db, project, digest):
     return (
         digest in _example_digests()
         or db.execute(
+            """SELECT 1 FROM ledger_releases l JOIN ledger_books b ON b.id=l.ledger
+                   WHERE b.project=? AND l.sha=? AND b.demo=1 LIMIT 1""",
+            (project, digest),
+        ).fetchone()
+        is not None
+        or db.execute(
             """SELECT 1 FROM materials m JOIN pg_receipts p ON p.attachment=m.id AND m.project=p.project
             WHERE m.project=? AND m.sha=? AND json_extract(p.summary,'$.demo')=1 LIMIT 1""",
             (project, digest),
@@ -70,6 +76,36 @@ def is_exercise(db, project, digest):
         ).fetchone()
         is not None
     )
+
+
+def require_current(db, project, source, day=""):
+    """Validate ledger materials for a new run, leaving historic evidence readable."""
+    from . import requirements
+
+    doc = get(db, project, source["id"])
+    found = db.execute(
+        """SELECT r.material,r.revision,r.expires,b.live,b.day,b.state,b.inquiry,d.state AS investigation,d.causes
+            FROM ledger_releases r JOIN ledger_books b ON b.id=r.ledger
+            LEFT JOIN delta_reports d ON b.project=d.project AND b.inquiry=d.id
+            WHERE r.sha=? AND b.project=?""",
+        (doc["sha"], project),
+    ).fetchall()
+    if not found:
+        return
+    matches = [v for v in found if v["material"] == doc["id"]]
+    if not matches:
+        raise ValueError("请直接使用原台账发布材料，不要另存或更名重复上传")
+    live = next((v for v in matches if v["revision"] == v["live"] and v["state"] != "已停用"), None)
+    if not live or live["expires"] <= requirements.today():
+        raise ValueError("台账材料已替换、停用或到期，请选择有效版本")
+    if live["inquiry"] and (
+        live["investigation"] not in ("待验证", "已验证") or "手工台账缺口" not in json.loads(live["causes"])
+    ):
+        raise ValueError("关联的台账缺口已变化，请先到差异调查重新复核")
+    if day and day != live["day"]:
+        raise ValueError("台账材料与此次检查的数据日期不一致")
+    if source.get("header", 1) != 1 or source.get("delimiter", ",") != "," or source.get("sheet"):
+        raise ValueError("请保留台账发布材料的首行表头和逗号分隔符")
 
 
 def row_info(row):

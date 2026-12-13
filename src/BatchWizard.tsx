@@ -661,7 +661,7 @@ export function BatchWizard({ project, actor, parent, copy, files, preset, close
   const [step, next] = useState(0)
   const [cfg, update] = useState<Config>(
     parent
-      ? { ...parent.config, left: blankSource() }
+      ? { ...parent.config, left: preset ? sourceFor(preset.left) : blankSource() }
       : copy
         ? { ...copy.config, name: copy.name + ' · 副本' }
         : preset
@@ -676,7 +676,7 @@ export function BatchWizard({ project, actor, parent, copy, files, preset, close
   )
   const [docs, setDocs] = useState<Material[]>(
     copy || parent
-      ? Object.values((copy || parent)!.docs)
+      ? [...Object.values((copy || parent)!.docs), ...(preset ? [preset.left] : [])]
       : preset
         ? [preset.left, ...(preset.right ? [preset.right] : [])]
         : [],

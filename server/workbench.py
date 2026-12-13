@@ -111,6 +111,7 @@ class Workbench:
             meetings,
             rulebooks,
             delta_store,
+            ledger_store,
             dossiers,
             schedule,
             reruns,
@@ -174,6 +175,7 @@ class Workbench:
             db.executescript(meetings.SCHEMA)
             db.executescript(rulebooks.SCHEMA)
             db.executescript(delta_store.SCHEMA)
+            db.executescript(ledger_store.SCHEMA)
             db.executescript(dossiers.SCHEMA)
             db.executescript(schedule.SCHEMA)
             db.executescript(issues.SCHEMA)

@@ -341,6 +341,21 @@ export function Review({ props, d, act, call, team, close, open, edit, finish }:
                   {i ? '调查说明' : '调查底稿'}
                 </button>
               ))}
+            {proof.form.causes.includes('手工台账缺口') && (
+              <>
+                <button className="secondary" onClick={() => props.ledger({ filter: r.id })}>
+                  关联台账
+                </button>
+                {now && can('batch') && r.state !== '已作废' && (
+                  <button
+                    className="primary"
+                    onClick={() => props.ledger({ inquiry: { id: r.id, revision: d.revision } })}
+                  >
+                    建补录台账
+                  </button>
+                )}
+              </>
+            )}
             {now && canEdit(r) && can('issue') && (
               <button className="primary" onClick={edit}>
                 继续调查

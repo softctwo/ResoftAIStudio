@@ -12,7 +12,7 @@ import { Worklist, useBadge, type Target } from './Worklist'
 import { Team, TeamLogin, logout } from './Team'
 import { AccessContext } from './Access'
 import type { Ticket, Values, Job } from './domain'
-import { CircleAlert, LibraryBig, ListTodo, ListChecks, FileSearch2 } from 'lucide-react'
+import { CircleAlert, LibraryBig, ListTodo, ListChecks, FileSearch2, BookOpenCheck } from 'lucide-react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight,
@@ -73,6 +73,7 @@ import './batches.css'
 import './style.css'
 import './studio.css'
 
+const LedgerDesk = lazy(() => import('./LedgerDesk'))
 const DeltaDesk = lazy(() => import('./DeltaDesk'))
 const RuleDesk = lazy(() => import('./RuleDesk'))
 const MeetingDesk = lazy(() => import('./MeetingDesk'))
@@ -107,7 +108,7 @@ const pages = [
   '产品需求池',
 ]
 navIcons.push(CircleAlert, LibraryBig, ListTodo, GitCompareArrows)
-navIcons.push(UsersRound, MessagesSquare, ListChecks, FileSearch2)
+navIcons.push(UsersRound, MessagesSquare, ListChecks, FileSearch2, BookOpenCheck)
 const includes = (q: string, ...fields: string[]) =>
   fields.join(' ').toLowerCase().includes(q.trim().toLowerCase())
 function App() {
@@ -116,6 +117,13 @@ function App() {
   const [ticket, setTicket] = useState<Partial<Ticket>>({})
   const [publication, publish] = useState<Publish>({})
   const [libraryRevision, bump] = useState(0)
+  const [ledgerMounted, showLedger] = useState(false)
+  const [ledgerDirty, markLedger] = useState(false)
+  const [ledgerFocus, pickLedger] = useState<import('./ledgers').Link>()
+  function ledgerLink(link: import('./ledgers').Link) {
+    goto('补录台账')
+    pickLedger(link)
+  }
   const [deltaMounted, showDelta] = useState(false)
   const [deltaDirty, markDelta] = useState(false)
   const [deltaFocus, chooseDelta] = useState<import('./deltas').Origin>()
@@ -222,6 +230,7 @@ function App() {
       setPlanning(false)
     }
     close()
+    if (key === '补录台账') showLedger(true)
     if (key === '差异调查') showDelta(true)
     if (key === '质量规则') showRule(true)
     if (key === '需求访谈') showMeeting(true)
@@ -296,10 +305,13 @@ function App() {
   }
   async function switchProject(id: string) {
     if (
-      (dirty || meetingDirty || ruleDirty || deltaDirty) &&
-      !window.confirm('切换项目将丢弃尚未保存的访谈、规则、调查或工作簿修改。')
+      (dirty || meetingDirty || ruleDirty || deltaDirty || ledgerDirty) &&
+      !window.confirm('切换项目将丢弃尚未保存的访谈、规则、调查、台账或工作簿修改。')
     )
       return
+    markLedger(false)
+    showLedger(false)
+    pickLedger(undefined)
     markDelta(false)
     showDelta(false)
     chooseDelta(undefined)
@@ -608,6 +620,8 @@ function App() {
         locate({ kind: 'requirement', id: '', term: id })
         bump((v) => v + 1)
         return
+      case 'ledger':
+        return goto('补录台账')
       case 'delta':
         return goto('差异调查')
       case 'rulebook':
@@ -742,6 +756,7 @@ function App() {
             {nav(pages[5], 5)}
             {nav(pages[6], 6)}
             {nav('差异调查', 17)}
+            {nav('补录台账', 18)}
             {pages.slice(7, 10).map((p, i) => nav(p, i + 7))}
             <div className="nav-divider">
               <span>组织协作</span>
@@ -835,6 +850,29 @@ function App() {
                   </button>
                 </div>
               )}
+              {ledgerMounted && (
+                <div hidden={page !== '补录台账'}>
+                  <LedgerDesk
+                    project={project}
+                    actor={name}
+                    model={model}
+                    active={page === '补录台账'}
+                    focus={ledgerFocus}
+                    changed={markLedger}
+                    message={message}
+                    investigate={(id) => (id ? deltaLink({ id }) : goto('差异调查'))}
+                    batch={(preset, id) => {
+                      sendBatch({ id, preset })
+                      goto('交付批次')
+                    }}
+                    quality={(source) => {
+                      goto('数据测试')
+                      sendQuality({ source })
+                      bumpQuality((n) => n + 1)
+                    }}
+                  />
+                </div>
+              )}
               {deltaMounted && (
                 <div hidden={page !== '差异调查'}>
                   <DeltaDesk
@@ -842,6 +880,7 @@ function App() {
                     actor={name}
                     active={page === '差异调查'}
                     model={model}
+                    ledger={ledgerLink}
                     focus={deltaFocus}
                     changed={markDelta}
                     message={message}
@@ -1103,6 +1142,7 @@ function App() {
               ) : page === 'ETL 开发' ||
                 page === '需求访谈' ||
                 page === '质量规则' ||
+                page === '补录台账' ||
                 page === '差异调查' ? null : page === '项目资产' ? (
                 <Assets
                   key={libraryRevision}
@@ -1635,7 +1675,10 @@ function App() {
               </Overlay>
             }
           >
-            <VaultDesk close={close} unsaved={dirty || meetingDirty || ruleDirty || deltaDirty} />
+            <VaultDesk
+              close={close}
+              unsaved={dirty || meetingDirty || ruleDirty || deltaDirty || ledgerDirty}
+            />
           </Suspense>
         )}
         {modal === '服务端沙箱' && (

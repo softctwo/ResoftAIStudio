@@ -260,6 +260,8 @@ def submit(service, project, body, demo=0, *, inline=None):
                 raise ValueError("复测文件内容与上一版相同，请选择修复后的数据")
         else:
             cfg = reconciliation.configure(db, project, body.get("config"))
+        for side in reconciliation.SIDES:
+            materials.require_current(db, project, cfg[side], cfg["date"])
         # Values 1..3 drive built-in guided retries. 4 is a manually assembled exercise.
         if not demo and (
             (parent and prior["demo"])

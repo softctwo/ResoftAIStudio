@@ -350,7 +350,9 @@ export function Batches(
     request?.rerun !== undefined
       ? 'reruns'
       : access.can('batch') && (request?.files || request?.preset)
-        ? 'new'
+        ? request?.id && request?.preset
+          ? 'retest'
+          : 'new'
         : '',
   )
   const [files, initial] = useState(request?.files)
@@ -666,7 +668,7 @@ export function Batches(
         </Suspense>
       )}
       {modal === 'materials' && <Materials project={project} close={onClose} />}
-      {['new', 'copy', 'retest'].includes(modal) && (
+      {['new', 'copy', 'retest'].includes(modal) && (modal === 'new' || !!run) && (
         <BatchWizard
           key={modal}
           project={project}

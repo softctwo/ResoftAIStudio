@@ -178,6 +178,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/mapping/export",
                     "/api/meetings",
                     "/api/rulebooks",
+                    "/api/ledgers",
                     "/api/deltas",
                     "/api/interviews",
                     "/api/standards",
@@ -287,6 +288,10 @@ class Handler(BaseHTTPRequestHandler):
                 from . import standards
 
                 return standards.handle(service, body, self.person)
+            if path == "/api/ledgers":
+                from . import ledgers
+
+                return ledgers.handle(service, body, self.person)
             if path == "/api/deltas":
                 from . import deltas
 

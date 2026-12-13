@@ -84,6 +84,22 @@ STANDARDS = {
     "download": ("internal", "下载标准接口"),
     "report": ("internal", "导出标准对照表"),
 }
+LEDGERS = {
+    **{v: ("read", "") for v in ("index", "list", "tables", "detail", "launch")},
+    "advise": ("analysis", "比选台账业务键"),
+    "check": ("batch", ""),
+    "plan": ("batch", "提取台账字段与缺口"),
+    "preview": ("batch", "台账逐笔查重"),
+    "save": ("batch", "保存项目台账"),
+    "submit": ("batch", "提交台账复核"),
+    "withdraw": ("batch", "撤回台账"),
+    "approve": ("accept", "确认台账并生成项目材料"),
+    "reject": ("accept", "退回台账"),
+    "stop": ("accept", "停用台账"),
+    "template": ("internal", "导出台账回填表"),
+    "import": ("batch", "核对台账回填"),
+    "excel": ("internal", "导出项目内部台账底稿"),
+}
 DELTAS = {
     **{v: ("read", "") for v in ("index", "list", "detail", "assigned", "corrected")},
     "advise": ("analysis", "差异调查优先级建议"),
@@ -339,6 +355,8 @@ def action(path, body):
         return DOSSIERS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/standards":
         return STANDARDS.get(checked(body.get("op"), 20), ("", ""))
+    if path == "/api/ledgers":
+        return LEDGERS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/deltas":
         return DELTAS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/rulebooks":
@@ -395,6 +413,7 @@ def guard(service, person, path, body):
             "/api/library",
             "/api/standards",
             "/api/meetings",
+            "/api/ledgers",
             "/api/deltas",
             "/api/rulebooks",
             "/api/interviews",

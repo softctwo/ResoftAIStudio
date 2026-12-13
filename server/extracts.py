@@ -148,6 +148,8 @@ def submit(service, project, body, person=None, *, inline=None):
         if meta_lineage.editions(db, project, book) != book.metadata:
             raise ValueError("客户字典已更新，请重新核实来源定义")
         bindings = bind(db, project, design, body.get("bindings"))
+        for binding in bindings:
+            materials.require_current(db, project, binding["source"], book.date)
         demo = any(materials.is_exercise(db, project, b["sha"]) for b in bindings)
         ledger_sample = len(bindings) == 1 and bindings[0]["sha"] in {
             hashlib.sha256(_sample(flag)[0]).hexdigest() for flag in (True, False)

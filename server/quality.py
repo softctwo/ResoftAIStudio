@@ -142,6 +142,7 @@ def _review(db, project, body, cfg):
         cfg["book"] = reference
     else:
         cfg["plan"] = quality_core.prepare(body.get("plan"), headers)
+    materials.require_current(db, project, cfg["source"], cfg.get("book", {}).get("day", ""))
     return hashlib.sha256(dump([parent, cfg]).encode()).hexdigest()
 
 

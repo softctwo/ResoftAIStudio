@@ -211,6 +211,7 @@ def review(db, project, body, cfg):
 
     parent = checked(body.get("parent", ""), 40)
     for item in cfg["inputs"].values():
+        materials.require_current(db, project, item["source"], cfg["plan"]["date"])
         if materials.get(db, project, item["source"]["id"])["sha"] != item["sha"]:
             raise ValueError("关联材料发生变化")
     if parent:
