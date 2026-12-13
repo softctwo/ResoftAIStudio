@@ -1,3 +1,5 @@
+import { FixedEvidence, FixedSummary, type Locate } from './FixedEvidence'
+import { useAccess } from './Access'
 import { useEffect, useState } from 'react'
 import { ArrowRight, FileSearch, Search, Layers3 } from 'lucide-react'
 import { batchApi, count, keyLabel, type Batch, type BatchesProps } from './batch'
@@ -29,6 +31,8 @@ function Value({ v, n, line }: { v: string; n: string | null; line: number }) {
 }
 
 export default function WirePanel({ run, project, filter, move, investigate, only }: Props) {
+  const [focus, locate] = useState<Locate>()
+  const { can } = useAccess()
   const wire = run.config.wire!
   const s = run.summary.wire!
   const [category, scope] = useState<Category | ''>(filter === 'format' ? 'format' : '')
@@ -85,6 +89,16 @@ export default function WirePanel({ run, project, filter, move, investigate, onl
           未配对 {count(s.unpaired)} 个键，查看明细 <ArrowRight size={14} />
         </button>
       </div>
+      <FixedSummary run={run} select={locate} />
+      {focus && s.fixed?.[focus.side] && (
+        <FixedEvidence
+          run={run}
+          project={project}
+          current={focus}
+          select={locate}
+          close={() => locate(undefined)}
+        />
+      )}
       <div className="wm-summary">
         {(['', ...Object.keys(categories)] as (Category | '')[]).map((k) => (
           <button
@@ -177,9 +191,25 @@ export default function WirePanel({ run, project, filter, move, investigate, onl
                           </td>
                           <td>
                             <Value v={c.left} n={c.lv} line={c.ll} />
+                            {s.fixed?.left && can('batch') && (
+                              <button
+                                className="link"
+                                onClick={() => locate({ side: 'left', line: c.ll, name: col.left })}
+                              >
+                                本次原行
+                              </button>
+                            )}
                           </td>
                           <td>
                             <Value v={c.right} n={c.rv} line={c.rl} />
+                            {s.fixed?.right && can('batch') && (
+                              <button
+                                className="link"
+                                onClick={() => locate({ side: 'right', line: c.rl, name: col.right })}
+                              >
+                                基准原行
+                              </button>
+                            )}
                           </td>
                           <td>
                             <span className={c.category === 'format' ? 'bc-green' : 'wm-warn'}>

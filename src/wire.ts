@@ -1,3 +1,4 @@
+import { describe, type Layout, type Totals } from './fixed'
 import {
   blankPair,
   blankSource,
@@ -37,7 +38,8 @@ export const help: Record<Kind, string> = {
 }
 export type Column = Pair & { kind: Kind; required: boolean; note: string }
 export type WireSource = Source & {
-  method: 'plain' | 'table'
+  method: 'plain' | 'table' | 'fixed'
+  fixed?: Layout
   sep: string
   terminated: boolean
   names: string[]
@@ -71,6 +73,7 @@ export const categories = { diff: '取值差异', invalid: '无效字段', hold:
 export type Category = keyof typeof categories
 export type Counts = Record<Category, number>
 export type WireSummary = Counts & {
+  fixed?: Partial<Record<Side, Totals>>
   paired: number
   unpaired: number
   columns: (Counts & { index: number; leftBad: number; rightBad: number })[]
@@ -122,9 +125,11 @@ export const spec = (s: WireSource) =>
   ' 行 · ' +
   (s.sheet
     ? '工作表'
-    : s.method === 'table'
-      ? '表格分隔 ' + (s.delimiter === '\t' ? 'Tab' : s.delimiter)
-      : '原文分隔 ' + (s.sep === '\t' ? 'Tab' : s.sep) + (s.terminated ? ' · 有尾符' : ''))
+    : s.method === 'fixed' && s.fixed
+      ? describe(s.fixed)
+      : s.method === 'table'
+        ? '表格分隔 ' + (s.delimiter === '\t' ? 'Tab' : s.delimiter)
+        : '原文分隔 ' + (s.sep === '\t' ? 'Tab' : s.sep) + (s.terminated ? ' · 有尾符' : ''))
 const synonyms: Record<string, string[]> = {
   key: [
     '业务编号',

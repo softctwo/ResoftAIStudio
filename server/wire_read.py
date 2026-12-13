@@ -117,17 +117,40 @@ def handle(service, project, body, op):
         raise ValueError("请选择已完成的报文批次")
     summary = json.loads(run["summary"])["wire"]
     with batch_queries.reader(batches.result(service, project, run["id"])) as db:
+        if op == "wireSlice":
+            from . import wire_fixed
+
+            return wire_fixed.inspect_line(service, project, db, cfg, body)
         if op == "wireStats":
             return summary
         return page(db, cfg, body, summary)
 
 
-def export(archive, db, item, sheets):
+def export(archive, db, item, sheets, service, project):
     from .handover import _sheet
 
     cfg = item["config"]
     w = cfg["wire"]
     s = item["summary"]["wire"]
+    if "fixed" in s:
+        from . import wire_fixed
+
+        wire_fixed.export(cfg, s["fixed"], archive, sheets)
+        archive.csv(
+            "底稿/定长原文定位.csv",
+            [
+                "来源",
+                "行",
+                "字段",
+                "单位",
+                "起始位",
+                "结束位",
+                "空格处理",
+                "原文（JSON 字符串）",
+                "比对输入（JSON 字符串）",
+            ],
+            (row for side in s["fixed"] for row in wire_fixed.originals(service, project, db, item, side)),
+        )
     total = {r["index"]: r for r in s["columns"]}
     info = []
     for i, r in enumerate(w["columns"]):
@@ -177,7 +200,10 @@ def export(archive, db, item, sheets):
                 v["reason"],
             ]
 
-    archive.csv("底稿/报文字段差异与格式.csv", HEAD, deltas())
+    titles = HEAD[:]
+    if "fixed" in s:
+        titles[7:9] = ["本次比对输入", "基准比对输入"]
+    archive.csv("底稿/报文字段差异与格式.csv", titles, deltas())
 
     def invalid():
         for side, line, n in db.execute("SELECT * FROM wire_invalid ORDER BY side,line,col"):

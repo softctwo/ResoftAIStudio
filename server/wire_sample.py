@@ -58,6 +58,9 @@ def sample(stage):
 
 
 def opening(service, project, body):
+    if body.get("fixed") is True:
+        return fixed_opening(service, project, body)
+
     def doc(i):
         raw = sample(i)
         filename = ["历史报文.csv", "本次报文.dat", "整改报文.dat"][i]
@@ -103,5 +106,70 @@ def opening(service, project, body):
         left=dict(id=left["id"], method="plain", header=1, names=HEADER, sep="|+|", terminated=True),
         right=dict(id=right["id"], method="table", header=1, delimiter=","),
         units=dict(left="分", right="元"),
+    )
+    return dict(plan=plan, docs=dict(left=left, right=right))
+
+
+FIXED = ["机构号", "借据号", "客户类型", "本金分", "币种", "报告日"]
+LENGTHS = (3, 8, 10, 8, 3, 8)
+
+
+def fixed_sample(stage):
+    # The same loan number occurs at two branches. The third row differs in type only.
+    rows = []
+    for i in range(6):
+        values = [
+            "001" if i < 3 else "002",
+            f"N{i % 3 + 1:03d}",
+            "小微" if i % 2 else "一般企业",
+            str(12500 + i * 2500),
+            "CNY",
+            "20261130",
+        ]
+        if stage == 1 and i == 0:
+            values[3] = "13500"
+        if stage == 1 and i in (0, 2):
+            values[2] = "小微"
+        rows.append(values)
+    if stage == 0:
+        return ("\n".join(",".join(fields) for fields in [FIXED, *rows]) + "\n").encode("utf-8-sig")
+    lines = [b"H20261130000006"]
+    for fields in rows:
+        lines.append(
+            b"".join(
+                v.encode("gb18030").rjust(width) if j == 3 else v.encode("gb18030").ljust(width)
+                for j, (v, width) in enumerate(zip(fields, LENGTHS, strict=True))
+            )
+        )
+    lines.append(b"T20261130000006")
+    return b"\r\n".join(lines) + b"\r\n"
+
+
+def fixed_opening(service, project, body):
+    def doc(stage):
+        raw = fixed_sample(stage)
+        path = ["定长历史.csv", "定长本次.dat", "定长整改.dat"][stage]
+        return materials.store(service, project, path, len(raw), io.BytesIO(raw))
+
+    if body.get("repair") is True:
+        return doc(2)
+    left, right = doc(1), doc(0)
+    fields = [
+        dict(name=n, width=w, pad=pad)
+        for n, w, pad in zip(FIXED, LENGTHS, ["keep", "right", "right", "left", "keep", "keep"], strict=True)
+    ]
+    controls = {k: dict(prefix=p, start=10, width=6, day=2) for k, p in (("head", "H"), ("tail", "T"))}
+    fixed = dict(fields=fields, unit="bytes", encoding="gb18030", total=sum(LENGTHS), **controls)
+    plan = dict(
+        name="贷款定长报文核对 · 合成",
+        scheme="历史报送",
+        date="2026-11-30",
+        columns=[
+            dict(left=k, right=k, kind=v, required=True, note="")
+            for k, v in zip(FIXED, ["key", "key", "text", "money", "currency", "day"], strict=True)
+        ],
+        left=dict(id=left["id"], method="fixed", header=2, names=FIXED, fixed=fixed),
+        right=dict(id=right["id"], method="table", header=1, delimiter=","),
+        units=dict(left="分", right="分"),
     )
     return dict(plan=plan, docs=dict(left=left, right=right))

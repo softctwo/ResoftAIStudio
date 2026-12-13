@@ -49,6 +49,7 @@ def _example_digests():
 
     bundled = [p.read_bytes() for p in Path(__file__).with_name("samples").glob("*.csv")]
     bundled.extend(wire_sample.sample(stage) for stage in range(3))
+    bundled.extend(wire_sample.fixed_sample(stage) for stage in range(3))
     bundled.append(quality_roster.example())
     bundled.extend(grid_example.example(stage) for stage in range(3))
     bundled.extend(quality_plan.sample(stage) for stage in (1, 2, 3))

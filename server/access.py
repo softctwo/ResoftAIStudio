@@ -39,6 +39,7 @@ BATCHES = {
     "wireDemo": ("batch", "装入合成报文"),
     "wireSubmit": ("batch", "提交逐字段报文核对"),
     "wireCells": ("read", ""),
+    "wireSlice": ("batch", "定位定长报文原行"),
     "wireStats": ("read", ""),
     "gridInspect": ("batch", ""),
     "gridTrace": ("batch", "查看报表原格"),

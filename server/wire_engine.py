@@ -80,7 +80,11 @@ def ingest(db, service, project, cfg, doc, side, progress, stats):
         raise ValueError("材料与核对依据不一致")
     identity = int(side == "right")
     name = rec.NAMES[side]
-    with wire_formats.table(service, project, doc, cfg[side]) as (header, records):
+    controls = {}
+    with wire_formats.table(service, project, doc, cfg[side], date=cfg["date"], profile=controls) as (
+        header,
+        records,
+    ):
         if header != w["headers"][side]:
             raise ValueError("实际报文结构已变化")
         positions = {k: i for i, k in enumerate(header)}
@@ -143,7 +147,10 @@ def ingest(db, service, project, cfg, doc, side, progress, stats):
                 flush()
                 progress("读取" + name + "报文", count)
         flush()
-        return dict(rows=count, missing=blank, invalid=invalid, columns=len(header))
+        profile = dict(rows=count, missing=blank, invalid=invalid, columns=len(header))
+        if controls:
+            profile["fixed"] = controls
+        return profile
 
 
 def spec(cfg):
@@ -306,7 +313,14 @@ def run(db, service, project, cfg, docs, progress):
         dict(index=j, diff=0, format=0, hold=0, invalid=0, leftBad=0, rightBad=0)
         for j in range(len(cfg["wire"]["columns"]))
     ]
-    profiles = {s: ingest(db, service, project, cfg, docs[s], s, progress, stats) for s in rec.SIDES}
+    profiles = {}
+    for s in rec.SIDES:
+        try:
+            profiles[s] = ingest(db, service, project, cfg, docs[s], s, progress, stats)
+        except ValueError as e:
+            if cfg[s].get("method") != "fixed":
+                raise
+            raise ValueError(rec.NAMES[s] + " · " + str(e)) from None
     progress("核实报文业务键", 0)
     rec._check_distinct(db)
     db.row_factory = sqlite3.Row
@@ -327,6 +341,9 @@ def calculate(db, service, project, cfg, docs, progress, parent):
     profiles, detail, summary = run(db, service, project, cfg, docs, progress)
     progress("核对上版证据" if parent else "整理报文证据", 0)
     changes = rec._regression(db, parent)
+    checked = {s: v["fixed"] for s, v in profiles.items() if "fixed" in v}
+    if checked:
+        summary["fixed"] = checked
     total = sum(detail.values())
     diff = sum(n for k, n in detail.items() if k not in rec.OK)
     db.commit()

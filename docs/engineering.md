@@ -87,6 +87,8 @@ python3 scripts/bench-rollup.py --rows 1000000
 npm run test:reuse
 npm run test:lab
 npm run test:wire
+npm run test:fixed
+python3 scripts/bench-fixed.py --rows 1000000
 npm run test:wire-volume
 npm run test:fields
 npm run test:lineage

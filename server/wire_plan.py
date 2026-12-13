@@ -162,12 +162,16 @@ def prepare(service, project, body):
     reads = {}
     for s in rec.SIDES:
         try:
-            reads[s] = fmt.peek(service, project, docs[s], plan[s])
+            reads[s] = fmt.peek(service, project, docs[s], plan[s], date=plan.get("date", ""))
         except ValueError as e:
             raise ValueError(rec.NAMES[s] + " · " + str(e)) from None
     cfg = form(project, plan, reads)
     w = cfg["wire"]
     if parent:
+        for side in rec.SIDES:
+            previous = prior[side]
+            if previous.get("method") == "fixed" and previous["fixed"] != cfg[side].get("fixed"):
+                raise ValueError("复测的定长报文结构已变化，请用原批次格式")
         if prior["wire"]["headers"] != w["headers"]:
             raise ValueError("复测报文表头或列序变化，请核对版本")
         if prior["wire"]["docs"]["left"] == w["docs"]["left"]:
@@ -203,7 +207,7 @@ def handle(service, project, body, op):
         from . import wire_sample
 
         return wire_sample.opening(service, project, body)
-    if op in ("wireCells", "wireStats"):
+    if op in ("wireCells", "wireStats", "wireSlice"):
         from . import wire_read
 
         return wire_read.handle(service, project, body, op)

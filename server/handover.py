@@ -373,7 +373,7 @@ class Package:
         self.write(name, encoded())
 
 
-def _internal(archive, path, item, sheets):
+def _internal(archive, path, item, sheets, service, project):
     archive.json(
         "底稿/配置与材料.json", dict(config=item["config"], docs=item["docs"], resultSHA256=item["sha"])
     )
@@ -384,7 +384,7 @@ def _internal(archive, path, item, sheets):
         if item["config"].get("wire"):
             from . import wire_read
 
-            wire_read.export(archive, db, item, sheets)
+            wire_read.export(archive, db, item, sheets, service, project)
         matrix = item["config"].get("grid")
         headers = HEAD.copy()
         query = "SELECT * FROM results r"
@@ -492,7 +492,7 @@ def build(service, body):
             archive = Package(out)
             archive.data("01_核对报告.docx", doc)
             if internal:
-                _internal(archive, path, item, sheets)
+                _internal(archive, path, item, sheets, service, project)
             archive.data("02_验收清单.xlsx", mapping_excel.write_workbook(sheets))
             manifest = dict(
                 format=FORMAT,

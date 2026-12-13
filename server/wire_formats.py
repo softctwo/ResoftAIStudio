@@ -4,7 +4,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 import io
 from itertools import islice
-from . import materials
+from . import materials, wire_fixed
 from .workbench import checked
 
 LIMIT = 512
@@ -27,6 +27,8 @@ def layout(doc, raw):
     if not isinstance(raw, dict):
         raise ValueError("请指定报文结构")
     method = raw.get("method", "table")
+    if method == "fixed":
+        return wire_fixed.layout(doc, raw, materials.select(doc, raw | dict(delimiter=doc["delimiter"])))
     if method not in ("table", "plain"):
         raise ValueError("未知的报文解析方式")
     plain = method == "plain"
@@ -89,10 +91,14 @@ def checked_rows(iterator, header, excel):
 
 
 @contextmanager
-def table(service, project, doc, spec):
+def table(service, project, doc, spec, *, date="", profile=None):
     path = materials.verify(service, project, doc)
     excel = doc["format"] == "xlsx"
     with path.open("rb") as fp:
+        if spec["method"] == "fixed":
+            header = spec["names"]
+            yield header, checked_rows(wire_fixed.rows(fp, spec, date, profile), header, False)
+            return
         if excel:
             sheet = next(s for s in materials._excel(path)["sheets"] if s["name"] == spec["sheet"])
             iterator = enumerate(sheet["rows"], 1)
@@ -118,9 +124,9 @@ def table(service, project, doc, spec):
         yield header, checked_rows(iterator, header, excel)
 
 
-def peek(service, project, doc, source):
+def peek(service, project, doc, source, *, date=""):
     spec = layout(doc, source)
-    with table(service, project, doc, spec) as (header, records):
+    with table(service, project, doc, spec, date=date) as (header, records):
         sample = [dict(line=i, values=[s[:240] for s in row]) for i, row in islice(records, 4)]
     return dict(source=spec, headers=header, sha=doc["sha"], sample=sample)
 

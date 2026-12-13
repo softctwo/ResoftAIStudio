@@ -42,7 +42,9 @@ export default function WireWizard({ project, actor, parent, copy, close, starte
   const lastHeaders = useRef(base?.config.wire?.headers)
   const step = check ? 2 : reads ? 1 : 0
   const names = ['材料与结构', '字段对应', '核对并提交']
-  const demo = (!copy && !parent) || (parent?.demo === 4 && parent.docs.left.name === '本次报文.dat')
+  const demo =
+    (!copy && !parent) ||
+    (parent?.demo === 4 && ['本次报文.dat', '定长本次.dat'].includes(parent.docs.left.name))
   function patch(v: Partial<WirePlan>) {
     set((p) => ({ ...p, ...v }))
     fail('')
@@ -90,14 +92,17 @@ export default function WireWizard({ project, actor, parent, copy, close, starte
       choose(s, doc)
     })
   }
-  function sample() {
+  function sample(fixed = false) {
     void action('读取演练', async () => {
       if (parent) {
-        const d = await batchApi<Material>(project, 'wireDemo', { repair: true })
+        const d = await batchApi<Material>(project, 'wireDemo', {
+          repair: true,
+          fixed: parent.docs.left.name === '定长本次.dat',
+        })
         remember([d])
         choose('left', d)
       } else {
-        const data = await batchApi<Demo>(project, 'wireDemo')
+        const data = await batchApi<Demo>(project, 'wireDemo', { fixed })
         remember(Object.values(data.docs))
         set({
           ...data.plan,
@@ -230,9 +235,15 @@ export default function WireWizard({ project, actor, parent, copy, close, starte
               </span>
             ))}
             {!reads && demo && (
-              <button className="secondary" onClick={sample}>
+              <button className="secondary" onClick={() => sample()}>
                 <FlaskConical size={15} />
                 {parent ? '载入整改报文' : '载入报文示例'}
+              </button>
+            )}
+            {!reads && demo && !parent && (
+              <button className="secondary wf-demo" onClick={() => sample(true)}>
+                <FlaskConical size={15} />
+                载入定长示例
               </button>
             )}
           </div>
@@ -276,6 +287,8 @@ export default function WireWizard({ project, actor, parent, copy, close, starte
                   <WireSourceCard
                     key={s + plan[s].id}
                     side={s}
+                    project={project}
+                    other={plan[s === 'left' ? 'right' : 'left']}
                     source={plan[s]}
                     doc={docs.find((x) => x.id === plan[s].id)}
                     docs={docs}

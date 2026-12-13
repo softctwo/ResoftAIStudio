@@ -1,3 +1,4 @@
+import FixedEditor from './FixedEditor'
 import { useRef, useState } from 'react'
 import { FileText, UploadCloud, LockKeyhole } from 'lucide-react'
 import { label, sizes, type Material, type Side } from './batch'
@@ -5,6 +6,8 @@ import { spec, type WireSource } from './wire'
 
 export default function WireSourceCard({
   side,
+  project,
+  other,
   source,
   doc,
   docs,
@@ -15,6 +18,8 @@ export default function WireSourceCard({
   retest,
 }: {
   side: Side
+  project: string
+  other: WireSource
   source: WireSource
   doc?: Material
   docs: Material[]
@@ -27,8 +32,10 @@ export default function WireSourceCard({
   const file = useRef<HTMLInputElement>(null)
   const locked = retest && side === 'right'
   const [drag, hover] = useState(false)
-  const [custom, setCustom] = useState(!!source.names.length)
+  const [custom, setCustom] = useState(source.method !== 'fixed' && !!source.names.length)
   const [names, write] = useState(source.names.join('\n'))
+  const [editing, configure] = useState(false)
+  const fixed = source.method === 'fixed'
   const plain = source.method === 'plain'
   const head = label(side)
   const excel = doc?.format === 'xlsx'
@@ -148,14 +155,28 @@ export default function WireSourceCard({
                     <select
                       value={source.method}
                       onChange={(e) =>
-                        edit({ method: e.target.value as WireSource['method'], sep: source.sep || '|+|' })
+                        e.target.value === 'fixed'
+                          ? configure(true)
+                          : edit({
+                              method: e.target.value as WireSource['method'],
+                              sep: source.sep || '|+|',
+                              names: custom ? parse(names) : [],
+                            })
                       }
                     >
                       <option value="table">标准表格</option>
                       <option value="plain">分隔报文</option>
+                      <option value="fixed">定长报文</option>
                     </select>
                   </label>
-                  {plain ? (
+                  {fixed ? (
+                    <label>
+                      定长布局
+                      <button disabled={busy} className="secondary" onClick={() => configure(true)}>
+                        编辑 {source.names.length} 列
+                      </button>
+                    </label>
+                  ) : plain ? (
                     <label>
                       分隔串
                       <input
@@ -178,60 +199,86 @@ export default function WireSourceCard({
                 </>
               )}
               <label>
-                {custom ? '首笔行' : '表头行'}
+                {fixed || custom ? '首笔行' : '表头行'}
                 <input
                   type="number"
                   min="1"
                   max="100"
                   value={source.header || ''}
+                  disabled={fixed}
                   onChange={(e) => edit({ header: Number(e.target.value) })}
                 />
               </label>
             </div>
-            <div className="wm-flags">
-              <label className="bw-check">
-                <input
-                  type="checkbox"
-                  checked={custom}
-                  onChange={(e) => {
-                    setCustom(e.target.checked)
-                    edit({ names: e.target.checked ? parse(names) : [] })
-                  }}
-                />
-                文件无表头
-              </label>
-              {plain && (
-                <label className="bw-check">
-                  <input
-                    type="checkbox"
-                    checked={source.terminated}
-                    onChange={(e) => edit({ terminated: e.target.checked })}
-                  />
-                  每行都有尾分隔串
-                </label>
-              )}
-            </div>
-            {custom && (
-              <label>
-                字段顺序 · 可从 Excel 复制一列或一行
-                <textarea
-                  rows={3}
-                  value={names}
-                  placeholder={'机构号\n合同编号\n余额'}
-                  onChange={(e) => {
-                    write(e.target.value)
-                    edit({ names: parse(e.target.value) })
-                  }}
-                />
-              </label>
+            {editing && (
+              <FixedEditor
+                project={project}
+                doc={doc}
+                source={source}
+                side={side}
+                other={other}
+                close={() => configure(false)}
+                apply={(v) => {
+                  edit(v)
+                  setCustom(false)
+                  configure(false)
+                }}
+              />
             )}
-            <small>
-              {excel
-                ? '建议按文本保存业务键，避免 Excel 丢失前导零。'
-                : plain
-                  ? '按字面切分，可填多字符分隔串或 \\t，不转义引号。'
-                  : '遵循 CSV 引号规则，文本自动识别 UTF-8 或 GB18030。'}
-            </small>
+            {fixed ? (
+              <small className="wm-info">
+                {spec(source)}
+                {source.fixed?.head ? ' · 核对文件头' : ''}
+                {source.fixed?.tail ? ' · 核对文件尾' : ''}
+              </small>
+            ) : (
+              <>
+                <div className="wm-flags">
+                  <label className="bw-check">
+                    <input
+                      type="checkbox"
+                      checked={custom}
+                      onChange={(e) => {
+                        setCustom(e.target.checked)
+                        edit({ names: e.target.checked ? parse(names) : [] })
+                      }}
+                    />
+                    文件无表头
+                  </label>
+                  {plain && (
+                    <label className="bw-check">
+                      <input
+                        type="checkbox"
+                        checked={source.terminated}
+                        onChange={(e) => edit({ terminated: e.target.checked })}
+                      />
+                      每行都有尾分隔串
+                    </label>
+                  )}
+                </div>
+                {custom && (
+                  <label>
+                    字段顺序 · 可从 Excel 复制一列或一行
+                    <textarea
+                      rows={3}
+                      value={names}
+                      placeholder={'机构号\n合同编号\n余额'}
+                      onChange={(e) => {
+                        write(e.target.value)
+                        edit({ names: parse(e.target.value) })
+                      }}
+                    />
+                  </label>
+                )}
+                <small>
+                  {excel
+                    ? '建议按文本保存业务键，避免 Excel 丢失前导零。'
+                    : plain
+                      ? '按字面切分，可填多字符分隔串或 \\t，不转义引号。'
+                      : '遵循 CSV 引号规则，文本自动识别 UTF-8 或 GB18030。'}
+                </small>
+              </>
+            )}
           </>
         )
       )}
