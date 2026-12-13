@@ -341,4 +341,4 @@ run()
     console.error(e)
     process.exitCode = 1
   })
-  .finally(() => fs.rmSync(scratch, { recursive: true, force: true }))
+  .finally(() => fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 8, retryDelay: 150 }))
