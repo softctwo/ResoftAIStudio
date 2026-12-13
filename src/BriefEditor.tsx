@@ -244,7 +244,7 @@ export function BriefEditor({
 }: EditorProps & { today: string }) {
   const { packet: p, agenda: g, record: r } = b
   const { can } = useAccess()
-  const editing = can('analysis') && r && !r.meeting && r.id === b.history[0]?.id
+  const editing = can('analysis') && r && !r.meeting && r.kind !== '核名待复核' && r.id === b.history[0]?.id
   const [filter, select] = useState('全部')
   const [text, search] = useState('')
   const [minutes, time] = useState(g.minutes)
@@ -431,6 +431,12 @@ export function BriefEditor({
           {(within || dirty) && (
             <>
               {' '}
+              {p.holds?.[q.keyId] && (
+                <p className="bf-caution">
+                  <b>旧版答复需复核</b>
+                  {p.holds[q.keyId].join('、')}。请核对依据并重新记录。
+                </p>
+              )}
               <Evidence q={q} p={p} />
               {editing ? (
                 <Response key={r.id + q.keyId} {...{ q, defaults, save, edited, today }} original={current} />

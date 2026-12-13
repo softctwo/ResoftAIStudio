@@ -424,6 +424,11 @@ export default function MeetingDesk({
         <MeetingBrief
           {...{ project, call, model }}
           mode={brief}
+          bookDirty={dirty}
+          refreshed={async () => {
+            await reload()
+            await refresh()
+          }}
           saved={() => {
             if (!s && !origin) mark(false)
           }}

@@ -23,6 +23,7 @@ def append(rows, start, end, blocks, stats):
 
     current = {}
     opened = issued = written = handed = samples = 0
+    approved = synced = returned = 0
     for x in rows:
         d = dt.datetime.fromtimestamp(x["created"], CST).date()
         if d > end:
@@ -36,8 +37,11 @@ def append(rows, start, end, blocks, stats):
             issued += int(x["kind"] == "回收答复")
             written += int(x["kind"] == "现场记录")
             handed += int(x["handed"])
+            approved += int(x["kind"] == "核名入版")
+            returned += int(x["kind"] == "核名退回")
+            synced += int(x["kind"] == "衔接新版")
     active = [x for x in current.values() if not x["handed"]]
-    if not (opened or issued or written or handed or active or samples):
+    if not (opened or issued or written or handed or active or samples or approved or returned or synced):
         return
     missing = sum(x["total"] - x["answered"] for x in active)
     need = sum(x["answered"] - x["resolved"] for x in active)
@@ -62,6 +66,15 @@ def append(rows, start, end, blocks, stats):
                 f"本期新建访谈提纲 {opened} 份，现场记录或更正 {written} 次，采纳回传表 {issued} 次，转入访谈草稿 {handed} 份。期末仍有 {len(active)} 份未转入，其中 {due} 份已到访谈日且仍有未决项。未转入提纲中 {missing} 题未答、{need} 题需补证、{ready} 题已答复。答复仍需核对字段口径。",
             )
         )
+    waiting = sum(r["kind"] == "核名待复核" for r in active)
+    if approved or returned or synced or waiting:
+        stats["briefNames"] = dict(approved=approved, returned=returned, synced=synced, waiting=waiting)
+        blocks.append(
+            (
+                "p",
+                f"提纲核名本期复核入版 {approved} 次，退回 {returned} 次。另有 {synced} 次提纲与新版衔接。期末仍有 {waiting} 份核名待复核。",
+            )
+        )
     if samples:
         blocks.append(("p", f"另有 {samples} 份会前提纲练习，未计入正式访谈。"))
 
@@ -70,13 +83,13 @@ def collect(db, project, q, inbox, today, limit, append):
     soon = (dt.date.fromisoformat(today) + dt.timedelta(days=7)).isoformat()
     rows = db.execute(
         f"""WITH heads AS (
-        SELECT id,brief,title,tab,day,revision,total,answered,resolved,meeting,created,actor,{DEMO} demo
+        SELECT id,brief,title,tab,day,revision,total,answered,resolved,meeting,created,actor,kind,{DEMO} demo
         FROM brief_versions b WHERE project=:project AND NOT EXISTS (
             SELECT 1 FROM brief_versions x WHERE x.project=b.project AND x.brief=b.brief AND x.revision>b.revision)
         ) SELECT * FROM heads
-        WHERE (:q='' OR instr(lower('会前提纲 '||id||' '||brief||' '||title||' '||tab||' '||day||' '||actor),:q)>0)
-        AND (NOT :inbox OR (NOT demo AND meeting='' AND (day<=:soon OR answered>resolved)))
-        ORDER BY (:inbox AND day<=:today AND resolved<total) DESC,created DESC,id LIMIT :size""",
+        WHERE (:q='' OR instr(lower('会前提纲 '||id||' '||brief||' '||title||' '||tab||' '||day||' '||actor||' '||kind),:q)>0)
+        AND (NOT :inbox OR (NOT demo AND meeting='' AND (day<=:soon OR answered>resolved OR kind IN ('核名待复核','核名退回'))))
+        ORDER BY (:inbox AND kind IN ('核名待复核','核名退回')) DESC,(:inbox AND day<=:today AND resolved<total) DESC,created DESC,id LIMIT :size""",
         dict(q=q, project=project, inbox=inbox, soon=soon, today=today, size=limit),
     )
     for r in rows:
@@ -84,5 +97,8 @@ def collect(db, project, q, inbox, today, limit, append):
         needs = r["answered"] - r["resolved"]
         past = r["day"] <= today and r["resolved"] < r["total"]
         action = "已转草稿" if r["meeting"] else "补充依据" if needs else "待答复" if waiting else "待整理"
+        review = r["kind"] in ("核名待复核", "核名退回")
+        if review:
+            action = r["kind"]
         meta = f"{r['day']} · {r['tab']} · R{r['revision']} · 未答 {waiting} · 需补证 {needs}"
-        append("brief", r["id"], r["title"], meta, action, r["created"], 1 if past else 3)
+        append("brief", r["id"], r["title"], meta, action, r["created"], 1 if review or past else 3)

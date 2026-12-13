@@ -71,7 +71,13 @@ export function BriefIndex({
                   <b>
                     {r.resolved} / {r.total} 项已答复
                   </b>
-                  <small>{r.meeting ? '已转草稿' : r.answered - r.resolved + ' 项需补证'}</small>
+                  <small>
+                    {r.meeting
+                      ? '已转草稿'
+                      : r.kind.startsWith('核名') || r.kind === '衔接新版'
+                        ? r.kind
+                        : r.answered - r.resolved + ' 项需补证'}
+                  </small>
                 </span>
                 <span>
                   R{r.revision} · {r.actor}

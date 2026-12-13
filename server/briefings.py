@@ -8,6 +8,8 @@ import time
 import zlib
 from . import (
     brief_questions as agent,
+    brief_alignment,
+    brief_names,
     brief_forms as forms,
     meeting_context as context,
     meeting_notes as notes,
@@ -28,8 +30,9 @@ CREATE TABLE IF NOT EXISTS brief_versions(
 CREATE INDEX IF NOT EXISTS brief_by_project ON brief_versions(project,created);
 """
 META = "id,brief,revision,created,actor,kind,title,tab,day,version,total,answered,resolved,meeting,digest"
-WRITES = {"briefSave", "briefNote", "briefMerge", "briefLaunch"}
-READS = {
+WRITES = brief_names.WRITES | {"briefSave", "briefNote", "briefMerge", "briefLaunch"}
+ALIGN_READS = {"briefSyncPreview", brief_names.PREVIEW}
+READS = ALIGN_READS | {
     "briefList",
     "briefCompose",
     "briefDetail",
@@ -118,12 +121,15 @@ def save(db, project, person, body, p, kind, prior=None, meeting=""):
      :title,:tab,:day,:version,:total,:answered,:resolved,:meeting,:parent,:digest,:payload)""",
         record,
     )
-    return detail(db, record, p)
+    return detail(db, record, p, person)
 
 
-def detail(db, r, p):
+def detail(db, r, p, person):
     return dict(
         record=header(r),
+        own=not person or r["member"] == person.id,
+        team=bool(person),
+        latest=brief_alignment.latest(db, r["project"], p["source"])[1],
         history=revisions(db, r["project"], r["brief"]),
         packet=p,
         agenda=agent.schedule(p, p["answers"], 30),
@@ -203,7 +209,7 @@ def handle(db, project, person, body):
     row = load(db, project, body.get("id"))
     p = read(row)
     if op == "briefDetail":
-        return detail(db, row, p)
+        return detail(db, row, p, person)
     if op == "briefSchedule":
         db.rollback()
         return agent.schedule(
@@ -215,6 +221,14 @@ def handle(db, project, person, body):
         raise ValueError("会前提纲已有其他版本，请查看最新版后重试")
     if row["meeting"]:
         raise ValueError("本版已转为访谈草稿，请从访谈继续追问")
+    if op in ALIGN_READS or op in brief_names.WRITES:
+        result = brief_names.handle(db, project, row, p, body, person)
+        if op in ALIGN_READS:
+            return result
+        kind, updated = result
+        return save(db, project, person, body, updated, kind, row)
+    if row["kind"] == brief_names.PENDING:
+        raise ValueError("提纲核名待复核，请先完成复核或撤回")
     if op == "briefNote":
         key = required(body.get("key"), 20)
         if not any(c["keyId"] == key for c in p["cards"]):
@@ -225,6 +239,7 @@ def handle(db, project, person, body):
         if key in p["answers"] and body.get("confirmed") is not True:
             raise ValueError("请核对历史答复并确认更正")
         p["answers"][key] = new
+        p.get("holds", {}).pop(key, None)
         p["change"] = dict(keys=[key])
         return save(db, project, person, body, p, "现场记录", row)
     if op in ("briefCheck", "briefMerge"):
@@ -242,6 +257,8 @@ def handle(db, project, person, body):
         standards.confirm(body, plan["token"])
         changes = forms.chosen(plan, body)
         p["answers"].update(changes)
+        for key in changes:
+            p.get("holds", {}).pop(key, None)
         p["change"] = dict(keys=list(changes), sha=sha, role=plan["role"], base=base["revision"])
         return save(db, project, person, body, p, "回收答复", row)
     if op in ("briefPreview", "briefLaunch"):

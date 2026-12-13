@@ -234,10 +234,11 @@ def _catalogue(db, project, source):
     )
 
 
-def build(db, project, inputs, *, require_current=True, preparing=False):
+def build(db, project, inputs, *, require_current=True, preparing=False, preview_book=None):
     if not isinstance(inputs, dict):
         raise ValueError("请填写访谈范围")
-    version, raw = meta_lineage.load(db, project)
+    # An internal preview can use the candidate version before the transaction commits it.
+    version, raw = preview_book if preview_book is not None else meta_lineage.load(db, project)
     if require_current and (type(inputs.get("version")) is not int or version != inputs["version"]):
         raise ValueError("项目工作簿已有新版，请保留原话并重新研判")
     title = required(inputs.get("title"), 100, "请填写访谈主题")

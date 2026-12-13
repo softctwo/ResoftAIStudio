@@ -45,6 +45,48 @@ export type Question = {
   key?: boolean
   domain?: string
 }
+export type Frontier = {
+  stale: boolean
+  before: number
+  after: number
+  sources: { system: string; table: string; before: number; after: number }[]
+}
+export type SyncItem = {
+  before: string
+  after: string
+  name: string
+  fieldId: string
+  oldField: string
+  newField: string
+  prior: string
+  action: string
+  reasons: string[]
+}
+export type Alignment = Frontier & {
+  total: number
+  defects: number
+  priorText: number
+  renumbered: number
+  scope: boolean
+  items: SyncItem[]
+  counts: Record<string, number>
+}
+export type NameEdit = { id: string; name: string; basis: string }
+export type Identity = {
+  token: string
+  rows: NameEdit[]
+  scopes: { id: string; label: string; before: boolean; after: boolean }[]
+  impact: { rows: number; cells: number; scenes: number; before: number; after: number }
+  alignment: Alignment
+  reason?: string
+  submittedBy?: string
+  version?: number
+}
+export type Transition = 'names' | 'sync' | 'record'
+export type TransitionResult =
+  | { mode: 'names' }
+  | { mode: 'sync'; sync: Alignment & { token: string } }
+  | { mode: 'record' }
 export type Packet = {
   defects?: number
   source: Inputs
@@ -56,7 +98,17 @@ export type Packet = {
   cards: Question[]
   tag: string
   answers: Record<string, Answer>
-  change: { keys?: string[]; role?: string; sha?: string; base?: number; meeting?: string }
+  holds?: Record<string, string[]>
+  change: {
+    identity?: Identity
+    alignment?: Alignment
+    note?: string
+    keys?: string[]
+    role?: string
+    sha?: string
+    base?: number
+    meeting?: string
+  }
 }
 export type Entry = {
   id: string
@@ -85,7 +137,15 @@ export type Agenda = {
   used: number
   left: number
 }
-export type Brief = { record?: Entry; history: Entry[]; packet: Packet; agenda: Agenda }
+export type Brief = {
+  own?: boolean
+  team?: boolean
+  latest?: Frontier
+  record?: Entry
+  history: Entry[]
+  packet: Packet
+  agenda: Agenda
+}
 export type Collection = { items: Entry[]; more: boolean }
 export type Imported = {
   key: string

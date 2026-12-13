@@ -30,6 +30,8 @@ import {
 } from './briefing'
 import { BriefEditor } from './BriefEditor'
 import { BriefIndex, CheckBrief, PreviewBrief } from './BriefFiles'
+import type { Alignment, Transition, TransitionResult } from './briefing'
+import { Changes, TransitionPanel } from './BriefContinuity'
 import './briefing.css'
 
 type Props = {
@@ -39,11 +41,25 @@ type Props = {
   today: string
   model: boolean
   saved: () => void
+  bookDirty: boolean
+  refreshed: () => Promise<void>
   mode: 'index' | 'new' | { id: string }
   close: () => void
   showDraft: (id: string) => void
 }
-export function MeetingBrief({ project, call, input, today, model, mode, saved, close, showDraft }: Props) {
+export function MeetingBrief({
+  project,
+  call,
+  input,
+  today,
+  model,
+  mode,
+  saved,
+  close,
+  showDraft,
+  bookDirty,
+  refreshed,
+}: Props) {
   const { can } = useAccess()
   const [busy, block] = useState(true)
   const [error, fail] = useState('')
@@ -56,6 +72,8 @@ export function MeetingBrief({ project, call, input, today, model, mode, saved, 
   const [role, filter] = useState(roles[0])
   const [dirty, edited] = useState(false)
   const [batch, review] = useState<Batch>()
+  const [buttons, attach] = useState<HTMLDivElement | null>(null)
+  const [pane, stage] = useState<TransitionResult>()
   const [final, prepare] = useState<Handoff>()
   const [ok, agree] = useState(false)
   const [repeat, remember] = useState(false)
@@ -64,7 +82,7 @@ export function MeetingBrief({ project, call, input, today, model, mode, saved, 
   const r = brief?.record
   const pending = !!batch || !!final
   const live = r?.id === brief?.history[0]?.id
-  const canEdit = !!r && live && !r.meeting && can('analysis')
+  const canEdit = !!r && live && !r.meeting && r.kind !== '核名待复核' && can('analysis')
   const allowed = !dirty && !busy
   useEffect(() => {
     if (!dirty) return
@@ -118,9 +136,10 @@ export function MeetingBrief({ project, call, input, today, model, mode, saved, 
     agree(false)
     review(undefined)
     prepare(undefined)
+    stage(undefined)
   }
   function clean() {
-    return !busy && (!dirty || window.confirm('当前答复尚未保存。继续将放弃这次编辑。'))
+    return !busy && (!dirty || window.confirm('当前内容尚未保存。继续将放弃这次编辑。'))
   }
   function act(job: () => Promise<void>) {
     if (busy) return
@@ -220,6 +239,31 @@ export function MeetingBrief({ project, call, input, today, model, mode, saved, 
       info('已回收 ' + batch.keys.length + ' 题 · R' + result.record?.revision)
     })
   }
+  function open(view: Transition) {
+    if (!r || !clean()) return
+    if (view === 'sync') {
+      act(async () => {
+        const sync = await call<Alignment & { token: string }>('briefSyncPreview', ref(r))
+        reset()
+        stage({ mode: 'sync', sync })
+      })
+    } else {
+      reset()
+      stage({ mode: view })
+    }
+  }
+  async function accept(b: Brief) {
+    const key = b.packet.cards.find((c) => b.packet.holds?.[c.keyId])?.keyId
+    show(b, key || '')
+    info(b.record?.kind + ' · R' + b.record?.revision + ' · 工作簿 V' + b.record?.version)
+    if (b.record?.kind === '核名入版' || b.record?.kind === '衔接新版') {
+      try {
+        await refreshed()
+      } catch {
+        info('已保存，项目状态刷新失败，请重新连接后核实')
+      }
+    }
+  }
   function launch() {
     if (!r || !final || !ok) return
     act(async () => {
@@ -240,7 +284,14 @@ export function MeetingBrief({ project, call, input, today, model, mode, saved, 
           会前访谈提纲
           {r && (
             <small>
-              {!live ? '历史版本' : r.meeting ? '已转草稿' : '已保存'} · R{r.revision}
+              {!live
+                ? '历史版本'
+                : r.meeting
+                  ? '已转草稿'
+                  : r.kind === '核名待复核'
+                    ? '核名待复核'
+                    : '已保存'}{' '}
+              · R{r.revision}
             </small>
           )}
           {brief && !r && <small>预览</small>}
@@ -256,7 +307,7 @@ export function MeetingBrief({ project, call, input, today, model, mode, saved, 
           ) : notice ? (
             <strong role="status">{notice}</strong>
           ) : null}
-          {pending ? (
+          {pane ? null : pending ? (
             <label className="mt-check">
               <input type="checkbox" disabled={busy} checked={ok} onChange={(e) => agree(e.target.checked)} />
               {batch ? '已逐项核对本次选择和更正' : '已核实原话与依据，另存待审草稿'}
@@ -273,10 +324,24 @@ export function MeetingBrief({ project, call, input, today, model, mode, saved, 
             </label>
           ) : null}
           <div className="bf-gap" />
-          <button className="secondary" disabled={busy} onClick={pending ? reset : leave}>
-            {pending ? '返回提纲' : '返回访谈'}
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={
+              pane
+                ? () => {
+                    if (clean()) reset()
+                  }
+                : pending
+                  ? reset
+                  : leave
+            }
+          >
+            {pending || pane ? '返回提纲' : '返回访谈'}
           </button>
-          {batch ? (
+          {pane ? (
+            <div className="bn-dock" ref={attach} />
+          ) : batch ? (
             <button className="primary" disabled={busy || !ok || !batch.keys.length} onClick={merge}>
               回收 {batch.keys.length} 题
             </button>
@@ -312,7 +377,7 @@ export function MeetingBrief({ project, call, input, today, model, mode, saved, 
           ) : canEdit ? (
             <button
               className="primary"
-              disabled={!allowed || !r.resolved || !!brief.packet.defects}
+              disabled={!allowed || !r.resolved || !!brief.packet.defects || !!brief.latest?.stale}
               onClick={() =>
                 act(async () => {
                   const v = await call<Handoff>('briefPreview', ref(r))
@@ -329,7 +394,11 @@ export function MeetingBrief({ project, call, input, today, model, mode, saved, 
       }
     >
       <fieldset disabled={busy}>
-        {index ? (
+        {pane && r && brief ? (
+          <TransitionPanel
+            {...{ pane, entry: r, brief, live, bookDirty, edited, act, call, accept, buttons, busy }}
+          />
+        ) : index ? (
           <BriefIndex key={query} {...{ data: index, query, offset, find: collection, open: load }} />
         ) : batch ? (
           <CheckBrief
@@ -409,6 +478,7 @@ export function MeetingBrief({ project, call, input, today, model, mode, saved, 
                 </>
               )}
             </div>
+            {r && <Changes {...{ brief, entry: r, live, bookDirty, dirty, open }} />}
             {prev?.sha && (
               <details className="bf-lines">
                 <summary>
