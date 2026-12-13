@@ -137,6 +137,8 @@ export type ConditionStats = {
   condition: string
   triggered: number
   inactive: number
+  exempt?: number
+  exclusions?: number[]
   unknown: number
   holds: number
   examples: number[]
@@ -221,12 +223,17 @@ export const checks: Record<string, [string, string, string]> = {
   equal: ['字段相等', '字段名', '与参数列的文本值比较'],
   not_after: ['日期先后', '到期日', '检查日期不得晚于参数列，均须为 YYYY-MM-DD'],
   required_if: ['条件必填', '状态=逾期', '按原码精确匹配。触发列为空或有首尾空格时必须复核'],
+  required_when: [
+    '组合条件必填',
+    '状态=01|02&类型=A!核销=Y',
+    '同列任选其一，各列同时满足。符合全部例外条件时跳过',
+  ],
   length: ['最大长度', '32', '按字符计数'],
   range: ['数值范围', '0|100', '包含上下限'],
   sum: ['金额合计', '本金|利息', '核对合计金额与各分项之和'],
 }
 export const canSkip = (check: string) =>
-  !['required', 'unique', 'unique_with', 'required_if'].includes(check)
+  !['required', 'unique', 'unique_with', 'required_if', 'required_when'].includes(check)
 export const working = (r: Pick<Run, 'state'>) => ['running', 'queued', 'stopping'].includes(r.state)
 export const qa = <T>(project: string, op: string, data: object = {}) =>
   api<T>('quality', { ...data, op, project })

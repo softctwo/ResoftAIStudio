@@ -73,6 +73,7 @@ export type BatchCondition = {
   condition: string
   triggered: number
   inactive: number
+  exempt?: number
   unknown: number
   holds: number
   manual: number

@@ -1,3 +1,4 @@
+import { conditional, triggers } from './trigger-fields'
 import { api, saveBlob } from './domain'
 import { requireLogin } from './Access'
 import type { CheckRule, Plan, Request, Count } from './quality'
@@ -143,7 +144,10 @@ export type Test = {
   issues: number
   demo: boolean
   counts: Count[]
-  conditions: Record<string, { triggered: number; inactive: number; unknown: number; holds: number }>
+  conditions: Record<
+    string,
+    { triggered: number; inactive: number; exempt?: number; unknown: number; holds: number }
+  >
   tickets: Record<
     string,
     { id: string; amount: number; state: string; owner: string; category: string; version: number }
@@ -195,14 +199,13 @@ export function same(d: Decision, c: Clause) {
 }
 export const needs = (d: Decision, c: Clause) => d.mode !== '执行' || c.hints.alerts.length > 0 || !same(d, c)
 export function dependencies(r: CheckRule) {
-  const list =
-    r.check === 'required_if'
-      ? [r.arg.split('=')[0]]
-      : ['sum', 'unique_with'].includes(r.check)
-        ? r.arg.split('|')
-        : ['equal', 'not_after'].includes(r.check)
-          ? [r.arg]
-          : []
+  const list = conditional(r.check)
+    ? triggers(r)
+    : ['sum', 'unique_with'].includes(r.check)
+      ? r.arg.split('|')
+      : ['equal', 'not_after'].includes(r.check)
+        ? [r.arg]
+        : []
   return [...new Set([r.field, ...list])]
 }
 export async function download(project: string, op: string, id: string) {

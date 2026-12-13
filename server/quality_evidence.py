@@ -124,8 +124,8 @@ def detail(service, row, parent, body):
             held = bool(
                 db.execute("SELECT 1 FROM condition_holds WHERE rule=? AND line=?", (rid, line)).fetchone()
             )
-            if not current or (state != rule_conditions.UNKNOWN and not held):
-                raise ValueError("该行不在本轮触发值待核或历史异常未重验清单中")
+            if not current or (state not in (rule_conditions.UNKNOWN, rule_conditions.EXEMPT) and not held):
+                raise ValueError("该行不在本轮触发值待核、历史异常未重验或例外清单中")
             previous = fetch("old", parent, None, current["identity"])
             return dict(current=current, previous=previous, condition=state, held=held)
         ident = body.get("hit")
@@ -212,10 +212,12 @@ def download(service, row, parent, body):
                     "条件",
                     "实际触发",
                     "未触发",
+                    "符合例外",
                     "触发值待核",
                     "历史异常未重验",
                     "待核示例行",
                     "未重验示例行",
+                    "例外示例行",
                 ],
                 [
                     [
@@ -224,14 +226,16 @@ def download(service, row, parent, body):
                         s["condition"],
                         s["triggered"],
                         s["inactive"],
+                        s.get("exempt", 0),
                         s["unknown"],
                         s["holds"],
                         "、".join(map(str, s["examples"])),
                         "、".join(str(x["line"]) for x in s["pending"]),
+                        "、".join(map(str, s.get("exclusions", []))),
                     ]
                     for s in conditions
                 ],
-                [18, 24, 38, 14, 14, 16, 20, 26, 26],
+                [18, 24, 38, 14, 14, 14, 16, 20, 26, 26, 26],
             )
         )
     elif rule_conditions.legacy(plan, summary):
@@ -321,12 +325,13 @@ def download(service, row, parent, body):
                         ["规则", "本轮输入源行", "原因"],
                         db.execute("SELECT rule,line,reason FROM condition_holds ORDER BY rule,line"),
                     )
-                if any(c["unknown"] for c in conditions):
-                    package.csv(
-                        "触发值待核.csv",
-                        ["规则", "本轮输入源行", "原因"],
-                        rule_conditions.unknowns(db, plan, cfg["headers"], summary),
-                    )
+                for key, status in (("unknown", rule_conditions.UNKNOWN), ("exempt", rule_conditions.EXEMPT)):
+                    if any(c.get(key) for c in conditions):
+                        package.csv(
+                            status + ".csv",
+                            ["规则", "本轮输入源行", "原因"],
+                            rule_conditions.samples(db, plan, cfg["headers"], summary, key, status),
+                        )
             if bounds and bounds["outside"]:
                 labels = {v["mask"]: v["reason"] for v in bounds["reasons"]}
                 package.csv(
@@ -384,7 +389,7 @@ def download(service, row, parent, body):
                     "启用范围核对时请先检查测试范围、代码覆盖及范围外行号。未纳入部分没有接受本计划的质量检查。\n"
                     "项目内部底稿，含敏感标识，禁止直接对外转发。\n每行对应一个规则和一条记录。无本次异常行的记录显示上轮触发值与要求。"
                     "触发值摘要与要求最多 600 字，完整行请用源行号与 SHA-256 回查原始材料。CSV 以文本方式导入，危险前缀已保护。\n"
-                    "条件规则只对实际触发的记录检查目标值。历史异常未重验包含往轮异常中本轮未触发或触发值待核的同键记录，与触发值待核可能重叠。\n"
+                    "条件规则只对实际触发的记录检查目标值。历史异常未重验包含往轮异常中本轮未触发、符合例外或触发值待核的同键记录，清单可能重叠。例外码仅反映源行取值，须核对业务依据。\n"
                     "同一条记录可能触发多条规则。未再检出、缺行、跳过和未对齐均不能单独证明问题已修复。\n"
                 ).encode(),
             )

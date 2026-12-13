@@ -184,7 +184,7 @@ def collect(kind, result) -> list[dict]:
             cases.append(
                 _item(
                     f"{c['id']} · {c['field']} · 核对触发范围",
-                    f"条件 {c['condition']}，实际触发 {c['triggered']} 条，未触发 {c['inactive']} 条，值待核 {c['unknown']} 条。待核数据序号示例 {examples}。请检查码表、空值与样本范围后复测。",
+                    f"条件 {c['condition']}，实际触发 {c['triggered']} 条，未触发 {c['inactive']} 条，符合例外 {c.get('exempt', 0)} 条，值待核 {c['unknown']} 条。待核数据序号示例 {examples}。请检查码表、空值与样本范围后复测。",
                     "实施问题",
                 )
             )

@@ -25,6 +25,7 @@ STATUS = (
     "本轮未检出",
     "本轮跳过",
     conditions.OUT,
+    conditions.EXEMPT,
     conditions.UNKNOWN,
     "缺行",
     "上轮未对齐",
@@ -61,7 +62,7 @@ def normalize(raw, headers):
         if type(item.get("skipBlank", False)) is not bool:
             raise ValueError(f"规则 {obj['id']} 空值策略无效")
         obj["skipBlank"] = item.get("skipBlank") is True
-        if obj["skipBlank"] and obj["check"] in {"required", "required_if", *UNIQUE}:
+        if obj["skipBlank"] and obj["check"] in {"required", *conditions.CONDITIONAL, *UNIQUE}:
             raise ValueError(f"规则 {obj['id']} 为必填或唯一性检查，不应跳过空值")
         rules.append(obj)
     if len({r["id"].casefold() for r in rules}) != len(rules):

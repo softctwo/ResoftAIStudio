@@ -1,3 +1,4 @@
+import { TriggerEditor } from './TriggerEditor'
 import { useEffect, useState, useRef } from 'react'
 import {
   Check,
@@ -516,6 +517,14 @@ export function RulesEditor({
                         placeholder={checks[r.check][1] || '—'}
                         onChange={(e) => patch(i, { arg: e.target.value })}
                       />
+                      {r.check === 'required_when' && (
+                        <TriggerEditor
+                          target={r.field}
+                          headers={headers}
+                          value={r.arg}
+                          change={(arg) => patch(i, { arg })}
+                        />
+                      )}
                     </td>
                     <td>
                       <select

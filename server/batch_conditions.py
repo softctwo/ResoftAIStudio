@@ -13,7 +13,7 @@ BLOCKED = "条件待核"
 # A batch has at most 50 rules. Two integer masks preserve exact line coverage without
 # duplicating raw customer fields per condition or retaining the source in memory.
 TABLES = """
-CREATE TABLE trigger_rows(line INTEGER PRIMARY KEY,active INTEGER NOT NULL,unknown INTEGER NOT NULL);
+CREATE TABLE trigger_rows(line INTEGER PRIMARY KEY,active INTEGER NOT NULL,unknown INTEGER NOT NULL,exempt INTEGER NOT NULL);
 CREATE TABLE trigger_history(
  rule TEXT,k TEXT,origin INTEGER,original INTEGER,certain INTEGER,
  PRIMARY KEY(rule,k)) WITHOUT ROWID;
@@ -52,6 +52,8 @@ def note(summary):
     message = (
         f"实际触发 {triggered:,} 项，零触发 {zero} 条规则，触发值待核 {unknown:,} 项，历史未重验 {holds:,} 项"
     )
+    if exempt := sum(s.get("exempt", 0) for s in rows):
+        message += f"，符合例外 {exempt:,} 项"
     if manual:
         message += f"。其中 {manual:,} 项缺少唯一逐笔依据，须核实明细及审批，附说明签收"
     return message
@@ -68,19 +70,22 @@ class Coverage(conditions.Coverage):
             db.executescript(TABLES)
 
     def evaluate_line(self, line, record):
-        active = unknown = 0
+        active = unknown = exempt = 0
         for rid, fn in self.tests.items():
             before = self.stats[rid]["unknown"]
+            excluded = self.stats[rid]["exempt"]
             if not self.skip(rid, fn, record, line):
                 active |= self.bits[rid]
             elif before != self.stats[rid]["unknown"]:
                 unknown |= self.bits[rid]
-        self.buffer.append((line, active, unknown))
+            elif excluded != self.stats[rid]["exempt"]:
+                exempt |= self.bits[rid]
+        self.buffer.append((line, active, unknown, exempt))
         return active
 
     def flush(self, db):
         if self.buffer:
-            db.executemany("INSERT INTO trigger_rows VALUES(?,?,?)", self.buffer)
+            db.executemany("INSERT INTO trigger_rows VALUES(?,?,?,?)", self.buffer)
             self.buffer.clear()
 
     def remember(self, db, reader, revision):
@@ -124,6 +129,7 @@ class Coverage(conditions.Coverage):
                          WHERE x.k=h.k AND x.side=0 AND (y.active & ?)<>0
                        ) THEN '无对应触发记录' ELSE ? END
                      WHEN (t.unknown & ?)<>0 THEN ?
+                     WHEN (t.exempt & ?)<>0 THEN ?
                      WHEN (t.active & ?)=0 THEN ?
                      WHEN h.certain=0 THEN ? END gap
               FROM trigger_history h LEFT JOIN results r ON r.k=h.k
@@ -131,7 +137,18 @@ class Coverage(conditions.Coverage):
               LEFT JOIN trigger_rows t ON t.line=a.line
               WHERE h.rule=?
             ) WHERE gap IS NOT NULL""",
-                (mask, MANUAL, mask, conditions.UNKNOWN, mask, conditions.OUT, MANUAL, rid),
+                (
+                    mask,
+                    MANUAL,
+                    mask,
+                    conditions.UNKNOWN,
+                    mask,
+                    conditions.EXEMPT,
+                    mask,
+                    conditions.OUT,
+                    MANUAL,
+                    rid,
+                ),
             )
             s["holds"] = db.execute("SELECT changes()").fetchone()[0]
             s["reasons"] = dict(
@@ -182,13 +199,16 @@ def earlier(service, project, run, cfg):
 def evidence(db, cfg, rule, kind, find=""):
     rules = applicable(cfg)
     ids = [r["id"] for r in rules]
-    if rule not in ids or kind not in ("unknown", "holds"):
+    if rule not in ids or kind not in ("unknown", "holds", "exempt"):
         raise ValueError("请选择条件规则及待核类型")
     args = [rule]
-    if kind == "unknown":
-        sql = """SELECT a.k,t.line,? rule,NULL origin,NULL original,'触发值待核' reason
-          FROM trigger_rows t JOIN raw a ON a.side=0 AND t.line=a.line WHERE (t.unknown & ?)<>0"""
-        args.append(1 << ids.index(rule))
+    if kind in ("unknown", "exempt"):
+        column, label = (
+            ("t.unknown", conditions.UNKNOWN) if kind == "unknown" else ("t.exempt", conditions.EXEMPT)
+        )
+        sql = f"""SELECT a.k,t.line,? rule,NULL origin,NULL original,? reason
+          FROM trigger_rows t JOIN raw a ON a.side=0 AND t.line=a.line WHERE ({column} & ?)<>0"""
+        args.extend((label, 1 << ids.index(rule)))
         key = "a.k"
         order = "t.line"
     else:
@@ -210,7 +230,7 @@ def records(path, cfg, summary, body):
     kind = checked(body.get("kind"), 16)
     find = checked(body.get("q", ""), 160)
     metric = next((s for s in summary.get("conditions", []) if s["id"] == rid), None)
-    if not metric:
+    if not metric or (kind == "exempt" and "exempt" not in metric):
         raise ValueError("当前批次未记录该条件覆盖明细")
     with batch_queries.reader(path) as db:
         sql, args, order = evidence(db, cfg, rid, kind, find)
@@ -229,8 +249,8 @@ def records(path, cfg, summary, body):
 
 
 def export(archive, db, item):
-    for kind, title in (("holds", "历史未重验"), ("unknown", "触发值待核")):
-        stats = [s for s in item["summary"].get("conditions", []) if s[kind]]
+    for kind, title in (("holds", "历史未重验"), ("unknown", "触发值待核"), ("exempt", conditions.EXEMPT)):
+        stats = [s for s in item["summary"].get("conditions", []) if s.get(kind)]
         if not stats:
             continue
 

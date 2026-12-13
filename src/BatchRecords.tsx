@@ -1,3 +1,4 @@
+import { conditional } from './trigger-fields'
 import GridOrigin from './GridOrigin'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -397,7 +398,7 @@ export function BatchRecords(props: Props) {
                   text={
                     s.ruleCounts[r.id]
                       ? s.ruleCounts[r.id] + ' 次'
-                      : r.check === 'required_if' &&
+                      : conditional(r.check) &&
                           !s.conditions?.some((v) => v.id === r.id && v.triggered && !v.unknown && !v.holds)
                         ? '条件待核'
                         : '通过'

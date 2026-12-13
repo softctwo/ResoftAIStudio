@@ -1,3 +1,4 @@
+import { conditional } from './trigger-fields'
 import { ConditionReview } from './ConditionReview'
 import { PopulationReview } from './PopulationScope'
 import { useState } from 'react'
@@ -56,7 +57,7 @@ function Outcome({
   const gov = summary === undefined ? run.govern : summary
   const waiting = !!gov && (gov.run !== run.id || gov.pending > 0)
   const linked = run.tickets.filter((t) => t.status !== '已关闭')
-  const legacy = !s.conditions && plan.rules.some((r) => r.check === 'required_if')
+  const legacy = !s.conditions && plan.rules.some((r) => conditional(r.check))
   const incomplete = legacy || !!s.unchecked || !!(!c.chain && run.parent)
   const keyGap = !(c.keyChain ?? c.chain)
   const noExamples = s.counts.some((v) => !v.checked && !s.conditions?.some((q) => q.id === v.id))
@@ -286,7 +287,7 @@ function Outcome({
                   const result = s.counts[i]
                   const trigger = s.conditions?.find((q) => q.id === r.id)
                   const review =
-                    r.check === 'required_if' &&
+                    conditional(r.check) &&
                     (!trigger || !!(trigger.holds || trigger.unknown || !trigger.triggered))
                   const rate = result.checked
                     ? Math.floor(((result.checked - result.failed) / result.checked) * 10000) / 100

@@ -92,7 +92,7 @@ def suggest(db, r, cfg, rule, item, proof, model=False):
     typ = rule["check"]
     paths = []
     counts = proof["counts"]
-    if typ == "required_if" and counts["skipped"]:
+    if typ in ("required_if", "required_when") and counts["skipped"]:
         paths.append("trigger")
     if item["unknown"] or any(counts[k] for k in ("unknown", "missing", "skipped")):
         paths.append("keys")
@@ -102,7 +102,7 @@ def suggest(db, r, cfg, rule, item, proof, model=False):
         paths.append("regression")
     if typ in ("money", "nonnegative", "sum", "range"):
         paths.append("number")
-    elif typ in ("required", "required_if"):
+    elif typ in ("required", "required_if", "required_when"):
         paths.append("book")
     elif typ in ("date", "date8", "not_after"):
         paths.append("date")

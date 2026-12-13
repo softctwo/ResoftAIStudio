@@ -181,19 +181,21 @@ def _format(item, internal, public_note):
                         "条件",
                         "实际触发",
                         "未触发",
+                        "符合例外",
                         "触发值待核",
                         "历史未重验",
                         "其中需逐笔依据",
                     ],
                     [
                         [
-                            s[k]
+                            s.get(k, 0)
                             for k in (
                                 "id",
                                 "field",
                                 "condition",
                                 "triggered",
                                 "inactive",
+                                "exempt",
                                 "unknown",
                                 "holds",
                                 "manual",
@@ -201,7 +203,7 @@ def _format(item, internal, public_note):
                         ]
                         for s in stats
                     ],
-                    [20, 24, 34, 14, 14, 16, 16, 21],
+                    [20, 24, 34, 14, 14, 14, 16, 16, 21],
                 )
             )
         sheets.extend(

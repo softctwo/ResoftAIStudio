@@ -2,14 +2,86 @@
 
 from __future__ import annotations
 import json
+import re
 
 APPLIES = "触发"
 OUT = "条件未触发"
 UNKNOWN = "触发值待核"
-CONDITIONAL = {"required_if"}
+EXEMPT = "符合例外"
+CONDITIONAL = {"required_if", "required_when"}
+CODE = re.compile(r"[a-zA-Z0-9一-鿿_.-]{1,32}")
+
+
+def compile_terms(rule):
+    """A conjunction of literal tests, optionally followed by one exception conjunction."""
+    expr = rule["arg"]
+    rid = rule["id"]
+    if len(expr) > 256 or not expr or expr.count("!") > 1:
+        raise ValueError(f"规则 {rid} 请设置触发条件，最多一组例外，参数限 256 字符")
+    inc, mark, exclude = expr.partition("!")
+    seen = set()
+
+    def terms(text, limit):
+        parts = text.split("&")
+        if len(parts) > limit:
+            raise ValueError(f"规则 {rid} 最多 4 个适用字段及 2 个例外字段")
+        out = []
+        for part in parts:
+            field, _, raw = part.partition("=")
+            if not re.fullmatch(r"[\w.\-]{1,64}", field):
+                raise ValueError(f"规则 {rid} 条件需写为 字段=代码，字段名限文字、数字、点、下划线和短横线")
+            if field == rule["field"] or field in seen:
+                raise ValueError(f"规则 {rid} 不可用目标字段自身或重复使用同一条件字段")
+            seen.add(field)
+            codes = raw.split("|")
+            if not 1 <= len(codes) <= 12 or any(not CODE.fullmatch(c) for c in codes):
+                raise ValueError(
+                    f"规则 {rid} 需要 1 至 12 个明确码值，使用竖线分隔。单码限 32 位字母、数字、汉字、点、下划线或短横线"
+                )
+            if len(set(codes)) != len(codes):
+                raise ValueError(f"规则 {rid} 条件码值重复")
+            out.append((field, tuple(codes)))
+        return out
+
+    return terms(inc, 4), terms(exclude, 2) if mark else []
+
+
+def dependencies(rule):
+    if rule["check"] == "required_if":
+        return [rule["arg"].partition("=")[0]]
+    include, exempt = compile_terms(rule)
+    return [name for name, _ in include + exempt]
+
+
+def _all(terms, record):
+    unknown = False
+    for field, values in terms:
+        v = record[field]
+        if not v or v.strip() != v or not v.isprintable():
+            unknown = True
+        elif v not in values:
+            return OUT
+    return UNKNOWN if unknown else APPLIES
+
+
+def compound(rule):
+    include, exempt = compile_terms(rule)
+    groups = [(f, frozenset(codes)) for f, codes in include]
+    excepted = [(f, frozenset(codes)) for f, codes in exempt]
+
+    def decide(record):
+        scope = _all(groups, record)
+        if scope != APPLIES or not excepted:
+            return scope
+        excluded = _all(excepted, record)
+        return EXEMPT if excluded == APPLIES else UNKNOWN if excluded == UNKNOWN else APPLIES
+
+    return decide
 
 
 def condition(rule):
+    if rule["check"] == "required_when":
+        return compound(rule)
     if rule["check"] != "required_if":
         return None
     field, _, expected = rule["arg"].partition("=")
@@ -59,9 +131,11 @@ class Coverage:
                 condition=r["arg"],
                 triggered=0,
                 inactive=0,
+                exempt=0,
                 unknown=0,
                 holds=0,
                 examples=[],
+                exclusions=[],
                 pending=[],
             )
             for r in self.rules
@@ -78,6 +152,10 @@ class Coverage:
             s["unknown"] += 1
             if len(s["examples"]) < 8:
                 s["examples"].append(line)
+        elif result == EXEMPT:
+            s["exempt"] += 1
+            if len(s["exclusions"]) < 8:
+                s["exclusions"].append(line)
         else:
             s["inactive"] += 1
         return True
@@ -123,11 +201,11 @@ def barrier(plan, summary):
     return ""
 
 
-def unknowns(db, plan, headers, summary):
-    kept = {s["id"] for s in summary["conditions"] if s["unknown"]}
+def samples(db, plan, headers, summary, key, status):
+    kept = {s["id"] for s in summary["conditions"] if s.get(key)}
     checks = {r["id"]: condition(r) for r in plan["rules"] if r["id"] in kept}
     for line, raw in db.execute("SELECT line,raw FROM records ORDER BY line"):
         row = dict(zip(headers, json.loads(raw), strict=True))
         for rid, test in checks.items():
-            if test(row) == UNKNOWN:
-                yield (rid, line, UNKNOWN)
+            if test(row) == status:
+                yield (rid, line, status)

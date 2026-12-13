@@ -282,6 +282,7 @@ NAMES = {
     "等于一个固定值": "is",
     "限多个码值中选一": "enum",
     "当条件满足时必填": "required_if",
+    "多条件同时满足且例外不成立时必填": "required_when",
     "字符长度上限": "length",
     "小数精度": "decimal",
     "金额格式": "money",

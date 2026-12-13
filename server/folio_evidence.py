@@ -265,7 +265,7 @@ def rule_coverage(db, project, items):
             pin = cfg["book"]
             if s.get("conditions"):
                 triggers.extend(s["conditions"])
-            elif any(r.get("check") == "required_if" for r in cfg["plan"]["rules"]):
+            elif any(r.get("check") in ("required_if", "required_when") for r in cfg["plan"]["rules"]):
                 legacy += 1
             if s.get("population"):
                 populations.append(s["population"])
@@ -294,6 +294,8 @@ def rule_coverage(db, project, items):
         caption += f"有 {legacy} 批使用旧版条件检查，建议按原口径复测。"
     if triggers:
         caption += f"按执行批次累计，条件触发 {sum(s['triggered'] for s in triggers):,} 项，未触发 {sum(s['inactive'] for s in triggers):,} 项。"
+        if exempt := sum(s.get("exempt", 0) for s in triggers):
+            caption += f"另有 {exempt:,} 项符合例外，需核实凭据。"
         missed = sum(not s["triggered"] for s in triggers)
         unknown = sum(s["unknown"] for s in triggers)
         held = sum(s["holds"] for s in triggers)

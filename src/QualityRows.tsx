@@ -1,3 +1,4 @@
+import { triggers } from './trigger-fields'
 import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, ScanSearch, Search } from 'lucide-react'
 import { Overlay, Spinner } from './common'
@@ -38,7 +39,14 @@ export function Inspect({
   const current = data?.current,
     previous = data?.previous
   const identity = current?.identity || previous?.identity || hit.identity
-  const refs = rule.check === 'required_if' ? [rule.arg.split('=')[0]] : []
+  const refs = triggers(rule)
+  const except =
+    rule.check === 'required_when'
+      ? rule.arg
+          .split('!')[1]
+          ?.split('&')
+          .map((v) => v.split('=')[0])
+      : undefined
   const fields = run.config.headers.filter(
     (k) => !only || current?.values[k] !== previous?.values[k] || k === rule.field || refs.includes(k),
   )
@@ -93,7 +101,7 @@ export function Inspect({
                     <tr key={k} className={rule.field === k ? 'qa-target' : ''}>
                       <td>
                         {k} {run.config.plan.keys.includes(k) && <small>业务键</small>}
-                        {refs.includes(k) && <small>触发字段</small>}
+                        {refs.includes(k) && <small>{except?.includes(k) ? '例外字段' : '触发字段'}</small>}
                       </td>
                       {run.parent && <td>{previous ? showValue(previous.values[k]) : '—'}</td>}
                       <td

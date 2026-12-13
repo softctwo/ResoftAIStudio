@@ -120,6 +120,13 @@ def _rule(rule, data):
             return bool(start and end and start <= end), f"有效日期，不晚于 {arg} 的值 {r[arg] or '∅'}"
 
         return chronological
+    if check == "required_when":
+        verify_fields(rule_conditions.dependencies(rule))
+        trigger = rule_conditions.condition(rule)
+        return lambda i, r: (
+            trigger(r) != rule_conditions.APPLIES or bool(r[field].strip()),
+            f"符合 {arg} 的适用范围且不属例外时必填",
+        )
     if check == "required_if":
         other, sep, expected = arg.partition("=")
         if not sep or not expected.strip() or "=" in expected:
@@ -269,7 +276,7 @@ def audit(data, rules):
         sections.append(
             section(
                 "条件覆盖",
-                ["规则编号", "字段", "条件", "实际触发", "未触发", "触发值待核", "待核示例序号"],
+                ["规则编号", "字段", "条件", "实际触发", "未触发", "符合例外", "触发值待核", "待核示例序号"],
                 [
                     [
                         v["id"],
@@ -277,6 +284,7 @@ def audit(data, rules):
                         v["condition"],
                         v["triggered"],
                         v["inactive"],
+                        v["exempt"],
                         v["unknown"],
                         "、".join(map(str, v["examples"])) or "—",
                     ]

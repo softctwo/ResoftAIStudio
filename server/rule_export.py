@@ -157,9 +157,15 @@ def sheets(name, d):
                     t.get("state"),
                     r["sha"],
                     *(
-                        [condition[k] for k in ("triggered", "inactive", "unknown", "holds")]
+                        [condition.get(k, 0) for k in ("triggered", "inactive", "exempt", "unknown", "holds")]
                         if condition
-                        else ["旧版待复测" if check == "required_if" else "", "", "", ""]
+                        else [
+                            "旧版待复测" if check in ("required_if", "required_when") else "",
+                            "",
+                            "",
+                            "",
+                            "",
+                        ]
                     ),
                 ]
             )
@@ -182,11 +188,12 @@ def sheets(name, d):
                 "底稿 SHA-256",
                 "实际触发",
                 "未触发",
+                "符合例外",
                 "触发值待核",
                 "历史异常未重验",
             ],
             executions,
-            [16, 38, 12, 12, 38, 23, 15, 14, 14, 42, 21, 17, 72, 16, 14, 16, 20],
+            [16, 38, 12, 12, 38, 23, 15, 14, 14, 42, 21, 17, 72, 16, 14, 14, 16, 20],
         )
     )
     if spec := (d["plan"].get("population") or {}).get("roster"):

@@ -64,6 +64,7 @@ const delimiterOptions: [[string, string], ...[string, string][]] = [
   ['|', '竖线'],
   [';', '分号'],
 ]
+import { TriggerEditor } from './TriggerEditor'
 const ops: Record<string, [string, string]> = {
   required: ['非空', ''],
   unique: ['唯一', ''],
@@ -79,6 +80,7 @@ const ops: Record<string, [string, string]> = {
   equal: ['字段相等', '另一列名'],
   not_after: ['日期不晚于', '到期日'],
   required_if: ['条件必填', '类型=A'],
+  required_when: ['组合条件必填', '状态=01|02&类型=A!核销=Y'],
   sum: ['分项加总', '本金|利息'],
 }
 function Col({
@@ -613,16 +615,26 @@ function Rules({
                 ))}
               </select>
             </label>
-            <label>
-              参数
-              <input
-                maxLength={400}
-                value={r.arg}
-                placeholder={ops[r.check]?.[1] || '无需填写'}
-                disabled={!ops[r.check]?.[1]}
-                onChange={(e) => patch({ arg: e.target.value })}
-              />
-            </label>
+            <div className="te-arg">
+              <label>
+                参数
+                <input
+                  maxLength={r.check === 'required_when' ? 256 : 400}
+                  value={r.arg}
+                  placeholder={ops[r.check]?.[1] || '无需填写'}
+                  disabled={!ops[r.check]?.[1]}
+                  onChange={(e) => patch({ arg: e.target.value })}
+                />
+              </label>
+              {r.check === 'required_when' && (
+                <TriggerEditor
+                  target={r.field}
+                  headers={headers}
+                  value={r.arg}
+                  change={(arg) => patch({ arg })}
+                />
+              )}
+            </div>
             <label>
               规则说明
               <input maxLength={250} value={r.message} onChange={(e) => patch({ message: e.target.value })} />

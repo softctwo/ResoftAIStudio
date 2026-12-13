@@ -1,3 +1,4 @@
+import { TriggerEditor, wording } from './TriggerEditor'
 import { PopulationScope } from './PopulationScope'
 import { useState, useRef, useEffect } from 'react'
 import {
@@ -105,6 +106,20 @@ function RuleForm({
             />
           )}
         </label>
+      )}
+      {r.check === 'required_when' && (
+        <div className="te-design">
+          <TriggerEditor
+            target={r.field}
+            headers={fields.map((f) => f.field)}
+            names={Object.fromEntries(fields.map((f) => [f.field, f.name]))}
+            value={r.arg}
+            change={(arg) => update({ arg })}
+          />
+          {r.arg && (
+            <p>{wording(r.field, r.arg, Object.fromEntries(fields.map((f) => [f.field, f.name])))}</p>
+          )}
+        </div>
       )}
       <div className="mt-subhead">
         <small>{help}</small>

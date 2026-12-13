@@ -107,7 +107,7 @@ class Parser(TestCase):
                 check=k,
                 arg="" if arg == "留空" else arg,
                 message=label,
-                skipBlank=k not in ("required", "required_if", "unique", "unique_with"),
+                skipBlank=k not in ("required", "required_if", "required_when", "unique", "unique_with"),
             )
             for i, (k, label, arg, _) in enumerate(quality_plan.TYPES)
         ]

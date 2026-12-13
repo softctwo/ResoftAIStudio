@@ -15,12 +15,14 @@ type Page = { items: Row[]; total: number }
 const pending = (s: BatchCondition) => !!(s.unknown || s.holds || !s.triggered)
 
 function Lines({ run, project, item }: { run: Batch; project: string; item: BatchCondition }) {
-  const [kind, choose] = useState<'holds' | 'unknown'>(item.holds ? 'holds' : 'unknown')
+  const [kind, choose] = useState<'holds' | 'unknown' | 'exempt'>(
+    item.holds ? 'holds' : item.unknown ? 'unknown' : 'exempt',
+  )
   const [q, find] = useState('')
   const [page, go] = useState(1)
   const [result, show] = useState<Page>()
   const [error, fail] = useState('')
-  const total = kind === 'holds' ? item.holds : item.unknown
+  const total = item[kind] || 0
   useEffect(() => {
     if (!total) return
     let active = true
@@ -71,9 +73,9 @@ function Lines({ run, project, item }: { run: Batch; project: string; item: Batc
       {total > 0 && (
         <>
           <div className="bt-bar">
-            {(['holds', 'unknown'] as const).map(
+            {(['holds', 'unknown', 'exempt'] as const).map(
               (k) =>
-                item[k] > 0 && (
+                !!item[k] && (
                   <button
                     className="secondary"
                     aria-pressed={k === kind}
@@ -84,7 +86,8 @@ function Lines({ run, project, item }: { run: Batch; project: string; item: Batc
                       go(1)
                     }}
                   >
-                    {k === 'holds' ? '历史未重验' : '触发值待核'} {count(item[k])}
+                    {k === 'holds' ? '历史未重验' : k === 'exempt' ? '符合例外' : '触发值待核'}{' '}
+                    {count(item[k] || 0)}
                   </button>
                 ),
             )}
@@ -137,7 +140,8 @@ function Lines({ run, project, item }: { run: Batch; project: string; item: Batc
               </div>
               <div className="bt-page">
                 <small>
-                  共 {count(result.total)} 项　{item.unknown && item.holds ? '待核与未重验可能重叠。' : ''}
+                  共 {count(result.total)} 项　
+                  {!!item.holds && !!(item.unknown || item.exempt) && '各清单可能重叠。'}
                   行号对应本次材料，详见内部底稿。
                 </small>
                 {result.total > 15 && (
@@ -217,6 +221,9 @@ export function BatchCoverage({ run, project }: { run: Batch; project: string })
                 {item.id}　{item.field} 必填
               </b>
               <span>触发条件　{item.condition}</span>
+              {run.config.rules.some((r) => r.id === item.id && r.check === 'required_when') && (
+                <small>符合例外 {count(item.exempt || 0)} 项</small>
+              )}
             </div>
             <div className="bt-numbers">
               {(
@@ -234,7 +241,7 @@ export function BatchCoverage({ run, project }: { run: Batch; project: string })
               ))}
             </div>
             <Lines key={item.id} project={project} run={run} item={item} />
-            {!pending(item) && <p>本次触发范围已核实。请在规则检查中另查触发后的违规和处置记录。</p>}
+            {!pending(item) && <p>系统已统计触发范围。请在规则检查中另查触发后的违规和处置记录。</p>}
           </div>
         </Overlay>
       )}

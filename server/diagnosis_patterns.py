@@ -80,6 +80,7 @@ CHECKS = {
     "跨表勾稽": "业务口径",
     "required": "关键值缺失",
     "required_if": "关键值缺失",
+    "required_when": "关键值缺失",
     "unique": "重复与粒度",
     "unique_with": "重复与粒度",
     "money": "金额与加总",

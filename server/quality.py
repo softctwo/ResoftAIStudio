@@ -306,7 +306,7 @@ def _receipt(row, cfg, result):
     issues = result["issues"]
     text = f"检查 {result['rows']:,} 条，{result['bad']:,} 条记录触发 {issues:,} 项异常，阻断 {result['blockers']:,} 项。"
     if conditions := result.get("conditions"):
-        text += f" 条件规则触发 {sum(s['triggered'] for s in conditions):,} 项，未触发 {sum(s['inactive'] for s in conditions):,} 项，触发值待核 {sum(s['unknown'] for s in conditions):,} 项，历史异常未重验 {coverage['conditional']:,} 项。"
+        text += f" 条件规则触发 {sum(s['triggered'] for s in conditions):,} 项，未触发 {sum(s['inactive'] for s in conditions):,} 项，符合例外 {sum(s.get('exempt', 0) for s in conditions):,} 项，触发值待核 {sum(s['unknown'] for s in conditions):,} 项，历史异常未重验 {coverage['conditional']:,} 项。"
     if result["unchecked"]:
         text += f" {result['unchecked']} 条规则未完整覆盖。"
     if stats := result.get("population"):

@@ -32,6 +32,7 @@ WHY = {
     "is": "按原始文本精确匹配指定值。",
     "enum": "逐个匹配封闭码表，保留前导零和大小写。",
     "required_if": "仅当触发字段精确匹配指定值时检查非空。",
+    "required_when": "同一列匹配任一码，适用列同时满足才触发。全部例外条件成立才排除。请逐项核实原码和例外依据。",
     "length": "按字符数计长，不按字节。等于上限时通过。",
     "decimal": "核对总位数和小数位，不做舍入。",
     "money": "整数最多 16 位，小数最多 2 位，允许负数。",
@@ -114,6 +115,50 @@ def simple_value(value):
     )
 
 
+def coded_when(value, col):
+    """Only a complete conjunction of quoted codes with an optional explicit exception."""
+    m = re.fullmatch(
+        r"(?:当|若)\s*(.+?)\s*时\s*,?\s*(?:则\s*)?"
+        + TOKEN
+        + r"\s*"
+        + REQUIRED
+        + r"(?:\s*,\s*(?:但\s*)?(.+?)\s*(?:的)?除外)?",
+        value,
+    )
+    if not m:
+        return None
+
+    def group(body):
+        tests = []
+        for part in re.split(r"并且|且", body):
+            pair = re.fullmatch(TOKEN + r"\s*(?:=|为|等于)\s*(.+)", part.strip())
+            if not pair:
+                return ""
+            codes = []
+            for literal in re.split(r"或者|或|、", pair[2]):
+                raw = literal.strip()
+                if (
+                    not raw
+                    or (raw[0], raw[-1]) not in {("“", "”"), ("‘", "’"), ('"', '"'), ("'", "'")}
+                    or not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9_.-]{0,31}", raw[1:-1])
+                ):
+                    return ""
+                codes.append(raw[1:-1])
+            name = col(pair[1])
+            if not re.fullmatch(r"[\w.\-]{1,64}", name):
+                return ""
+            tests.append(name + "=" + "|".join(codes))
+        return "&".join(tests)
+
+    trigger = group(m[1])
+    exception = group(m[3]) if m[3] else ""
+    if not trigger or (m[3] and not exception):
+        return None
+    if not exception and "|" not in trigger and "&" not in trigger:
+        return None
+    return m[2], trigger + ("!" + exception if exception else "")
+
+
 def infer(clause, fields, tokenize):
     original = clause["text"]
     text = PREFIX.sub("", unicodedata.normalize("NFKC", original).strip()).strip(" ;。\t\n")
@@ -125,7 +170,10 @@ def infer(clause, fields, tokenize):
         risks.append("同名字段不唯一 · " + "、".join(ambiguous[:4]))
     if not hits:
         risks.append("缺少与当前接口一致的字段名称")
-    if EXCEPT.search(v):
+    coded = coded_when(value, col=lambda i: fields[int(i)]["field"])
+    if re.search(r"[Ａ-Ｚａ-ｚ０-９]", original) and (coded or ("时" in v and re.search(REQUIRED, v))):
+        risks.append("原文含全角代码或字符，请核实原始取值")
+    if not coded and EXCEPT.search(v):
         risks.append("含例外、附录或适用范围限制")
     if re.search(r"跨表|跨制度|勾稽|多张表|合并报表|同期|上期|去年|上月|上报期", v):
         risks.append("需跨表或跨期核对")
@@ -137,12 +185,12 @@ def infer(clause, fields, tokenize):
         field = col(key)
         if kind in ("money", "nonnegative", "sum"):
             risks.append("请确认金额格式、单位和整数位限制")
-        if kind == "required_if":
+        if kind in ("required_if", "required_when"):
             risks.append("请确认触发值与接口实际码值一致")
         if kind == "not_after":
             risks.append("请确认两个日期字段的格式")
         if skip is None:
-            skip = kind not in ("required", "required_if", "unique", "unique_with")
+            skip = kind not in ("required", "required_if", "required_when", "unique", "unique_with")
         ident = "DQ-" + digest([clause["id"], field, kind, arg])[:9].upper()
         rule = dict(
             id=ident, field=field, check=kind, arg=arg, message=original[:180], level="阻断", skipBlank=skip
@@ -155,10 +203,31 @@ def infer(clause, fields, tokenize):
         found.append(rule)
 
     if not risks:
-        if m := re.fullmatch(
+        if coded:
+            add(coded[0], "required_when", coded[1])
+            risks.append("组合条件须核实各列码表、例外适用范围与边界样例")
+        elif m := re.fullmatch(
             CONDITION + TOKEN + r"(?:=|为|等于)" + ATOM + r"(?:时|的|情况下),?(?:则)?" + TOKEN + REQUIRED, v
         ):
-            if simple_value(m[2]):
+            literal = m[2]
+            raw_value = re.fullmatch(
+                CONDITION
+                + r"\s*"
+                + TOKEN
+                + r"\s*(?:=|为|等于)\s*(.*?)\s*(?:时|的|情况下)\s*,?\s*(?:则\s*)?"
+                + TOKEN
+                + r"\s*"
+                + REQUIRED,
+                value,
+            )
+            quoted = {
+                literal,
+                "“" + literal + "”",
+                "‘" + literal + "’",
+                '"' + literal + '"',
+                "'" + literal + "'",
+            }
+            if raw_value and raw_value[2] in quoted and simple_value(literal):
                 add(m[3], "required_if", col(m[1]) + "=" + m[2])
             else:
                 risks.append("多值或复合触发条件需要人工核实")

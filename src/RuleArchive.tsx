@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import { useAccess } from './Access'
 import { formatTime } from './domain'
+import { conditional } from './trigger-fields'
 import { checks, type RuleLaunch } from './quality'
 import {
   download,
@@ -309,10 +310,12 @@ function Tracking({ d, props }: { d: Detail; props: RuleProps }) {
                             condition.holds || condition.unknown || !condition.triggered ? 'rb-bad' : ''
                           }
                         >
-                          未触发 {condition.inactive} · 待核 {condition.unknown} · 未重验 {condition.holds}
+                          未触发 {condition.inactive}{' '}
+                          {r.check === 'required_when' && <>· 例外 {condition.exempt || 0} </>}· 待核{' '}
+                          {condition.unknown} · 未重验 {condition.holds}
                         </small>
                       ) : (
-                        r.check === 'required_if' && <small className="rb-bad">旧版待复测</small>
+                        conditional(r.check) && <small className="rb-bad">旧版待复测</small>
                       )}
                     </td>
                     <td className={v.failed ? 'rb-bad' : ''}>{v.failed}</td>

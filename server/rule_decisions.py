@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from decimal import Decimal
-from . import quality_core, quality_population, requirements, rule_examples, standard_spec
+from . import quality_core, quality_population, requirements, rule_conditions, rule_examples, standard_spec
 from .workbench import checked
 
 MODES = ("执行", "人工核验", "不适用", "待核实")
@@ -105,6 +105,7 @@ def draft(a, raw):
 
 def conflicts(rules):
     by_field = defaultdict(list)
+    domains = {}
     seen = {}
     for r in rules:
         key = r["field"], r["check"], r["arg"]
@@ -136,6 +137,7 @@ def conflicts(rules):
         if {"date", "date8"} <= kinds:
             raise ValueError(f + " 同时要求两种互斥的日期格式")
         if allowed is not None:
+            domains[f] = allowed
             from .data_enhanced import validate_rules
 
             simple = [
@@ -146,6 +148,25 @@ def conflicts(rules):
             checks = validate_rules(simple, [{f: ""}])
             if checks and not any(all(test(0, {f: value})[0] for test in checks) for value in allowed):
                 raise ValueError(f + " 的所有允许值均不满足其他检查，请核实")
+
+    for rule in rules:
+        if rule["check"] == "required_when":
+            include, exceptions = rule_conditions.compile_terms(rule)
+        elif rule["check"] == "required_if":
+            name, _, code = rule["arg"].partition("=")
+            include, exceptions = [(name, [code])], []
+        else:
+            continue
+        for name, choices in include + exceptions:
+            missing = set(choices) - domains.get(name, set(choices))
+            if missing:
+                raise ValueError(
+                    f"{rule['id']} 条件码 {name} 的 {'、'.join(sorted(missing))} 不在本版枚举或固定值范围内"
+                )
+        if exceptions and all(
+            name in domains and domains[name] <= set(choices) for name, choices in exceptions
+        ):
+            raise ValueError(f"{rule['id']} 的例外覆盖了本版全部允许值，规则无法触发")
 
 
 def preview(a, d):
@@ -188,6 +209,8 @@ def preview(a, d):
             rules.append(r)
             if r["check"] == "required":
                 required.add(r["field"])
+            if r["check"] == "required_when":
+                alerts.append(f"{ref} · 核对同列多码、各列同时满足和排除范围，不能将空白当作符合例外")
             trace.append(
                 dict(
                     id=r["id"],
@@ -216,6 +239,15 @@ def preview(a, d):
         headers,
     )
     conflicts(plan["rules"])
+    guarded = {r["field"] for r in rules if r["check"] in ("enum", "is")}
+    dependencies = {
+        name for r in rules if r["check"] == "required_when" for name in rule_conditions.dependencies(r)
+    }
+    if unchecked := sorted(dependencies - guarded):
+        alerts.append(
+            "以下条件列未配置枚举或固定值检查。请与接口码表核对，其他码可能导致未触发或例外不成立 · "
+            + " / ".join(unchecked[:12])
+        )
     if not d["start"]:
         pending.append("请填写适用起始日")
     if not d["scope"]:
