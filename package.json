@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.54.0",
+  "version": "0.55.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -64,6 +64,8 @@
     "test:standards": "npm run build && node scripts/smoke-standards.cjs",
     "test:ledger": "npm run build && node scripts/smoke-ledger.cjs",
     "test:delta": "npm run build && node scripts/smoke-delta.cjs",
+    "test:conditions": "npm run build && node scripts/smoke-conditions.cjs && node scripts/smoke-batch-conditions.cjs && node scripts/smoke-compound.cjs",
+    "test:rule-assist": "python3 scripts/check-rule-assist.py && npm run build && node scripts/smoke-rule-assist.cjs",
     "test:rulebook": "npm run build && node scripts/smoke-rulebook.cjs",
     "test:multisource": "npm run build && node scripts/smoke-multisource.cjs",
     "test:continuity": "npm run build && node scripts/smoke-continuity.cjs",

@@ -43,7 +43,7 @@ async function ready(child, timeout = process.platform === 'win32' ? 45000 : 200
   }
 }
 
-async function startServer(directory, releaseFixture = false) {
+async function startServer(directory, releaseFixture = false, useBundledModel = false) {
   const child = spawn(
     process.platform === 'win32' ? 'python' : 'python3',
     [
@@ -58,7 +58,7 @@ async function startServer(directory, releaseFixture = false) {
       env: {
         ...process.env,
         RESOFT_DATA_DIR: directory,
-        RESOFT_OLLAMA_PORT: '0',
+        RESOFT_OLLAMA_PORT: useBundledModel ? '' : '0',
         RESOFT_TOKEN: '',
         RESOFT_DEPLOY_CONFIG: '',
         RESOFT_LIBRARY_KEY_FILE: '',

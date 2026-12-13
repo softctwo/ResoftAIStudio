@@ -392,6 +392,7 @@ export default function RuleDesk(props: RuleProps) {
                   </div>
                   {step === 1 && (
                     <Design
+                      key={project + '-' + w.series + '-' + w.analysis.stamp}
                       work={w}
                       edit={edit}
                       model={model}

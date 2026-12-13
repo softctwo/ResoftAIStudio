@@ -164,7 +164,15 @@ export type Detail = {
   updated: boolean
   runs: Test[]
 }
-export type Propose = { reason?: string; field: string; check: string; match: boolean; model: string }
+export type Propose = {
+  columns?: number
+  options?: string[]
+  reason?: string
+  field: string
+  check: string
+  match: boolean
+  model: string
+}
 export type Act = (fn: () => Promise<void>) => void
 export const payload = (w: Work) => ({
   series: w.series,

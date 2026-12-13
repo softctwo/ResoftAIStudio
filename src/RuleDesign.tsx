@@ -13,6 +13,7 @@ import {
   Sparkles,
   Trash2,
 } from 'lucide-react'
+import { Pick, RuleAssist } from './RuleAssist'
 import { Overlay } from './common'
 import { checks, canSkip, type CheckRule } from './quality'
 import {
@@ -141,7 +142,17 @@ function RuleForm({
     </div>
   )
 }
-function Bulk({ work: w, close, edit }: { work: Work; close: () => void; edit: Update }) {
+function Bulk({
+  work: w,
+  close,
+  edit,
+  answers,
+}: {
+  work: Work
+  close: () => void
+  edit: Update
+  answers: Record<string, Propose>
+}) {
   const entries = w.plan.items.flatMap((d, i) =>
     d.mode === '执行' && !d.ack && same(d, w.analysis.items[i]) && !d.reason
       ? [{ ...d, c: w.analysis.items[i] }]
@@ -210,7 +221,14 @@ function Bulk({ work: w, close, edit }: { work: Work; close: () => void; edit: U
                       </div>
                     ))}
                   </td>
-                  <td>{d.c.hints.alerts.join('；') || '核实字段和业务含义'}</td>
+                  <td>
+                    {d.c.hints.alerts.join('。') || '核实字段和业务含义'}
+                    {answers[d.ref] && (
+                      <div className={answers[d.ref].match ? '' : 'rb-flag'}>
+                        <Pick v={answers[d.ref]} />
+                      </div>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -310,7 +328,7 @@ function Citation({ c, a, ask, advice }: { c: Clause; a: Analysis; ask?: () => v
         {ask && (
           <button
             className="link"
-            title="仅将本段文字和至多 20 个候选字段交给本机模型，不改动规则"
+            title="仅将已获准条文和定位到的至多 20 个字段交给本机模型，不改动规则"
             onClick={ask}
           >
             <Sparkles size={14} />
@@ -339,13 +357,8 @@ function Citation({ c, a, ask, advice }: { c: Clause; a: Analysis; ask?: () => v
       {advice && (
         <div className="mt-ai-hint">
           <strong>{advice.model}</strong>　
-          {advice.reason ||
-            (advice.match
-              ? advice.field + ' · ' + checks[advice.check]?.[0] + '　与初选一致'
-              : advice.field
-                ? '模型意见与原文匹配结果不一致，未采用。请检查字段、触发条件和例外'
-                : '未找到明确匹配')}
-          。仅供比选，参数与适用性仍需核验。
+          <Pick v={advice} />
+          。比选针对原文初选中的一项，未核实草稿改动、参数和适用性。
         </div>
       )}
     </div>
@@ -372,6 +385,7 @@ export function Design({
   const [view, show] = useState('全部'),
     [q, search] = useState(''),
     [bulk, group] = useState(false),
+    [audit, auditing] = useState(false),
     [answers, receive] = useState<Record<string, Propose>>({})
   const list = useRef<HTMLDivElement>(null)
   const idx = selected,
@@ -456,6 +470,10 @@ export function Design({
             <small>
               执行 {rules.length} 项　人工 {manual} 条　待核实 {missing} 条
             </small>
+            <button className="secondary" onClick={() => auditing(true)}>
+              <Sparkles size={15} />
+              条款审校
+            </button>
             <button
               className="secondary"
               disabled={
@@ -516,7 +534,7 @@ export function Design({
                           stamp: a.stamp,
                           ref: c.id,
                         })
-                        receive({ ...answers, [c.id]: v })
+                        receive((old) => ({ ...old, [c.id]: v }))
                       })
                   : undefined
               }
@@ -616,7 +634,23 @@ export function Design({
         </div>
       </div>
       <Scope work={w} edit={edit} />
-      {bulk && <Bulk work={w} close={() => group(false)} edit={edit} />}
+      {audit && (
+        <RuleAssist
+          work={w}
+          enabled={model}
+          call={call}
+          answers={answers}
+          record={(id, v) => receive((old) => ({ ...old, [id]: v }))}
+          close={() => auditing(false)}
+          inspect={(i) => {
+            auditing(false)
+            select(i)
+            show('全部')
+            search('')
+          }}
+        />
+      )}
+      {bulk && <Bulk work={w} answers={answers} close={() => group(false)} edit={edit} />}
     </>
   )
 }

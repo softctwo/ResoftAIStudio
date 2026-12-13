@@ -424,11 +424,11 @@ class Workflow(TestCase):
             patch("server.local_model.status", return_value=dict(available=True, model="test")),
             patch("server.local_model._generate") as gen,
         ):
-            gen.return_value = dict(field="虚构的源表", check="is")
+            gen.return_value = {"校验字段": "虚构的源表", "规则类型": "固定值"}
             self.assertFalse(self.op("advise", **d, ref="P001")["field"])
-            gen.return_value = dict(field="合同号", check="required")
+            gen.return_value = {"校验字段": "合同号", "规则类型": "非空"}
             self.assertTrue(self.op("advise", **d, ref="P001")["match"])
-            gen.return_value = dict(field="币种", check="限多个码值中选一")
+            gen.return_value = {"校验字段": "币种", "规则类型": "枚举"}
             self.assertTrue(self.op("advise", **d, ref="P002")["match"])
             self.assertFalse(self.op("advise", **d, ref="P001")["field"])
             gen.reset_mock()
