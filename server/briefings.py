@@ -251,6 +251,8 @@ def handle(db, project, person, body):
         p["change"] = dict(keys=[key])
         return save(db, project, person, body, p, "现场记录", row)
     if op in ("briefCheck", "briefMerge"):
+        if brief_alignment.latest(db, project, p["source"])[1]["stale"]:
+            raise ValueError("提纲绑定的工作簿或来源字典已更新，请先核对版本")
         data, sha = forms.load(body)
         base = load(db, project, data[forms.INTRO][1][1])
         if base["brief"] != row["brief"] or base["revision"] > row["revision"]:

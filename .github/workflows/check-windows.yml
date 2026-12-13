@@ -34,4 +34,4 @@ jobs:
       - name: Launch the packaged app with disposable projects and HTTPS
         run: python -X utf8 scripts/check-windows.py --lite --launch
       - name: Exercise real SQLite comparisons with synthetic materials
-        run: python -X utf8 -m unittest server.test_cross server.test_quality server.test_batches server.test_desktop server.test_quality_population server.test_rule_conditions server.test_batch_conditions server.test_rule_compound server.test_rule_model server.test_rule_effects server.test_delivery_queue server.test_brief_survey
+        run: python -X utf8 -m unittest server.test_cross server.test_quality server.test_batches server.test_desktop server.test_quality_population server.test_rule_conditions server.test_batch_conditions server.test_rule_compound server.test_rule_model server.test_rule_effects server.test_delivery_queue server.test_brief_survey server.test_brief_returns

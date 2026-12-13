@@ -21,6 +21,7 @@ def events(service, project):
             governance=govern_progress.events(db, project),
             register=scope_progress.events(db, project),
             briefs=brief_progress.events(db, project),
+            interviewReturns=brief_progress.receipts(db, project),
             scopeReturns=return_progress.events(db, project),
             trialCases=[
                 dict(row)
@@ -201,6 +202,7 @@ def append(records, start, end, blocks, sections, stats):
     govern_progress.append(records.get("governance", {}), start, end, blocks, sections, stats)
     scope_progress.append(records.get("register", {}), start, end, blocks, sections, stats)
     brief_progress.append(records.get("briefs", []), start, end, blocks, stats)
+    brief_progress.append_receipts(records.get("interviewReturns", []), start, end, blocks, stats)
     trials(records.get("trials", []), start, end, blocks, stats)
     trial_tickets(records.get("trialCases", []), start, end, blocks, stats)
     return_progress.append(records.get("scopeReturns", []), start, end, blocks, stats)

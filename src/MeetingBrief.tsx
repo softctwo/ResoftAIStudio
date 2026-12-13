@@ -469,7 +469,12 @@ export function MeetingBrief({
                           if (f) act(() => upload(f))
                         }}
                       />
-                      <button className="secondary" disabled={dirty} onClick={() => file.current?.click()}>
+                      <button
+                        className="secondary"
+                        disabled={dirty || !!brief.latest?.stale}
+                        title={brief.latest?.stale ? '请先衔接新版提纲' : undefined}
+                        onClick={() => file.current?.click()}
+                      >
                         <FileInput size={15} />
                         回收 Excel
                       </button>

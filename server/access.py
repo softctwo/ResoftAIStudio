@@ -160,6 +160,10 @@ RULEBOOKS = {
 }
 MEETINGS = {
     "briefList": ("read", ""),
+    "briefReceive": ("analysis", "预检多份访谈答复表"),
+    "briefAdopt": ("analysis", "批量采纳访谈答复与登记依据"),
+    "briefReceipts": ("read", ""),
+    "briefReceipt": ("read", ""),
     "briefSurvey": ("analysis", "盘点工作簿与访谈安排"),
     "briefPeers": ("analysis", "核对跨场景字段"),
     "briefSurveySheet": ("internal", "导出访谈盘点底稿"),

@@ -6,6 +6,7 @@ import {
   ChevronRight,
   FileClock,
   ListChecks,
+  Inbox,
   FlaskConical,
   Plus,
   RefreshCw,
@@ -34,6 +35,7 @@ import { blocked as rangeBlock } from './boundary'
 import { blocked as caseBlock } from './trial-cases'
 import { MeetingTrial } from './MeetingTrial'
 import { blocked as trialBlock } from './trial'
+import { BriefReturns } from './BriefReturns'
 import { BriefSurvey } from './BriefSurvey'
 import { MeetingBrief } from './MeetingBrief'
 import { MeetingPrep } from './MeetingPrep'
@@ -72,6 +74,7 @@ export default function MeetingDesk({
   const call = useMemo(() => service(project, name), [project, name])
   const { can } = useAccess()
   const [data, index] = useState<Index>()
+  const [returns, receive] = useState(false)
   const [survey, organize] = useState(false)
   const [brief, planBrief] = useState<'index' | 'new' | { id: string }>()
   const [input, fill] = useState<Inputs>()
@@ -427,8 +430,27 @@ export default function MeetingDesk({
           <FileClock size={15} />
           会前提纲
         </button>
+        <button disabled={busy} onClick={() => receive(true)}>
+          <Inbox size={15} />
+          答复回收
+        </button>
         <small>项目内部　·　{data.team ? '团队独立复核' : '本机工作区'}</small>
       </div>
+      {returns && (
+        <BriefReturns
+          call={call}
+          dirty={dirty}
+          close={() => receive(false)}
+          open={(id) => {
+            receive(false)
+            planBrief({ id })
+          }}
+          changed={async () => {
+            await reload()
+            await refresh()
+          }}
+        />
+      )}
       {survey && (
         <BriefSurvey
           {...{ project, call, model, dirty }}

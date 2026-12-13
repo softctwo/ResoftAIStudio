@@ -1,6 +1,6 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.58 帮助已有监管报送产品的团队完成现场实施。把业务原话落实到 IT-Mapping，把发文落实到可测试的规则，再用同一批业务键追查新旧报送差异。已有产品继续负责正式报送。
+RegPilot 0.59 帮助已有监管报送产品的团队完成现场实施。把业务原话落实到 IT-Mapping，把发文落实到可测试的规则，再用同一批业务键追查新旧报送差异。已有产品继续负责正式报送。
 
 [空白项目上手](docs/intake.md) · [分环节操作与截图](docs/workflows.md) · [团队版](docs/team.md) · [桌面版](desktop/README.md) · [开发与验证](docs/engineering.md)
 
@@ -43,7 +43,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 | --- | --- |
 | 项目启动 | [实施手册](docs/implementation.md) · [计划和多项目管理](docs/schedule.md) · [报表范围与逐表核验](docs/report-scope.md) · [晨会简报](docs/assistant.md) |
 | 法规分析 | [PDF 原页核对](docs/pdf.md) · [监管要求追踪](docs/requirements.md) · [修订影响](docs/changes.md) |
-| 访谈与业务确认 | [跨场景访谈统筹](docs/brief-survey.md) · [会前提纲和分岗答复](docs/briefings.md) · [核名和新版衔接](docs/brief-continuity.md) · [逐项核实](docs/meetings.md) · [Excel 发放回填](docs/interviews.md) |
+| 访谈与业务确认 | [跨场景访谈统筹](docs/brief-survey.md) · [会前提纲和分岗答复](docs/briefings.md) · [批量回收与冲突取舍](docs/brief-returns.md) · [核名和新版衔接](docs/brief-continuity.md) · [逐项核实](docs/meetings.md) · [Excel 发放回填](docs/interviews.md) |
 | 元数据与取数 | [客户字典](docs/customer.md) · [只读采集](docs/collection.md) · [标准接口](docs/standards.md) · [多系统对源](docs/sources.md) · [联调、组合键与离线工程](docs/etl.md) |
 | 数据工程 | [PostgreSQL 工程](docs/postgres.md) · [结果回执](docs/pg-receipts.md) |
 | 映射准确性 | [取数范围反例](docs/meeting-boundary.md) · [业务样例](docs/meeting-trials.md) · [问题和复测](docs/trial-cases.md) |

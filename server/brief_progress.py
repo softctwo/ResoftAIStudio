@@ -7,6 +7,38 @@ import datetime as dt
 DEMO = "(tab IN ('RPT_LOAN_TRACE','RPT_LOAN_REL') OR instr(title,'合成练习')>0)"
 
 
+def receipts(db, project):
+    # A mixed receipt contributes only the actual cases; never report the
+    # workbook identity, response values or reasons in weekly summaries.
+    return [
+        dict(r)
+        for r in db.execute(
+            f"""SELECT r.created,count(*) AS revisions,
+            sum(v.verified) AS answered,sum(v.need) AS need,sum(v.corrections) AS corrections
+        FROM brief_receipts r JOIN brief_return_versions v ON r.id=v.receipt
+        JOIN brief_versions b ON b.id=v.version AND b.project=r.project
+        WHERE r.project=? AND NOT {DEMO} GROUP BY r.id ORDER BY r.created,r.id""",
+            (project,),
+        )
+    ]
+
+
+def append_receipts(rows, start, end, blocks, stats):
+    from .report import CST
+
+    selected = [row for row in rows if start <= dt.datetime.fromtimestamp(row["created"], CST).date() <= end]
+    if not selected:
+        return
+    r = {key: sum(row[key] for row in selected) for key in ("answered", "need", "corrections", "revisions")}
+    stats["interviewReturns"] = r | dict(batches=len(selected))
+    blocks.append(
+        (
+            "p",
+            f"访谈答复批量回收 {len(selected)} 批，更新提纲 {r['revisions']} 份次。采纳已答复 {r['answered']} 项、需补证 {r['need']} 项，其中更正存档 {r['corrections']} 项。计入回收活动，不代表映射已复核。",
+        )
+    )
+
+
 def events(db, project):
     return [
         dict(r)

@@ -19,6 +19,7 @@ from . import (
     trial_cases,
     meeting_boundary,
     briefings,
+    brief_returns,
     operations,
     standards,
     standard_spec,
@@ -45,9 +46,11 @@ CREATE INDEX IF NOT EXISTS meetings_by_state ON meeting_revisions(project,state,
     + meeting_trials.SCHEMA
     + trial_cases.SCHEMA
     + briefings.SCHEMA
+    + brief_returns.SCHEMA
 )
 META = "id,series,revision,created,member,actor,state,note,title,owner,day,scene,tab,base,version,fields,pending,digest"
 WRITES = briefings.WRITES | {
+    "briefAdopt",
     "append",
     "draft",
     "submit",
@@ -355,9 +358,12 @@ def replies(db, project, person, body, packet, op):
 def handle(service, body, person=None):
     project = required(body.get("project"), 50)
     op = required(body.get("op"), 20)
+    files = brief_returns.unpack(body) if op in ("briefReceive", "briefAdopt") else None
     with service.db() as db:
         db.execute("BEGIN IMMEDIATE" if op in WRITES else "BEGIN")
         operations._require_project(db, project)
+        if op in brief_returns.OPS:
+            return brief_returns.handle(db, project, body, person, files)
         if op in briefings.READS or op in briefings.WRITES:
             return briefings.handle(db, project, person, body)
         if op == "index":
