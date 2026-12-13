@@ -1,4 +1,7 @@
 const { app, BrowserWindow, dialog, Menu, session, shell } = require('electron')
+const { randomUUID } = require('node:crypto')
+const { readProfiles } = require('./endpoints.cjs')
+const { hub, showExisting } = require('./hub.cjs')
 const { spawn } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -16,7 +19,8 @@ const userData = path.resolve(process.env.RESOFT_DESKTOP_DIR || path.join(app.ge
 fs.mkdirSync(userData, { recursive: true, mode: 0o700 })
 app.setPath('userData', userData)
 
-let win, sandbox
+let win, sandbox, localConn, loading, center
+const teams = new Map()
 let vaultActive = () => false
 let quitting = false
 let failed = false
@@ -43,30 +47,40 @@ async function startLocal() {
     const dest = path.join(userData, 'models')
     if (copyModel(path.join(process.resourcesPath, 'models'), dest)) env.RESOFT_MODELS_DIR = dest
   }
-  sandbox = spawn(python, ['-B', '-Es', '-u', '-m', 'server.app', '--port', '0', '--host', '127.0.0.1'], {
+  const child = spawn(python, ['-B', '-Es', '-u', '-m', 'server.app', '--port', '0', '--host', '127.0.0.1'], {
     cwd: root,
     windowsHide: true,
     stdio: ['ignore', 'pipe', 'inherit'],
     env,
   })
+  sandbox = child
   // Only use the port assigned to our own child after bind. Do not scan ports or
   // connect to an existing service that happens to be running on localhost.
   const port = await new Promise((resolve, reject) => {
     const timeout = setTimeout(() => reject(Error('本机沙箱启动超时。')), 20000)
-    const lines = createInterface({ input: sandbox.stdout })
+    const lines = createInterface({ input: child.stdout })
     lines.on('line', (line) => {
       const match = /^RESOFT_READY (\d+)$/.exec(line)
       if (!match || +match[1] < 1 || +match[1] > 65535) return
       clearTimeout(timeout)
       resolve(match[1])
     })
-    sandbox.once('error', () => {
+    child.once('error', () => {
       clearTimeout(timeout)
       reject(Error('无法启动本机沙箱。请检查 Python 路径和执行权限。'))
     })
-    sandbox.once('exit', () => {
+    child.once('exit', () => {
       clearTimeout(timeout)
-      fatal('本机沙箱已退出。请检查 Python 环境和数据目录权限后重新启动。')
+      const error = Error('本机沙箱已退出，请检查 Python 环境和数据目录权限。')
+      reject(error)
+      if (child !== sandbox || quitting) return
+      sandbox = null
+      if (localConn) {
+        localConn = null
+        const old = win
+        void center.open(error.message).catch((e) => fatal(e.message))
+        if (old && !old.isDestroyed()) old.destroy()
+      }
     })
   })
   const origin = 'http://127.0.0.1:' + port
@@ -75,13 +89,13 @@ async function startLocal() {
     signal: AbortSignal.timeout(5000),
     redirect: 'error',
   }).catch(() => null)
-  if (!reply?.ok) throw Error('无法连接本机沙箱，请检查启动日志。')
+  if (!reply?.ok || child !== sandbox) throw Error('无法连接本机沙箱，请检查启动日志。')
   await reply.body?.cancel()
   return { origin, token, space, python }
 }
 
-function secureSession(conn) {
-  const isolated = session.fromPartition('regpilot', { cache: false })
+function secureSession(conn, contents) {
+  const isolated = session.fromPartition('regpilot-' + randomUUID(), { cache: false })
   const { origin } = conn
   const isTrusted = (url) => trustedURL(url, origin, true)
   const permission = (contents, name) =>
@@ -98,7 +112,10 @@ function secureSession(conn) {
     // Sandboxed previews and other frames never receive API credentials.
     if (
       new URL(details.url).pathname.startsWith('/api/') &&
-      (!win || details.frame !== win.webContents.mainFrame || details.initiatorOrigin !== origin)
+      (!contents() ||
+        contents().isDestroyed() ||
+        details.frame !== contents().mainFrame ||
+        details.initiatorOrigin !== origin)
     ) {
       return callback({ cancel: true })
     }
@@ -126,6 +143,27 @@ function setMenus() {
                 { type: 'separator' },
                 { label: '隐藏 RegPilot', role: 'hide' },
                 { label: '退出 RegPilot', role: 'quit' },
+              ],
+            },
+          ]
+        : []),
+      ...(center
+        ? [
+            {
+              label: '工作空间',
+              submenu: [
+                {
+                  label: '连接中心',
+                  accelerator: 'CmdOrCtrl+Shift+J',
+                  click: () => center.open().catch((e) => dialog.showErrorBox(title, e.message)),
+                },
+                {
+                  label: '本机工作台',
+                  click: () =>
+                    openLocal().catch((e) =>
+                      center.open(e.message).catch((err) => dialog.showErrorBox(title, err.message)),
+                    ),
+                },
               ],
             },
           ]
@@ -164,15 +202,13 @@ function setMenus() {
   )
 }
 
-async function launch() {
-  const remote = remoteConnection(process.env)
-  delete process.env.RESOFT_TOKEN
-  const conn = remote || (await startLocal())
-  if (!conn) return app.quit()
+async function makeWindow(conn, local) {
   if (quitting) return
-  setMenus()
-  win = new BrowserWindow({
-    title,
+  let contents
+  const storage = secureSession(conn, () => contents)
+  const caption = local ? title + ' · 本机工作台' : title + ' · ' + new URL(conn.origin).host
+  const view = new BrowserWindow({
+    title: caption,
     show: false,
     width: 1440,
     height: 940,
@@ -180,16 +216,36 @@ async function launch() {
     minHeight: 620,
     backgroundColor: '#ffffff',
     webPreferences: {
-      session: secureSession(conn),
+      session: storage,
       sandbox: true,
       contextIsolation: true,
       nodeIntegration: false,
       devTools: false,
       webviewTag: false,
-      ...(!remote && { preload: path.join(__dirname, 'preload.cjs') }),
+      ...(local && { preload: path.join(__dirname, 'preload.cjs') }),
     },
   })
-  if (!remote) {
+  contents = view.webContents
+  // The native title always identifies the destination, even when page JS sets a title.
+  view.on('page-title-updated', (e) => e.preventDefault())
+  if (local) {
+    win = view
+    contents.ipc.handle('regpilot:open-center', async (event) => {
+      const frame = event.senderFrame
+      if (
+        event.sender !== contents ||
+        !frame ||
+        frame !== contents.mainFrame ||
+        frame.url !== conn.origin + '/'
+      )
+        return { ok: false }
+      try {
+        await center.open()
+        return { ok: true }
+      } catch (e) {
+        return { ok: false, error: e.message }
+      }
+    })
     const helper = app.isPackaged
       ? path.join(path.dirname(process.execPath), 'RegPilotOCR')
       : path.join(__dirname, 'release', 'RegPilotOCR')
@@ -197,7 +253,7 @@ async function launch() {
     bindPreferences(win.webContents, conn.origin, userData, ocr)
     if (ocr) bindOCR(win.webContents, conn.origin, helper)
     vaultActive = bindVault({
-      win,
+      win: view,
       origin: conn.origin,
       appRoot: root,
       python: conn.python,
@@ -206,26 +262,93 @@ async function launch() {
       dialog,
       shell,
     })
-    win.on('close', (event) => {
+    view.on('close', (event) => {
       if (vaultActive()) event.preventDefault()
     })
-  }
-  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  win.webContents.on('will-attach-webview', (event) => event.preventDefault())
+  } else teams.set(conn.origin, view)
+  contents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  contents.on('will-attach-webview', (e) => e.preventDefault())
   const restrict = (event, url) => {
     if (!trustedURL(url, conn.origin) || new URL(url).pathname.startsWith('/api/')) event.preventDefault()
   }
-  win.webContents.on('will-navigate', restrict)
-  win.webContents.on('will-redirect', restrict)
-  win.webContents.on('render-process-gone', () => fatal('工作台页面已关闭，请重新启动应用。'))
-  win.once('ready-to-show', () => win.show())
-  win.on('closed', () => {
-    win = null
+  contents.on('will-navigate', restrict)
+  contents.on('will-redirect', restrict)
+  contents.on('render-process-gone', () => {
+    if (quitting || view.isDestroyed()) return
+    if (!center) return fatal('远程窗口异常退出。请重新启动应用。')
+    void center.open('工作台窗口异常退出，请重新打开。').catch((e) => fatal(e.message))
+    view.destroy()
+  })
+  view.once('ready-to-show', () => {
+    if (!view.isDestroyed()) view.show()
+  })
+  view.on('closed', () => {
+    if (view === win) win = null
+    if (teams.get(conn.origin) === view) {
+      teams.delete(conn.origin)
+      center?.activeChanged()
+    }
+    storage.webRequest.onBeforeSendHeaders(null)
+    storage.webRequest.onBeforeRequest(null)
+    storage.removeAllListeners('will-download')
+    void storage.clearStorageData().catch(() => {})
+    void storage.closeAllConnections().catch(() => {})
   })
   try {
-    await win.loadURL(conn.origin + '/')
+    await view.loadURL(conn.origin + '/')
+    if (view.isDestroyed()) throw Error()
+    view.setTitle(caption)
   } catch {
-    fatal(remote ? '无法加载远程工作台。请检查服务地址、网络和 HTTPS 证书。' : '无法加载本机工作台。')
+    if (!view.isDestroyed()) view.destroy()
+    throw Error(local ? '无法加载本机工作台。' : '无法加载远程工作台。请检查服务地址、网络和 HTTPS 证书。')
+  }
+}
+
+async function openLocal() {
+  if (loading) return loading
+  if (showExisting(win)) return
+  loading = (async () => {
+    if (!localConn) {
+      try {
+        localConn = await startLocal()
+        if (!localConn) throw Error('已取消启动本机工作区。')
+      } catch (e) {
+        if (sandbox && !sandbox.killed) sandbox.kill()
+        sandbox = null
+        throw e
+      }
+    }
+    await makeWindow(localConn, true)
+  })()
+  try {
+    await loading
+  } finally {
+    loading = null
+  }
+}
+
+async function launch() {
+  const remote = remoteConnection(process.env)
+  delete process.env.RESOFT_TOKEN
+  if (remote) {
+    setMenus()
+    await makeWindow(remote, false)
+    return
+  }
+  center = hub({
+    directory: userData,
+    active: () => new Set(teams.keys()),
+    local: openLocal,
+    remote: async (row) => {
+      if (!showExisting(teams.get(row.origin))) await makeWindow({ origin: row.origin }, false)
+    },
+  })
+  setMenus()
+  try {
+    if (readProfiles(userData).chooser) return center.open()
+    await openLocal()
+  } catch (e) {
+    await center.open(e.message)
   }
 }
 
@@ -233,9 +356,7 @@ if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
   app.on('second-instance', () => {
-    if (win?.isMinimized()) win.restore()
-    win?.show()
-    win?.focus()
+    showExisting(BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0])
   })
   app.on('window-all-closed', () => app.quit())
   app.on('before-quit', (event) => {

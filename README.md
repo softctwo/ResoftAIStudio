@@ -1,6 +1,6 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.28 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
+RegPilot 0.29 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
 
 [多系统智能对源](docs/sources.md) · [产品版本联合验收](docs/acceptance.md) · [标准接口与跨项目复用](docs/standards.md) · [示例模板](docs/标准接口模板.xlsx) · [法规修订影响](docs/changes.md) · [加密备份与恢复](docs/vault.md) · [PDF 发文与原页核对](docs/pdf.md) · [项目研判与晨会简报](docs/assistant.md) · [批量复测](docs/reruns.md) · [计划与多项目管理](docs/schedule.md) · [项目交接与回执](docs/dossier.md) · [Excel 访谈与回填](docs/interviews.md) · [离线知识交换](docs/exchange.md) · [多表勾稽](docs/cross.md) · [问题归因与复用](docs/diagnosis.md) · [导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
 
@@ -81,7 +81,7 @@ RegPilot 0.28 面向已有监管报送产品的实施团队。用一个项目串
 
 - **macOS 桌面端**　双击 `desktop/release/RegPilot.app`。此构建适用于 Apple 芯片 Mac，使用本机临时签名。需要 Python 3.10+，本地模型推理另需 Ollama。桌面端自动启动本机沙箱。详见[桌面使用说明](desktop/README.md)。
 - **服务端沙箱**　解压 `release/RegPilot-Server.zip` 后进入 `RegPilot-Server` 目录，在 macOS 或 Linux 运行以下命令。发布包已有前端和锁定的模型文件，工具本身仅依赖 Python 3.10+ 标准库。浏览器访问 [本机工作台](http://127.0.0.1:8765/)。
-- **连接同一个沙箱**　桌面默认使用独立数据目录，和浏览器预览互不共享。连接团队服务时，在受控启动环境中注入 `RESOFT_SERVER_URL`（HTTPS 根地址）和 `RESOFT_TOKEN`。桌面将直接使用该服务的项目和模型。
+- **连接同一个沙箱**　桌面默认使用独立数据目录，和浏览器预览互不共享。桌面端在「工作空间 → 连接中心」添加管理员提供的 HTTPS 根地址，另开团队窗口并用个人凭证登录。可选择每次启动先选工作台。也支持[固定服务地址启动](desktop/README.md)。
 
 ```sh
 python3 -m server.app --host 127.0.0.1 --port 8765

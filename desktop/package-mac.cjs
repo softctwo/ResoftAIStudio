@@ -77,6 +77,11 @@ try {
   fs.mkdirSync(path.join(app, 'desktop'), { recursive: true })
   for (const name of [
     'main.cjs',
+    'endpoints.cjs',
+    'hub.cjs',
+    'hub-preload.cjs',
+    'hub.css',
+    'hub.html',
     'connection.cjs',
     'bundled-model.cjs',
     'preferences.cjs',

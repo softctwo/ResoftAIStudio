@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="zh-Hans">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'; frame-src 'none'"
+    />
+    <title>RegPilot · 连接中心</title>
+    <link rel="stylesheet" href="hub.css" />
+  </head>
+  <body>
+    <header>
+      <img width="36" height="34" src="../dist/mark.svg" alt="" />
+      <strong>RegPilot</strong><span class="divider"></span>
+      <h1>连接中心</h1>
+      <label class="toggle"><input id="chooser" type="checkbox" />启动时先选择工作台</label>
+    </header>
+    <main>
+      <section id="local">
+        <div class="machine" aria-hidden="true">
+          <svg viewBox="0 0 24 24">
+            <rect x="3" y="4" width="18" height="13" rx="2" />
+            <path d="M8 21h8M12 17v4" />
+          </svg>
+        </div>
+        <div class="fill">
+          <h2>本机工作台</h2>
+          <p>项目、模型和加密备份均使用本机环境。</p>
+        </div>
+        <button id="openLocal" class="primary">打开本机</button>
+      </section>
+      <section id="teams">
+        <div class="bar">
+          <h2>团队工作台 <span id="count"></span></h2>
+          <button id="add"><span aria-hidden="true">＋</span> 添加团队</button>
+        </div>
+        <div id="profiles"></div>
+        <div id="empty">
+          <div class="machine" aria-hidden="true">
+            <svg viewBox="0 0 24 24">
+              <rect x="4" y="3" width="16" height="7" rx="2" />
+              <rect x="4" y="14" width="16" height="7" rx="2" />
+              <path d="M8 6.5H8.1M8 17.5H8.1M12 6.5h4M12 17.5h4" />
+            </svg>
+          </div>
+          <b>还没有保存团队地址</b>
+          <p>使用管理员提供的 HTTPS 地址添加团队，在独立窗口中登录。</p>
+        </div>
+      </section>
+      <section id="editor" hidden>
+        <div class="bar">
+          <h2 id="editTitle">添加团队</h2>
+          <button id="cancel" class="sub">返回列表</button>
+        </div>
+        <div class="fields">
+          <label
+            >连接名称<input
+              type="text"
+              id="name"
+              maxlength="36"
+              placeholder="如 华东交付组 · 测试环境"
+              spellcheck="false"
+              autocomplete="off"
+          /></label>
+          <label
+            >团队服务地址<input
+              type="url"
+              id="origin"
+              maxlength="320"
+              placeholder="https://regpilot.example.org"
+              spellcheck="false"
+              autocomplete="off"
+          /></label>
+        </div>
+        <p>只填写团队沙箱的 HTTPS 根地址，可带端口。请向管理员核对域名，勿填写个人凭证或密码。</p>
+        <div class="actions">
+          <button id="remove" class="danger" hidden>移除地址</button>
+          <button id="test">检查连接</button><button id="save" class="primary">保存地址</button>
+        </div>
+      </section>
+    </main>
+    <footer>
+      <div class="notice" role="status" aria-live="polite" id="status"></div>
+      <div class="footnote">
+        <svg viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2l8 3v6c0 5-4 9-8 11-4-2-8-6-8-11V5zM8.5 11.5l2.5 2.5 5-5" /></svg
+        >地址簿只记住名称和地址。打开团队不会同步本机项目，关闭团队窗口后需重新登录。
+      </div>
+    </footer>
+  </body>
+</html>

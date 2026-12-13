@@ -5,27 +5,12 @@ const fs = require('node:fs')
 
 function remoteConnection(env) {
   if (!env.RESOFT_SERVER_URL) return null
-  let target
-  try {
-    target = new URL(env.RESOFT_SERVER_URL)
-  } catch {
-    throw Error('RESOFT_SERVER_URL 地址无效。')
-  }
-  if (
-    target.protocol !== 'https:' ||
-    target.username ||
-    target.password ||
-    target.pathname !== '/' ||
-    target.search ||
-    target.hash
-  ) {
-    throw Error('请使用 HTTPS 服务根地址，不要包含账号、路径或查询参数。')
-  }
+  const origin = require('./endpoints.cjs').httpsRoot(env.RESOFT_SERVER_URL)
   const token = env.RESOFT_TOKEN
   if (!token || !/^[!-~]{1,4096}$/.test(token)) {
     throw Error('远程模式需要有效的 RESOFT_TOKEN。')
   }
-  return { origin: target.origin, token }
+  return { origin, token }
 }
 
 function localOptions(env, appData) {
@@ -84,7 +69,7 @@ function requestHeaders({ url, requestHeaders, resourceType }, { origin, token }
   const headers = Object.fromEntries(
     Object.entries(requestHeaders).filter(([key]) => key.toLowerCase() !== 'authorization'),
   )
-  if (new URL(url).pathname.startsWith('/api/') && resourceType === 'xhr') {
+  if (token && new URL(url).pathname.startsWith('/api/') && resourceType === 'xhr') {
     headers.Authorization = 'Bearer ' + token
   }
   return { requestHeaders: headers }

@@ -1543,6 +1543,21 @@ function App() {
                     备份与恢复
                   </button>
                 )}
+                {window.regpilotConnections && (
+                  <button
+                    className="secondary"
+                    onClick={async () => {
+                      try {
+                        const result = await window.regpilotConnections?.open()
+                        if (!result?.ok) message(result?.error || '无法打开连接中心')
+                      } catch {
+                        message('无法打开连接中心，请使用工作空间菜单')
+                      }
+                    }}
+                  >
+                    连接中心
+                  </button>
+                )}
                 <button className="secondary" onClick={() => load(project)}>
                   刷新状态
                 </button>

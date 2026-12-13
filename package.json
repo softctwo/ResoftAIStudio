@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -18,6 +18,7 @@
     "model:install": "python3 scripts/fetch-model.py",
     "test:batch": "npm run build && node scripts/smoke-batch.cjs",
     "test:volume": "python3 scripts/bench-batch.py",
+    "test:hub": "npm run build && node scripts/smoke-hub.cjs",
     "test:team": "npm run build && node scripts/smoke-team.cjs",
     "test:extract": "npm run build && node scripts/smoke-extract.cjs",
     "test:trace": "npm run build && node scripts/smoke-trace.cjs",

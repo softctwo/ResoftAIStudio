@@ -8,6 +8,9 @@ if (process.isMainFrame && location.protocol === 'http:' && location.hostname ==
     contextBridge.exposeInMainWorld('regpilotOCR', {
       page: (bytes) => ipcRenderer.invoke('regpilot:ocr', bytes),
     })
+  contextBridge.exposeInMainWorld('regpilotConnections', {
+    open: () => ipcRenderer.invoke('regpilot:open-center'),
+  })
   contextBridge.exposeInMainWorld('regpilotVault', {
     run: (op, password) => ipcRenderer.invoke('regpilot:vault', op, password),
     workspaces: () => ipcRenderer.invoke('regpilot:vault', 'list'),
