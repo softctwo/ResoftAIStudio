@@ -12,7 +12,7 @@ from server import mapping_store, test_brief_dispatch as kit  # noqa: E402
 samples = run_path(str(Path(__file__).with_name("bench-survey.py")))
 
 
-def exercise(t, tables, carry=False, mixed=False, drafts=False):
+def exercise(t, tables, carry=False, mixed=False, drafts=False, bridge=False):
     raw = samples["fixture"](tables + 2)
     width = samples["WIDTH"]
     # Two complete definitions, both with different choices. Blank only the remaining interfaces.
@@ -68,6 +68,8 @@ def exercise(t, tables, carry=False, mixed=False, drafts=False):
 
     if drafts:
         consume(t, book, size, raw)
+        if bridge:
+            align(t, raw, size)
         return
     if carry or mixed:
         drift(t, raw, size, out["record"]["id"])
@@ -167,6 +169,52 @@ def consume(t, book, size, raw):
     )
 
 
+def align(t, raw, size):
+    candidates = raw["sheets"][2]["rows"][5:]
+    assert len(candidates) == size
+    changed = {r[0] for r in candidates[::10]}
+    for r in candidates[::10]:
+        r[2] += " · 口径发生变化"
+    mapping_store.save(t.s, t.p, raw, 1, "仅修改一成场景")
+    start = perf_counter()
+    ids = set()
+    fields = 0
+    cycles = 0
+    while len(ids) < size - len(changed):
+        p = t.op("bridgePlan", t.eng, version=1)
+        valid = []
+        for r in p["items"]:
+            scene = r["title"].split(" · ")[0]
+            assert (scene in changed) == bool(r["hold"]), r
+            if not r["hold"]:
+                valid.append(r["id"])
+        assert valid
+        batch = t.op(
+            "bridgeSave",
+            t.eng,
+            version=1,
+            ids=valid,
+            token=p["token"],
+            note="未改动字段，按原题逐场衔接",
+            confirmed=True,
+        )
+        assert len(batch["items"]) == len(valid)
+        cycles += 1
+        for item in batch["items"]:
+            row = item["row"]
+            assert row["revision"] == 2 and row["series"] not in ids
+            ids.add(row["series"])
+            d = t.op("detail", t.eng, id=row["id"])
+            assert d["latestBridge"]["kept"] == 0 and d["sourceBrief"]["batch"]
+            assert d["analysis"]["source"]["version"] == 2 and not any(x["ack"] for x in d["plan"]["picks"])
+            fields += len(d["analysis"]["fields"])
+    assert t.op("bridgeIndex", t.eng)["groups"][0]["total"] == len(changed)
+    assert fields == samples["WIDTH"] * (size - len(changed)) and mapping_store.load(t.s, t.p)["book"] == raw
+    print(
+        f"换版核实 {size} 场，{len(changed)} 场有变化待核 · {cycles} 批衔接 {len(ids)} 份草稿，逐份回读 {fields:,} 个字段、原题和换版摘要 · {perf_counter() - start:.2f}s"
+    )
+
+
 def separate(t, book, size, dispatch):
     hold = set()
     for n, r in enumerate(book[2]["rows"][1:], 2):
@@ -211,7 +259,10 @@ if __name__ == "__main__":
     parser.add_argument("--carry", action="store_true")
     parser.add_argument("--mixed", action="store_true")
     parser.add_argument("--drafts", action="store_true")
+    parser.add_argument("--bridge", action="store_true")
     args = parser.parse_args()
+    if args.bridge:
+        args.drafts = True
     if args.drafts and (args.carry or args.mixed):
         parser.error("批量草稿和提纲衔接请分开运行")
     if not 1 <= args.tables <= 60:
@@ -219,6 +270,6 @@ if __name__ == "__main__":
     t = kit.Dispatch()
     try:
         t.setUp()
-        exercise(t, args.tables, args.carry, args.mixed, args.drafts)
+        exercise(t, args.tables, args.carry, args.mixed, args.drafts, args.bridge)
     finally:
         t.doCleanups()

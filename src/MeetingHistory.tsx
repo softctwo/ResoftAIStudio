@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { ArrowLeft, ArrowRight, Download, FileSpreadsheet, FileText, History, Search } from 'lucide-react'
 import { useAccess } from './Access'
 import { exportRecord, type Call, type Index, type Action, type RecordDetail, type Archive } from './meeting'
+import MeetingBridge from './MeetingBridge'
 import { MeetingReplies } from './MeetingReplies'
 import { BoundarySummary } from './MeetingBoundary'
 import { MeetingTrial } from './MeetingTrial'
@@ -9,6 +10,7 @@ import { MeetingProof, MeetingSign, type Decision } from './MeetingProof'
 
 type Props = {
   model: boolean
+  aligned: () => Promise<void>
   receive: (r: import('./meeting').Revision) => Promise<void>
   project: string
   call: Call
@@ -26,6 +28,7 @@ const badge = (state: string) =>
 
 export function MeetingHistory({
   model,
+  aligned,
   project,
   receive,
   call,
@@ -65,6 +68,8 @@ export function MeetingHistory({
     }
   }, [q, state, data, call])
   const rows = results || data
+  const bridge =
+    can('analysis') && data.version > 0 ? <MeetingBridge {...{ call, dirty, aligned, view }} /> : null
   if (!selected)
     return (
       <section className="mt-card mt-archive">
@@ -77,6 +82,7 @@ export function MeetingHistory({
             </small>
           </div>
           <div>
+            {bridge}
             <label className="mt-search">
               <Search size={15} />
               <input placeholder="主题、目标表、确认人" value={q} onChange={(e) => search(e.target.value)} />
@@ -197,6 +203,7 @@ export function MeetingHistory({
                 </button>
               </>
             )}
+            {r.own && r.base !== data.version && ['草稿', '已撤回'].includes(r.state) && bridge}
             {can('analysis') && !review && (
               <button className="secondary" onClick={() => resume(selected, !canResume)}>
                 {canResume ? (applied ? '继续补访' : '继续编辑') : '另存访谈'}
@@ -210,6 +217,24 @@ export function MeetingHistory({
             )}
           </div>
         </div>
+        {(selected.sourceBrief || selected.latestBridge) && (
+          <div className="mb-source">
+            {selected.sourceBrief && (
+              <p>
+                最初提纲 R{selected.sourceBrief.revision} · {selected.sourceBrief.id.slice(0, 8)}
+                {selected.sourceBrief.batch && ' · 整理批次 ' + selected.sourceBrief.batch.slice(0, 8)}
+                　以本次修订中的原话和选择为准。
+              </p>
+            )}
+            {selected.latestBridge && (
+              <p title={selected.latestBridge.scope}>
+                R{selected.latestBridge.revision} 草稿由 V{selected.latestBridge.before} 衔接至 V
+                {selected.latestBridge.after} · 沿用 {selected.latestBridge.kept} 个字段确认标记 ·{' '}
+                {selected.latestBridge.actor}　{selected.latestBridge.note}
+              </p>
+            )}
+          </div>
+        )}
         {r.pending > 0 && latest && !review && (
           <MeetingReplies {...{ project, r, act, call, receive }} editable={canResume} />
         )}

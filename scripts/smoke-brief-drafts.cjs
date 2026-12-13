@@ -1,5 +1,6 @@
 const run = require('./scenario.cjs')
-run('brief-drafts', async (ctx) => {
+const bridge = process.argv.includes('--bridge')
+run(bridge ? 'meeting-bridge' : 'brief-drafts', async (ctx) => {
   const { p, dialog, hit, close, fit, text, button, assert, shot } = ctx
   const { call, answers } = await require('./brief-reply-setup.cjs')(ctx)
   await close()
@@ -70,4 +71,57 @@ run('brief-drafts', async (ctx) => {
   await take('打开草稿')
   await text('继续编辑')
   await fit()
+  if (!bridge) return
+  const project = await p.evaluate(() => localStorage.getItem('project'))
+  const post = async (path, body) => {
+    const res = await p.request.post(ctx.server.url + '/api/mapping/' + path, {
+      data: { project, actor: '合成实施岗', ...body },
+    })
+    assert.equal(res.status(), 200)
+    return res.json()
+  }
+  const { book } = await post('load', { version: 1 })
+  const sheet = book.sheets.find((x) => x.name === '取数场景')
+  sheet.rows.find((x) => x[0] === 'S2')[2] = '代理贷款 · 仅存量'
+  await post('save', { book, base: 1, note: '仅更换代理贷款场景' })
+  await p.reload()
+  await ctx.go('需求访谈')
+  await p
+    .getByRole('button', { name: /记录与复核/ })
+    .first()
+    .click()
+  await p.locator('.mt-subject').filter({ hasText: 'S1' }).first().click()
+  await hit('草稿换版')
+  await take('核对版本')
+  await text('共 2 份 · 本页可换版 1 份', dialog)
+  await text('场景或筛选变化', dialog)
+  await dialog.locator('summary').first().click()
+  await fit()
+  await shot('meeting-bridge')
+  const filter = dialog.getByLabel('查询待换版草稿')
+  await filter.fill('S1')
+  assert.equal(await dialog.locator('tbody tr').count(), 0)
+  await take('核对版本')
+  await text('共 1 份 · 本页可换版 1 份', dialog)
+  await take('选择本页可换版草稿')
+  await take('核对所选 · 1 份')
+  await dialog.getByLabel('换版依据').fill('仅调整代理贷款，已对照确认自营贷款各项未改')
+  await ctx.check()
+  await fit()
+  await take('另存 1 份新版草稿')
+  await text('1 份草稿已由 V1 衔接至 V2', dialog)
+  await take('打开新版草稿')
+  await p
+    .locator('.mt-history .mb-source')
+    .getByText(/草稿由 V1 衔接至 V2/)
+    .waitFor()
+  await p
+    .locator('.mt-history .mb-source')
+    .getByText(/最初提纲/)
+    .waitFor()
+  await fit()
+  await shot('meeting-bridge-result')
+  const list = await call('bridgeIndex')
+  assert.equal(list.groups[0].total, 1)
+  assert.equal(list.current, 2)
 })

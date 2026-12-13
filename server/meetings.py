@@ -56,6 +56,7 @@ WRITES = (
     | brief_dispatch.WRITES
     | {
         "briefAdopt",
+        "bridgeSave",
         "append",
         "draft",
         "submit",
@@ -126,7 +127,14 @@ def detail(db, project, person, row):
             (project, row["series"]),
         )
     ]
-    return dict(record=header(row, person), history=history, **unpack(row))
+    from . import meeting_bridge
+
+    return dict(
+        record=header(row, person),
+        history=history,
+        **unpack(row),
+        **meeting_bridge.origins(db, project, row, history),
+    )
 
 
 def opening(a):
@@ -374,6 +382,10 @@ def handle(service, body, person=None):
     with service.db() as db:
         db.execute("BEGIN IMMEDIATE" if op in WRITES else "BEGIN")
         operations._require_project(db, project)
+        if op in ("bridgeIndex", "bridgePlan", "bridgeSave"):
+            from . import meeting_bridge
+
+            return meeting_bridge.handle(db, project, body, person)
         if op in brief_dispatch.OPS:
             return brief_dispatch.handle(db, project, body, person)
         if op in brief_returns.OPS:

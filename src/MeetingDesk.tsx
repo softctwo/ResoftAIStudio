@@ -597,6 +597,11 @@ export default function MeetingDesk({
           <MeetingHistory
             model={model}
             receive={record}
+            aligned={async () => {
+              await reload()
+              await refresh()
+              if (saved) select(await call<RecordDetail>('detail', { id: saved.record.id }))
+            }}
             {...{ project, call, act, data, dirty, view, open, resume }}
             sign={submit}
             selected={saved}

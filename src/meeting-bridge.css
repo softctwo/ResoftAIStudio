@@ -1,0 +1,115 @@
+.mt-work .overlay.mb-dlg {
+  width: min(1060px, 96vw);
+  color: #243c56;
+  font-size: 13px;
+}
+.mb-dlg .dialog-panel {
+  max-height: 94dvh;
+}
+.mb-dlg .dialog-body,
+.mb-dlg .mb-block {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 13px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.mb-dlg .dialog-body > *,
+.mb-dlg .mb-block > * {
+  flex-shrink: 0;
+  min-width: 0;
+}
+.mb-dlg .dialog-body,
+.mb-dlg .modal-header,
+.mb-dlg .modal-footer {
+  padding: 16px 22px;
+}
+.mb-dlg .modal-footer,
+.mb-line {
+  display: flex;
+  align-items: center;
+  gap: 9px 14px;
+  flex-wrap: wrap;
+}
+.mb-wide {
+  flex: 1 1 250px;
+  min-width: 0;
+}
+.mb-source {
+  background: #f2f7ff;
+  border-radius: 9px;
+  padding: 12px 15px;
+  line-height: 1.65;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.mb-source p,
+.mb-dlg p {
+  color: #496280;
+  margin: 0;
+}
+.mb-dlg .mt-table td {
+  max-width: 300px;
+  vertical-align: top;
+}
+.mb-dlg .mt-table td:nth-child(2) {
+  min-width: 160px;
+}
+.mb-dlg .mt-table td:nth-child(6) {
+  min-width: 180px;
+}
+.mb-dlg .mt-table {
+  min-width: 790px;
+}
+.mb-dlg small {
+  display: block;
+  color: #647790;
+}
+.mb-dlg .mb-risk {
+  color: #a44914;
+}
+.mb-dlg .modal-footer .mb-risk {
+  max-width: 520px;
+  margin-right: auto;
+  overflow-wrap: anywhere;
+}
+.mb-dlg .mt-table summary {
+  cursor: pointer;
+  font-weight: 600;
+  color: #087567;
+}
+.mb-dlg .mt-table details p {
+  font-size: 12px;
+  max-width: 260px;
+  margin-top: 5px;
+}
+.mt-work .mb-dlg .mb-line select,
+.mt-work .mb-dlg .mb-line input[type='search'] {
+  width: auto;
+  min-width: 230px;
+  max-width: 100%;
+}
+.mt-work .mb-dlg .mb-check {
+  display: flex;
+  flex-flow: row nowrap;
+  align-items: baseline;
+  gap: 8px;
+}
+.mb-dlg input[type='checkbox'] {
+  accent-color: #1466ee;
+  flex-shrink: 0;
+}
+.mb-block .mb-line {
+  border-top: 1px solid var(--edge);
+  padding: 10px 3px;
+}
+@media (max-width: 600px) {
+  .mb-dlg .dialog-body,
+  .mb-dlg .modal-footer {
+    padding: 12px;
+  }
+  .mb-dlg .modal-footer .mb-risk {
+    width: 100%;
+  }
+}

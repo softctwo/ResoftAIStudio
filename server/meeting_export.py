@@ -43,6 +43,27 @@ def summary(project, packet):
         )
     )
     trial = packet.get("impact", {}).get("trial") or packet.get("trial")
+    provenance = []
+    if b := packet.get("sourceBrief"):
+        provenance.extend(
+            [
+                ["最初提纲", f"R{b['revision']} · {b['id']} · 本组访谈起点，现行结论以当前修订为准"],
+                ["提纲摘要", b["digest"]],
+            ]
+        )
+        if b.get("batch"):
+            provenance.append(["整理批次", b["batch"] + " · " + b["note"]])
+    if h0 := packet.get("latestBridge"):
+        provenance.extend(
+            [
+                [
+                    "最近草稿换版",
+                    f"R{h0['revision']} · V{h0['before']} → V{h0['after']} · {h0['actor']} · {h0['note']}",
+                ],
+                ["换版范围", f"沿用 {h0['kept']} 个字段确认标记。未沿用关联确认、范围核实或验算结论。"],
+                ["两版范围摘要", h0["scope"]],
+            ]
+        )
     verification = []
     if trial:
         stats = trial["stats"]
@@ -80,6 +101,7 @@ def summary(project, packet):
         ["版本状态", f"第 {record['revision']} 版  /  {record['state']}"],
         ["核实进度", f"共 {record['fields']} 个字段，{record['pending']} 个待追问"],
         ["预检结论", status],
+        *provenance,
         *verification,
         ["过滤条件", p["predicate"] or ("全量取数" if p["allRows"] else "待确认")],
     ]

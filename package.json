@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.98.0",
+  "version": "0.99.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -103,6 +103,7 @@
     "test:multisource": "npm run build && node scripts/smoke-multisource.cjs",
     "test:continuity": "python3 -m unittest server.test_brief_alignment server.test_brief_carry && python3 scripts/bench-brief-focus.py --carry && npm run build && node scripts/smoke-continuity.cjs && node scripts/smoke-brief-carry.cjs",
     "test:dispatch": "python3 -m unittest server.test_brief_dispatch server.test_brief_focus && python3 scripts/bench-dispatch.py && python3 scripts/bench-brief-focus.py && npm run build && node scripts/smoke-dispatch.cjs && node scripts/smoke-brief-focus.cjs",
+    "test:meeting-bridge": "python3 -m unittest server.test_meeting_bridge && python3 scripts/bench-brief-focus.py --bridge && npm run build && node scripts/smoke-brief-drafts.cjs --bridge",
     "test:brief-drafts": "python3 -m unittest server.test_brief_drafts && python3 scripts/bench-brief-focus.py --drafts && npm run build && node scripts/smoke-brief-drafts.cjs",
     "test:brief-returns": "python3 -m unittest server.test_brief_returns server.test_brief_deferred && python3 scripts/bench-brief-returns.py && python3 scripts/bench-brief-focus.py --mixed && npm run build && node scripts/smoke-brief-returns.cjs && node scripts/smoke-brief-carry.cjs --mixed",
     "test:targeted": "python3 -m unittest server.test_brief_targeted server.test_brief_dispatch && npm run build && node scripts/smoke-brief-targeted.cjs && python3 scripts/bench-brief-consistency.py",

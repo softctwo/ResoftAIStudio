@@ -153,6 +153,20 @@ export type Revision = {
   digest: string
 }
 export type RecordDetail = {
+  sourceBrief?: { id: string; revision: number; digest: string; batch?: string; note?: string }
+  latestBridge?: {
+    before: number
+    after: number
+    actor: string
+    kept: number
+    prior: number
+    revision: number
+    scope: string
+    note: string
+    checks: string[]
+    shifts: number
+  }
+
   trial?: import('./trial').TrialRef
   record: Revision
   history: Revision[]
