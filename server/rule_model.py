@@ -4,7 +4,7 @@ import re
 import json
 import unicodedata
 
-from . import knowledge, local_model
+from . import knowledge, local_model, rule_reading
 
 # These are broad, overlapping lexical clues. Only the deterministic parser
 # can propose a rule for execution. A model cannot author or edit parameters.
@@ -23,7 +23,7 @@ SIGNALS = (
     ("短线日期", "date", r"日期|YYYY|格式"),
     ("紧凑日期", "date8", r"日期|YYYY|格式"),
     ("数值区间", "range", r"取值|范围|大于|小于|区间|介于|\["),
-    ("日期先后", "not_after", r"早于|晚于|小于|不超过|<="),
+    ("日期先后", "not_after", r"早于|晚于|小于|不超过|不大于|<=|≤"),
     ("字段相等", "equal", r"一致|相同|相等|等于|="),
     ("求和", "sum", r"和|合计|加总|之和|\+"),
 )
@@ -36,7 +36,33 @@ def options(text):
 
 
 def abstain(reason):
-    return dict(field="", check="", model="范围核对", match=False, reason=reason + "，未发送到模型")
+    return dict(
+        field="", check="", method="manual", model="范围核对", match=False, reason=reason + "，未发送到模型"
+    )
+
+
+def restrictions(a, c):
+    related = c["hints"]["related"]
+    names = {r["field"]: r["name"] for r in a["target"]["fields"]}
+    fields = {key: names[key] for key in related if key in names}
+    if not fields or len(fields) > 20 or len(c["text"]) > 1000:
+        return None
+    evidence, candidates = rule_reading.read(c["text"], fields, options(c["text"]))
+    return fields, evidence, candidates
+
+
+def readings(a):
+    summaries = {}
+    for c in a["items"]:
+        if c["dismissed"]:
+            continue
+        subset = restrictions(a, c)
+        if not subset:
+            continue
+        _, evidence, choices = subset
+        # Never turn a held clause into a suggestion by this path.
+        summaries[c["id"]] = evidence | dict(options=list(choices.values()) if c["hints"]["rules"] else [])
+    return dict(items=summaries)
 
 
 def advise(a, body):
@@ -45,14 +71,18 @@ def advise(a, body):
         raise ValueError("请选择已固定的条款")
     if not c["hints"]["rules"] or c["dismissed"]:
         return abstain("原文存在待核实项，已保留人工判断")
-    related = c["hints"]["related"]
-    fields = {r["field"]: r["name"] for r in a["target"]["fields"] if r["field"] in related}
-    if not fields or len(fields) > 20 or len(c["text"]) > 1000:
+    subset = restrictions(a, c)
+    if not subset:
         return abstain("未明确相关列、条款超过 1,000 字或相关列超过 20 个")
-    candidates = options(c["text"])
+    fields, evidence, candidates = subset
+    available = evidence["subjects"]
+    if not available:
+        return abstain("未定位到明确的受约束字段")
     if not candidates:
         return abstain("没有提取到可比选的检查类型")
     data = {"条文": c["text"], "候选字段": fields, "选择最匹配的规则类型": list(candidates)}
+    data["按原文拆分"] = {x["role"]: x["text"] for x in evidence["clauses"]}
+    data["要求中依次出现"] = evidence["fields"]
     raw = json.dumps(data, ensure_ascii=False)
     if knowledge.SENSITIVE.search(unicodedata.normalize("NFKC", raw).casefold()):
         return abstain("条文或定义可能含敏感内容，请核实并脱敏")
@@ -60,23 +90,37 @@ def advise(a, body):
         return abstain("存在同名保留选项，请核实字段名")
     if len(raw.encode()) > 3600:
         return abstain("当前条文和字段定义过长")
-    status = local_model.status()
-    if not status["available"]:
-        raise ValueError("沙箱本地模型未就绪")
-    output = local_model._generate(
-        PROMPT,
-        data,
-        {
-            "校验字段": dict(type="string", enum=[*fields, "未知"]),
-            "规则类型": dict(type="string", enum=[*candidates, "未知"]),
-        },
-        100,
-    )
-    field = output.get("校验字段")
-    label = output.get("规则类型")
-    kind = candidates.get(label) if isinstance(label, str) else None
-    result = dict(model=status["model"], options=list(candidates.values()), columns=len(fields))
-    if not isinstance(field, str) or field == "未知" or field not in fields or not kind:
-        return result | dict(field="", check="", match=False)
-    matched = any(rule["field"] == field and rule["check"] == kind for rule in c["hints"]["rules"])
-    return result | dict(field=field, check=kind, match=matched)
+
+    # Only call a local model when more than one pairing is available.
+    result = dict(options=list(candidates.values()), columns=len(fields), subjects=available)
+    if len(candidates) == len(available) == 1:
+        kind = next(iter(candidates.values()))
+        field = available[0]
+        result.update(method="text", model="原文限定")
+    else:
+        status = local_model.status()
+        if not status["available"]:
+            raise ValueError("沙箱本地模型未就绪")
+        output = local_model._generate(
+            PROMPT,
+            data,
+            {
+                "校验字段": dict(type="string", enum=[*available, "未知"]),
+                "规则类型": dict(type="string", enum=[*candidates, "未知"]),
+            },
+            100,
+        )
+        field = output.get("校验字段")
+        label = output.get("规则类型")
+        kind = candidates.get(label) if isinstance(label, str) else None
+        result.update(method="model", model=status["model"])
+        if not isinstance(field, str) or field not in available or not kind:
+            return result | dict(field="", check="", match=False)
+    matched = False
+    other = []
+    for rule in c["hints"]["rules"]:
+        if not matched and rule["field"] == field and rule["check"] == kind:
+            matched = True
+        else:
+            other.append(dict(field=rule["field"], check=rule["check"]))
+    return result | dict(field=field, check=kind, match=matched, others=other)

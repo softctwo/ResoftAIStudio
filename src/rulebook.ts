@@ -199,7 +199,16 @@ export type Detail = {
   updated: boolean
   runs: Test[]
 }
+export type Reading = {
+  clauses: { role: string; text: string }[]
+  fields: string[]
+  facts: string[]
+  options: string[]
+}
 export type Propose = {
+  method?: 'text' | 'manual' | 'model'
+  subjects?: string[]
+  others?: { field: string; check: string }[]
   columns?: number
   options?: string[]
   reason?: string

@@ -1,6 +1,8 @@
 """Evaluate the installed local model on synthetic material only. Never download weights."""
 
 from pathlib import Path
+from collections import Counter
+from unittest.mock import patch
 import sys
 import time
 import argparse
@@ -57,19 +59,23 @@ CASES = [
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", action="store_true", help="Include the installed local Ollama model")
+    parser.add_argument("--additional", action="store_true", help="Use the second set of synthetic passages")
     option = parser.parse_args()
-    fields = [dict(field=k, name=v) for k, v in FIELDS.items()]
+    definitions, cases = FIELDS, CASES
+    if option.additional:
+        from rule_review_examples import FIELDS as definitions, CASES as cases
+    fields = [dict(field=k, name=v) for k, v in definitions.items()]
     tokenize = rule_parse.tokenise(fields)
     analysis = dict(target=dict(fields=fields), items=[])
-    for i, (text, field, op) in enumerate(CASES, 1):
+    for i, (text, field, op) in enumerate(cases, 1):
         c = dict(id=f"P{i:03d}", text=text, dismissed=False)
         c["hints"] = rule_parse.infer(c, fields, tokenize)
         expected = [(field, op)] if op else []
         got = [(r["field"], r["check"]) for r in c["hints"]["rules"]]
         assert expected == got, (i, text, expected, got)
         analysis["items"].append(c)
-    count = sum(bool(op) for _, _, op in CASES)
-    print("内置提取", count, "保留人工核实", len(CASES) - count, flush=True)
+    count = sum(bool(op) for _, _, op in cases)
+    print("内置提取", count, "保留人工核实", len(cases) - count, flush=True)
     if not option.model:
         return
     p = runtime.start()
@@ -79,15 +85,36 @@ def main():
             raise SystemExit(status["reason"])
         print("本机模型", status["model"], flush=True)
         ok = 0
+        channels = Counter()
+        successes = Counter()
         start = time.monotonic()
-        for c, (_, field, op) in zip(analysis["items"], CASES, strict=True):
-            result = rule_scope.advise(analysis, dict(ref=c["id"]))
+        for c, (_, field, op) in zip(analysis["items"], cases, strict=True):
+            with patch.object(local_model, "_generate", wraps=local_model._generate) as ask:
+                result = rule_scope.advise(analysis, dict(ref=c["id"]))
+                method = result["method"]
+                assert ask.call_count == (1 if method == "model" else 0)
+                if method == "model":
+                    assert len(result["options"]) * len(result["subjects"]) > 1
+                channels[method] += 1
             if not field:
                 assert not result["field"] and result.get("reason")
             elif (field, op) == (result["field"], result["check"]):
                 ok += 1
+                successes[method] += 1
             else:
                 print(c["id"], field, op, "→", result["field"], result["check"], flush=True)
+        print(
+            "原文限定",
+            successes["text"],
+            "/",
+            channels["text"],
+            "· 本机模型比选",
+            successes["model"],
+            "/",
+            channels["model"],
+            "· 交人工",
+            channels["manual"],
+        )
         print("对象和类别同时匹配", ok, "/", count, "耗时", round(time.monotonic() - start, 2), "秒")
     finally:
         if p:

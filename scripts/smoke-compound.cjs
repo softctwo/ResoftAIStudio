@@ -20,6 +20,15 @@ run('compound', async ({ p, hit, go, text, dialog, button, check, close, fit, sh
   await text('集中核对候选')
   assert.equal(await form.getByLabel('检查类型').inputValue(), 'required_when')
   assert.equal(await form.getByLabel('参数').inputValue(), 'STATE=01|02&TYPE=A!WO=Y')
+  await hit('条款审校', desk)
+  await hit('拆解原文', dialog)
+  await hit('触发和例外 1', dialog)
+  await text('[LATE]必填', dialog)
+  await text('[WO]为“Y”除外', dialog)
+  assert.equal(await dialog.locator('.ra-parts>div').count(), 3)
+  await fit()
+  await shot('rule-exception')
+  await close()
   await hit('编辑条件', form)
   await text('核对业务含义', dialog)
   assert.equal(await dialog.getByLabel('触发码值 1').inputValue(), '01|02')
@@ -104,13 +113,11 @@ run('compound', async ({ p, hit, go, text, dialog, button, check, close, fit, sh
       'DK0002,2026-11-30,001,CNY,202,01,A,' + (side === '基准' ? 'N,6' : 'Y,'),
       'DK0003,2026-11-30,001,CNY,310,02,B,N,',
     ]
-    await p
-      .getByLabel('上传' + side + '材料', { exact: true })
-      .setInputFiles({
-        name: side + '.csv',
-        mimeType: 'text/csv',
-        buffer: Buffer.from(lines.join('\n') + '\n'),
-      })
+    await p.getByLabel('上传' + side + '材料', { exact: true }).setInputFiles({
+      name: side + '.csv',
+      mimeType: 'text/csv',
+      buffer: Buffer.from(lines.join('\n') + '\n'),
+    })
   }
   await upload('本次')
   await upload('基准')

@@ -11,6 +11,7 @@ from . import (
     operations,
     requirements,
     rule_decisions,
+    rule_model,
     rule_scope,
     standard_spec,
     standards,
@@ -382,13 +383,16 @@ def handle(service, body, person=None):
         if op == "use":
             ref, plan = execution(db, project, body.get("book"))
             return dict(book=ref, plan=plan)
-        if op not in ("analyze", "advise", "preview", "save", "submit"):
+        if op not in ("analyze", "advise", "readings", "preview", "save", "submit"):
             raise ValueError("未知规则工作区操作")
         a = rule_scope.build(db, project, body.get("input"))
         if op == "analyze":
             return dict(series=uuid4().hex, analysis=a, plan=rule_scope.opening(a))
         if a["stamp"] != body.get("stamp"):
             raise ValueError("条款或字段定义变化，请重新研判")
+        if op == "readings":
+            db.rollback()
+            return rule_model.readings(a)
         if op == "advise":
             db.rollback()
             return rule_scope.advise(a, body)

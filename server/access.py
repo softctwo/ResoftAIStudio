@@ -178,6 +178,7 @@ DELTAS = {
 RULEBOOKS = {
     **{k: ("read", "") for k in ("index", "list", "detail", "tables")},
     "analyze": ("analysis", ""),
+    "readings": ("analysis", "按原文拆解约束与例外"),
     "advise": ("analysis", "请求本机规则比选"),
     "preview": ("analysis", "运行规则正反例"),
     "save": ("analysis", "保存校验规则草稿"),

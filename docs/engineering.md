@@ -77,6 +77,8 @@ npm run test:interview
 npm run test:standards
 npm run test:acceptance
 npm run test:meeting
+npm run test:reading
+python3 scripts/bench-rule-reading.py --model
 npm run test:rulebook
 npm run test:delta
 npm run test:parts

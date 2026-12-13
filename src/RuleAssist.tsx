@@ -1,8 +1,16 @@
 import { useEffect, useRef, useState } from 'react'
-import { ArrowUpRight, CirclePause, ScanText, Sparkles } from 'lucide-react'
+import { ArrowUpRight, CirclePause, ScanText, Sparkles, ListTree } from 'lucide-react'
 import { Overlay, Spinner } from './common'
 import { checks, type CheckRule } from './quality'
-import { here, type Call, type Clause, type Decision, type Propose, type Work } from './rulebook'
+import {
+  here,
+  type Call,
+  type Clause,
+  type Decision,
+  type Propose,
+  type Reading,
+  type Work,
+} from './rulebook'
 import './rule-assist.css'
 
 type Props = {
@@ -37,11 +45,13 @@ function assess(c: Clause, d: Decision, v?: Propose) {
   const conflict = !!(v?.field && !v.match)
   const noAnswer = !!v && !v.field
   const multi = original.length > 1
+  const partial = !!(v?.match && v.others?.length)
   const issues = original.some((r) => r.skipBlank) || c.hints.alerts.length > 0 || multi || !planned.length
   const score =
     (manual ? 48 : 0) +
     (changed ? 36 : 0) +
     (conflict ? 32 : 0) +
+    (partial ? 14 : 0) +
     (noAnswer ? 9 : 0) +
     (issues ? 5 : 0) +
     (d.ack ? 0 : 3)
@@ -50,9 +60,10 @@ function assess(c: Clause, d: Decision, v?: Propose) {
     changed && '口径改动',
     conflict && '比选分歧',
     noAnswer && '未判明',
+    partial && '仅比中一项',
     multi && '多项义务',
   ].filter((s): s is string => !!s)
-  return { manual, conflict, changed, noAnswer, score, tags }
+  return { manual, conflict, changed, noAnswer, score, tags, partial }
 }
 
 function guidance(c: Clause, d: Decision) {
@@ -76,11 +87,36 @@ function guidance(c: Clause, d: Decision) {
 
 export function Pick({ v }: { v: Propose }) {
   if (v.reason) return <>{v.reason}</>
-  if (!v.field) return <>模型未选到有效组合，待人工核实</>
+  if (!v.field) return <>没有选到有效组合，待人工核实</>
   return (
     <>
-      {v.field} · {explain(v.check)}　{v.match ? '与初选一致' : '与初选有分歧'}
+      {v.field} · {explain(v.check)}　
+      {v.match ? (v.others?.length ? '仅比中一项' : '与初选一致') : '与初选有分歧'}
+      {!!v.others?.length && v.match && (
+        <>。还需核对 {v.others.map((x) => x.field + ' · ' + explain(x.check)).join('、')}</>
+      )}
     </>
+  )
+}
+
+function Sentence({ value: item }: { value: Reading }) {
+  return (
+    <div className="ra-parts">
+      {item.clauses.map((x) => (
+        <div key={x.role} data-kind={x.role}>
+          <b>{x.role}</b>
+          <span>{x.text}</span>
+        </div>
+      ))}
+      {item.options.length ? (
+        <small>
+          {item.facts.length > 0 && item.facts.join('，') + '　·　'}复核选项　
+          {item.options.map(explain).join(' / ')}
+        </small>
+      ) : (
+        <small>仅拆分原句。未生成可执行建议，请核对例外、适用范围和前后条款。</small>
+      )}
+    </div>
   )
 }
 
@@ -92,6 +128,33 @@ export function RuleAssist({ work, call, enabled, answers, record, close, inspec
   const [ref, reviewing] = useState('')
   const [error, fail] = useState('')
   const generation = useRef(0)
+  const [pieces, keep] = useState<Record<string, Reading>>()
+  const [expanded, expand] = useState(false)
+  const [loading, wait] = useState(false)
+  async function breakdown() {
+    if (loading) return
+    if (expanded) {
+      expand(false)
+      if (active === '触发和例外') set('全部')
+      return
+    }
+    fail('')
+    wait(true)
+    try {
+      if (!pieces) {
+        const res = await call<{ items: Record<string, Reading> }>('readings', {
+          input: a.source,
+          stamp: a.stamp,
+        })
+        keep(res.items)
+      }
+      expand(true)
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
   useEffect(
     () => () => {
       generation.current++
@@ -110,11 +173,18 @@ export function RuleAssist({ work, call, enabled, answers, record, close, inspec
   const total = candidates.length
   const done = total - remaining.length
   const disagree = items.filter((r) => r.conflict).length
-  const match = items.filter((r) => r.v?.match).length
+  const partial = items.filter((r) => r.partial)
+  const match = items.filter((r) => r.v?.match && !r.partial).length
+  const direct = items.filter((r) => r.v?.method === 'text').length
+  const asked = items.filter((r) => r.v?.method === 'model').length
   const tabs = [
     ['全部', items],
     ['人工判断', items.filter((r) => r.manual)],
     ['口径改动', items.filter((r) => r.changed)],
+    ...(expanded
+      ? [['触发和例外', items.filter((r) => (pieces?.[r.c.id]?.clauses.length || 0) > 1)] as const]
+      : []),
+    ...(partial.length ? [['仅比中一项', partial] as const] : []),
     ['比选分歧', items.filter((r) => r.conflict)],
     ['未判明', items.filter((r) => r.noAnswer)],
     ['未确认', items.filter((r) => !r.d.ack)],
@@ -138,7 +208,7 @@ export function RuleAssist({ work, call, enabled, answers, record, close, inspec
         if (round !== generation.current) return
         record(c.id, v)
       }
-      tell('比选完成。核对未判明和有分歧的条款，再查改动与遗漏。')
+      tell('比选完成。先核对分歧、部分匹配和未判明的条款，再查改动与遗漏。')
     } catch (e) {
       if (round === generation.current) fail((e as Error).message + '。本轮已暂停，保留已完成的比选。')
     } finally {
@@ -176,33 +246,45 @@ export function RuleAssist({ work, call, enabled, answers, record, close, inspec
                 {items.length} 段原文　{candidates.length} 段有候选　{items.length - total} 段无候选或不适用
               </p>
             </div>
-            {enabled &&
-              !!total &&
-              (running ? (
-                <button
-                  className="secondary"
-                  onClick={() => {
-                    generation.current++
-                    start(false)
-                    reviewing('')
-                    tell('已暂停。当前请求可能仍在完成，结果将忽略。')
-                  }}
-                >
-                  <CirclePause size={15} />
-                  暂停比选
-                </button>
-              ) : (
-                <button className="primary" disabled={!remaining.length} onClick={run}>
-                  <Sparkles size={15} />
-                  {!remaining.length
-                    ? '已完成比选'
-                    : (done ? '继续本机比选 ' : '开始本机比选 ') + remaining.length + ' 条'}
-                </button>
-              ))}
+            <div className="ra-actions">
+              <button
+                type="button"
+                className="secondary"
+                disabled={loading || running}
+                aria-pressed={expanded}
+                onClick={breakdown}
+              >
+                {loading ? <Spinner /> : <ListTree size={15} />}
+                {expanded ? '收起拆解' : '拆解原文'}
+              </button>
+              {enabled &&
+                !!total &&
+                (running ? (
+                  <button
+                    className="secondary"
+                    onClick={() => {
+                      generation.current++
+                      start(false)
+                      reviewing('')
+                      tell('已暂停。当前请求可能仍在完成，结果将忽略。')
+                    }}
+                  >
+                    <CirclePause size={15} />
+                    暂停比选
+                  </button>
+                ) : (
+                  <button className="primary" disabled={!remaining.length || loading} onClick={run}>
+                    <Sparkles size={15} />
+                    {!remaining.length
+                      ? '已完成比选'
+                      : (done ? '继续本机比选 ' : '开始本机比选 ') + remaining.length + ' 条'}
+                  </button>
+                ))}
+            </div>
           </div>
           {enabled && !!total ? (
             <p>
-              逐条向沙箱本机模型提供原文和文中定位的字段名称、含义。仅处理已获准的内容。没有候选的段落不发送。
+              原文能限定到一个组合时直接核对。其余可比选条款才向沙箱本机模型提供本段、拆句、相关字段与含义。仅处理获准材料。
             </p>
           ) : (
             <p>{!enabled ? '本机模型未就绪。' : ''}可直接核对初选、人工改动和待核实条款。</p>
@@ -215,9 +297,18 @@ export function RuleAssist({ work, call, enabled, answers, record, close, inspec
               </span>
               <progress max={total} value={done} />
               <span>
-                与初选一致 {match}　分歧 {disagree}　未判明 {done - match - disagree}
+                一致 {match}　部分 {partial.length}　分歧 {disagree}　未判明{' '}
+                {done - match - disagree - partial.length}
               </span>
             </div>
+          )}
+          {!!done && (
+            <p className="ra-count">
+              原文限定 {direct}　·　本机比选 {asked}　·　候选中跳过 {done - direct - asked}
+            </p>
+          )}
+          {expanded && (
+            <p className="ra-count">已按原文拆解，方括号标注物理列名。保留原句供核对。拆解不调用模型。</p>
           )}
           {notice && <p role="status">{notice}</p>}
           {error && <p role="alert">{error}</p>}
@@ -253,6 +344,7 @@ export function RuleAssist({ work, call, enabled, answers, record, close, inspec
                 </button>
               </div>
               <h3>{c.text}</h3>
+              {expanded && pieces?.[c.id] && <Sentence value={pieces[c.id]} />}
               {!!c.hints.rules.length && <p>初选　{c.hints.rules.map(summary).join('　/　')}</p>}
               {(changed || d.mode !== '执行') && (
                 <p>
@@ -260,7 +352,7 @@ export function RuleAssist({ work, call, enabled, answers, record, close, inspec
                 </p>
               )}
               {v && (
-                <p className={conflict ? 'risk' : 'answer'}>
+                <p className={conflict || !!(v.others?.length && v.match) ? 'risk' : 'answer'}>
                   {v.model}　<Pick v={v} />
                   {v.field && changed && '。仅比选初选字段与类别，未验证草稿改动'}
                 </p>

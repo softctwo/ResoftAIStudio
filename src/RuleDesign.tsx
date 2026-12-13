@@ -225,7 +225,9 @@ function Bulk({
                   <td>
                     {d.c.hints.alerts.join('。') || '核实字段和业务含义'}
                     {answers[d.ref] && (
-                      <div className={answers[d.ref].match ? '' : 'rb-flag'}>
+                      <div
+                        className={answers[d.ref].match && !answers[d.ref].others?.length ? '' : 'rb-flag'}
+                      >
                         <Pick v={answers[d.ref]} />
                       </div>
                     )}

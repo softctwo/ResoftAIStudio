@@ -12,6 +12,14 @@ run('rule-assist', async ({ p, dialog, button, hit, go, text, shot, fit, assert,
   assert.equal(await dialog.locator('article').count(), 2)
   await fit()
   await hit('全部 12', dialog)
+  await hit('拆解原文', dialog)
+  await hit('触发和例外 2', dialog)
+  assert.equal(await dialog.locator('.ra-list article').count(), 2)
+  await text('[逾期天数]必填', dialog)
+  await text('但经批准的业务可不填', dialog)
+  await fit()
+  await shot('rule-reading')
+  await hit('全部 12', dialog)
   if (process.env.REGPILOT_MODEL_SMOKE === '1') {
     const refs = []
     let hold, waiting
@@ -49,6 +57,12 @@ run('rule-assist', async ({ p, dialog, button, hit, go, text, shot, fit, assert,
     console.log('model run', await dialog.locator('.ra-progress').innerText())
     await fit()
     await shot('assist-model')
+    await hit('仅比中一项 1', dialog)
+    assert.equal(await dialog.locator('.ra-list article').count(), 1)
+    await dialog.getByText('还需核对 合同号', { exact: false }).first().waitFor()
+    await fit()
+    await shot('rule-partial')
+    await hit('全部 12', dialog)
   } else {
     await text('本机模型未就绪。可直接核对初选、人工改动和待核实条款。', dialog)
     await shot('assist-checklist')

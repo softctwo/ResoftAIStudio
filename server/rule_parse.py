@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import defaultdict
 import re
 import unicodedata
-from . import quality_core
+from . import quality_core, mapping_engine
 from .meeting_notes import names
 from .standard_spec import digest
 
@@ -157,6 +157,28 @@ def coded_when(value, col):
     if not exception and "|" not in trigger and "&" not in trigger:
         return None
     return m[2], trigger + ("!" + exception if exception else "")
+
+
+def date_operand(field, explicit=False):
+    """not_after only handles real YYYY-MM-DD dates. A bare comparator is not a date signal."""
+    typ = unicodedata.normalize("NFKC", field.get("type", "") or "").strip().upper()
+    kind = mapping_engine._parse_type(typ)
+    if kind and kind.family == "date":
+        return True
+    if kind and (kind.family != "text" or kind.size and kind.size < 10):
+        return False
+    label = unicodedata.normalize("NFKC", field.get("name", "") or "")
+    if re.search(
+        r"YYYYMMDD|8位日期|八位日期|金额|余额|数量|利率|额度|天数|笔数|本金|费用|占比|时间戳", label, re.I
+    ):
+        return False
+    if typ and not kind and typ not in ("STRING", "TEXT", "字符型", "字符", "YYYY-MM-DD"):
+        return False
+    return bool(
+        explicit
+        or re.search(r"(?:日期|时点|日)(?:$|\s|\(|【)", label)
+        or re.search(r"(?:^|_)(?:DATE|DT)(?:$|_)", field["field"], re.I)
+    )
 
 
 def infer(clause, fields, tokenize):
@@ -334,9 +356,16 @@ def infer(clause, fields, tokenize):
                 else:
                     risks.append("区间是否包含两个端点尚未明确")
             elif m := re.fullmatch(
-                TOKEN + r"(?:应|须|必须)?(?:不晚于|不得晚于|不能晚于|不应晚于|<=|早于或等于)" + TOKEN, v
+                TOKEN
+                + r"(?:应当|应|须|必须)?(不晚于|不得晚于|不能晚于|不应晚于|<=|≤|小于等于|不大于|早于或等于)"
+                + TOKEN,
+                v,
             ):
-                add(m[1], "not_after", col(m[2]))
+                explicit = "晚于" in m[2] or "早于" in m[2]
+                if all(date_operand(fields[int(n)], explicit) for n in (m[1], m[3])):
+                    add(m[1], "not_after", col(m[3]))
+                else:
+                    risks.append("请核对两列的数值单位或日期格式，不能直接按 YYYY-MM-DD 判断先后")
             elif m := re.fullmatch(TOKEN + r"(?:应|须|必须)?与" + TOKEN + r"(?:一致|相同|相等)", v):
                 add(m[1], "equal", col(m[2]))
             elif m := re.fullmatch(TOKEN + EQUALITY + TOKEN + r"(?:一致|相同|相等)?", v):

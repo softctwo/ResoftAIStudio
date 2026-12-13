@@ -156,3 +156,57 @@
     padding: 6px;
   }
 }
+
+.ra-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px;
+}
+.ra-actions button[aria-pressed='true'] {
+  color: #145bbb;
+  border-color: #c3d9f6;
+  background: #f1f7ff;
+}
+.ra-body .ra-count {
+  font-size: 12px;
+  margin-top: 9px;
+}
+.ra-parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  background: #f6f9fd;
+  padding: 12px 14px;
+  border-radius: 8px;
+  margin: 11px 0;
+  color: #284669;
+}
+.ra-parts > div {
+  display: grid;
+  grid-template-columns: 50px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  line-height: 22px;
+}
+.ra-parts b {
+  font-size: 12px;
+  line-height: 22px;
+  font-weight: 570;
+  text-align: center;
+  background: #e3efff;
+  color: #1759b6;
+  border-radius: 4px;
+}
+.ra-parts [data-kind='触发'] b {
+  color: #076f67;
+  background: #daf4ed;
+}
+.ra-parts [data-kind='例外'] b {
+  color: #984b0d;
+  background: #fff0da;
+}
+.ra-parts small {
+  font-size: 12px;
+  color: #536e89;
+}
