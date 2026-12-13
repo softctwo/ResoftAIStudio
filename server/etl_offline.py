@@ -37,7 +37,7 @@ def read(binding):
         reader = csv.reader(stream, strict=True)
         header = [h.strip() for h in next(reader, [])]
         if (
-            not 1 <= len(header) <= 512
+            not 1 <= len(header) <= (513 if binding.get("view") else 512)
             or not all(header)
             or len({h.casefold() for h in header}) != len(header)
         ):

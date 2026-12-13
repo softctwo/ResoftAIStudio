@@ -1,0 +1,461 @@
+.ex-view button.pg-open {
+  color: #165db7;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-left: auto;
+}
+.overlay.pg-window {
+  width: min(1100px, 96vw);
+  font-size: 13px;
+  color: #213a54;
+}
+.pg-window .dialog-panel {
+  max-height: 94dvh;
+}
+.pg-window > .dialog-panel > .dialog-body {
+  padding: 0;
+  font-size: 13px;
+  overflow: auto;
+  min-height: 0;
+}
+.pg-window .modal-header,
+.pg-window .modal-footer {
+  padding: 13px 22px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.pg-window :is(.primary, .secondary) {
+  min-height: 34px;
+  font-size: 13px;
+  padding: 6px 12px;
+  border-radius: 7px;
+}
+.pg-window .modal-footer label,
+.pg-window .modal-footer small,
+.pg-window .modal-footer > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-right: auto;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.6;
+}
+.pg-window .modal-footer > span {
+  color: #b42344;
+}
+.pg-window .modal-footer input {
+  accent-color: #1667d2;
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+.pg-window .modal-header svg,
+.pg-window h4 svg,
+.pg-nav svg {
+  color: #1e62bb;
+}
+.pg-window small {
+  color: #61758d;
+  font-size: 12px;
+}
+.pg-heading {
+  padding: 18px 22px 6px;
+  overflow-wrap: anywhere;
+}
+.pg-heading > div,
+.pg-nav,
+.pg-contract section > div,
+.pg-window h4,
+.pg-editor > div,
+.pg-editor b,
+.pg-nav small,
+.pg-files button,
+.pg-foot,
+.pg-fields span,
+.pg-method {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pg-heading > div {
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.pg-heading b {
+  font-size: 17px;
+}
+.pg-heading code {
+  font-size: 14px;
+  color: #385b83;
+}
+.pg-heading span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+  color: #275eb0;
+  font-size: 12px;
+  background: #ebf3ff;
+  border-radius: 4px;
+  padding: 5px 9px;
+}
+.pg-nav {
+  padding: 0 22px;
+  gap: 25px;
+  border-bottom: 1px solid #dce5f0;
+  overflow: auto;
+}
+.pg-nav button {
+  min-height: 41px;
+  font-size: 13px;
+  white-space: nowrap;
+  border-bottom: 2px solid transparent;
+  color: #566b87;
+}
+.pg-nav button[aria-pressed='true'] {
+  color: #175ed2;
+  border-color: currentColor;
+  font-weight: 600;
+}
+.pg-nav small {
+  white-space: nowrap;
+  margin-left: auto;
+}
+.pg-code,
+.pg-guide,
+.pg-contract {
+  height: clamp(380px, 54dvh, 540px);
+  min-width: 0;
+}
+.pg-code {
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+}
+.pg-files {
+  padding: 12px;
+  overflow: auto;
+  background: #f6f9fd;
+}
+.pg-files h4 {
+  color: #5f708c;
+  font-size: 12px;
+  padding: 2px 9px 9px;
+}
+.pg-files button {
+  width: 100%;
+  border-radius: 6px;
+  text-align: left;
+  color: #48617c;
+  font-size: 13px;
+  gap: 9px;
+  line-height: 1.4;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  justify-content: flex-start;
+  margin-bottom: 2px;
+}
+.pg-files button span {
+  display: grid;
+  gap: 3px;
+}
+.pg-files button svg:last-child {
+  margin-left: auto;
+  opacity: 0;
+}
+.pg-files button b {
+  font-weight: 500;
+}
+.pg-files button code {
+  font-size: 11px;
+  opacity: 0.85;
+}
+.pg-files button:hover,
+.pg-files button[aria-pressed='true'] {
+  background: #e6f0ff;
+  color: #185dba;
+  border-color: #c4dbff;
+}
+.pg-files button[aria-pressed='true'] svg:last-child {
+  opacity: 1;
+}
+.pg-editor {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  color: #d5e5f7;
+  background: #14263e;
+}
+.pg-editor > div {
+  padding: 10px 16px;
+  background: #1c3351;
+  font:
+    12px/1.4 ui-monospace,
+    monospace;
+}
+.pg-editor > div:first-child {
+  justify-content: space-between;
+}
+.pg-editor > div:last-child {
+  padding-block: 8px;
+}
+.pg-editor small {
+  color: #b2c8e0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 11px;
+}
+.pg-editor pre {
+  background: transparent;
+  white-space: pre;
+  margin: 0;
+  font:
+    12px/1.82 ui-monospace,
+    SFMono-Regular,
+    Consolas,
+    monospace;
+  padding: 14px 0;
+  overflow: auto;
+  flex: 1;
+  min-height: 0;
+  tab-size: 2;
+}
+.pg-editor pre > span {
+  min-width: max-content;
+  display: flex;
+  padding-right: 20px;
+}
+.pg-editor pre > span:hover {
+  background: #274367;
+}
+.pg-editor i {
+  color: #8199b4;
+  user-select: none;
+  text-align: right;
+  display: inline-block;
+  font-style: normal;
+  width: 40px;
+  margin-right: 17px;
+  flex-shrink: 0;
+}
+.pg-editor em {
+  color: #9dbdff;
+  font-style: normal;
+  font-weight: 600;
+}
+.pg-editor .comment {
+  color: #85cebc;
+  font-weight: 400;
+}
+.pg-editor .value {
+  color: #ffd897;
+  font-weight: 400;
+}
+.pg-contract,
+.pg-guide {
+  padding: 20px 22px;
+  line-height: 1.65;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.pg-contract h4,
+.pg-guide h4 {
+  margin-bottom: 8px;
+  font-size: 15px;
+}
+.pg-contract section,
+.pg-guide dl {
+  border: 1px solid #d8e4f3;
+  border-radius: 8px;
+  background: #f6f9fd;
+  padding: 13px;
+  margin: 10px 0 18px;
+}
+.pg-contract section > div {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.pg-fields {
+  margin-top: 9px;
+}
+.pg-fields span {
+  background: white;
+  border: 1px solid #e2eaf4;
+  padding: 3px 6px;
+  border-radius: 4px;
+  gap: 5px;
+  font-size: 12px;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.pg-contract code,
+.pg-guide code {
+  font:
+    12px ui-monospace,
+    monospace;
+  color: #1864bf;
+}
+.pg-table {
+  overflow: auto;
+}
+.pg-table table {
+  width: 100%;
+  white-space: nowrap;
+  border-collapse: collapse;
+  font-size: 12px;
+  text-align: left;
+}
+.pg-table :is(th, td) {
+  padding: 8px 10px;
+  border-bottom: 1px solid #e6ecf4;
+}
+.pg-table th {
+  background: #f1f6fc;
+}
+.pg-table svg {
+  color: #1378c6;
+  margin-right: 5px;
+}
+.pg-method {
+  margin: 15px 0 9px;
+}
+.pg-method button {
+  font-size: 13px;
+  padding: 5px 12px;
+  color: #4e6281;
+  border-radius: 6px;
+  border: 1px solid #dfe7f2;
+}
+.pg-method button[aria-pressed='true'] {
+  color: #125ab9;
+  background: #eff6ff;
+  border-color: #abcdfd;
+}
+.pg-guide p,
+.pg-guide dd {
+  color: #526884;
+  line-height: 1.75;
+}
+.pg-guide pre {
+  margin: 12px 0 20px;
+  border-radius: 8px;
+  background: #172d4c;
+  color: #e2ecff;
+  padding: 15px;
+  overflow: auto;
+  font:
+    13px/1.6 ui-monospace,
+    monospace;
+}
+.pg-guide dl {
+  display: grid;
+  grid-template-columns: 80px minmax(0, 1fr);
+  gap: 12px;
+}
+.pg-guide dt {
+  font-weight: 600;
+}
+.pg-guide dd {
+  margin: 0;
+}
+.pg-foot {
+  font-size: 12px;
+  padding: 10px 22px;
+  color: #54708d;
+  border-top: 1px solid #dce6f2;
+}
+.pg-foot svg {
+  color: #0a866f;
+}
+@media (max-width: 720px) {
+  .pg-code {
+    height: auto;
+    display: block;
+  }
+  .pg-files {
+    display: flex;
+    gap: 4px;
+    padding: 7px;
+    overflow-x: auto;
+  }
+  .pg-files h4,
+  .pg-files svg,
+  .pg-nav small {
+    display: none;
+  }
+  .pg-files button {
+    flex: 0 0 auto;
+    width: auto;
+    min-width: auto;
+    text-align: center;
+  }
+  .pg-editor {
+    height: 385px;
+  }
+  .pg-nav {
+    gap: 18px;
+  }
+  .pg-heading span {
+    margin-left: 0;
+  }
+  .pg-window .modal-footer label {
+    width: 100%;
+  }
+  .pg-window .modal-footer {
+    padding: 11px;
+  }
+  .pg-contract,
+  .pg-guide {
+    padding: 14px;
+  }
+}
+.pg-editor pre {
+  max-height: none;
+  color: #dbe7f8;
+}
+.pg-editor pre.wrap > span {
+  min-width: 0;
+}
+.pg-editor pre.wrap code {
+  white-space: pre-wrap;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pg-editor > div:first-child b {
+  color: #e2efff;
+  font-size: 12px;
+}
+.pg-editor > div:first-child small {
+  margin-right: auto;
+}
+.pg-editor > div:last-child small {
+  color: #bcd2ee;
+  font-size: 11px;
+}
+.pg-editor .pg-jump {
+  font: inherit;
+  display: inline;
+  padding: 0;
+  min-height: 0;
+  color: #8ed5c1;
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+}
+.pg-jump:hover {
+  color: #f2fffd;
+}
+.pg-editor .pg-wrap {
+  font-size: 11px;
+  color: #bad0eb;
+  white-space: nowrap;
+  padding: 3px 6px;
+  border: 1px solid #465f7b;
+  border-radius: 5px;
+}
+.pg-wrap[aria-pressed='true'] {
+  background: #305a8b;
+  color: #edf6ff;
+}

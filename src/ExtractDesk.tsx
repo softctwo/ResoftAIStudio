@@ -24,6 +24,7 @@ import { Overlay, Spinner } from './common'
 import { today } from './domain'
 import { count } from './batch'
 import { extract, exportFile, type Design, type Plan, type DeskProps, type RunDetail } from './extract'
+import PostgresDesk from './PostgresDesk'
 import { Condition, ExtractSource } from './ExtractSource'
 import { ExtractResult, RunHistory } from './ExtractResult'
 import './extract.css'
@@ -289,9 +290,10 @@ type InspectorProps = Pick<DeskProps, 'design' | 'locate'> & {
   current: boolean
   review: boolean
   bind: () => void
+  postgres: () => void
   filter: () => void
 }
-function Inspector({ plan: p, current, review, bind, filter, locate, design }: InspectorProps) {
+function Inspector({ plan: p, current, review, bind, postgres, filter, locate, design }: InspectorProps) {
   const access = useAccess()
   const [view, show] = useState(p.ready && !review ? 'source' : 'issues')
   const issues = p.actions
@@ -328,6 +330,12 @@ function Inspector({ plan: p, current, review, bind, filter, locate, design }: I
             {name}
           </button>
         ))}
+        {p.ready && (
+          <button className="pg-open" onClick={postgres}>
+            <CodeXml size={14} />
+            PostgreSQL 工程
+          </button>
+        )}
       </div>
       <div className="ex-pane">
         {view === 'source' ? (
@@ -773,6 +781,7 @@ export function ExtractDesk(props: DeskProps) {
                         prior(undefined)
                         show('bind')
                       }}
+                      postgres={() => show('postgres')}
                       filter={() => show('filter')}
                       locate={props.locate}
                       design={props.design}
@@ -790,6 +799,23 @@ export function ExtractDesk(props: DeskProps) {
             </>
           )}
         </>
+      )}
+      {modal === 'postgres' && book && plan && (
+        <PostgresDesk
+          locate={
+            current
+              ? (rowNo) => {
+                  show('')
+                  props.locate({ sheet: '字段映射', rowNo, severity: '', message: '', suggestion: '' })
+                }
+              : undefined
+          }
+          project={project}
+          book={book}
+          date={date}
+          plan={plan}
+          close={() => show('')}
+        />
       )}
       {modal === 'bind' && book && plan && (
         <ExtractSource

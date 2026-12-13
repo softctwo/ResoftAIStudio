@@ -156,7 +156,7 @@ export const status = (key: string) =>
     }) as Record<string, string>
   )[key] || key
 export const activeRun = (run: RunHead) => ['running', 'queued', 'stopping'].includes(run.state)
-export async function exportFile(project: string, op: 'package' | 'download', body: object) {
+export async function exportFile(project: string, op: 'package' | 'download' | 'pgPackage', body: object) {
   const response = await fetch('/api/extract', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },

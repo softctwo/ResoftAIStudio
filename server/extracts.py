@@ -504,8 +504,12 @@ def handle(service, body, person=None):
         return submit(service, project, body, person)
     if op == "demo":
         return demo(service, project, body)
-    if op in ("review", "plan", "package"):
+    if op in ("review", "plan", "package", "pgPreview", "pgPackage"):
         book = etl_design.Workbook.load(service, project, body)
+        if op in ("pgPreview", "pgPackage"):
+            from . import etl_pg_package
+
+            return etl_pg_package.handle(book, project, body, op)
         if op == "review":
             return book.review()
         if op == "plan":

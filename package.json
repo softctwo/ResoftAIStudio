@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.23.0",
+  "version": "0.24.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -42,7 +42,9 @@
     "test:ocr": "node scripts/smoke-ocr.cjs",
     "test:vault": "npm run build && node scripts/smoke-vault.cjs",
     "test:changes": "npm run build && node scripts/smoke-changes.cjs",
-    "test:collection": "npm run build && node scripts/check-collection.cjs && node scripts/smoke-collect.cjs"
+    "test:collection": "npm run build && node scripts/check-collection.cjs && node scripts/smoke-collect.cjs",
+    "test:postgres": "npm run build && node scripts/smoke-postgres.cjs",
+    "test:postgres-native": "python3 scripts/check-postgres.py"
   },
   "dependencies": {
     "lucide-react": "^0.562.0",

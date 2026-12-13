@@ -32,7 +32,7 @@ def dump(data):
     return json.dumps(data, ensure_ascii=False, separators=(",", ":"))
 
 
-def predicate(value, base, date):
+def predicate(value, base, date, *, render_field=None, render_period=None, render_literal=None):
     """Conjunction over exact text. No SQL is passed through from the user."""
     if not value:
         return "", []
@@ -63,10 +63,12 @@ def predicate(value, base, date):
     def literal():
         raw = fetch()
         if raw.lower() in (":date", ":day8"):
+            if render_period:
+                return render_period(raw.lower())
             return engine._quote(date if raw.lower() == ":date" else date.replace("-", ""))
         if not raw.startswith("'") or len(raw) > 258:
             raise ValueError(message)
-        return engine._quote(raw[1:-1].replace("''", "'"))
+        return (render_literal or engine._quote)(raw[1:-1].replace("''", "'"))
 
     clauses = []
     keys = []
@@ -78,7 +80,7 @@ def predicate(value, base, date):
         if (head and head.casefold() not in ("s", base.casefold())) or not engine._IDENT.fullmatch(field):
             raise ValueError("过滤字段须使用主表字段名，可带 s. 前缀")
         keys.append(field)
-        expr = f's."{field}" '
+        expr = (render_field(field) if render_field else f's."{field}"') + " "
         op = fetch().upper()
         if op in ("=", "<>", "!="):
             expr += op + " " + literal()

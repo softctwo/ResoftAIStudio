@@ -194,6 +194,8 @@ EXTRACTS = {
     "stop": ("batch", "停止源表联调"),
     "close": ("issue", "确认联调复测"),
     "package": ("internal", "导出联调工程"),
+    "pgPreview": ("read", ""),
+    "pgPackage": ("internal", "导出 PostgreSQL 工程"),
     "download": ("internal", "导出联调结果"),
 }
 COLLABORATION = {
