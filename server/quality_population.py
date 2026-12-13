@@ -11,7 +11,7 @@ from collections import Counter
 import datetime as dt
 from functools import lru_cache
 from hashlib import sha256
-from . import materials
+from . import materials, quality_roster as roster
 from .etl_runtime import dump
 
 LIMIT = 500
@@ -40,7 +40,7 @@ def date(value, style):
 def normalize(raw, headers):
     if raw is None:
         return None
-    if not isinstance(raw, dict) or set(raw) - {"mode", "field", "format", "asOf", "groups"}:
+    if not isinstance(raw, dict) or set(raw) - {"mode", "field", "format", "asOf", "groups", "roster"}:
         raise ValueError("请核实数据范围配置")
     mode = raw.get("mode")
     field = raw.get("field", "")
@@ -53,6 +53,11 @@ def normalize(raw, headers):
         raise ValueError("请核实报告日和日期列")
     if not isinstance(field, str) or field and field not in headers:
         raise ValueError("材料缺少指定的报告日字段")
+    if "roster" in raw:
+        if groups != []:
+            raise ValueError("应报组合已包含范围代码，请选择逐列覆盖或按组合核对")
+        spec = roster.normalize(raw["roster"], headers, field, day)
+        return dict(mode=mode, field=field, format=fmt, asOf=day, groups=[], roster=spec)
     if not isinstance(groups, list) or len(groups) > 3 or (not groups and not field):
         raise ValueError("请指定报告日字段或范围代码，代码字段最多三个")
     clean = []
@@ -68,10 +73,7 @@ def normalize(raw, headers):
         fields.add(k)
         if type(full) is not bool or not isinstance(values, list) or not 1 <= len(values) <= LIMIT:
             raise ValueError(f"{k} 需要 1 至 {LIMIT} 个范围代码并明确覆盖要求")
-        if any(
-            not isinstance(x, str) or not x or len(x) > 64 or x.strip() != x or not x.isprintable()
-            for x in values
-        ):
+        if any(not roster.valid_code(x) for x in values):
             raise ValueError(f"{k} 代码限 64 字纯文本，不可含首尾空格，数字代码请保留前导零")
         if len(set(values)) != len(values):
             raise ValueError(f"{k} 代码重复，请去重")
@@ -103,6 +105,8 @@ def describe(rule, day=""):
         policy = "须逐码覆盖" if g["requireAll"] else "允许缺码"
         for i in range(0, len(g["codes"]), 24):
             lines.append((f"{g['field']} · {policy}", "、".join(g["codes"][i : i + 24])))
+    if rule.get("roster"):
+        lines.extend(roster.describe(rule["roster"]))
     return lines
 
 
@@ -111,7 +115,10 @@ def reasons(rule):
 
 
 def decode(rule, mask):
-    return "、".join(v for i, v in enumerate(reasons(rule)) if mask & (1 << i))
+    parts = [v for i, v in enumerate(reasons(rule)) if mask & (1 << i)]
+    if mask & roster.OUTSIDE:
+        parts.append("不在应报组合清单")
+    return "、".join(parts)
 
 
 class Population:
@@ -121,6 +128,7 @@ class Population:
         self.when = headers.index(rule["field"]) if self.expected else None
         self.parse = lru_cache(maxsize=128)(lambda v: date(v, rule["format"]))
         self.groups = [(headers.index(g["field"]), set(g["codes"]), Counter()) for g in rule["groups"]]
+        self.roster = roster.Roster(headers, rule["roster"]) if rule.get("roster") else None
         self.total = self.included = self.outside = self.invalid = 0
         self.examples = {"outside": [], "invalid": []}
         self.conditions = Counter()
@@ -137,11 +145,14 @@ class Population:
                 mask = 1
         for n, (idx, valid, _) in enumerate(self.groups, 1):
             value = cells[idx]
-            if not value or len(value) > 64 or value.strip() != value or not value.isprintable():
+            if not roster.valid_code(value):
                 if not error:
                     error = self.rule["groups"][n - 1]["field"] + " 为空、过长或含首尾空格等异常字符"
             elif value not in valid:
                 mask |= 1 << n
+        if self.roster and not error:
+            outside, error = self.roster.check(cells, mask == 0)
+            mask |= outside
         if error:
             self.invalid += 1
             if len(self.examples["invalid"]) < 12:
@@ -179,7 +190,9 @@ class Population:
                     counts=[dict(code=code, rows=counts[code]) for code in g["codes"]],
                 )
             )
+        roster_stats = self.roster.report(blocks) if self.roster else None
         return dict(
+            **({"roster": roster_stats} if roster_stats else {}),
             mode=self.rule["mode"],
             day=self.expected,
             total=self.total,

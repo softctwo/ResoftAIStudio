@@ -16,9 +16,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--rows", type=int, default=100000)
     parser.add_argument("--population", action="store_true")
+    parser.add_argument("--roster", action="store_true")
     args = parser.parse_args()
     count = args.rows
-    bounded = args.population
+    joint = args.roster
+    bounded = args.population or joint
     if not 10 <= count <= 1_000_000:
         parser.error("请输入 10 到 1000000 行")
     os.environ["RESOFT_OLLAMA_PORT"] = "0"
@@ -60,15 +62,38 @@ def main():
                 return not bounded or (i % 100 < limit and (i + 1) % 19 != 0)
 
             included = sum(chosen(i) for i in range(count))
+            if joint:
+                # Use source-order arithmetic as independent controls, without the engine's membership logic.
+                bins = [[0] * 25 for _ in range(limit)]
+                for n in range(count):
+                    if chosen(n):
+                        bins[n % 100][n // 100 % 25] += 1
+                expected_bins = [
+                    dict(codes=[f"{i:03d}", f"{j:02d}"], expected=amount)
+                    for i, area in enumerate(bins)
+                    for j, amount in enumerate(area)
+                ]
+                plan["population"].update(
+                    groups=[],
+                    roster=dict(
+                        fields=["branch", "product"], basis="合成应报清单 20261130", entries=expected_bins
+                    ),
+                )
             parent = ""
             for stage in (1, 2):
                 with tempfile.TemporaryFile() as f:
                     f.write(
-                        b"id,branch,ccy,base,fee,amt,day\n" if bounded else b"id,branch,ccy,base,fee,amt\n"
+                        b"id,branch,ccy,base,fee,amt,day,product\n"
+                        if joint
+                        else b"id,branch,ccy,base,fee,amt,day\n"
+                        if bounded
+                        else b"id,branch,ccy,base,fee,amt\n"
                     )
                     for n in range(count):
                         delta = 1 if stage == 1 and n % 137 == 0 else 0
                         day = (",20261130" if (n + 1) % 19 else ",20261129") if bounded else ""
+                        if joint:
+                            day += f",{n // 100 % 25:02d}"
                         f.write(f"{n:08d},{n % 100:03d},CNY,{n}.10,0.35,{n + delta}.45{day}\n".encode())
                     size = f.tell()
                     f.seek(0)
@@ -85,6 +110,10 @@ def main():
                         audit["population"]["included"] == included
                         and audit["population"]["outside"] == count - included
                     )
+                if joint:
+                    groups = audit["population"]["roster"]
+                    assert groups["totals"]["ok"] == len(expected_bins)
+                    assert [x["rows"] for x in groups["counts"]] == [x["expected"] for x in expected_bins]
                 digest = audit["digest"]
                 key = quality.handle(service, dict(op="submit", confirmed=True, digest=digest, **args))["id"]
                 while (run := quality.handle(service, dict(project=project, op="detail", id=key)))[
@@ -111,6 +140,7 @@ def main():
                         dict(
                             stage=stage,
                             inputRows=count,
+                            **({"combinations": len(expected_bins)} if joint else {}),
                             included=included,
                             precheckSeconds=round(inspected - start, 2),
                             runSeconds=round(start + elapsed - inspected, 2),

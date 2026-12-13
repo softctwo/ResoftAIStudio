@@ -85,6 +85,7 @@ function Outcome({
               {s.issues ? '待复核' : s.unchecked || (!c.chain && run.parent) ? '覆盖不足' : '未检出异常'}
             </span>{' '}
             {run.file}
+            {run.config.source.sheet && ' / ' + run.config.source.sheet}
           </h2>
           <small>
             {run.actor}　·　{formatTime(run.created)}　·　业务键 {plan.keys.join(' + ') || '未指定'}　·　

@@ -6,7 +6,16 @@ import base64
 import io
 import json
 import time
-from . import handover, mapping_excel, quality_plan, report, rule_parse, standards, quality_population
+from . import (
+    handover,
+    mapping_excel,
+    quality_plan,
+    report,
+    rule_parse,
+    standards,
+    quality_population,
+    quality_roster,
+)
 from .meeting_export import WORD
 
 NAMES = {r[0]: r[1] for r in quality_plan.TYPES}
@@ -167,6 +176,8 @@ def sheets(name, d):
             [16, 38, 12, 12, 38, 23, 15, 14, 14, 42, 21, 17, 72],
         )
     )
+    if spec := (d["plan"].get("population") or {}).get("roster"):
+        tabs.append(quality_roster.sheet(header, spec))
     return tabs
 
 

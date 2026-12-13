@@ -16,6 +16,7 @@ from . import (
     quality_cases,
     quality_plan,
     quality_population as population,
+    quality_roster,
 )
 from .workbench import checked
 
@@ -134,6 +135,8 @@ def download(service, row, parent, body):
                 ("业务键", " + ".join(plan["keys"]) or "未配置"),
                 ("轮次", row["revision"]),
                 ("输入材料", cfg["name"]),
+                ("输入工作表", cfg["source"].get("sheet") or "无"),
+                ("表头行号", cfg["source"]["header"]),
                 ("输入 SHA-256", cfg["sha"]),
                 ("底稿 SHA-256", row["sha"]),
                 ("上轮底稿 SHA-256", parent["sha"] if parent else ""),
@@ -192,6 +195,10 @@ def download(service, row, parent, body):
                 ]
             ]
         )
+        if bounds.get("roster"):
+            sheets.append(
+                quality_roster.sheet(handover._sheet, plan["population"]["roster"], bounds["roster"])
+            )
         if bounds["groups"]:
             sheets.append(
                 handover._sheet(

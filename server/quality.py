@@ -448,6 +448,10 @@ def handle(service, body, person=None, *, matrix=False):
         operations._require_project(db, project)
         if op == "choices":
             return quality_plan.choices(db, project, body)
+        if op == "rosterSample" and not matrix:
+            from . import quality_roster, standards
+
+            return standards.download(quality_roster.example(), "Quality-Roster")
         if op == "template":
             return quality_plan.xlsx()
         if op == "runs":

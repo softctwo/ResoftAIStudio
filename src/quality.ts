@@ -42,7 +42,18 @@ export type CheckRule = {
   message: string
 }
 export type GroupFilter = { field: string; codes: string[]; requireAll: boolean }
+export type Roster = {
+  basis: string
+  fields: string[]
+  entries: { codes: string[]; expected: number | string | null }[]
+}
+export type RosterState = 'ok' | 'absent' | 'short' | 'over'
+export type RosterStats = {
+  totals: Record<RosterState, number>
+  counts: { rows: number; state: RosterState }[]
+}
 export type Perimeter = {
+  roster?: Roster
   mode: 'strict' | 'select'
   field: string
   format: 'date' | 'date8'
@@ -50,6 +61,7 @@ export type Perimeter = {
   groups: GroupFilter[]
 }
 export type PopulationStats = {
+  roster?: RosterStats
   mode: Perimeter['mode']
   day: string
   total: number
@@ -199,7 +211,7 @@ export const qa = <T>(project: string, op: string, data: object = {}) =>
   api<T>('quality', { ...data, op, project })
 export async function downloadQa(
   project: string,
-  op: 'rules' | 'download' | 'template',
+  op: 'rules' | 'download' | 'template' | 'rosterSample',
   id?: string,
   matrix = false,
 ) {

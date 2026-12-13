@@ -12,6 +12,7 @@ import {
 } from 'lucide-react'
 import type { GroupFilter, Perimeter, PopulationStats } from './quality'
 import './population.css'
+import { RosterEditor, RosterTable } from './PopulationRoster'
 
 type Col = { field: string; name?: string }
 const pretty = (x: Col) => (x.name && x.name !== x.field ? x.field + ' · ' + x.name : x.field)
@@ -66,7 +67,12 @@ function Codes({
 
 type Editor = { value?: Perimeter; fields: Col[]; fromBook?: boolean; update: (p?: Perimeter) => void }
 export function PopulationScope({ value: v, fields, fromBook, update }: Editor) {
-  const rest = fields.filter((x) => x.field !== v?.field && !v?.groups.some((g) => g.field === x.field))
+  const rest = fields.filter(
+    (x) =>
+      x.field !== v?.field &&
+      !v?.roster?.fields.includes(x.field) &&
+      !v?.groups.some((g) => g.field === x.field),
+  )
   const exactDay = rest.filter((x) => identify(x, dates))
   const exactOrg = rest.filter((x) => identify(x, org))
   function group(field = '') {
@@ -126,7 +132,10 @@ export function PopulationScope({ value: v, fields, fromBook, update }: Editor) 
             日期无效、代码缺失或参检数为零时暂停。
           </p>
           {((!v.field && exactDay.length === 1) ||
-            (v.groups.length < 3 && exactOrg.length === 1 && !v.groups.some((g) => !g.field))) && (
+            (!v.roster &&
+              v.groups.length < 3 &&
+              exactOrg.length === 1 &&
+              !v.groups.some((g) => !g.field))) && (
             <div className="qp-row qp-suggest">
               <Sparkles size={14} />
               <span>表头候选</span>
@@ -135,11 +144,14 @@ export function PopulationScope({ value: v, fields, fromBook, update }: Editor) 
                   用 {exactDay[0].field} 核对日期
                 </button>
               )}
-              {v.groups.length < 3 && exactOrg.length === 1 && !v.groups.some((g) => !g.field) && (
-                <button className="link" onClick={() => group(exactOrg[0].field)}>
-                  用 {exactOrg[0].field} 核对机构
-                </button>
-              )}
+              {!v.roster &&
+                v.groups.length < 3 &&
+                exactOrg.length === 1 &&
+                !v.groups.some((g) => !g.field) && (
+                  <button className="link" onClick={() => group(exactOrg[0].field)}>
+                    用 {exactOrg[0].field} 核对机构
+                  </button>
+                )}
             </div>
           )}
           <div className="qp-date">
@@ -182,55 +194,77 @@ export function PopulationScope({ value: v, fields, fromBook, update }: Editor) 
               </>
             )}
           </div>
-          {v.groups.map((g, i) => (
-            <div className="qp-group" key={i + '-' + g.field}>
-              <label>
-                范围字段 {i + 1}
-                <select
-                  value={g.field}
-                  aria-label={'范围字段 ' + (i + 1)}
-                  onChange={(e) => change(i, { field: e.target.value, codes: [] })}
+          {v.roster ? (
+            <RosterEditor
+              value={v.roster}
+              columns={fields.map((x) => x.field).filter((k) => k !== v.field)}
+              day={v.asOf}
+              fromBook={fromBook}
+              edit={(roster) => update({ ...v, roster })}
+            />
+          ) : (
+            <>
+              {v.groups.map((g, i) => (
+                <div className="qp-group" key={i + '-' + g.field}>
+                  <label>
+                    范围字段 {i + 1}
+                    <select
+                      value={g.field}
+                      aria-label={'范围字段 ' + (i + 1)}
+                      onChange={(e) => change(i, { field: e.target.value, codes: [] })}
+                    >
+                      <option value="">选择机构或分类列</option>
+                      {options(g.field)}
+                    </select>
+                  </label>
+                  <Codes item={g} index={i + 1} put={(x) => change(i, x)} />
+                  <label>
+                    覆盖要求
+                    <select
+                      value={g.requireAll ? 'required' : 'allow'}
+                      aria-label={'覆盖要求 ' + (i + 1)}
+                      onChange={(e) => change(i, { requireAll: e.target.value === 'required' })}
+                    >
+                      <option value="required">每个代码都须有数据</option>
+                      <option value="allow">允许个别代码无数据</option>
+                    </select>
+                  </label>
+                  <button
+                    className="link"
+                    aria-label={'移除范围字段 ' + (i + 1)}
+                    onClick={() => update({ ...v, groups: v.groups.filter((_, idx) => idx !== i) })}
+                  >
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+              ))}
+              <div className="qp-row">
+                <button
+                  className="link"
+                  disabled={!rest.length || v.groups.length >= 3 || v.groups.some((g) => !g.field)}
+                  onClick={() => group()}
                 >
-                  <option value="">选择机构或分类列</option>
-                  {options(g.field)}
-                </select>
-              </label>
-              <Codes item={g} index={i + 1} put={(x) => change(i, x)} />
-              <label>
-                覆盖要求
-                <select
-                  value={g.requireAll ? 'required' : 'allow'}
-                  aria-label={'覆盖要求 ' + (i + 1)}
-                  onChange={(e) => change(i, { requireAll: e.target.value === 'required' })}
-                >
-                  <option value="required">每个代码都须有数据</option>
-                  <option value="allow">允许个别代码无数据</option>
-                </select>
-              </label>
-              <button
-                className="link"
-                aria-label={'移除范围字段 ' + (i + 1)}
-                onClick={() => update({ ...v, groups: v.groups.filter((_, idx) => idx !== i) })}
-              >
-                <Trash2 size={15} />
-              </button>
-            </div>
-          ))}
-          <div className="qp-row">
-            <button
-              className="link"
-              disabled={!rest.length || v.groups.length >= 3 || v.groups.some((g) => !g.field)}
-              onClick={() => group()}
-            >
-              <Plus size={14} />
-              增加范围字段
-            </button>
-            <small>
-              {!v.groups.length && !v.field
-                ? '至少设置一项。可核对报告日、报送机构、币种等。'
-                : '最多三组。各组同时生效，同组内任一代码匹配即可。覆盖要求按各列单独核对。'}
-            </small>
-          </div>
+                  <Plus size={14} />
+                  增加范围字段
+                </button>
+                {!v.groups.length && (
+                  <button
+                    className="link"
+                    disabled={rest.length < 2}
+                    onClick={() => update({ ...v, roster: { basis: '', fields: [], entries: [] } })}
+                  >
+                    <Plus size={14} />
+                    按应报组合核对
+                  </button>
+                )}
+                <small>
+                  {!v.groups.length && !v.field
+                    ? '至少设置一项。可核对报告日、报送机构、币种等。'
+                    : '最多三组，逐列覆盖。要核实机构与币种的配对，请先移除逐列条件，再按应报组合核对。'}
+                </small>
+              </div>
+            </>
+          )}
         </>
       )}
     </section>
@@ -250,6 +284,7 @@ export function PopulationRead({ value: v, day }: { value?: Perimeter; day?: str
           </span>
         )}
       </div>
+      {v.roster && <RosterTable value={v.roster} />}
       {v.groups.map((g) => (
         <details key={g.field} open={g.codes.length <= 8}>
           <summary>
@@ -362,6 +397,7 @@ export function PopulationReview({
           ))}
         </div>
       )}
+      {v.roster && r.roster && <RosterTable value={v.roster} report={r.roster} />}
       {r.groups.map((g) => (
         <CodesSummary g={g} key={g.field} />
       ))}

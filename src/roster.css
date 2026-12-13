@@ -1,0 +1,77 @@
+.qc-roster,
+.qc-detail[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 9px;
+}
+.qc-roster {
+  border-top: 1px solid #dce7f4;
+  padding-top: 10px;
+}
+.qp-box .qc-roster textarea {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  resize: vertical;
+  tab-size: 13;
+  white-space: pre;
+  overflow: auto;
+}
+.qp-box .qc-ready {
+  padding: 6px 9px;
+  background: #e7f4ef;
+  border-radius: 5px;
+}
+.qp-box .qc-ready strong,
+.qp-box .qc-ok {
+  color: #116351;
+}
+.qp-box button.link.qc-remove {
+  color: #a1332a;
+}
+.qp-box .qc-detail .qp-row input[type='search'] {
+  width: 205px;
+  max-width: 100%;
+}
+.qp-box .qc-grid {
+  border: 1px solid #dce6ef;
+  background: #fff;
+  max-height: 276px;
+  overflow: auto;
+  border-radius: 7px;
+}
+.qp-box .qc-grid table {
+  width: 100%;
+  min-width: 0;
+  border-spacing: 0;
+  border-collapse: separate;
+  table-layout: auto;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+.qp-box .qc-grid table :is(th, td) {
+  font-size: 12px;
+  padding: 6px 10px;
+  min-width: 74px;
+  max-width: 190px;
+  text-align: left;
+  white-space: normal;
+  height: auto;
+  overflow-wrap: anywhere;
+  border: none;
+}
+.qp-box .qc-grid table th {
+  position: sticky;
+  top: 0;
+  background: #edf3fa;
+  color: #405973;
+  font-weight: 580;
+  z-index: 1;
+}
+.qp-box .qc-grid table td {
+  border-top: 1px solid #ebeff4;
+}
+.qp-box .qc-grid p {
+  padding: 10px;
+}
+.qp-box .qc-detail summary {
+  cursor: pointer;
+}

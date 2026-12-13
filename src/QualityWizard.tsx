@@ -13,6 +13,7 @@ import {
   type Detail,
   type QualityKind,
   type Example,
+  downloadQa,
   type RuleLaunch,
 } from './quality'
 
@@ -233,8 +234,9 @@ export function QualityWizard({
             </div>
             {parent && (
               <div className="qa-note">
-                上轮材料　{parent.file}　·　{parent.rules} 条规则　·　{parent.issues}{' '}
-                项异常。仅允许调整列顺序，请保留完整业务范围。
+                上轮材料　{parent.file}
+                {parent.config.source.sheet && ' / ' + parent.config.source.sheet}　·　{parent.rules}{' '}
+                条规则　·　{parent.issues} 项异常。仅允许调整列顺序，请保留完整业务范围。
               </div>
             )}
             <div className="qa-input">
@@ -257,7 +259,16 @@ export function QualityWizard({
             </div>
             <div className="qa-bar">
               <small>可从项目材料中选择联调输出。检查在项目沙箱内运行。</small>
-              {parent?.demo ? (
+              {!locked && !copy && (
+                <button
+                  className="link"
+                  disabled={lock}
+                  onClick={() => downloadQa(project, 'rosterSample').catch((e) => fail(e.message))}
+                >
+                  下载应报组合演练表
+                </button>
+              )}
+              {parent?.demo && !parent.config.source.sheet ? (
                 <div className="qa-line">
                   {[1, 2, 3].map((stage, i) => (
                     <button key={stage} className="link" disabled={lock} onClick={() => demo(stage)}>
@@ -316,7 +327,9 @@ export function QualityWizard({
                     : '表头和 ' + checked.config.plan.rules.length + ' 条规则预检通过'}
                 </b>
                 <p>
-                  {checked.config.name}　·　{checked.config.headers.length} 列　·　
+                  {checked.config.name}
+                  {checked.config.source.sheet && ' / ' + checked.config.source.sheet}　·　
+                  {checked.config.headers.length} 列　·　
                   {checked.config.demo ? '合成演练' : '项目材料'}
                 </p>
               </div>
