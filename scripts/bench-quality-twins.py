@@ -22,7 +22,7 @@ def await_run(test, ident):
     return run
 
 
-def verify(t, n, rate, mirror):
+def verify(t, n, rate, mirror, sample=False):
     w = t.w
     plan = w.plan(
         columns=[
@@ -97,6 +97,35 @@ def verify(t, n, rate, mirror):
             f"末页 {last:,} · {len(page['items'])} 项 · 含底稿重验 {perf_counter() - first:.3f}s", flush=True
         )
         first = perf_counter()
+    if sample:
+        v = t.call("twinSample", **args, token=data["token"], limit=300)
+        items = v["items"]
+        assert len(set(r["k"] for r in items)) == len(items) == min(len(expected), 300)
+        assert v["held"] == sum(v["skipped"].values()) == 0
+        assert v["matched"] == v["available"] == len(expected)
+        assert v["eligible"] == v["covered"] == len(counts)
+        for r in items:
+            unit, k = json.loads(r["k"])
+            group = v["groups"][r["group"]]
+            assert r["cost"] == 1 and r["refs"] == [r["group"]]
+            assert group["kind"] == expected[int(k)] and unit == f"{int(k) % 13:03}"
+        dist = [g["selected"] for g in v["groups"]]
+        assert max(dist) - min(dist) <= 1
+        print(
+            f"按组抽查 {len(items)} 键 · 组内分布 {dist} · 含底稿重验、重新配对和排序 {perf_counter() - first:.3f}s",
+            flush=True,
+        )
+        first = perf_counter()
+        with (
+            t.call(
+                "twinSampleFile", **args, token=data["token"], limit=300, stamp=v["stamp"], confirmed=True
+            ).stream as stream,
+            ZipFile(stream) as z,
+        ):
+            assert v["stamp"].encode() in z.read("xl/worksheets/sheet1.xml")
+            assert z.read("xl/worksheets/sheet3.xml").count(b"<row ") == len(items) + 1
+        print(f"重新取样、核实同组顺序与摘要、生成并回读 Excel {perf_counter() - first:.3f}s", flush=True)
+        first = perf_counter()
     with (
         t.call("twinFile", **args, confirmed=True, token=data["token"]).stream as handle,
         ZipFile(handle) as z,
@@ -123,12 +152,13 @@ if __name__ == "__main__":
     parser.add_argument("--rows", type=int, default=20000)
     parser.add_argument("--rate", type=int, default=313)
     parser.add_argument("--mirror", action="store_true")
+    parser.add_argument("--sample", action="store_true")
     args = parser.parse_args()
     if not 1 <= args.rows <= 1_000_000 or args.rate < 1:
         parser.error("invalid row count or interval")
     t = cases.QualityWire()
     t.setUp()
     try:
-        verify(t, args.rows, args.rate, args.mirror)
+        verify(t, args.rows, args.rate, args.mirror, args.sample)
     finally:
         t.doCleanups()

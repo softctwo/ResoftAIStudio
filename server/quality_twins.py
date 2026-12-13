@@ -155,12 +155,18 @@ def handle(service, project, body):
             return options(db, project, body)
         pair = pair_of(db, project, body)
     params = cells.filters(body, pair.rules)
-    download = body["op"] == "twinFile"
-    if (download or "token" in body) and body.get("token") != pair.report["token"]:
+    download = body["op"] in ("twinFile", "twinSampleFile")
+    sampling = body["op"] in ("twinSample", "twinSampleFile")
+    if (download or sampling or "token" in body) and body.get("token") != pair.report["token"]:
         raise ValueError("核对依据已变化，请重新核对两侧结果")
     if download and body.get("confirmed") is not True:
         raise ValueError("底稿包含业务键和送测原值，请确认内部导出权限")
     with cells.combine(service, pair) as (db, counts):
+        if sampling:
+            from . import quality_sample
+
+            data = quality_sample.build(service, db, pair, params, body.get("limit"))
+            return quality_sample.workbook(pair, data, body.get("stamp")) if download else data
         info = pair.report | dict(filters=params, **counts)
         if download:
             from . import quality_twin_files

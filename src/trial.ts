@@ -127,6 +127,7 @@ export async function workbook(
     | 'briefDeferredFile'
     | 'briefSurveySheet'
     | 'briefReplySheet'
+    | 'briefDraftSheet'
     | 'briefForm'
     | 'rangeExcel'
     | 'trialSupplementFile'

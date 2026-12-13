@@ -89,6 +89,7 @@ def draft(lines, i):
     insights = meeting_notes.read_fields(lines.splitlines(), FIELDS, COLS, "ODS_LOAN")[0]
     entry = meetings.opening(
         dict(
+            columns=COLS,
             fields=[f | dict(suggestion=s) for f, s in zip(FIELDS, insights)],
             topics={},
             predicate="",

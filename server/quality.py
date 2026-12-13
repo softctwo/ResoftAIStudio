@@ -498,7 +498,7 @@ def handle(service, body, person=None, *, matrix=False):
         from . import quality_mirror
 
         return quality_mirror.draft(service, project, body)
-    if not matrix and op in ("twinChoices", "twinReview", "twinFile"):
+    if not matrix and op in ("twinChoices", "twinReview", "twinFile", "twinSample", "twinSampleFile"):
         from . import quality_twins
 
         return quality_twins.handle(service, project, body)

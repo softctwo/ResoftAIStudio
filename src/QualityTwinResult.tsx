@@ -3,6 +3,7 @@ import { ArrowUpRight, ChevronRight, FileSearch, RotateCcw, Search } from 'lucid
 import { label, count } from './batch'
 import { checks, type WireDetails, type CheckRule, type Count, type RuleRecord } from './quality'
 import { Overlay } from './common'
+import QualitySample from './QualitySample'
 import { WireLocate } from './QualityWire'
 
 type Side = 'left' | 'right'
@@ -407,6 +408,7 @@ export function QualityTwinResult({
         {f.q && <span>已查业务键　{f.q}</span>}
         {investigate && write && (
           <>
+            <QualitySample project={project} value={v} busy={pending || !rows.total} launch={launch} />
             <button
               className="link"
               disabled={pending || !pageKeys.length || (!onPage && all.length > 300)}

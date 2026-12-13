@@ -15,6 +15,10 @@ TOPICS = {
         "业务经办",
         "请说明哪部分未进系统、台账的责任人、业务唯一键和截止日。源端补齐后如何退出补录、避免重复？",
     ),
+    "答复错位": (
+        "业务确认",
+        "请对照题号和源字段含义复查答复是否填到了相邻字段，并给出该字段的原始样例与应报值。",
+    ),
     "口径冲突": ("业务确认", "请明确最终取数和生效日，说明先前说法是否仍适用于其他范围。"),
     "复杂加工": ("数据开发", "请列明适用范围、例外处理、加工顺序和数值边界，并举一笔纳入与一笔排除样本。"),
     "多列同名": (
@@ -99,6 +103,9 @@ def focused(f, names, topic):
 def assess(ctx, a, p, opening):
     from . import meeting_links
 
+    from .meeting_checks import misplaced
+
+    checks = misplaced(a)
     cols = meeting_links.registry(ctx)
     names = Counter(source_rank.label(c["name"]) for c in a["columns"] if c["name"])
     entries = []
@@ -109,6 +116,10 @@ def assess(ctx, a, p, opening):
         choice = proposal(ctx, f, d, cols, d != initial)
         topics = set(s["flags"]) & set(TOPICS)
         flags = s["alerts"].copy()
+        if f["id"] in checks:
+            choice = None
+            topics.add("答复错位")
+            flags.append(checks[f["id"]])
         candidates = s["choices"]
         preferred = d["field"] or (choice or {}).get("field", "")
         if preferred in cols:

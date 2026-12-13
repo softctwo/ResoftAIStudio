@@ -56,6 +56,8 @@ npm run test:brief-returns
 npm run test:dispatch
 npm run test:continuity
 python3 scripts/bench-brief-focus.py --tables 60 --mixed
+npm run test:brief-drafts
+python3 scripts/bench-brief-focus.py --tables 60 --drafts
 npm run test:diagnosis
 npm run test:issues
 npm run test:issue-volume
@@ -65,6 +67,8 @@ npm run test:quality-wire
 npm run test:quality-twins
 npm run test:quality-mirror
 npm run test:quality-investigation
+npm run test:quality-sample
+python3 scripts/bench-quality-twins.py --rows 1000000 --rate 1 --mirror --sample
 python3 scripts/bench-delta-quality.py --model --rows 1000000
 python3 scripts/bench-quality-twins.py --rows 1000000 --mirror --rate 1
 npm run test:quality-direct

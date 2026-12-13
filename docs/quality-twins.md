@@ -17,7 +17,7 @@
 
 ![两侧字段与源位置](quality-twin-proof.png)
 
-核实后可选业务键[开展归因调查并复测](quality-investigation.md)。原报文没有差异也能带入两侧质量证据。
+可从全部筛选结果[按组抽查业务键](quality-sample.md)。核实后可选业务键[开展归因调查并复测](quality-investigation.md)。原报文没有差异也能带入两侧质量证据。
 
 ## 核对边界
 

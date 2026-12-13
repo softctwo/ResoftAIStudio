@@ -90,6 +90,7 @@ def scenario(n=320, seed=69024):
         predicate="",
         topics={},
         target=dict(predicate=""),
+        columns=columns,
         fields=[f | dict(suggestion=s) for s, f in zip(predictions, fields, strict=True)],
     )
     plan = meetings.opening(analysis)

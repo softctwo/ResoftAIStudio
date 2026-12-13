@@ -1,19 +1,22 @@
 /** Reordered XML and CSV · the history and the initialized report can both be wrong. */
 const run = require('./scenario.cjs')
+const sample = process.argv.includes('--sample')
 const field = process.argv.includes('--fields')
 const inquiry = process.argv.includes('--investigate') || field
 const pages = process.argv.includes('--pages')
 const mirror = process.argv.includes('--mirror')
 run(
-  inquiry
-    ? field
-      ? 'quality-field-investigation'
-      : 'quality-investigation'
-    : mirror
-      ? 'quality-mirror'
-      : pages
-        ? 'quality-twin-pages'
-        : 'quality-twins',
+  sample
+    ? 'quality-sample'
+    : inquiry
+      ? field
+        ? 'quality-field-investigation'
+        : 'quality-investigation'
+      : mirror
+        ? 'quality-mirror'
+        : pages
+          ? 'quality-twin-pages'
+          : 'quality-twins',
   async ({ p, server, go, hit, text, dialog, close, fit, shot, assert, check }) => {
     await p.locator('.project-switch').click()
     await hit('新建项目')
@@ -161,6 +164,54 @@ run(
     await text('筛选结果 6 项', dialog)
     await fit()
     await shot('quality-twins')
+    if (sample) {
+      const desk = p.locator('main .dt-desk').first()
+      await hit('按组抽查', dialog)
+      await text('筛选范围 · 6 项', dialog)
+      const cap = dialog.getByLabel('抽查键数上限')
+      await cap.fill('301')
+      await text('请输入 1 到 300 的整数。', dialog)
+      await cap.fill('3')
+      await hit('生成样本', dialog)
+      await text('调查样本 · 3 键', dialog)
+      await text('3 / 5', dialog)
+      await fit()
+      await hit('未抽到 · 2 组', dialog)
+      assert.equal(await dialog.locator('tbody tr').count(), 2)
+      await cap.fill('5')
+      await hit('生成样本', dialog)
+      await text('5 / 5', dialog)
+      await text('调查样本 · 5 键', dialog)
+      await fit()
+      await shot('quality-sample')
+      await hit('业务键清单', dialog)
+      assert.equal(await dialog.locator('tbody tr').count(), 5)
+      await fit()
+      await shot('quality-sample-keys')
+      await hit('导出抽查清单', dialog)
+      const file = p.waitForEvent('download')
+      await hit('确认内部导出', dialog)
+      const book = await file
+      assert.match(book.suggestedFilename(), /^quality-sample-.+xlsx$/)
+      assert.equal(await book.failure(), null)
+      await text('调查样本 · 5 键', dialog)
+      await hit('调查样本 · 5 键', dialog)
+      await text('核实原因', desk)
+      await hit('保存调查草稿', desk)
+      await text('已保存 R1', desk)
+      await go('数据测试')
+      await hit('双侧命中核对')
+      await hit('核对两侧', dialog)
+      await text('已有调查', dialog)
+      await hit('按组抽查', dialog)
+      await hit('生成样本', dialog)
+      await text('调查样本 · 1 键', dialog)
+      await text('1 / 1', dialog)
+      assert.match(await dialog.locator('.qs-skip').innerText(), /排除已有调查 5 项/)
+      await shot('quality-sample-held')
+      await fit()
+      return
+    }
     await dialog.locator('.qt-totals button').filter({ hasText: '报文一致仍命中' }).click()
     await text('筛选结果 2 项', dialog)
     if (inquiry) {

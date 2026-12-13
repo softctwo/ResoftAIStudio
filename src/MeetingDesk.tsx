@@ -6,6 +6,7 @@ import {
   ChevronRight,
   FileClock,
   FolderOutput,
+  Files,
   ListChecks,
   Inbox,
   FlaskConical,
@@ -40,6 +41,7 @@ import type { Recorded as DispatchRecord } from './brief-dispatch'
 import { BriefDispatch } from './BriefDispatch'
 import { BriefReturns } from './BriefReturns'
 import BriefReplies from './BriefReplies'
+import BriefDrafts from './BriefDrafts'
 import { BriefSurvey } from './BriefSurvey'
 import { MeetingBrief } from './MeetingBrief'
 import { MeetingPrep } from './MeetingPrep'
@@ -82,6 +84,7 @@ export default function MeetingDesk({
   const [returns, receive] = useState(false)
   const [survey, organize] = useState(false)
   const [checking, checkReplies] = useState(false)
+  const [drafting, assemble] = useState(false)
   const [brief, planBrief] = useState<'index' | 'new' | { id: string; question?: string }>()
   const [input, fill] = useState<Inputs>()
   const [epoch, reset] = useState(0)
@@ -454,8 +457,42 @@ export default function MeetingDesk({
             答复核查
           </button>
         )}
+        {allow && (
+          <button
+            disabled={busy || dirty}
+            title={dirty ? '请先保存工作簿' : '核对多场提纲的答复原话与字段候选'}
+            onClick={() => assemble(true)}
+          >
+            <Files size={15} />
+            整理草稿
+          </button>
+        )}
         <small>项目内部　·　{data.team ? '团队独立复核' : '本机工作区'}</small>
       </div>
+      {drafting && (
+        <BriefDrafts
+          project={project}
+          call={call}
+          close={() => assemble(false)}
+          changed={async () => {
+            await reload()
+            await refresh()
+          }}
+          openBrief={(id) => {
+            assemble(false)
+            planBrief({ id })
+          }}
+          openDraft={(id) => {
+            assemble(false)
+            switchView(true)
+            act(async () => {
+              await reload()
+              select(await call<RecordDetail>('detail', { id }))
+              await refresh()
+            })
+          }}
+        />
+      )}
       {dispatching && (
         <BriefDispatch
           initial={typeof dispatching === 'object' ? dispatching : undefined}

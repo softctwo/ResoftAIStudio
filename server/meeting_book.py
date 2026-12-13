@@ -372,6 +372,9 @@ def compile_plan(db, ctx, plan, analysis, series):
     changes = []
     decisions = []
     topic = f"访谈 {series[:8]} · {ctx.head['day']} · {ctx.head['owner']}"
+    from .meeting_checks import misplaced
+
+    checks = misplaced(analysis)
     for field, insight, pick in zip(ctx.fields, analysis["fields"], plan["picks"]):
         try:
             name = field["field"]
@@ -399,6 +402,11 @@ def compile_plan(db, ctx, plan, analysis, series):
             if link:
                 risks.append("跨表关联 · 核实唯一性和未命中")
             if action != "待追问":
+                warning = checks.get(field["id"])
+                if warning:
+                    if not pick["note"] or pick["note"] == warning:
+                        raise ValueError("请对照原题核实答复有无错位，并填写实际复核依据")
+                    risks.append("答复错位待核")
                 evidence(ctx, field, insight, pick, data)
             if action != "待追问" and risks and not pick["note"]:
                 raise ValueError("存在风险或人工选择，请记录复核依据")

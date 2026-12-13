@@ -35,6 +35,7 @@ WRITES = brief_names.WRITES | {
     "briefNote",
     "briefMerge",
     "briefLaunch",
+    "briefDraftSave",
     "briefPlanSave",
     "briefCarrySave",
 }
@@ -56,6 +57,9 @@ READS = ALIGN_READS | {
     "briefForm",
     "briefCheck",
     "briefPreview",
+    "briefDraftPlan",
+    "briefDraftRows",
+    "briefDraftSheet",
 }
 
 
@@ -166,11 +170,12 @@ def contribution(card, value):
     return name + "：" + text
 
 
-def assemble(db, project, row, p):
+def assemble(db, project, row, p, *, preview_book=None, prepared=None):
     if p.get("defects"):
         raise ValueError("目标物理名尚未核定，请按字段 ID 核实「目标字段」，更新映射工作簿后再整理访谈")
     source = p["source"]
-    original = context.build(db, project, source, preparing=True)
+    edition = dict(preview_book=preview_book, prepared=prepared)
+    original = context.build(db, project, source, preparing=True, **edition)
     if original.stamp != p["stamp"]:
         raise ValueError("字典、来源或目标接口已变化，请重新核实")
     lines = original.text[:]
@@ -191,7 +196,7 @@ def assemble(db, project, row, p):
     if not refs:
         raise ValueError("请先记录至少一项已答复内容。待补证记录不会作为字段取数依据。")
     notes.paragraphs("\n".join(lines))
-    ctx = context.build(db, project, source | dict(text="\n".join(lines)))
+    ctx = context.build(db, project, source | dict(text="\n".join(lines)), **edition)
     a = context.analyze(ctx)
     from . import meetings
 
@@ -212,6 +217,10 @@ def assemble(db, project, row, p):
 
 def handle(db, project, person, body):
     op = body["op"]
+    if op in ("briefDraftPlan", "briefDraftRows", "briefDraftSheet", "briefDraftSave"):
+        from . import brief_drafts
+
+        return brief_drafts.handle(db, project, body, person)
     if op in ("briefCarryIndex", "briefCarryPlan", "briefCarrySave"):
         from . import brief_carry
 

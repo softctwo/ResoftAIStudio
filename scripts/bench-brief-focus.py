@@ -12,7 +12,7 @@ from server import mapping_store, test_brief_dispatch as kit  # noqa: E402
 samples = run_path(str(Path(__file__).with_name("bench-survey.py")))
 
 
-def exercise(t, tables, carry=False, mixed=False):
+def exercise(t, tables, carry=False, mixed=False, drafts=False):
     raw = samples["fixture"](tables + 2)
     width = samples["WIDTH"]
     # Two complete definitions, both with different choices. Blank only the remaining interfaces.
@@ -66,6 +66,9 @@ def exercise(t, tables, carry=False, mixed=False):
         f"另按业务键独立核实 {size} 题 · 回收、交叉核对与排重 {perf_counter() - split:.2f}s · 未改变 Mapping"
     )
 
+    if drafts:
+        consume(t, book, size, raw)
+        return
     if carry or mixed:
         drift(t, raw, size, out["record"]["id"])
     if mixed:
@@ -112,6 +115,58 @@ def drift(t, raw, size, dispatch):
     )
 
 
+def consume(t, book, size, raw):
+    for n, r in enumerate(book[2]["rows"][1:], 2):
+        text = kit.kit.reply(
+            "通过本场独立核验，按业务编号确定粒度" if r[0].endswith("Q007") else f"按确认单第 {n} 行独立核实"
+        )
+        r[4:9] = [text[k] for k in kit.kit.forms.FIELDS]
+    files = [kit.kit.file(book)]
+    p = t.check(files)
+    assert p["stats"]["fresh"] == size * (samples["WIDTH"] - 1)
+    t.accept(files, p)
+    drafts = set()
+    seen = set()
+    times = [0.0] * 3
+    batches = 0
+    while len(seen) < size:
+        start = perf_counter()
+        plan = t.op("briefDraftPlan", t.eng)
+        ids = []
+        for r in plan["items"]:
+            assert not r["hold"], r
+            assert not r["source"] and r["counts"]["fields"] == samples["WIDTH"]
+            assert r["counts"]["pending"] == 6 and r["resolved"] == samples["WIDTH"]
+            assert r["id"] not in seen
+            ids.append(r["id"])
+            seen.add(r["id"])
+        assert ids
+        a = perf_counter()
+        args = dict(
+            token=plan["token"], ids=ids, confirmed=True, note="演练核实回传，保留未答题", acceptOpen=True
+        )
+        with t.op("briefDraftSheet", t.eng, **args).stream as f:
+            sheets = kit.opened(f.read())
+        assert len(sheets[3]["rows"]) == len(ids) * samples["WIDTH"] + 1
+        b = perf_counter()
+        saved = t.op("briefDraftSave", t.eng, **args)
+        assert len(saved["items"]) == len(ids)
+        for row in saved["items"]:
+            assert row["id"] not in drafts and row["origin"] in ids
+            drafts.add(row["id"])
+            d = t.op("detail", t.eng, id=row["id"])
+            assert d["record"]["state"] == "草稿" and d["brief"]["id"] == row["origin"]
+            assert not any(p["ack"] for p in d["plan"]["picks"])
+        c = perf_counter()
+        batches += 1
+        times = [times[0] + a - start, times[1] + b - a, times[2] + c - b]
+    assert size == len(drafts) == len(seen)
+    assert t.op("briefDraftPlan", t.eng)["total"] == 0 and mapping_store.load(t.s, t.p)["book"] == raw
+    print(
+        f"{size} 场 · {size * samples['WIDTH']:,} 项字段答复 · {batches} 批 · 预检 {times[0]:.2f}s · 四页 Excel 重核与回读 {times[1]:.2f}s · 保存并逐份回读 {len(drafts)} 份独立草稿 {times[2]:.2f}s · 无确认，无 Mapping 改动"
+    )
+
+
 def separate(t, book, size, dispatch):
     hold = set()
     for n, r in enumerate(book[2]["rows"][1:], 2):
@@ -155,12 +210,15 @@ if __name__ == "__main__":
     parser.add_argument("--tables", type=int, default=6)
     parser.add_argument("--carry", action="store_true")
     parser.add_argument("--mixed", action="store_true")
+    parser.add_argument("--drafts", action="store_true")
     args = parser.parse_args()
+    if args.drafts and (args.carry or args.mixed):
+        parser.error("批量草稿和提纲衔接请分开运行")
     if not 1 <= args.tables <= 60:
         parser.error("请选择 1 到 60 张待核实的表")
     t = kit.Dispatch()
     try:
         t.setUp()
-        exercise(t, args.tables, args.carry, args.mixed)
+        exercise(t, args.tables, args.carry, args.mixed, args.drafts)
     finally:
         t.doCleanups()

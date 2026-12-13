@@ -130,6 +130,9 @@ def detail(db, project, person, row):
 
 
 def opening(a):
+    from .meeting_checks import misplaced
+
+    flags = misplaced(a)
     picks = []
     for f in a["fields"]:
         s = f["suggestion"]
@@ -146,7 +149,10 @@ def opening(a):
             else "待追问"
         )
         note = ""
-        if action == "待追问":
+        if f["id"] in flags:
+            action = "待追问"
+            note = flags[f["id"]]
+        elif action == "待追问":
             note = " ".join(s["questions"]) or "原取数与访谈结果可能不同，请复核来源、加工逻辑和生效日。"
         picks.append(
             dict(

@@ -318,12 +318,21 @@ export const qa = <T>(project: string, op: string, data: object = {}) =>
   api<T>('quality', { ...data, op, project })
 export async function downloadQa(
   project: string,
-  op: 'rules' | 'download' | 'template' | 'rosterSample' | 'scopePack' | 'twinFile',
+  op: 'rules' | 'download' | 'template' | 'rosterSample' | 'scopePack' | 'twinFile' | 'twinSampleFile',
   id?: string,
   matrix = false,
   evidence?:
     | { revision: number; token: string }
-    | { peer: string; token: string; part: string; rule: string; result: string; q: string },
+    | {
+        peer: string
+        token: string
+        part: string
+        rule: string
+        result: string
+        q: string
+        stamp?: string
+        limit?: number
+      },
 ) {
   const res = await fetch(matrix ? '/api/cross' : '/api/quality', {
     method: 'POST',

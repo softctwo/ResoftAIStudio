@@ -1,0 +1,129 @@
+.overlay.qt-sample {
+  width: min(960px, 96vw);
+}
+.qt-sample .qs-plan,
+.qs-plan form,
+.qs-plan label,
+.qs-skip,
+.qs-tabs {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.qt-sample .qs-plan {
+  justify-content: space-between;
+}
+.qs-plan > div {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+.qs-plan p,
+.qt-sample small {
+  margin-top: 4px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.qt-sample .qs-plan input[type='number'] {
+  width: 80px;
+  min-height: 34px;
+  border: 1px solid var(--edge);
+  padding: 5px 8px;
+  border-radius: 6px;
+}
+.qt-sample .qs-plan label {
+  flex-flow: row nowrap;
+  white-space: nowrap;
+  gap: 7px;
+}
+.qs-stats {
+  border: 1px solid var(--edge);
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-radius: 9px;
+  overflow: hidden;
+  font-variant-numeric: tabular-nums;
+  background: #e1e9f5;
+  gap: 1px;
+}
+.qs-stats section {
+  display: grid;
+  gap: 4px;
+  align-content: space-between;
+  background: white;
+  padding: 12px;
+}
+.qs-stats section:first-child {
+  background: #eff5ff;
+  color: #1259cc;
+}
+.qs-stats span,
+.qs-skip {
+  font-size: 12px;
+}
+.qs-stats b {
+  font-size: 19px;
+}
+.qs-explain {
+  display: grid;
+  gap: 8px;
+  padding: 16px;
+  background: #f5f8fe;
+  line-height: 1.7;
+  border-radius: 8px;
+}
+.qs-skip {
+  color: #516685;
+  gap: 6px 18px;
+}
+.qs-tabs {
+  border-bottom: 1px solid var(--edge);
+  gap: 6px;
+  font-size: 13px;
+}
+.qs-tabs button {
+  padding: 8px 10px;
+  color: #47617f;
+  border-bottom: 2px solid transparent;
+}
+.qs-tabs button[aria-pressed='true'] {
+  color: #105bd8;
+  font-weight: 600;
+  border-color: currentColor;
+}
+.qt-sample .qa-scroll.qs-table {
+  max-height: min(34dvh, 350px);
+}
+.qs-table table {
+  min-width: 725px;
+  font-variant-numeric: tabular-nums;
+}
+.qs-table td {
+  max-width: 280px;
+}
+.qs-table td:nth-last-child(-n + 4),
+.qs-table th:nth-last-child(-n + 4) {
+  text-align: right;
+  white-space: nowrap;
+}
+.qs-picked {
+  color: #145aca;
+  font-weight: 700;
+}
+@media (max-width: 740px) {
+  .qs-stats {
+    grid-template-columns: 1fr 1fr;
+  }
+  .qs-stats section {
+    padding: 9px;
+  }
+  .qs-stats b {
+    font-size: 16px;
+  }
+  .qs-tabs button {
+    padding: 7px 4px;
+  }
+  .qs-tabs {
+    gap: 2px;
+  }
+}

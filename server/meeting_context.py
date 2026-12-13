@@ -253,7 +253,7 @@ def build(db, project, inputs, *, require_current=True, preparing=False, preview
     # A project survey may prepare several existing scenes from the very same
     # validated in-transaction workbook. Never reuse it when adding a target.
     if prepared is not None and (
-        not preparing or not preview_book or new or prepared.version != version or prepared.date != when
+        not preview_book or new or prepared.version != version or prepared.date != when
     ):
         raise ValueError("请刷新访谈工作簿")
     original = prepared or etl_design.Workbook(raw, version, when)
