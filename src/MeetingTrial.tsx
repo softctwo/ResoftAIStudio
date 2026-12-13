@@ -11,6 +11,7 @@ import {
 } from 'lucide-react'
 import { Overlay, Spinner } from './common'
 import TrialSeed from './TrialSeed'
+import TrialProbe from './TrialProbe'
 import { TrialCases } from './TrialCases'
 import { useAccess } from './Access'
 import { formatTime } from './domain'
@@ -482,6 +483,13 @@ function TrialWindow({
               </span>
               <span title={active.digest}>摘要 {active.digest.slice(0, 12)}</span>
             </div>
+            {session &&
+              canRun &&
+              reference?.current &&
+              active.id === reference.id &&
+              active.state === '通过' && (
+                <TrialProbe key={active.id} {...{ project, session, call, trial, busy }} />
+              )}
             <Difference packet={trial} />
             {!!trial.result.problems.length && (
               <div className="tv-attn">

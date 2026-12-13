@@ -101,6 +101,9 @@ python3 scripts/bench-wire.py --rows 1000 --columns 512
 npm run test:dialogue
 npm run test:seed
 python3 scripts/bench-seed.py --fields 512 --model
+npm run test:probe
+python3 scripts/check-trial-probe.py --output release/RegPilot-Trial-Probe.zip
+python3 scripts/bench-trials.py --fields 512 --probe-all
 python3 scripts/check-dialogue.py
 python3 scripts/bench-dialogue.py  # 可选 --model 核对本机建议限制
 python3 scripts/check-reuse.py  # 已安装本机模型时

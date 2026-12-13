@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.73.0",
+  "version": "0.74.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -72,6 +72,7 @@
     "test:lineage": "npm run build && node scripts/smoke-delta-mapping.cjs",
     "test:fields": "npm run build && node scripts/smoke-field-trace.cjs && python3 scripts/bench-fields.py",
     "test:wire-volume": "python3 scripts/bench-wire.py",
+    "test:probe": "npm run build && node scripts/smoke-trial-probe.cjs",
     "test:seed": "npm run build && node scripts/smoke-trial-seed.cjs",
     "test:dialogue": "npm run build && node scripts/smoke-dialogue.cjs",
     "test:lab": "npm run build && node scripts/smoke-lab.cjs",

@@ -33,7 +33,15 @@ def dump(data):
 
 
 def predicate(
-    value, base, date, *, render_field=None, render_period=None, render_literal=None, on_clause=None
+    value,
+    base,
+    date,
+    *,
+    render_field=None,
+    render_period=None,
+    render_literal=None,
+    on_clause=None,
+    rendered_clauses=None,
 ):
     """Conjunction over exact text. No SQL is passed through from the user."""
     if not value:
@@ -131,6 +139,8 @@ def predicate(
             break
         if fetch().upper() != "AND":
             raise ValueError(message)
+    if rendered_clauses is not None:
+        rendered_clauses.extend(clauses)
     return " AND ".join(clauses), keys
 
 

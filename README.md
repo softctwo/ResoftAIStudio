@@ -1,6 +1,6 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.73 帮助已有监管报送产品的团队完成现场实施。把业务原话落实到 IT-Mapping，把发文落实到可测试的规则，再用同一批业务键追查新旧报送差异。已有产品继续负责正式报送。
+RegPilot 0.74 帮助已有监管报送产品的团队完成现场实施。把业务原话落实到 IT-Mapping，把发文落实到可测试的规则，再用同一批业务键追查新旧报送差异。已有产品继续负责正式报送。
 
 [空白项目上手](docs/intake.md) · [分环节操作与截图](docs/workflows.md) · [团队版](docs/team.md) · [桌面版](desktop/README.md) · [开发与验证](docs/engineering.md)
 
@@ -31,7 +31,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 
 ## 先核对三个关键结果
 
-1. **业务口径是否编对。** 已有项目工作簿时先用[访谈统筹](docs/brief-survey.md)筛出同名但定义、来源或加工配置不同的字段。初次体验可在「需求访谈」载入访谈示例，用[取数依据核对](docs/dialogue.md)把分段问答、口径改动和补录需求对应到字段，查看每项来源、原话、单位、过滤和默认值。按取数设计[生成合成输入](docs/trial-seed.md)，由业务独立回填预期。进入[业务验算](docs/meeting-trials.md)，用应纳入、应排除和应拦截的例子核实取数结果，再交给另一位同事复核。[Excel 模板](docs/IT-Mapping.xlsx)和[合成工作簿](docs/IT-Mapping-Example.xlsx)可离线填写。
+1. **业务口径是否编对。** 已有项目工作簿时先用[访谈统筹](docs/brief-survey.md)筛出同名但定义、来源或加工配置不同的字段。初次体验可在「需求访谈」载入访谈示例，用[取数依据核对](docs/dialogue.md)把分段问答、口径改动和补录需求对应到字段，查看每项来源、原话、单位、过滤和默认值。按取数设计[生成合成输入](docs/trial-seed.md)，由业务独立回填预期。进入[业务验算](docs/meeting-trials.md)，用应纳入、应排除和应拦截的例子核实取数结果。通过后再[模拟常见取数错误](docs/trial-probe.md)检查是否还缺反例，交给另一位同事复核。[Excel 模板](docs/IT-Mapping.xlsx)和[合成工作簿](docs/IT-Mapping-Example.xlsx)可离线填写。
 2. **规则能否检出预期错误。** 在「质量规则」打开贷款明细演练，对照原文和触发条件，查看[规则改动前后的实际命中](docs/rule-impact.md)。按日期、机构和业务维度确认[送测范围](docs/quality-population.md)，再按责任组整改，核实原出错业务键有无复测、是否换了范围。
 3. **差异为什么发生。** 在「交付批次」用[报表表样](docs/report-grid.md)核对指标，或用[报文比对](docs/wire.md)对齐业务键并逐列追查原始差异。[定长报文](docs/wire-fixed.md)可按字节或字符核对控制记录和原文位置。按[分轮比对演练](docs/batch-delivery.md)从汇总下钻到原始行。用[字段核查](docs/delta-fields.md)追到原文件和加工前后的具体取值。再[反查 Mapping](docs/delta-mapping.md)，对照取数约定、原访谈和版本变化。可用[同源回放](docs/delta-replay.md)让两版 ETL 在同一份源快照上执行，逐笔核实哪些差异可以复现。结合源账、加工重算、历史回执和审批凭据，分别调查历史错报、加工偏差、人工调整和手工台账缺口。证据不足时保留待查，涉及调整时走专项核查。缺失项通过[补录台账](docs/ledgers.md)单独审核并保留原始基线。
 
@@ -46,7 +46,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 | 访谈与业务确认 | [跨场景访谈统筹](docs/brief-survey.md) · [会前提纲和分岗答复](docs/briefings.md) · [跨场分岗发放与补访](docs/brief-dispatch.md) · [批量回收与冲突取舍](docs/brief-returns.md) · [核名和新版衔接](docs/brief-continuity.md) · [问答取证与补访](docs/dialogue.md) · [逐项核实](docs/meetings.md) · [Excel 发放回填](docs/interviews.md) |
 | 元数据与取数 | [客户字典](docs/customer.md) · [只读采集](docs/collection.md) · [标准接口](docs/standards.md) · [多系统对源](docs/sources.md) · [联调、组合键与离线工程](docs/etl.md) |
 | 数据工程 | [PostgreSQL 工程](docs/postgres.md) · [结果回执](docs/pg-receipts.md) |
-| 映射准确性 | [取数范围反例](docs/meeting-boundary.md) · [造数](docs/trial-seed.md) · [业务样例](docs/meeting-trials.md) · [问题和复测](docs/trial-cases.md) |
+| 映射准确性 | [取数范围反例](docs/meeting-boundary.md) · [造数](docs/trial-seed.md) · [业务样例](docs/meeting-trials.md) · [检出能力](docs/trial-probe.md) · [问题和复测](docs/trial-cases.md) |
 | 规则与治理 | [原文与规则](docs/rulebooks.md) · [条款审校](docs/rule-assist.md) · [组合条件与例外](docs/compound-rules.md) · [条件复测](docs/conditions.md) · [分组整改](docs/governance.md) |
 | 数据测试 | [单表](docs/quality.md) · [退回与重送](docs/scope-returns.md) · [跨表勾稽](docs/cross.md) · [报表表样](docs/report-grid.md) · [报文比对](docs/wire.md) · [批量复测](docs/reruns.md) |
 | 归因与产品迭代 | [差异调查](docs/deltas.md) · [反查 Mapping 和访谈](docs/delta-mapping.md) · [同源回放](docs/delta-replay.md) · [逐环节字段核查](docs/delta-fields.md) · [匹配复算底稿](docs/delta-lookup.md) · [汇总与追查流水](docs/delta-rollup.md) · [逐笔归因与抵消核实](docs/delta-parts.md) · [历史问题](docs/issues.md) · [归因复盘](docs/diagnosis.md) · [从调查提炼经验](docs/investigation-reuse.md) · [回归用例库](docs/investigation-reuse.md#回归用例库) · [产品版本联合验收](docs/acceptance.md) · [离线知识交换](docs/exchange.md) |

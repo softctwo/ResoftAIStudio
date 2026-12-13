@@ -15,6 +15,7 @@ from . import (
     trial_sheet,
     trial_example,
     trial_seed,
+    trial_probe,
     trial_cases,
     team,
 )
@@ -31,7 +32,7 @@ CREATE TABLE IF NOT EXISTS meeting_trials(
 CREATE INDEX IF NOT EXISTS trial_project ON meeting_trials(project,created);
 """
 BASIC = "id,series,number,revision,created,actor,state,demo,digest"
-DESIGN = {"trialTemplate", "trialInspect", "trialRun"} | trial_seed.OPS
+DESIGN = {"trialTemplate", "trialInspect", "trialRun"} | trial_seed.OPS | trial_probe.OPS
 ARCHIVE = {"trialDetail", "trialList", "trialData", "trialReport", "trialGuide"}
 
 
@@ -178,6 +179,19 @@ def handle(service, db, project, person, body, series, revision, book, impact, p
 
     op = body["op"]
     analysis = packet["analysis"]
+    if op in trial_probe.OPS:
+        observed = get(db, project, body.get("trialId"))
+        prev = last(db, project, series)
+        if not prev or prev["id"] != observed["id"] or observed["fingerprint"] != impact["proof"]:
+            raise ValueError("请按当前取数设计重新验算后，再检查最近一轮的样例")
+        run = read(observed)
+        if observed["state"] != "通过":
+            raise ValueError("先处理业务验算差异并通过，再检查样例能检出哪些错误")
+        design = trial_compute.design_for(db, project, book, impact, run["data"]["date"])
+        if trial_sheet.schema(project, series, analysis, design) != run["schema"]:
+            raise ValueError("样例适用结构已变化，请重新验算")
+        db.rollback()
+        return trial_probe.check(service.root, design, impact, analysis, run, header(observed), body)
     if op in trial_seed.OPS:
         design = trial_compute.design_for(db, project, book, impact, body.get("day"))
         schema = trial_sheet.schema(project, series, analysis, design)

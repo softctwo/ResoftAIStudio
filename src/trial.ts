@@ -125,6 +125,7 @@ export async function workbook(
     | 'briefSurveySheet'
     | 'briefForm'
     | 'rangeExcel'
+    | 'trialProbeFile'
     | 'trialSeedFile'
     | 'trialTemplate'
     | 'trialReport'

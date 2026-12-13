@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from server import workbench, meetings, mapping_excel
 
 
-def bench(service, n):
+def bench(service, n, probes=False, all_pages=False):
     start = time.monotonic()
     project = service.new_project("合成大表验收")["id"]
 
@@ -86,10 +86,39 @@ def bench(service, n):
         % (at - start, before - at, first - before, checked - first, finished - checked, end - finished)
     )
 
+    if not (probes or all_pages):
+        return
+    data.pop("file")
+    data.pop("mode")
+    data.update(trialId=result["header"]["id"], revision=result["header"]["revision"])
+    first_page = call("trialProbe", **data)
+    timestamp = time.monotonic()
+    count = first_page["pages"]
+    assert first_page["total"] == 2 * n - 1
+    picked = range(1, count + 1) if all_pages else sorted({1, count})
+    seen = set()
+    for page in picked:
+        review = first_page if page == 1 else call("trialProbe", **data, page=page)
+        for v in review["items"]:
+            assert v["number"] not in seen
+            seen.add(v["number"])
+            assert v["state"] == ("样例检出" if v["number"] <= n else "未检出")
+            assert len(v["ids"]) == (20 if v["number"] <= n else 0)
+    if all_pages:
+        assert len(seen) == 2 * n - 1
+    field = call("trialProbe", **data, target=f"OUT_{n - 1:03d}")
+    assert field["counts"] == dict(hit=1, gap=1, block=0)
+    assert not list(service.root.glob(".trial-*"))
+    print(
+        f"复现基准和首批改动 {timestamp - end:.2f}s，已核对 {len(seen)} / {2 * n - 1} 项，选中末列并重跑，共 {time.monotonic() - end:.2f}s"
+    )
+
 
 if __name__ == "__main__":
     options = argparse.ArgumentParser()
     options.add_argument("--fields", type=int, default=512)
+    options.add_argument("--probe", action="store_true", help="验证模拟错取与漏检的首页、末页和末列")
+    options.add_argument("--probe-all", action="store_true", help="验证每一页的每一种模拟改动")
     args = options.parse_args()
     if not 2 <= args.fields <= 512:
         options.error("Use 2–512 target fields")
@@ -97,6 +126,6 @@ if __name__ == "__main__":
     with tempfile.TemporaryDirectory() as tmp:
         s = workbench.Workbench(tmp)
         try:
-            bench(s, args.fields)
+            bench(s, args.fields, args.probe, args.probe_all)
         finally:
             s.workers.shutdown()

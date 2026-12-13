@@ -1,40 +1,9 @@
 /** Deliberately include an out-of-scope loan. Correct the filter and compare the same examples. */
 const exercise = require('./scenario.cjs')
-const fs = require('node:fs')
-exercise('trials', async ({ p, hit, go, fit, dialog, check, text, shot, button, assert }) => {
-  await go('需求访谈')
-  const desk = p.locator('main .mt-work').first()
-  const take = (s) => hit(s, desk)
-  const pick = (s) => hit(s, dialog)
-  async function download(label) {
-    const wait = p.waitForEvent('download')
-    await pick(label)
-    const x = await wait
-    assert.match(x.suggestedFilename(), /\.xlsx$/)
-    return fs.readFileSync(await x.path())
-  }
-  await take('多源示例')
-  await take('研判原话')
-  const predicate = desk.getByLabel('过滤条件', { exact: true })
-  const original = await predicate.inputValue()
-  assert.match(original, /= 'SELF'/)
-  await desk.getByLabel('核对关联 DIM_CLIENT').check()
-  const prepare = async (where) => {
-    await predicate.fill(where)
-    await take('逐项核实')
-    for (const key of ['LOAN_ID', 'ORG_NO', 'BALANCE', 'CCY', 'AS_OF', 'INDUSTRY', 'CONTACT']) {
-      await desk.locator('.mt-target-list button').filter({ hasText: key }).click()
-      await desk.locator('.mt-decision textarea').fill('已核实样例字段、业务范围与实际来源，留存本次原话')
-      await desk.locator('.mt-decision input[type=checkbox]').check()
-    }
-    await take('预检影响')
-    await desk.locator('.mt-proof').waitFor()
-  }
-  const execute = async (result) => {
-    await dialog.getByLabel('已核实脱敏输入', { exact: false }).check()
-    await pick('验算并留档')
-    await text(result, dialog.locator('.tv-stats'))
-  }
+const multiTrial = require('./trial-fixture.cjs')
+exercise('trials', async (ui) => {
+  const { fit, dialog, check, text, shot, button, assert } = ui
+  const { desk, take, pick, download, original, prepare, execute } = await multiTrial(ui)
   await prepare(original.replace("= 'SELF'", "IN ('SELF','AGENT')"))
   await take('验算业务样例')
   await text('准备独立业务样例', dialog)
@@ -57,13 +26,11 @@ exercise('trials', async ({ p, hit, go, fit, dialog, check, text, shot, button, 
   await prepare(original)
   await take('查看验算底稿')
   await pick('新一轮验算')
-  await dialog
-    .getByLabel('导入业务样例文件')
-    .setInputFiles({
-      name: '业务样例.xlsx',
-      buffer: data,
-      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    })
+  await dialog.getByLabel('导入业务样例文件').setInputFiles({
+    name: '业务样例.xlsx',
+    buffer: data,
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  })
   await text('输入和预期一致', dialog)
   await execute('通过')
   await dialog.getByText('已修复 A04', { exact: false }).first().waitFor()
