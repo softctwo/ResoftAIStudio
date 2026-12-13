@@ -1,3 +1,4 @@
+import { ReuseTrial, type Exercise } from './ReuseTrial'
 import { useState, useEffect, lazy, Suspense } from 'react'
 import {
   BookMarked,
@@ -26,6 +27,7 @@ export type PrivateStudy = {
   method: string
 }
 export type Entry = {
+  exercise?: Exercise
   investigations?: PrivateStudy[]
   investigation?: { id: string; version: number; cause: string }
   id: string
@@ -306,6 +308,7 @@ export function Library({
           <small>共享已脱敏的实施经验和规则。项目引用保留版本快照。</small>
         </div>
         <div className="rp-buttons">
+          <ReuseTrial project={state.project} key={state.project} />
           <button className="secondary" onClick={standards}>
             <LibraryBig size={15} />
             标准接口库
@@ -458,6 +461,18 @@ export function Library({
                 <p>{text}</p>
               </section>
             ))}
+            {view.exercise && (
+              <ReuseTrial
+                key={[state.project, target.id, target.version, target.adopted, local].join('.')}
+                project={state.project}
+                link={{
+                  exercise: view.exercise,
+                  id: target.id,
+                  adopted: !!(local && target.snapshot),
+                  version: local && target.snapshot ? target.adopted! : target.version,
+                }}
+              />
+            )}
             {view.rules && (
               <>
                 <DataGrid label="规则" value={view.rules} />

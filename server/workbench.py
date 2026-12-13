@@ -101,7 +101,7 @@ def plan(body):
 
 
 class Workbench:
-    def __init__(self, directory):
+    def __init__(self, directory, *, seed_examples=True):
         from . import (
             batches,
             knowledge,
@@ -196,7 +196,7 @@ class Workbench:
                 seed = db.execute(
                     "INSERT OR IGNORE INTO projects VALUES ('huadong','华东银行监管报送项目')"
                 ).rowcount
-        if seed:
+        if seed and seed_examples:
             for n, (kind, title) in enumerate(
                 [
                     ("compare", "G01 资产负债项目统计表数据比对"),

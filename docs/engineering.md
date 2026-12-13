@@ -84,6 +84,7 @@ python3 scripts/bench-lookup.py --rows 1000000
 npm run test:rollup
 python3 scripts/bench-rollup.py --rows 1000000
 npm run test:reuse
+npm run test:lab
 python3 scripts/check-reuse.py  # 已安装本机模型时
 npm run test:ledger
 npm run test:source

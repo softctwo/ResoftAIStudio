@@ -53,7 +53,9 @@ type Reply = {
   kind: string
   ref: string
 }
+import { ReuseTrial, type Exercise } from './ReuseTrial'
 export type Item = {
+  exercise?: Exercise
   round: Round
   id: string
   version: number
@@ -559,6 +561,13 @@ function ItemView({
         <p>{item.solution}</p>
         <h3>验收标准</h3>
         <p>{item.acceptance}</p>
+        {item.exercise && (
+          <ReuseTrial
+            key={[state.project, item.id, item.version].join('.')}
+            project={state.project}
+            link={{ id: item.id, version: item.version, adopted: false, exercise: item.exercise }}
+          />
+        )}
       </div>
       <div className="rp-buttons">
         {item.own && item.status === '待评估' && access.can('share') && (

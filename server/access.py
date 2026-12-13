@@ -255,6 +255,8 @@ LIBRARY = {
     "receive": ("share", "接收离线知识"),
 }
 KNOWLEDGE = {
+    "rehearse": ("analysis", ""),
+    "rehearsalPack": ("internal", "导出合成回归用例"),
     "list": ("read", ""),
     "publish": ("publish", "发布知识或需求"),
     "adopt": ("share", "引用知识版本"),

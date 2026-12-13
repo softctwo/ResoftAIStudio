@@ -54,7 +54,7 @@ def screen(db, text):
 
 
 def _items(db, project):
-    from . import delta_reuse
+    from . import delta_reuse, reuse_trials
 
     links = delta_reuse.project_links(db, project)
     result = []
@@ -81,6 +81,8 @@ def _items(db, project):
             item["projectTickets"] = tickets[row["id"]]
         if row["copy"]:
             item["snapshot"] = json.loads(row["copy"])
+            reuse_trials.decorate(item["snapshot"])
+        reuse_trials.decorate(item)
         result.append(item)
     return result
 
@@ -211,6 +213,10 @@ def handle(service, body):
     if project not in {p["id"] for p in service.projects()}:
         raise ValueError("项目不存在")
     op = body.get("op", "list")
+    from . import reuse_trials
+
+    if op in reuse_trials.OPS:
+        return reuse_trials.handle(service, project, body)
     with service.db() as db:
         if op == "list":
             return _items(db, project)

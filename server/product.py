@@ -80,7 +80,7 @@ def candidates(db, project, body):
 
 
 def dashboard(db, project):
-    from . import delta_reuse
+    from . import delta_reuse, reuse_trials
 
     private = delta_reuse.project_links(db, project)
     result = []
@@ -141,6 +141,9 @@ def dashboard(db, project):
             events=notes,
             next=NEXT.get(src["status"], ()),
         )
+        exercise = reuse_trials.identify(src)
+        if exercise:
+            item["exercise"] = exercise
         if key in private:
             item["investigations"] = private[key]
         result.append(
