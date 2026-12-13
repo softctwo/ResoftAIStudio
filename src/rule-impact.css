@@ -1,0 +1,142 @@
+.ri-card {
+  padding: 18px 20px;
+  background: #fff;
+  border: 1px solid #cbdcf3;
+  border-radius: 12px;
+  line-height: 1.55;
+  font-size: 13px;
+  color: #223d61;
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.ri-card h3,
+.ri-card p {
+  margin: 0;
+}
+.ri-card p {
+  margin-top: 8px;
+  color: #516581;
+  line-height: 1.65;
+}
+.ri-card h3 {
+  font-size: 15px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.ri-card h3 svg {
+  color: #2567d6;
+}
+.ri-card .mt-subhead {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ri-card .mt-subhead .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+}
+.ri-totals {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  background: #f3f7fc;
+  border: 1px solid #e1e9f4;
+  border-radius: 8px;
+  padding: 12px 0;
+  margin: 14px 0;
+}
+.ri-card small {
+  display: block;
+  font-size: 12px;
+  color: #586e8e;
+  font-weight: normal;
+  line-height: 1.55;
+}
+.ri-totals > div {
+  padding: 0 17px;
+}
+.ri-totals > div + div {
+  border-left: 1px solid #d9e5f2;
+}
+.ri-totals b {
+  font-size: 20px;
+  font-variant-numeric: tabular-nums;
+}
+.ri-card select {
+  max-width: 100%;
+  margin-bottom: 12px;
+}
+.ri-spec {
+  display: grid;
+  align-items: center;
+  grid-template-columns: minmax(0, 1fr) 18px minmax(0, 1fr);
+  gap: 10px;
+  margin: 12px 0;
+}
+.ri-spec > div {
+  padding: 9px 13px;
+  border: 1px solid #dce5f2;
+  border-radius: 8px;
+  align-self: stretch;
+  min-width: 0;
+}
+.ri-spec strong,
+.ri-spec code {
+  display: block;
+  margin: 3px 0;
+}
+.ri-spec code {
+  font-size: 13px;
+  color: #265397;
+  white-space: pre-wrap;
+}
+.ri-samples {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+}
+.ri-samples > div {
+  background: #fff9ee;
+  border: 1px solid #f1e2be;
+  border-radius: 8px;
+  padding: 11px 13px;
+}
+.ri-samples strong {
+  color: #8c4a0c;
+  font-weight: 620;
+}
+.ri-samples details {
+  margin-top: 6px;
+}
+.ri-values {
+  display: flex;
+  gap: 6px 13px;
+  flex-wrap: wrap;
+  margin-top: 6px;
+}
+.ri-values code {
+  font-size: 13px;
+  white-space: pre-wrap;
+  color: #493e32;
+  max-width: 100%;
+}
+@media (max-width: 650px) {
+  .ri-spec {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 4px;
+  }
+  .ri-spec > svg {
+    justify-self: center;
+    transform: rotate(90deg);
+  }
+  .ri-totals {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 8px;
+  }
+  .ri-totals > div:nth-child(3) {
+    border-left: 0;
+  }
+  .ri-card {
+    padding: 14px;
+  }
+}

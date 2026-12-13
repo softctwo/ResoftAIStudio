@@ -103,7 +103,42 @@ export type Draft = {
   tests: Record<string, Fixture[]>
   demo: boolean
 }
+export type EffectRule = Omit<CheckRule, 'message'>
+export type ImpactExamples = {
+  tested: number
+  fewer: number
+  more: number
+  scope: number
+  grouped: boolean
+  samples: {
+    label: string
+    kind: string
+    before: string
+    after: string
+    values: Record<string, string>
+    others: Record<string, string>[]
+    reusable: boolean
+  }[]
+}
+export type RuleEffects = {
+  items: {
+    ref: string
+    mode: string
+    candidate: EffectRule | null
+    proposed: EffectRule | null
+    status: string
+    result?: ImpactExamples
+  }[]
+  modified: number
+  removed: number
+  added: number
+  tested: number
+  fewer: number
+  more: number
+  scope: number
+}
 export type Proof = {
+  effects?: RuleEffects
   plan: Plan
   trace: {
     id: string

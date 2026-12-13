@@ -1,3 +1,4 @@
+import { RuleImpact } from './RuleImpact'
 import { PopulationRead } from './PopulationScope'
 import { useState } from 'react'
 import { AlertTriangle, ArrowLeft, CheckCircle2, FlaskConical, Plus, Trash2, XCircle } from 'lucide-react'
@@ -7,17 +8,19 @@ import { dependencies, type Fixture, type Draft, type Proof, type Analysis } fro
 type Rerun = (tests: Draft['tests']) => Promise<void>
 function ExtraCases({
   rule,
+  seed,
   plan,
   rerun,
   close,
 }: {
   rule: CheckRule
+  seed?: Fixture
   plan: Draft
   rerun: Rerun
   close: () => void
 }) {
   const keys = dependencies(rule)
-  const [cases, set] = useState<Fixture[]>(plan.tests[rule.id] || []),
+  const [cases, set] = useState<Fixture[]>(() => [...(plan.tests[rule.id] || []), ...(seed ? [seed] : [])]),
     [busy, wait] = useState(false),
     [err, fail] = useState('')
   const update = (i: number, d: Partial<Fixture>) => set(cases.map((c, j) => (j === i ? { ...c, ...d } : c)))
@@ -51,7 +54,11 @@ function ExtraCases({
           <button className="secondary" disabled={busy} onClick={close}>
             取消
           </button>
-          <button className="primary" disabled={busy || cases.some((c) => !c.name.trim())} onClick={apply}>
+          <button
+            className="primary"
+            disabled={busy || cases.some((c) => !c.name.trim() || !c.want)}
+            onClick={apply}
+          >
             <FlaskConical size={15} />
             保存用例并重跑
           </button>
@@ -61,6 +68,11 @@ function ExtraCases({
       <div className="mt-work rb-desk rb-bulk">
         <div className="mt-preview">
           {rule.message}　{rule.arg}
+          {seed && (
+            <p className="rb-flag">
+              已带入选定差异样例的当前规则字段。请根据业务依据独立选择预期，跳过包含未触发、例外、待核或跳空。
+            </p>
+          )}
           <p>仅使用虚构值，空格按原样检查。自定义用例共同参加本条规则的运算，和系统样本分开执行。</p>
         </div>
         {cases.map((c, i) => (
@@ -78,6 +90,11 @@ function ExtraCases({
               <label>
                 预期
                 <select value={c.want} onChange={(e) => update(i, { want: e.target.value })}>
+                  {!c.want && (
+                    <option value="" disabled>
+                      选择预期
+                    </option>
+                  )}
                   <option>命中</option>
                   <option>通过</option>
                   <option>跳过</option>
@@ -132,7 +149,7 @@ export function Results({
   back?: (ref: string) => void
 }) {
   const [sel, choose] = useState(''),
-    [extra, edit] = useState(false)
+    [extra, edit] = useState<boolean | Fixture>(false)
   const { tests: t } = p
   const idx = Math.max(
     0,
@@ -169,6 +186,22 @@ export function Results({
           <span>预期不一致</span>
         </div>
       </div>
+      {p.effects && (
+        <RuleImpact
+          analysis={a}
+          plan={plan}
+          effects={p.effects}
+          back={back}
+          promote={
+            rerun
+              ? (id, seed) => {
+                  choose(id)
+                  edit(seed)
+                }
+              : undefined
+          }
+        />
+      )}
       <PopulationRead value={p.plan.population} />
       {!!p.pending.length && (
         <div role="alert" className="mt-alert">
@@ -291,6 +324,7 @@ export function Results({
       {extra && rerun && (
         <ExtraCases
           rule={r}
+          seed={typeof extra === 'object' ? extra : undefined}
           plan={plan}
           close={() => edit(false)}
           rerun={async (tests) => {

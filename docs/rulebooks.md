@@ -1,6 +1,6 @@
 # 由监管发文形成可复核的质量规则
 
-[条款审校与整批比选](rule-assist.md)　·　[组合条件与核销例外](compound-rules.md)　·　[条件必填的触发样本、数据复核与整改追踪](conditions.md)
+[改动验算与回归样例](rule-impact.md)　·　[条款审校与整批比选](rule-assist.md)　·　[组合条件与核销例外](compound-rules.md)　·　[条件必填的触发样本、数据复核与整改追踪](conditions.md)
 
 ## 先跑一遍
 

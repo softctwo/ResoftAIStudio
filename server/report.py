@@ -96,6 +96,8 @@ def _markdown(blocks):
 
 def _paragraph(style, text):
     # Font sizes are half-points, spacing is in twips.
+    with_next = style.startswith("keep-")
+    style = style.removeprefix("keep-")
     size, color, before, after = {
         "title": (36, "112D4E", 0, 140),
         "section": (27, "164883", 220, 100),
@@ -106,7 +108,7 @@ def _paragraph(style, text):
         "cell": (19, "263C56", 42, 42),
     }[style]
     bold = "<w:b/>" if style in {"title", "section", "header"} else ""
-    keep = "<w:keepNext/>" if style in {"title", "section", "header"} else ""
+    keep = "<w:keepNext/>" if with_next or style in {"title", "section", "header"} else ""
     outline = '<w:outlineLvl w:val="0"/>' if style == "section" else ""
     if style == "item":
         text = "•  " + text

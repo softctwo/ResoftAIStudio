@@ -55,6 +55,88 @@ def matched(d):
     return zip(d["analysis"]["items"], d["plan"]["items"], strict=True)
 
 
+def effect_name(rule):
+    if not rule:
+        return "无"
+    parts = [
+        rule["id"],
+        rule["field"],
+        NAMES.get(rule["check"], rule["check"]),
+        rule["arg"],
+        rule["level"],
+        "跳过空值" if rule["skipBlank"] else "含空值",
+    ]
+    return " · ".join(x for x in parts if x)
+
+
+def effect_tables(d, effects):
+    basis = {item["ref"]: item["reason"] for item in d["plan"]["items"]}
+    changes = []
+    samples = []
+    for item in effects["items"]:
+        result = item.get("result", {})
+        changes.append(
+            [
+                item["ref"],
+                item["status"],
+                item["mode"],
+                effect_name(item["candidate"]),
+                effect_name(item["proposed"]),
+                *[result.get(k, "") for k in ("tested", "fewer", "more", "scope")],
+                basis[item["ref"]],
+            ]
+        )
+        for sample in result.get("samples", []):
+            samples.append(
+                [
+                    item["ref"],
+                    item["candidate"]["id"],
+                    item["proposed"]["id"],
+                    sample["kind"],
+                    sample["label"],
+                    json.dumps(sample["values"], ensure_ascii=False),
+                    sample["before"],
+                    sample["after"],
+                    json.dumps(sample["others"], ensure_ascii=False) if sample["others"] else "",
+                ]
+            )
+    return [
+        handover._sheet(
+            "初选口径变化",
+            [
+                "段号",
+                "动作",
+                "处置",
+                "原文初选",
+                "本版规则",
+                "合成样本数",
+                "减少命中",
+                "增加命中",
+                "适用变化",
+                "业务依据",
+            ],
+            changes,
+            [13, 20, 15, 64, 64, 17, 14, 14, 14, 52],
+        ),
+        handover._sheet(
+            "差异样例",
+            [
+                "段号",
+                "原规则",
+                "本版规则",
+                "分类",
+                "样例来源",
+                "合成字段值",
+                "初选结果",
+                "本版结果",
+                "同组其他样例",
+            ],
+            samples,
+            [13, 25, 25, 17, 32, 72, 19, 19, 72],
+        ),
+    ]
+
+
 def sheets(name, d):
     a = d["analysis"]
     proof = d["proof"]
@@ -101,6 +183,8 @@ def sheets(name, d):
     )
     if proof:
         tabs.append(quality_plan.rule_sheet(quality_plan.rows(proof["plan"]["rules"])))
+        if proof.get("effects"):
+            tabs.extend(effect_tables(d, proof["effects"]))
         rows = []
         for rule in proof["tests"]["items"]:
             for case in rule["cases"]:
@@ -229,17 +313,60 @@ def word(name, d):
             "p",
             "本说明记录选定条款的检查方法及其适用范围。合成样本仅核验程序行为。通过技术检查后仍须完成业务核实和未覆盖条款的人工检查。",
         ),
-        ("section", "条款、执行条件与例外"),
     ]
+    if proof and (effects := proof.get("effects")):
+        blocks.extend(
+            [
+                ("section", "相对原文初选的口径变化"),
+                (
+                    "p",
+                    f"修改 {effects['modified']} 项，移出自动检查 {effects['removed']} 项，新增 {effects['added']} 项。对 {effects['tested']} 个合成样本进行双向验算，减少命中 {effects['fewer']} 个，增加命中 {effects['more']} 个，适用变化 {effects['scope']} 个。这些是单项规则的示例表现，实际影响须用获批数据另测。",
+                ),
+                ("p", "逐项变化与差异样例见同一版本的内部 Excel 核验表。每种变化每项最多展示三个样例。"),
+            ]
+        )
+        rows = [
+            [e["ref"], e["status"], effect_name(e["candidate"]), effect_name(e["proposed"])]
+            for e in effects["items"]
+        ]
+        blocks.append(("table", (["段号", "调整", "原文初选", "本版规则"], rows, [1100, 1500, 3550, 3550])))
+        rows = []
+        for e in effects["items"]:
+            seen = set()
+            for sample in e.get("result", {}).get("samples", []):
+                if sample["kind"] in seen or len(rows) >= 8:
+                    continue
+                seen.add(sample["kind"])
+                text = "，".join(
+                    k + "=" + json.dumps(v, ensure_ascii=False).replace(" ", r"\u0020")
+                    for k, v in sample["values"].items()
+                )
+                if not sample["reusable"] or len(text) > 180:
+                    text = "长值或整组输入见核验表"
+                rows.append([e["ref"], sample["kind"], text, sample["before"], sample["after"]])
+        if rows:
+            blocks.append(
+                ("keep-meta", "差异样例摘录 · 每项每类一例，最多八例。双引号保留文本边界，\\u0020 表示空格。")
+            )
+            blocks.append(
+                (
+                    "table",
+                    (["段号", "变化", "合成输入", "初选", "本版"], rows, [1100, 1500, 3800, 1650, 1650]),
+                )
+            )
+    blocks.append(("section", "条款、执行条件与例外"))
     for c, entry in matched(d):
         pdf = c.get("pdf")
         page = f" · PDF 第 {pdf['number']} 页" if pdf else ""
         blocks.append(
-            ("meta", f"{c['id']}    {c['article']}    原文第 {c['line']} 行{page}    /    {entry['mode']}")
+            (
+                "keep-meta",
+                f"{c['id']}    {c['article']}    原文第 {c['line']} 行{page}    /    {entry['mode']}",
+            )
         )
-        blocks.append(("p", c["text"]))
+        blocks.append(("keep-p" if entry["reason"] or entry["mode"] == "执行" else "p", c["text"]))
         if entry["reason"]:
-            blocks.append(("item", "依据　" + entry["reason"]))
+            blocks.append(("keep-item" if entry["mode"] == "执行" else "item", "依据　" + entry["reason"]))
         if entry["mode"] == "执行":
             for r in entry["rules"]:
                 test = checks.get(r["id"])
@@ -258,10 +385,17 @@ def word(name, d):
                     )
                     if v
                 )
-                blocks.extend([("item", details), ("p", rule_parse.WHY.get(r["check"], "待确认") + result)])
-    if proof and proof["alerts"]:
+                blocks.extend(
+                    [("keep-item", details), ("p", rule_parse.WHY.get(r["check"], "待确认") + result)]
+                )
+    reminders = [
+        v
+        for v in (proof or {}).get("alerts", [])
+        if not (proof.get("effects") and v.startswith("相对原文初选，"))
+    ]
+    if reminders:
         blocks.append(("section", "复核提示"))
-        blocks.extend(("item", v) for v in proof["alerts"])
+        blocks.extend(("item", v) for v in reminders)
     blocks.append(("section", "审核与执行记录"))
     for event in d["events"]:
         blocks.append(

@@ -4,7 +4,15 @@ from __future__ import annotations
 
 from collections import Counter, defaultdict
 from decimal import Decimal
-from . import quality_core, quality_population, requirements, rule_conditions, rule_examples, standard_spec
+from . import (
+    quality_core,
+    quality_population,
+    requirements,
+    rule_conditions,
+    rule_examples,
+    rule_effects,
+    standard_spec,
+)
 from .workbench import checked
 
 MODES = ("执行", "人工核验", "不适用", "待核实")
@@ -277,5 +285,11 @@ def preview(a, d):
         manual=manual,
         counts=dict(by_mode),
     )
+    effects = rule_effects.audit(a, d)
+    if effects:
+        result["effects"] = effects
+        alerts.append(
+            f"相对原文初选，修改 {effects['modified']} 项，移出自动检查 {effects['removed']} 项，新增 {effects['added']} 项。同批合成样例减少命中 {effects['fewer']}、增加命中 {effects['more']}、适用变化 {effects['scope']}。请核实业务依据。"
+        )
     result["proof"] = standard_spec.digest([a["stamp"], d, result])
     return result

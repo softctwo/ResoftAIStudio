@@ -18,6 +18,7 @@ import { Overlay } from './common'
 import { checks, canSkip, type CheckRule } from './quality'
 import {
   label,
+  dependencies,
   here,
   tally,
   same,
@@ -408,8 +409,19 @@ export function Design({
       tests = { ...p.tests }
     for (const r of d.rules) {
       const t = next.mode === '执行' && next.rules.find((other) => other.id === r.id)
-      if (t && t.field === r.field && t.check === r.check && t.arg === r.arg) continue
-      if (tests[r.id]?.length && !window.confirm('该条件已关联自定义用例。修改后需清除这些用例并重新造数。'))
+      if (
+        t &&
+        t.field === r.field &&
+        t.check === r.check &&
+        JSON.stringify(dependencies(t).sort()) === JSON.stringify(dependencies(r).sort())
+      )
+        continue
+      if (
+        tests[r.id]?.length &&
+        !window.confirm(
+          '检查对象、类型或所需列变更。继续将移除本草稿中该规则关联的自定义用例，请保留依据后重新造数。',
+        )
+      )
         return
       delete tests[r.id]
     }
@@ -568,6 +580,11 @@ export function Design({
                   <button className="secondary" onClick={create}>
                     选择字段和条件
                   </button>
+                )}
+                {d.rules.some((r) => p.tests[r.id]?.length) && (
+                  <p className="mt-preview">
+                    已关联回归用例。检查字段、类型和依赖列不变时，调整参数将保留原业务预期并在下次造数时重验。
+                  </p>
                 )}
                 {d.rules.map((r, j) => (
                   <RuleForm
