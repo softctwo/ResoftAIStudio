@@ -24,6 +24,7 @@ def check():
                 if (
                     not name.startswith("RegPilot-Server/")
                     or ".." in p.parts
+                    or name.startswith("RegPilot-Server/server/test_")
                     or p.suffix in (".rpvault", ".sqlite3", ".pem", ".env")
                     or "\\" in name
                 ):

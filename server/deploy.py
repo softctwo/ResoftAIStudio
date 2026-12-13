@@ -5,7 +5,6 @@ command, unpack an archive or install a package in the sandbox process.
 """
 
 import base64
-import fcntl
 import hashlib
 import http.client
 import ipaddress
@@ -19,6 +18,11 @@ import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
+
+if os.name == "nt":
+    import msvcrt
+else:
+    import fcntl
 
 SSH = "/usr/bin/ssh"
 RECEIVER = ["/usr/bin/python3", "/usr/local/libexec/resoft-release.py", "--receive"]
@@ -82,10 +86,48 @@ def _report(summary, metrics, rows, filename, issues=0, **kwargs):
 
 
 @contextmanager
+def _locked_windows(root, read_only):
+    # Windows cannot flock a directory. First publication creates a persistent
+    # lock file. Opening it on preview never creates a directory or file.
+    file = root / ".publication.lock"
+    if any(
+        path.is_symlink()
+        or (
+            path.exists()
+            and getattr(path.stat(follow_symlinks=False), "st_file_attributes", 0)
+            & stat.FILE_ATTRIBUTE_REPARSE_POINT
+        )
+        for path in (root, file)
+    ):
+        raise ValueError("沙箱应用目录不可用")
+    try:
+        fd = os.open(file, os.O_RDWR | os.O_BINARY | (0 if read_only else os.O_CREAT), 0o600)
+    except FileNotFoundError:
+        raise ValueError("本项目尚未发布本地演示应用") from None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError("本地发布记录不可用")
+        try:
+            msvcrt.locking(fd, msvcrt.LK_NBLCK, 1)
+        except OSError:
+            raise ValueError("已有发布任务运行中，请稍后重试") from None
+        try:
+            yield
+        finally:
+            msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+    finally:
+        os.close(fd)
+
+
+@contextmanager
 def _locked(root, *, read_only=False):
     """Read an active release consistently without creating anything on a GET."""
     if not read_only:
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    if os.name == "nt":
+        with _locked_windows(root, read_only):
+            yield
+        return
     fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
     try:
         try:
@@ -276,6 +318,8 @@ def _hash(stream, output=None):
 
 
 def _destination(alias, version, context):
+    if os.name == "nt":
+        raise ValueError("Windows 本机沙箱不执行 SSH 发布，请在连接中心打开已授权的团队服务")
     config = os.getenv("RESOFT_DEPLOY_CONFIG")
     if not config:
         raise ValueError("尚未设置 RESOFT_DEPLOY_CONFIG，请联系管理员配置受信任目标")

@@ -39,7 +39,7 @@ function checkPassword(password) {
     throw new Invalid('口令须为 12 至 256 个字符，不能包含换行或控制字符')
 }
 function io(root, python, op, location, destination, progress) {
-  const args = ['-B', '-Es', '-u', '-m', 'server.vault_io', op, location]
+  const args = ['-B', '-Es', '-X', 'utf8', '-u', '-m', 'server.vault_io', op, location]
   if (destination) args.push(destination)
   const worker = spawn(python, args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true })
   let details, reason

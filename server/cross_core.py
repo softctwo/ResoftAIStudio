@@ -258,7 +258,9 @@ def check(db, plan, total, progress, prior):
 
 
 def execute(path, service, project, cfg, progress, prior):
-    with localcontext() as ctx, closing(sqlite3.connect(path)) as db:
+    # ATTACH below uses a read-only URI. Some SQLite builds ignore URI parameters
+    # unless the primary connection explicitly enables them as well.
+    with localcontext() as ctx, closing(sqlite3.connect(path.resolve().as_uri(), uri=True)) as db:
         ctx.prec = 64
         db.row_factory = sqlite3.Row
         db.executescript(SCHEMA)

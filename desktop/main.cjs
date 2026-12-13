@@ -40,19 +40,37 @@ async function startLocal() {
   const space = await currentWorkspace(userData, base, !!process.env.RESOFT_DATA_DIR, dialog)
   if (!space) return null
   const { directory } = space
-  const python = pythonPath(process.env)
+  const python = pythonPath(process.env, app.isPackaged ? process.resourcesPath : null)
   fs.mkdirSync(directory, { recursive: true, mode: 0o700 })
   const env = { ...process.env, RESOFT_TOKEN: token, RESOFT_DATA_DIR: directory }
   if (app.isPackaged && !env.RESOFT_MODEL && !env.RESOFT_OLLAMA_PORT && !env.RESOFT_MODELS_DIR) {
     const dest = path.join(userData, 'models')
     if (copyModel(path.join(process.resourcesPath, 'models'), dest)) env.RESOFT_MODELS_DIR = dest
   }
-  const child = spawn(python, ['-B', '-Es', '-u', '-m', 'server.app', '--port', '0', '--host', '127.0.0.1'], {
-    cwd: root,
-    windowsHide: true,
-    stdio: ['ignore', 'pipe', 'inherit'],
-    env,
-  })
+  const child = spawn(
+    python,
+    [
+      '-B',
+      '-Es',
+      '-X',
+      'utf8',
+      '-u',
+      '-m',
+      'server.app',
+      '--port',
+      '0',
+      '--host',
+      '127.0.0.1',
+      '--parent-pipe',
+    ],
+    {
+      cwd: root,
+      windowsHide: true,
+      stdio: ['pipe', 'pipe', 'inherit'],
+      env,
+    },
+  )
+  child.stdin.on('error', () => {}) // An exiting child may close its read end first.
   sandbox = child
   // Only use the port assigned to our own child after bind. Do not scan ports or
   // connect to an existing service that happens to be running on localhost.
@@ -362,7 +380,23 @@ if (!app.requestSingleInstanceLock()) {
   app.on('before-quit', (event) => {
     if (vaultActive()) return event.preventDefault()
     quitting = true
-    if (sandbox && sandbox.exitCode == null && !sandbox.killed) sandbox.kill()
+    if (sandbox && sandbox.exitCode == null && !sandbox.killed) {
+      const child = sandbox
+      if (process.platform === 'win32') {
+        // On Windows kill() terminates immediately. Let the service close SQLite and its model.
+        event.preventDefault()
+        if (child.stdin.writableEnded) return
+        const timeout = setTimeout(() => {
+          if (child.exitCode === null && !child.killed) child.kill()
+        }, 15000)
+        child.once('exit', () => {
+          clearTimeout(timeout)
+          sandbox = null
+          app.quit()
+        })
+        child.stdin.end()
+      } else child.kill()
+    }
   })
   for (const event of ['SIGINT', 'SIGTERM']) process.once(event, () => app.quit())
   app

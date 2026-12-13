@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.29.0",
+  "version": "0.30.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -10,6 +10,8 @@
     "build": "tsc --noEmit && vite build",
     "test": "python3 -m unittest discover -s server -t . && npm run desktop:test",
     "desktop": "npm run build && electron desktop/main.cjs",
+    "desktop:pack:win": "npm run build && node desktop/package-windows.cjs",
+    "desktop:pack:win:lite": "npm run build && node desktop/package-windows.cjs --lite",
     "desktop:pack": "npm run build && node desktop/package-mac.cjs",
     "desktop:smoke": "npm run build && electron desktop/smoke.cjs",
     "desktop:test": "node --test desktop/*.test.cjs",
@@ -61,6 +63,7 @@
   },
   "devDependencies": {
     "@electric-sql/pglite": "0.6.3",
+    "@electron/get": "5.1.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
     "electron": "44.10.2",

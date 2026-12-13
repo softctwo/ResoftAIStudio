@@ -1,0 +1,35 @@
+name: Windows x64 verification
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    timeout-minutes: 18
+    runs-on: windows-2025
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Check out the selected revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Prepare the build interpreter
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14"
+      - name: Install pinned dependencies
+        run: npm ci --no-audit --no-fund --registry=https://registry.npmjs.org --replace-registry-host=always
+      - name: Build and validate the portable client
+        run: npm run desktop:pack:win:lite
+      - name: Launch the packaged app with disposable projects and HTTPS
+        run: python -X utf8 scripts/check-windows.py --lite --launch
+      - name: Exercise real SQLite comparisons with synthetic materials
+        run: python -X utf8 -m unittest server.test_cross server.test_quality server.test_batches server.test_desktop

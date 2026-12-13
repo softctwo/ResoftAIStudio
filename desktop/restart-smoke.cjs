@@ -16,8 +16,16 @@ async function check() {
   env.RESOFT_OLLAMA_PORT = '0' // Offline tools suffice. No concurrent inference process.
   let app
   async function open() {
+    const executablePath = process.argv.includes('--packaged')
+      ? process.env.REGPILOT_WINDOWS_EXE ||
+        path.join(__dirname, 'release/RegPilot.app/Contents/MacOS/RegPilot')
+      : undefined
     app = await electron.launch({
-      args: [path.join(__dirname, 'main.cjs'), '--disable-background-networking'],
+      executablePath,
+      args: [
+        ...(executablePath ? [] : [path.join(__dirname, 'main.cjs')]),
+        '--disable-background-networking',
+      ],
       env,
     })
     const page = await app.firstWindow()

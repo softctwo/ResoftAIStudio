@@ -2,15 +2,12 @@
 // secrets, incomplete downloads and tests stay out.
 const fs = require('node:fs')
 const path = require('node:path')
-const { copyModel } = require('./bundled-model.cjs')
+const { packageApp, product, root, version } = require('./package-shared.cjs')
 const { execFileSync } = require('node:child_process')
 if (process.platform !== 'darwin') throw Error('此脚本只能在 macOS 上运行。')
-const root = path.resolve(__dirname, '..')
 const source = path.resolve(path.dirname(require('electron')), '../..')
 const dest = path.join(__dirname, 'release')
-const product = 'RegPilot'
 const output = path.join(dest, product + '.app')
-const version = require('../package.json').version || '1.0.0'
 const run = (exe, ...args) => execFileSync(exe, args, { stdio: 'inherit' })
 
 for (const file of ['dist/index.html', 'server/app.py']) {
@@ -21,7 +18,6 @@ const stage = fs.mkdtempSync(path.join(dest, 'build-'))
 const bundle = path.join(stage, product + '.app')
 const contents = path.join(bundle, 'Contents')
 const resources = path.join(contents, 'Resources')
-const app = path.join(resources, 'app')
 const plist = path.join(contents, 'Info.plist')
 
 // Compile the same vector mark used by the workbench at native macOS icon sizes.
@@ -74,47 +70,7 @@ try {
   }))
     run('/usr/bin/plutil', '-replace', key, '-string', value, plist)
   fs.renameSync(path.join(contents, 'MacOS', 'Electron'), path.join(contents, 'MacOS', product))
-  fs.mkdirSync(path.join(app, 'desktop'), { recursive: true })
-  for (const name of [
-    'main.cjs',
-    'endpoints.cjs',
-    'hub.cjs',
-    'hub-preload.cjs',
-    'hub.css',
-    'hub.html',
-    'connection.cjs',
-    'bundled-model.cjs',
-    'preferences.cjs',
-    'preload.cjs',
-    'ocr.cjs',
-    'vault.cjs',
-    'workspaces.cjs',
-  ]) {
-    fs.copyFileSync(path.join(__dirname, name), path.join(app, 'desktop', name))
-  }
-  fs.writeFileSync(
-    path.join(app, 'package.json'),
-    JSON.stringify({
-      name: 'regpilot',
-      productName: product,
-      version,
-      main: 'desktop/main.cjs',
-    }),
-  )
-  fs.cpSync(path.join(root, 'dist'), path.join(app, 'dist'), { recursive: true })
-  fs.cpSync(path.join(root, 'server'), path.join(app, 'server'), {
-    recursive: true,
-    filter(file) {
-      const rel = path.relative(path.join(root, 'server'), file)
-      if (fs.lstatSync(file).isSymbolicLink()) return false
-      return (
-        !rel ||
-        rel === 'samples' ||
-        /^samples\/[^/]+\.(csv|sql|json|txt|md)$/.test(rel) ||
-        /^(?!test_)[^/]+\.py$/.test(rel)
-      )
-    },
-  })
+  packageApp(resources)
   for (const file of ['LICENSE', 'LICENSES.chromium.html']) {
     const from = path.join(path.dirname(source), file)
     if (fs.existsSync(from)) fs.copyFileSync(from, path.join(resources, file))
@@ -122,13 +78,6 @@ try {
   const reader = path.join(contents, 'MacOS', 'RegPilotOCR')
   run('/usr/bin/xcrun', 'swiftc', '-O', path.join(__dirname, 'RegPilotOCR.swift'), '-o', reader)
   run('/usr/bin/codesign', '--force', '--sign', '-', '--timestamp=none', reader)
-  const model = copyModel(path.join(root, '.data/models'), path.join(resources, 'models'))
-  if (model) {
-    fs.copyFileSync(model.license, path.join(resources, 'Qwen3-LICENSE.txt'))
-    console.log('已校验并打包 Qwen3 0.6B 和模型许可。')
-  } else {
-    console.log('未检测到内置模型，本次仅打包客户端及实施工具。')
-  }
   run('/usr/bin/codesign', '--force', '--deep', '--sign', '-', '--timestamp=none', bundle)
   run('/usr/bin/codesign', '--verify', '--deep', '--strict', bundle)
   if (fs.existsSync(output)) {

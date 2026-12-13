@@ -9,6 +9,8 @@ import os
 import shutil
 import signal
 import subprocess
+import sys
+import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -16,6 +18,14 @@ from . import deploy, runtime, access, team
 
 DIST = runtime.ROOT / "dist"
 MAX_BODY = 6_000_000
+# Do not inherit platform registry associations for browser modules.
+STATIC_TYPES = {
+    ".js": "text/javascript",
+    ".css": "text/css",
+    ".html": "text/html",
+    ".wasm": "application/wasm",
+    ".svg": "image/svg+xml",
+}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -325,7 +335,10 @@ class Handler(BaseHTTPRequestHandler):
             if not file.is_relative_to(DIST) or not file.is_file() or self.command != "GET":
                 return self.send({"error": "文件不存在"}, 404)
             return self.send(
-                file.read_bytes(), mime=mimetypes.guess_type(file.name)[0] or "application/octet-stream"
+                file.read_bytes(),
+                mime=STATIC_TYPES.get(file.suffix.lower())
+                or mimetypes.guess_type(file.name)[0]
+                or "application/octet-stream",
             )
         except (BrokenPipeError, ConnectionResetError):
             pass
@@ -351,6 +364,7 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--parent-pipe", action="store_true", help=argparse.SUPPRESS)
     args = parser.parse_args()
     os.umask(0o077)
     token = os.getenv("RESOFT_TOKEN", "")
@@ -371,6 +385,15 @@ def main():
         try:
             print("RESOFT_READY", server.server_port, flush=True)
             print(f"http://{args.host}:{server.server_port}", flush=True)
+            if args.parent_pipe:
+
+                def watch_parent():
+                    try:
+                        os.read(sys.stdin.fileno(), 1)
+                    finally:
+                        server.shutdown()
+
+                threading.Thread(target=watch_parent, daemon=True).start()
             server.serve_forever()
         except KeyboardInterrupt:
             pass

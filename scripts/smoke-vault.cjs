@@ -23,7 +23,8 @@ async function run() {
       ? ['--disable-background-networking']
       : [path.resolve(__dirname, '../desktop/main.cjs'), '--disable-background-networking']
     const executablePath = packaged
-      ? path.resolve(__dirname, '../desktop/release/RegPilot.app/Contents/MacOS/RegPilot')
+      ? process.env.REGPILOT_WINDOWS_EXE ||
+        path.resolve(__dirname, '../desktop/release/RegPilot.app/Contents/MacOS/RegPilot')
       : undefined
     app = await _electron.launch({ env, args, executablePath, timeout: 40000 })
     page = await app.firstWindow()

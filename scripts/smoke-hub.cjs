@@ -100,8 +100,8 @@ async function trustFixture(app, cert) {
 }
 
 async function run() {
-  const directory = path.join(scratch, 'server')
-  const user = path.join(scratch, 'client')
+  const directory = path.join(scratch, '测试 server')
+  const user = path.join(scratch, '客户 client')
   fs.mkdirSync(directory)
   const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('RESOFT_')))
   env.RESOFT_DESKTOP_DIR = user
@@ -127,7 +127,8 @@ async function run() {
       ? ['--disable-background-networking']
       : [path.resolve(__dirname, '../desktop/main.cjs'), '--disable-background-networking']
     const executablePath = packaged
-      ? path.resolve(__dirname, '../desktop/release/RegPilot.app/Contents/MacOS/RegPilot')
+      ? process.env.REGPILOT_WINDOWS_EXE ||
+        path.resolve(__dirname, '../desktop/release/RegPilot.app/Contents/MacOS/RegPilot')
       : undefined
     app = await _electron.launch({ env: { ...env, ...options }, args, executablePath, timeout: 40000 })
     const start = firstPage(await app.firstWindow())
@@ -169,8 +170,8 @@ async function run() {
   }
   try {
     const admin = execFileSync(
-      'python3',
-      ['-m', 'server.team', 'init', '--data', directory, '--name', '合成管理员', '--demo'],
+      process.platform === 'win32' ? 'python' : 'python3',
+      ['-X', 'utf8', '-m', 'server.team', 'init', '--data', directory, '--name', '合成管理员', '--demo'],
       { encoding: 'utf8', env },
     )
       .trim()

@@ -3,7 +3,7 @@ const { once } = require('node:events')
 
 async function startServer(directory, releaseFixture = false) {
   const child = spawn(
-    'python3',
+    process.platform === 'win32' ? 'python' : 'python3',
     releaseFixture ? ['scripts/release-fixture.py'] : ['-m', 'server.app', '--port', '0'],
     {
       env: {

@@ -1,5 +1,9 @@
 # 睿报 · RegPilot 桌面端
 
+## Windows 便携包
+
+在 Windows x64 客户端解压完整的便携包，运行 `RegPilot.exe`。本机沙箱启动时使用包内 Python。参见[Windows 试点与校验](../docs/windows.md)。从源码运行或使用 Mac 打包版本仍需单独准备 Python。
+
 ## 在本机打开
 
 从仓库根目录安装锁定依赖，运行桌面端。首次安装会下载对应平台的 Electron。

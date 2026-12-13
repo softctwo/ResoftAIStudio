@@ -54,6 +54,8 @@ with TemporaryDirectory(dir=release) as temp:
             "scripts/bench-issues.py",
         ):
             for path in sorted(root.glob(pattern)):
+                if path.parent == root / "server" and path.name.startswith("test_"):
+                    continue
                 if path.is_symlink() or not path.is_file():
                     raise ValueError(f"无效文件 {path.name}")
                 out.write(path, prefix + str(path.relative_to(root)))

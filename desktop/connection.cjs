@@ -20,8 +20,10 @@ function localOptions(env, appData) {
   }
 }
 
-function pythonPath(env) {
-  const candidates = [process.platform === 'win32' ? 'python' : 'python3']
+function pythonPath(env, resources = null) {
+  const bundled =
+    resources && process.platform === 'win32' ? path.join(resources, 'python', 'python.exe') : null
+  const candidates = [bundled || (process.platform === 'win32' ? 'python' : 'python3')]
   // Finder's PATH doesn't normally include Homebrew.
   if (process.platform === 'darwin') {
     for (const root of ['/opt/homebrew', '/usr/local']) {
@@ -39,11 +41,15 @@ function pythonPath(env) {
     }
   }
   for (const exe of env.RESOFT_PYTHON ? [env.RESOFT_PYTHON] : candidates) {
-    const check = spawnSync(exe, ['-Es', '-c', 'import sys; sys.exit(sys.version_info < (3,10))'], {
-      stdio: 'ignore',
-      timeout: 3000,
-      windowsHide: true,
-    })
+    const check = spawnSync(
+      exe,
+      ['-Es', '-c', 'import sys,sqlite3,ssl; sys.exit(sys.version_info < (3,10))'],
+      {
+        stdio: 'ignore',
+        timeout: 3000,
+        windowsHide: true,
+      },
+    )
     if (check.status === 0) return exe
   }
   throw Error('本机沙箱需要 Python 3.10 或更高版本。请安装 Python 或设置 RESOFT_PYTHON 指向解释器。')

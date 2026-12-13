@@ -13,7 +13,14 @@ ROOT = Path(__file__).resolve().parents[1]
 def start():
     if os.getenv("RESOFT_MODEL") or os.getenv("RESOFT_OLLAMA_PORT"):
         return None
-    ollama = shutil.which("ollama") or "/usr/local/bin/ollama"
+    if os.name == "nt":
+        # Do not resolve the executable relative to an unpacked working directory.
+        home = os.environ.get("LOCALAPPDATA")
+        if not home:
+            return None
+        ollama = str(Path(home) / "Programs/Ollama/ollama.exe")
+    else:
+        ollama = shutil.which("ollama") or "/usr/local/bin/ollama"
     models = Path(os.getenv("RESOFT_MODELS_DIR") or ROOT / ".data/models")
     if (
         not (models / "manifests/registry.ollama.ai/library/qwen3/0.6b").is_file()
@@ -24,6 +31,10 @@ def start():
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     env = {k: os.environ[k] for k in ["PATH", "HOME", "TMPDIR", "USER", "LANG"] if k in os.environ}
+    if os.name == "nt":
+        for key in ("SystemRoot", "TEMP", "TMP", "USERPROFILE", "LOCALAPPDATA", "APPDATA", "ProgramData"):
+            if key in os.environ:
+                env[key] = os.environ[key]
     env.update(
         OLLAMA_HOST=f"127.0.0.1:{port}",
         OLLAMA_NO_CLOUD="1",
@@ -36,6 +47,7 @@ def start():
         proc = subprocess.Popen(
             [ollama, "serve"],
             env=env,
+            creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,

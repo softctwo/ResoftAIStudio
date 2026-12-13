@@ -93,6 +93,26 @@ class Cross(unittest.TestCase):
             versions={i["id"]: i["version"] for i in r["tickets"]},
         )
 
+    def test_attachment_uses_uri_for_parent_on_non_default_sqlite(self):
+        # Use a real report and re-test. Record how the proof connection is opened
+        # even on platforms that enable SQLITE_OPEN_URI globally by default.
+        import sqlite3
+        from . import cross_core
+
+        original = sqlite3.connect
+        connections = []
+
+        def record(name, *args, **kwargs):
+            if kwargs.get("uri") and "quality" in str(name):
+                connections.append(str(name))
+            return original(name, *args, **kwargs)
+
+        previous = self.start(self.pair())
+        with patch.object(cross_core.sqlite3, "connect", side_effect=record):
+            current = self.start(self.pair(), previous["id"])
+        self.assertTrue(current["summary"]["coverage"]["covered"])
+        self.assertTrue(any(name.startswith("file:") and "?mode=ro" not in name for name in connections))
+
     def test_demo_and_previous_rows(self):
         r1 = self.start(self.demo(1))
         self.assertEqual([r1["summary"][k] for k in ("checks", "groups", "issues", "bad")], [40, 8, 8, 4])
