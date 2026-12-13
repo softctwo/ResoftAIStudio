@@ -172,7 +172,7 @@ export type Ticket = {
     opened?: string
   }
   policyRef?: { baseline: string; current: string; group: string; source: number; target: number }
-  customerRef?: { id: string; term: string; version: number; status: string }
+  customerRef?: { id: string; term: string; version: number; status: string; collection?: string }
   batchRun?: { id: string; revision: number }
   category: string
   title: string

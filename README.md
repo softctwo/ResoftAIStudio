@@ -1,6 +1,6 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.22 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
+RegPilot 0.23 面向已有监管报送产品的实施团队。用一个项目串起发文要求、元数据、映射、造数、测试、差异复核、交付和部署。既有系统继续负责采集、正式报表和报送。工作台通过文件与它交换数据，不会替用户上报或写入银行数据库。
 
 [法规修订影响](docs/changes.md) · [加密备份与恢复](docs/vault.md) · [PDF 发文与原页核对](docs/pdf.md) · [项目研判与晨会简报](docs/assistant.md) · [批量复测](docs/reruns.md) · [计划与多项目管理](docs/schedule.md) · [项目交接与回执](docs/dossier.md) · [Excel 访谈与回填](docs/interviews.md) · [离线知识交换](docs/exchange.md) · [多表勾稽](docs/cross.md) · [问题归因与复用](docs/diagnosis.md) · [导入与跟踪历史问题](docs/issues.md) · [单表批量测试](docs/quality.md) · [监管要求追踪](docs/requirements.md) · [空白项目上手](docs/intake.md) · [客户字典与变更追溯](docs/customer.md) · [源表联调与离线工程](docs/etl.md) · [团队权限、知识共享与研发迭代](docs/team.md) · [交付批次与验收演练](docs/batch-delivery.md) · [实施与项目复用手册](docs/implementation.md) · [空白 Excel 模板](docs/IT-Mapping.xlsx) · [合成示例工作簿](docs/IT-Mapping-Example.xlsx)
 
@@ -43,6 +43,8 @@ RegPilot 0.22 面向已有监管报送产品的实施团队。用一个项目串
 实际实施请先从顶栏创建空白项目。先单独解读发文，后续复用原文，把已归档的工作簿和客户字典按取数场景带入同一份执行计划。在「输入参数」核对材料来源和摘要。见[空白项目手册](docs/intake.md)。
 
 在「项目资产 → 客户元数据」从 CSV 或 Excel 建立系统字典。与上版对照后，定位受影响的映射、登记问题或将确认的定义写入新版工作簿。ETL 联调会记录使用的字典版本。详见[客户字典手册](docs/customer.md)。
+
+没有现成字典时，在「项目资产 → 采集任务」从已保存的 Mapping 和字典基线补齐范围，交由客户管理员执行只读采集 SQL。回传后核验对象与列数，生成取数缺口底稿并登记问题。见[采集与回收手册](docs/collection.md)。
 
 ![客户元数据变化](docs/customer.png)
 
@@ -169,6 +171,7 @@ npm run test:rerun
 npm run test:assistant
 npm run test:pdf
 npm run test:changes
+npm run test:collection
 npm run test:vault
 npm run test:dossier
 npm run test:interview

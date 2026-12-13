@@ -53,6 +53,7 @@ const icons = {
 }
 type Type = keyof typeof types
 export type Target = {
+  collection?: string
   baseline?: string
   group?: string
   kind: Type

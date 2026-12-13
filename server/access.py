@@ -131,6 +131,15 @@ ISSUES = {
     "export": ("internal", "导出问题台账底稿"),
 }
 CUSTOMER = {
+    "collectList": ("read", ""),
+    "collectSuggest": ("mapping", ""),
+    "collectPlan": ("mapping", ""),
+    "collectCreate": ("mapping", "登记元数据采集单"),
+    "collectDetail": ("read", ""),
+    "collectPackage": ("internal", "导出元数据采集包"),
+    "collectReport": ("internal", "导出采集验收底稿"),
+    "collectCancel": ("mapping", "取消元数据采集"),
+    "collectIssue": ("issue", "登记字典采集缺口"),
     "versions": ("read", ""),
     "fields": ("read", ""),
     "detail": ("read", ""),
@@ -337,7 +346,7 @@ def record(service, person, event, result=None, outcome="成功"):
         project = ""
     keys = key if isinstance(key, list) else [key]
     subject = ",".join(
-        v for v in keys[:4] if isinstance(v, str) and re.fullmatch(r"[a-f0-9]{32}(?:-\d{1,8})?", v)
+        v for v in keys[:4] if isinstance(v, str) and re.fullmatch(r"(?:RP)?[a-f0-9]{32}(?:-\d{1,8})?", v)
     )
     with service.db() as db:
         team.audit(db, person, project, label, subject, outcome)

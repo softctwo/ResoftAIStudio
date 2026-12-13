@@ -34,6 +34,7 @@ import {
   type Page,
   type Edition,
 } from './customer'
+import CollectionDesk from './CollectionDesk'
 import { CustomerImport } from './CustomerImport'
 import { AdoptionDialog, ExportDialog, FieldDialog } from './CustomerActions'
 import './customer.css'
@@ -50,10 +51,12 @@ const tag = (v: string) => {
 }
 
 function Trace({
+  collect,
   details,
   visit,
   dirty,
 }: {
+  collect: (id: string) => void
   details: Details
   visit: CustomerProps['visit']
   dirty: boolean
@@ -66,6 +69,12 @@ function Trace({
         归档来源
       </h3>
       <b>{a.config.name}</b>
+      {a.config.collect && (
+        <button className="link" onClick={() => collect(a.config.collect!)}>
+          查看采集单 · {a.config.collect.slice(0, 10)}
+          <ArrowUpRight size={13} />
+        </button>
+      )}
       <p>
         {a.config.source.sheet || '文本表格'} · 表头第 {a.config.source.header} 行 · 经办人 {a.actor} ·{' '}
         {formatTime(a.created)}
@@ -269,7 +278,7 @@ function Relations({
   )
 }
 
-type Props = CustomerProps & { request: boolean; consumed: () => void; revision: number }
+type Props = CustomerProps & { request: '' | 'new' | 'collect'; consumed: () => void; revision: number }
 export default function CustomerDesk(props: Props) {
   const { actor, project, message, edit, visit, caseRefresh, focus, request, consumed, revision, dirty } =
     props
@@ -277,7 +286,8 @@ export default function CustomerDesk(props: Props) {
   const [catalog, load] = useState<Catalog>()
   const [id, select] = useState(focus?.id || '')
   const [details, set] = useState<Details>()
-  const [modal, open] = useState(request ? 'new' : '')
+  const [modal, open] = useState<string>(request || (focus?.collection ? 'collect' : ''))
+  const [collection, track] = useState(focus?.collection || '')
   const [changed, bump] = useState(0)
   const [query, search] = useState(focus?.term || '')
   const [filter, scope] = useState(focus?.removed ? '移除' : 'current')
@@ -329,7 +339,8 @@ export default function CustomerDesk(props: Props) {
   }
   useEffect(() => {
     if (request) {
-      open('new')
+      track('')
+      open(request)
       consumed()
     }
   }, [request])
@@ -516,7 +527,15 @@ export default function CustomerDesk(props: Props) {
             <small>{edition.parent ? '相对上一版 V' + (edition.version - 1) : '本版为首个快照'}</small>
           </div>
           {active && !showing ? (
-            <Trace details={active} visit={visit} dirty={dirty} />
+            <Trace
+              collect={(id) => {
+                track(id)
+                open('collect')
+              }}
+              details={active}
+              visit={visit}
+              dirty={dirty}
+            />
           ) : isImpact && !target ? (
             <div className="md-empty">
               <GitBranch size={25} />
@@ -692,6 +711,22 @@ export default function CustomerDesk(props: Props) {
             )
           )}
         </>
+      )}
+      {modal === 'collect' && (
+        <CollectionDesk
+          project={project}
+          actor={actor}
+          initial={edition?.system}
+          focus={collection}
+          close={close}
+          accepted={reload}
+          refresh={props.refresh}
+          inspect={(key) => {
+            close()
+            switchVersion(key)
+            reload()
+          }}
+        />
       )}
       {modal === 'new' && (
         <CustomerImport

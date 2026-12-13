@@ -48,6 +48,15 @@ def _items(db, rows):
         if definition:
             item["customerRef"] = dict(definition)
             continue
+        receipt = db.execute(
+            """SELECT r.id collection, json_extract(r.reply,'$.asset') id, json_extract(r.reply,'$.version') version
+            FROM collection_cases k JOIN customer_collections r ON r.id=k.source
+            JOIN cases c ON c.id=k.ticket AND c.project=r.project WHERE k.ticket=?""",
+            (item["id"],),
+        ).fetchone()
+        if receipt:
+            item["customerRef"] = dict(receipt) | dict(term="", status="采集缺口")
+            continue
         batch = db.execute(
             """SELECT b.id, b.revision FROM batch_hits h JOIN batch_runs b ON h.run=b.id
                WHERE h.ticket=? ORDER BY b.revision DESC LIMIT 1""",

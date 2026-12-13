@@ -41,12 +41,13 @@ export type Adoption = {
   overwrite: boolean
 }
 export type Details = {
-  asset: Edition & { config: Config & { name: string; sha: string } }
+  asset: Edition & { config: Config & { name: string; sha: string; collect?: string } }
   latest: boolean
   tables: Table[]
   history: { book: number; actor: string; created: number; summary: Adoption }[]
 }
 export type Config = {
+  collect?: string
   columns: Record<string, string>
   source: Source
   system: string
@@ -60,7 +61,15 @@ export type Proposal = {
   changes: { address: string; status: string; old: string[]; after: string[] }[]
 }
 type ErrorRow = { line: number; field: string; message: string }
+export type Coverage = {
+  missing: number
+  matched: number
+  inherited: number
+  preserved: number
+  examples: [string, string][]
+}
 export type Preview = {
+  coverage?: Coverage
   system: string
   parent: string
   version: number
@@ -140,7 +149,7 @@ export type CustomerProps = {
   refresh: () => Promise<void>
   edit: (item: Ticket) => void
   caseRefresh: number
-  focus?: { id: string; term?: string; removed?: boolean }
+  focus?: { id: string; term?: string; removed?: boolean; collection?: string }
   visit: (book: number, sheet: string, row?: number) => void
 }
 export const customer = <T>(project: string, op: string, body: object = {}) =>
@@ -281,11 +290,16 @@ export function template() {
     '客户数据字典模板.csv',
   )
 }
-export async function exportMetadata(project: string, id: string, book: number) {
+export async function exportMetadata(
+  project: string,
+  id: string,
+  book: number,
+  op: 'export' | 'collectPackage' | 'collectReport' = 'export',
+) {
   const r = await fetch('/api/customer', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ project, id, op: 'export', confirmed: true, book }),
+    body: JSON.stringify({ project, id, op, confirmed: true, book }),
   })
   if (!r.ok) {
     if (r.status === 401) requireLogin()

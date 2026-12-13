@@ -461,7 +461,8 @@ function Register({
                             <button className="cs-source" onClick={() => customer(item.customerRef!)}>
                               <Link2 size={12} />
                               <span>
-                                客户字典 V{item.customerRef.version} · {item.customerRef.term}
+                                客户字典 V{item.customerRef.version} ·{' '}
+                                {item.customerRef.collection ? '采集缺口' : item.customerRef.term}
                               </span>
                             </button>
                           ) : item.batchRun ? (

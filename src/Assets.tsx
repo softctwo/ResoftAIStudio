@@ -7,6 +7,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Database,
+  DatabaseZap,
   Download,
   FileCode2,
   Files,
@@ -790,7 +791,7 @@ export function Assets(props: Props) {
 
 function ProjectAssets({ state, open, workbook, reuse, share, focus, customerProps }: Props) {
   const rights = useAccess()
-  const [importing, requestImport] = useState(false)
+  const [importing, requestImport] = useState<'' | 'new' | 'collect'>('')
   const [tab, setTab] = useState<(typeof tabs)[number]>(
     customerProps.focus ? '客户元数据' : focus ? '字段字典' : '资产目录',
   )
@@ -848,12 +849,22 @@ function ProjectAssets({ state, open, workbook, reuse, share, focus, customerPro
           </small>
         </div>
         <div className="pa-header-actions">
+          <button
+            className="secondary"
+            onClick={() => {
+              show('客户元数据')
+              requestImport('collect')
+            }}
+          >
+            <DatabaseZap size={15} />
+            采集任务
+          </button>
           {rights.can('mapping') && (
             <button
               className="primary"
               onClick={() => {
                 show('客户元数据')
-                requestImport(true)
+                requestImport('new')
               }}
             >
               <FileUp size={15} />
@@ -896,7 +907,7 @@ function ProjectAssets({ state, open, workbook, reuse, share, focus, customerPro
             <CustomerDesk
               {...customerProps}
               request={importing}
-              consumed={() => requestImport(false)}
+              consumed={() => requestImport('')}
               revision={revision}
             />
           </Suspense>

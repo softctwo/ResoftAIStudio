@@ -121,6 +121,7 @@ class Workbench:
             releases,
             issues,
             diagnosis,
+            collection,
             customer,
             intake,
             requirements,
@@ -163,6 +164,7 @@ class Workbench:
             db.executescript(assistant.SCHEMA)
             db.executescript(notice_pages.SCHEMA)
             db.executescript(customer.SCHEMA)
+            db.executescript(collection.SCHEMA)
             db.executescript(interviews.SCHEMA)
             db.executescript(dossiers.SCHEMA)
             db.executescript(schedule.SCHEMA)

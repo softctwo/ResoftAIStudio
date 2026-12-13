@@ -19,6 +19,7 @@ type Props = {
   actor: string
   systems: string[]
   initial?: string
+  collect?: { id: string; schema: string; tables: string[]; book: number }
   close: () => void
   saved: (id: string) => void
 }
@@ -117,7 +118,7 @@ function Findings({ info }: { info: Preview }) {
   )
 }
 
-export function CustomerImport({ project, actor, systems, initial, close, saved }: Props) {
+export function CustomerImport({ project, actor, systems, initial, collect, close, saved }: Props) {
   const rights = useAccess()
   const [system, name] = useState(initial || '')
   const [operator, assign] = useState(actor)
@@ -135,6 +136,7 @@ export function CustomerImport({ project, actor, systems, initial, close, saved 
   const [info, review] = useState<Preview>()
   const [ok, ack] = useState(false)
   const [removed, allow] = useState(false)
+  const [missing, accept] = useState(false)
   useEffect(() => {
     let active = true
     batchApi<{ items: Material[] }>(project, 'materials')
@@ -188,6 +190,7 @@ export function CustomerImport({ project, actor, systems, initial, close, saved 
   }
   const cfg: Config = {
     system,
+    collect: collect?.id,
     source,
     columns,
     fixed: columns.table ? '' : fixed,
@@ -204,6 +207,7 @@ export function CustomerImport({ project, actor, systems, initial, close, saved 
           note,
           confirmed: ok,
           acceptRemoved: removed,
+          acceptMissing: missing,
           token: info.token,
           parent: info.parent,
         })
@@ -213,6 +217,7 @@ export function CustomerImport({ project, actor, systems, initial, close, saved 
         review(detail)
         ack(false)
         allow(false)
+        accept(false)
       }
     } catch (e) {
       fail((e as Error).message)
@@ -224,13 +229,12 @@ export function CustomerImport({ project, actor, systems, initial, close, saved 
     system.trim() &&
     operator.trim() &&
     sample &&
-    columns.field &&
-    columns.type &&
-    (columns.table || fixed.trim())
+    (collect || (columns.field && columns.type && (columns.table || fixed.trim())))
   )
   const canSave = !!(
     info &&
-    !info.duplicate &&
+    (collect || !info.duplicate) &&
+    (!info.coverage?.missing || missing) &&
     !info.summary.invalid &&
     (removed || !info.summary.removed) &&
     ok
@@ -239,7 +243,8 @@ export function CustomerImport({ project, actor, systems, initial, close, saved 
     <Overlay
       title={
         <>
-          <Database size={18} /> {info ? '预检与归档' : '导入客户字典'}
+          <Database size={18} />{' '}
+          {collect ? '采集回收 · ' + collect.id.slice(0, 10) : info ? '预检与归档' : '导入客户字典'}
         </>
       }
       size="results md-import"
@@ -277,7 +282,7 @@ export function CustomerImport({ project, actor, systems, initial, close, saved 
           </button>
           <button className="primary" onClick={submit} disabled={!!busy || !(info ? canSave : canPreview)}>
             {busy ? <Spinner /> : info ? <FileCheck2 size={15} /> : null}
-            {info ? '确认归档 V' + info.version : '预检字典'}
+            {info ? (collect ? '验收回传' : '确认归档 V' + info.version) : collect ? '核验回传' : '预检字典'}
             {!info && <ArrowRight size={14} />}
           </button>
         </>
@@ -288,15 +293,34 @@ export function CustomerImport({ project, actor, systems, initial, close, saved 
           <>
             <div>
               <h3>
-                {info.system} · 待归档 V{info.version}
+                {info.system} · {info.duplicate ? '沿用 V' + (info.version - 1) : '待归档 V' + info.version}
               </h3>
               <small>
                 {operator}　{docs.find((d) => d.id === source.id)?.name}　{source.sheet} · 表头第{' '}
                 {source.header} 行
               </small>
             </div>
+            {info.coverage && (
+              <div className="gc-coverage">
+                <b>取数引用核对{collect?.book ? ' · 工作簿 V' + collect.book : ''}</b>
+                <span>
+                  范围内匹配 {info.coverage.matched} 项 · 缺少 {info.coverage.missing} 项 · 沿用{' '}
+                  {info.coverage.inherited} 项已有业务定义
+                </span>
+                {!!info.coverage.preserved && (
+                  <small>
+                    有 {info.coverage.preserved} 项列注释与业务定义不同，已保留原有定义。请核对原件。
+                  </small>
+                )}
+                {!!info.coverage.missing && (
+                  <small>
+                    未找到的引用（前 18 项）　{info.coverage.examples.map((c) => c.join('.')).join('、')}
+                  </small>
+                )}
+              </div>
+            )}
             <Findings info={info} />
-            {!info.summary.invalid && !info.duplicate && (
+            {!info.summary.invalid && (collect || !info.duplicate) && (
               <>
                 <label>
                   变更说明
@@ -307,6 +331,12 @@ export function CustomerImport({ project, actor, systems, initial, close, saved 
                     placeholder="如数据平台 3.2 接口变更"
                   />
                 </label>
+                {!!info.coverage?.missing && (
+                  <label className="bw-check md-danger">
+                    <input type="checkbox" checked={missing} onChange={(e) => accept(e.target.checked)} />
+                    已知悉未匹配的取数字段，验收后仍需核查映射与权限
+                  </label>
+                )}
                 {!!info.summary.removed && (
                   <label className="bw-check md-danger">
                     <input type="checkbox" checked={removed} onChange={(e) => allow(e.target.checked)} />
@@ -327,6 +357,7 @@ export function CustomerImport({ project, actor, systems, initial, close, saved 
                 源系统名称
                 <input
                   required
+                  disabled={!!collect}
                   value={system}
                   maxLength={64}
                   onChange={(e) => name(e.target.value)}
@@ -349,22 +380,31 @@ export function CustomerImport({ project, actor, systems, initial, close, saved 
                 />
               </label>
             </div>
-            <div className="md-actions">
-              <small>每次只登记一个源系统的全量字典。</small>
-              {project === 'huadong' && (
-                <button
-                  className="link"
-                  disabled={!!busy}
-                  onClick={() => sampleFile(systems.includes('核心'))}
-                >
-                  {systems.includes('核心') ? '载入合成变更' : '载入合成字典'}
+            {collect ? (
+              <div className="gc-coverage">
+                <b>
+                  {collect.schema} · {collect.tables.length} 张表
+                </b>
+                <small>上传本单 SQL 的完整查询结果，保留原始表头和任务编号。只接收已获授权的结构信息。</small>
+              </div>
+            ) : (
+              <div className="md-actions">
+                <small>每次只登记一个源系统的全量字典。</small>
+                {project === 'huadong' && (
+                  <button
+                    className="link"
+                    disabled={!!busy}
+                    onClick={() => sampleFile(systems.includes('核心'))}
+                  >
+                    {systems.includes('核心') ? '载入合成变更' : '载入合成字典'}
+                  </button>
+                )}
+                <button className="link" onClick={template}>
+                  <Download size={14} />
+                  下载模板
                 </button>
-              )}
-              <button className="link" onClick={template}>
-                <Download size={14} />
-                下载模板
-              </button>
-            </div>
+              </div>
+            )}
             <MaterialSide
               key={turn}
               caption="客户字典"
@@ -381,7 +421,7 @@ export function CustomerImport({ project, actor, systems, initial, close, saved 
               loading={(v) => wait(v ? 'upload' : '')}
               locked={busy === 'preview'}
             />
-            {sample && (
+            {sample && !collect && (
               <>
                 <div className="md-actions">
                   <b>字典列对应</b>

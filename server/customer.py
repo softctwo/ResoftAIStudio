@@ -102,9 +102,19 @@ def inspect(service, project, body, save=False):
     system = required(body.get("system"), 64, "请填写源系统名称")
     note = checked(body.get("note", ""), 240)
     source = body.get("source")
+    receipt = None
+    receipt_id = checked(body.get("collect", ""), 40)
     if not isinstance(source, dict):
         raise ValueError("请选择本项目数据字典")
     with service.db() as db:
+        if receipt_id:
+            from . import collection, collection_return
+
+            row = collection.get(db, project, receipt_id)
+            spec = collection.pending(db, project, row)
+            if system != row["system"]:
+                raise ValueError("采集单所属源系统不一致")
+            receipt = collection_return.Receipt(row, spec)
         doc = materials.get(db, project, source.get("id"))
         parent = latest(db, project, system)
         if parent:
@@ -123,7 +133,14 @@ def inspect(service, project, body, save=False):
         fillDown=body.get("fillDown") is True,
     )
     with materials.table(service, project, doc, config["source"]) as (headers, records):
-        columns, info = snapshot.parse(headers, records, config)
+        if receipt:
+            receipt.bind(config, headers)
+            columns, info = snapshot.parse(
+                list(collection_return.ROLES), receipt.rows(headers, records, before), config
+            )
+        else:
+            columns, info = snapshot.parse(headers, records, config)
+    coverage = receipt.coverage(columns) if receipt else None
     digest = info.pop("digest")
     errors = info.pop("errors")
     warnings = info.pop("warnings")
@@ -164,6 +181,7 @@ def inspect(service, project, body, save=False):
             system=system,
             parent=previous,
             version=next_version,
+            coverage=coverage,
             duplicate=unchanged,
             token=token,
             summary=info,
@@ -173,8 +191,10 @@ def inspect(service, project, body, save=False):
         )
     if body.get("confirmed") is not True or body.get("token") != token:
         raise ValueError("请重新核对字典预检并确认数据授权")
-    if unchanged:
+    if unchanged and not receipt:
         raise ValueError("与当前版本定义一致，无需重复归档")
+    if coverage and coverage["missing"] and body.get("acceptMissing") is not True:
+        raise ValueError("请确认缺少的工作簿引用列并登记后续核查")
     if errors:
         raise ValueError("请先修复冲突和不完整的定义")
     if info["removed"] and body.get("acceptRemoved") is not True:
@@ -188,6 +208,23 @@ def inspect(service, project, body, save=False):
             raise ValueError("字典基线已变化，请重新预检")
         if materials.get(db, project, doc["id"])["sha"] != doc["sha"]:
             raise ValueError("材料已变化，请重新预检")
+        if receipt:
+            collection.pending(db, project, collection.get(db, project, receipt_id))
+            if unchanged:
+                collection.finish(
+                    db,
+                    project,
+                    receipt_id,
+                    previous,
+                    parent["version"],
+                    actor,
+                    config,
+                    info,
+                    coverage,
+                    note,
+                    True,
+                )
+                return dict(id=previous, version=parent["version"], duplicate=True)
         db.execute(
             "INSERT INTO customer_versions VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
             (
@@ -231,6 +268,10 @@ def inspect(service, project, body, save=False):
                 for c, _, (status, level, reason) in changes(columns, before)
             ),
         )
+        if receipt:
+            collection.finish(
+                db, project, receipt_id, ident, next_version, actor, config, info, coverage, note, False
+            )
     return dict(id=ident, version=next_version)
 
 
@@ -366,11 +407,15 @@ def handle(service, body):
     project = checked(body.get("project"), 50)
     op = checked(body.get("op"), 20)
     with service.db() as db:
-        if op in ("issue", "adopt"):
+        if op in ("issue", "adopt", "collectCreate", "collectCancel", "collectIssue"):
             db.execute("BEGIN IMMEDIATE")
         else:
             db.execute("BEGIN")
         operations._require_project(db, project)
+        if op.startswith("collect"):
+            from . import collection
+
+            return collection.handle(db, project, body, op)
         if op == "versions":
             return versions(db, project)
         if op in ("detail", "fields", "impact", "proposal", "adopt", "issue", "export"):

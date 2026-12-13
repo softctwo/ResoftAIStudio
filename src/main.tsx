@@ -1029,6 +1029,7 @@ function App() {
                       id: ref.id,
                       term: ref.term,
                       removed: ref.status === '移除',
+                      collection: ref.collection,
                     })
                   }
                   batch={(id) => {

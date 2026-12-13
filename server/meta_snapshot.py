@@ -68,6 +68,8 @@ def _type(values):
     length, precision, scale = values["length"], values["precision"], values["scale"]
     if not raw or raw in UNKNOWN:
         return ""
+    if re.fullmatch(r"NUMBER\(\*,\s*-?[0-9]{1,3}\)", raw):
+        return raw
     if len(raw) > 120 or not re.fullmatch(r"[\w \u4e00-\u9fff()（）,\[\].\-/]+", raw):
         raise ValueError("类型含非定义字符或超过 120 字")
     raw = re.sub(r"\s*([(),])\s*", r"\1", raw.replace("（", "(").replace("）", ")"))

@@ -1,0 +1,226 @@
+"""Exercise immutable DBA scope, a real SQLite round trip, baseline preservation and explicit gap tracking."""
+
+import csv
+import hashlib
+import io
+import sqlite3
+import unittest
+import zipfile
+
+from . import collection_sql, materials, operations, test_customer
+
+
+class CollectionTests(unittest.TestCase):
+    setUp = test_customer.CustomerTests.setUp
+    op = test_customer.CustomerTests.op
+    book = test_customer.CustomerTests.book
+    upload = test_customer.CustomerTests.upload
+
+    def plan(self, **overrides):
+        body = dict(system="核心", schema="main", tables=["T_LEDGER"], dialect="sqlite") | overrides
+        preview = self.op("collectPlan", **body)
+        return self.op("collectCreate", **body, id=preview["id"], token=preview["token"])
+
+    def result(self, plan):
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.executescript("""CREATE TABLE T_LEDGER(acct_no VARCHAR(24) NOT NULL,amount DECIMAL(18,2),
+                           biz_date DATE NOT NULL, PRIMARY KEY (acct_no,biz_date));
+                           INSERT INTO T_LEDGER VALUES ('PRIVATE_ROW',23,'2026-09-01');
+                           CREATE TABLE another(irrelevant INTEGER);
+                           PRAGMA query_only=ON;""")
+        cur = db.execute(plan["query"])
+        rows = [[v[0] for v in cur.description], *map(list, cur)]
+        self.assertNotIn("PRIVATE_ROW", str(rows))
+        self.assertNotIn("irrelevant", str(rows))
+        self.assertEqual([r[-2:] for r in rows[1:]], [["Y", 3], ["N", 3], ["Y", 3]])
+        return rows
+
+    def put(self, plan, rows):
+        out = io.StringIO()
+        csv.writer(out).writerows(rows)
+        return dict(
+            system=plan["system"], source=dict(id=self.upload(out.getvalue())["id"]), collect=plan["id"]
+        )
+
+    def check(self, plan, rows=None):
+        body = self.put(plan, rows or self.result(plan))
+        review = self.op("preview", **body)
+        self.assertEqual(review["errors"], [])
+        return body | dict(token=review["token"], parent=review["parent"]), review
+
+    def test_book_scope_and_missing_ticket(self):
+        self.book()
+        scope = self.op("collectSuggest", system="核心")
+        self.assertEqual(scope["tables"], ["T_ADDR", "T_CUST", "T_LEDGER"])
+        self.assertEqual(self.op("collectList")["systems"], ["信贷", "核心"])
+        plan = self.plan()
+        self.assertGreater(plan["outside"], 0)
+        args, preview = self.check(plan)
+        self.assertEqual(preview["coverage"]["matched"], 2)
+        self.assertGreater(preview["coverage"]["missing"], 0)
+        with self.assertRaisesRegex(ValueError, "缺少"):
+            self.op("save", **args)
+        saved = self.op("save", **args, acceptMissing=True)
+        case = self.op("collectIssue", id=plan["id"], owner="客户联络")
+        self.assertEqual(case["id"], self.op("collectIssue", id=plan["id"], owner="其他")["id"])
+        detail = self.op("collectDetail", id=plan["id"])
+        self.assertEqual(detail["issue"]["status"], "待处理")
+        case = operations.case_list(self.s, dict(project=self.p))["items"][0]
+        self.assertEqual(case["customerRef"]["collection"], plan["id"])
+        self.assertEqual(case["customerRef"]["id"], saved["id"])
+
+    def test_report_preserves_pinned_gaps_and_outside_fields(self):
+        self.book()
+        plan = self.plan()
+        with self.assertRaisesRegex(ValueError, "先验收"):
+            self.op("collectReport", id=plan["id"])
+        args, info = self.check(plan)
+        self.op("save", **args, acceptMissing=True)
+        self.op("collectIssue", id=plan["id"], owner="联调组")
+        with self.assertRaisesRegex(ValueError, "授权"):
+            self.op("collectReport", id=plan["id"], confirmed=False)
+        with self.op("collectReport", id=plan["id"]).stream as f, zipfile.ZipFile(f) as z:
+            self.assertIn("验收底稿.xlsx", z.namelist())
+
+            def table(title):
+                return list(csv.reader(io.StringIO(z.read(title + ".csv").decode("utf-8-sig"))))
+
+            self.assertEqual(len(table("缺口核查")) - 1, plan["expected"])
+            self.assertEqual(sum(r[0] == "缺少" for r in table("缺口核查")), info["coverage"]["missing"])
+            self.assertTrue(
+                any(r[0] == "缺少" and r[4] == "字段映射" and r[5].isdigit() for r in table("取数定位"))
+            )
+            self.assertTrue(any(r[0] == "范围外" for r in table("取数定位")))
+            self.assertEqual(dict(table("验收依据"))["当前责任人"], "联调组")
+
+    def test_identical_files_keep_proof_without_repeating_version(self):
+        first = self.plan(tables=["main.T_LEDGER"])
+        args, _ = self.check(first)
+        asset = self.op("save", **args)
+        second = self.plan(tables=["main.T_LEDGER"])
+        opts, review = self.check(second)
+        self.assertTrue(review["duplicate"])
+        saved = self.op("save", **opts)
+        self.assertTrue(saved["duplicate"])
+        self.assertEqual(saved["id"], asset["id"])
+        self.assertEqual(self.op("collectDetail", id=second["id"])["reply"]["version"], 1)
+        self.assertEqual(len(self.op("versions")["items"]), 1)
+        with self.assertRaisesRegex(ValueError, "已关闭"):
+            self.op("save", **opts)
+        with self.assertRaisesRegex(ValueError, "使用|保留"):
+            materials.drop(self.s, self.p, opts["source"]["id"])
+
+    def test_file_scope_and_counts(self):
+        task = self.plan()
+        for row, column, value, pattern in [
+            (0, 0, "other", "表头"),
+            (1, 0, "different", "任务号"),
+            (1, 1, "c", "来源模式"),
+            (2, 2, "other", "范围"),
+            (2, 3, "ACCT_NO", "重复"),
+            (2, 4, "", "类型"),
+            (2, 7, "0", "总数无效"),
+            (2, 7, "7", "不一致"),
+        ]:
+            rows = self.result(task)
+            rows[row][column] = value
+            with self.subTest(column=column), self.assertRaisesRegex(ValueError, pattern):
+                self.op("preview", **self.put(task, rows))
+        with self.assertRaisesRegex(ValueError, "限制"):
+            self.op("preview", **self.put(task, self.result(task)[:-1]))
+        task = self.plan(tables=["T_LEDGER", "absent"])
+        with self.assertRaisesRegex(ValueError, "回传缺少"):
+            self.op("preview", **self.put(task, self.result(task)))
+
+    def test_authorization_stale_baseline_and_cancellation(self):
+        a = self.plan()
+        other = self.plan()
+        with self.assertRaisesRegex(ValueError, "本项目"):
+            self.op("collectDetail", id=a["id"], project=self.q)
+        with self.assertRaisesRegex(ValueError, "本项目"):
+            self.op("collectPackage", id=a["id"], project=self.q)
+        args, _ = self.check(a)
+        self.op("save", **args)
+        with self.assertRaisesRegex(ValueError, "基线已变化"):
+            self.check(other)
+        with self.assertRaisesRegex(ValueError, "覆盖上版"):
+            self.plan(tables=["another"])
+        self.op("collectCancel", id=other["id"], reason="基线变更")
+        self.assertEqual(self.op("collectDetail", id=other["id"])["state"], "已取消")
+        task = self.plan()
+        args, _ = self.check(task)
+        self.op("collectCancel", id=task["id"], reason="停用")
+        with self.assertRaisesRegex(ValueError, "已关闭"):
+            self.op("save", **args)
+        self.assertEqual(self.op("collectList", project=self.q)["items"], [])
+
+    def test_freezes_query_and_limiting_columns_in_package(self):
+        self.book()
+        for dialect in collection_sql.DIALECTS:
+            task = self.plan(dialect=dialect)
+            query = task["query"]
+            self.assertNotIn("column_note", query)
+            self.assertIn("'T_LEDGER'", query)
+            self.assertNotIn("T_CUST", query)
+            self.assertNotIn("核心", query)
+            self.assertNotIn("column_default", query.lower())
+            with self.assertRaisesRegex(ValueError, "授权"):
+                self.op("collectPackage", id=task["id"], confirmed=False)
+            with self.op("collectPackage", id=task["id"]).stream as f, zipfile.ZipFile(f) as z:
+                for s in z.read("SHA256SUMS").decode().splitlines():
+                    sha, name = s.split("  ")
+                    self.assertEqual(hashlib.sha256(z.read(name)).hexdigest(), sha)
+                self.assertEqual(z.read("metadata.sql").decode(), query)
+                self.assertEqual(task["sha"], hashlib.sha256(query.encode()).hexdigest())
+                self.assertEqual(
+                    z.read("columns.csv").decode("utf-8-sig").strip().split(","),
+                    collection_sql.headers(False),
+                )
+                with zipfile.ZipFile(io.BytesIO(z.read("scope.xlsx"))) as x:
+                    self.assertIn("xl/worksheets/sheet4.xml", x.namelist())
+
+    def test_no_unbounded_scope_or_dynamic_statements(self):
+        for tables in [[], ["%"], ["*"], ["a' || 'b"], ["bad\nname"], ["OTHER.T"], ["a", "A"], ["a"] * 501]:
+            with self.subTest(t=tables[0:1]), self.assertRaises(ValueError):
+                self.plan(tables=tables)
+        with self.assertRaises(ValueError):
+            self.plan(dialect="mysql", schema="x' ")
+        info = self.op("collectPlan", dialect="mysql", schema="d", system="B", tables=["a"])
+        with self.assertRaisesRegex(ValueError, "重新预览"):
+            self.op(
+                "collectCreate",
+                system="B",
+                id=info["id"],
+                schema="d",
+                dialect="mysql",
+                tables=["b"],
+                token=info["token"],
+            )
+
+    def test_preserves_local_descriptions_and_checks_removals(self):
+        base = "table,field,type,cn,meaning,domain\nT_LEDGER,acct_no,VARCHAR(32),账务编号,原说明,A或B\nT_LEDGER,legacy,TEXT,旧列,,\n"
+        body = dict(
+            system="核心",
+            columns=dict(
+                table="table", field="field", type="type", name="cn", note="meaning", domain="domain"
+            ),
+            source=dict(id=self.upload(base)["id"]),
+        )
+        info = self.op("preview", **body)
+        self.op("save", **body, parent="", token=info["token"])
+        p = self.plan(dialect="postgres", comments=True)
+        rows = [
+            list(k.upper() for k in collection_sql.headers(True)),
+            [p["id"], "main", "T_LEDGER", "acct_no", "character varying(20)", "N", "Y", "1", "数据库口径"],
+        ]
+        args, info = self.check(p, rows)
+        self.assertEqual(info["coverage"]["inherited"], 1)
+        self.assertEqual(info["coverage"]["preserved"], 1)
+        with self.assertRaisesRegex(ValueError, "全量替换"):
+            self.op("save", **args)
+        key = self.op("save", **args, acceptRemoved=True)["id"]
+        f = self.op("fields", id=key)["items"][0]
+        self.assertEqual(
+            [f[k] for k in ("name", "note", "domain", "type")], ["账务编号", "原说明", "A或B", "VARCHAR(20)"]
+        )
