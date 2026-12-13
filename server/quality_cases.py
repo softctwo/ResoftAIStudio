@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import time
 
-from . import operations
+from . import operations, rule_conditions
 from .reconciliation import required
 from .workbench import checked
 
@@ -31,6 +31,7 @@ def capture(db, run, cfg, summary, now):
     key = run["id"]
     label = f"第 {run['revision']} 轮"
     kind = {"cross": "跨表勾稽", "compliance": "合规校验"}.get(cfg["plan"]["kind"], "单表测试")
+    conditions = {r["id"]: r for r in summary.get("conditions", [])}
     for pos, (rule, count) in enumerate(zip(cfg["plan"]["rules"], summary["counts"], strict=True)):
         ident = rule["id"]
         previous = old.get(ident)
@@ -76,6 +77,13 @@ def capture(db, run, cfg, summary, now):
                 if d["status"] in ("待复测", "已关闭"):
                     d["status"] = "待处理" if d["owner"] == "待分派" else "修复中"
                 text = f"再次触发 {amount:,} 条" if not prior else f"还存在 {amount:,} 条，上轮 {prior:,} 条"
+            elif (
+                (c := conditions.get(ident))
+                and (c["holds"] or c["unknown"] or not c["triggered"])
+                and d["status"] != "已关闭"
+            ):
+                d["status"] = "待复测"
+                text = f"条件触发 {c['triggered']:,} 条，触发值待核 {c['unknown']:,} 条，历史异常未重验 {c['holds']:,} 条，请核实条件数据"
             elif d["status"] != "已关闭":
                 d["status"] = "待复测"
                 text = (
@@ -120,6 +128,8 @@ def close(db, run, body, person=None):
     if newest(db, run) != run["id"] or run["state"] != "ready":
         raise ValueError("请从最新一轮已完成的测试确认复测")
     summary = json.loads(run["summary"])
+    if reason := rule_conditions.barrier(json.loads(run["config"])["plan"], summary):
+        raise ValueError(reason + "，复测覆盖不全")
     if not summary["coverage"]["covered"] or summary["issues"] or summary["unchecked"]:
         raise ValueError("异常未清零或覆盖不全，请逐条复核")
     if (

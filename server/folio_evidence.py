@@ -249,6 +249,8 @@ def rule_coverage(db, project, items):
     results = []
     manual = 0
     populations = []
+    triggers = []
+    legacy = 0
     for edition, data in editions.items():
         manual += len(data["proof"]["manual"])
         plans = [
@@ -261,6 +263,10 @@ def rule_coverage(db, project, items):
         codes = {x["id"]: x for x in data["proof"]["plan"]["rules"]}
         for cfg, s in plans:
             pin = cfg["book"]
+            if s.get("conditions"):
+                triggers.extend(s["conditions"])
+            elif any(r.get("check") == "required_if" for r in cfg["plan"]["rules"]):
+                legacy += 1
             if s.get("population"):
                 populations.append(s["population"])
             for r in s["counts"]:
@@ -284,6 +290,15 @@ def rule_coverage(db, project, items):
         caption += "缺少版本配对依据，无法确认全部条款的执行覆盖。"
     else:
         caption += "版本配对只说明引用一致，仍须确认跳过项、报告范围和人工核验凭据。"
+    if legacy:
+        caption += f"有 {legacy} 批使用旧版条件检查，建议按原口径复测。"
+    if triggers:
+        caption += f"按执行批次累计，条件触发 {sum(s['triggered'] for s in triggers):,} 项，未触发 {sum(s['inactive'] for s in triggers):,} 项。"
+        missed = sum(not s["triggered"] for s in triggers)
+        unknown = sum(s["unknown"] for s in triggers)
+        held = sum(s["holds"] for s in triggers)
+        if missed or unknown or held:
+            caption += f"无触发样本 {missed} 条次，触发值待核 {unknown:,} 项，历史异常未重验 {held:,} 项。后三者可能重叠，不可相加。"
     if populations:
         original = sum(x["total"] for x in populations)
         checked = sum(x["included"] for x in populations)

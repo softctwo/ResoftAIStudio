@@ -4,6 +4,14 @@ import { Overlay, Spinner } from './common'
 import { count } from './batch'
 import { qa, type Detail, type Page, type Inspection, type Hit } from './quality'
 
+function showValue(value: string) {
+  return !value
+    ? '∅'
+    : value.trim() !== value || /[\u200b-\u200f\ufeff]/.test(value)
+      ? JSON.stringify(value).replace(/[\u200b-\u200f\ufeff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16))
+      : value
+}
+
 export function Inspect({
   project,
   run,
@@ -12,7 +20,7 @@ export function Inspect({
 }: {
   project: string
   run: Detail
-  hit: Hit
+  hit: Pick<Hit, 'rule' | 'reason' | 'change'> & { id?: number; identity?: string; conditionLine?: number }
   close: () => void
 }) {
   const [data, show] = useState<Inspection>()
@@ -20,14 +28,19 @@ export function Inspect({
   const [only, toggle] = useState(false)
   const rule = run.config.plan.rules.find((r) => r.id === hit.rule)!
   useEffect(() => {
-    qa<Inspection>(project, 'inspect', { id: run.id, hit: hit.id })
+    qa<Inspection>(project, 'inspect', {
+      id: run.id,
+      ...(hit.conditionLine ? { condition: hit.rule, line: hit.conditionLine } : { hit: hit.id }),
+    })
       .then(show)
       .catch((e) => fail(e.message))
-  }, [project, run.id, hit.id])
+  }, [project, run.id, hit.id, hit.rule, hit.conditionLine])
   const current = data?.current,
     previous = data?.previous
+  const identity = current?.identity || previous?.identity || hit.identity
+  const refs = rule.check === 'required_if' ? [rule.arg.split('=')[0]] : []
   const fields = run.config.headers.filter(
-    (k) => !only || current?.values[k] !== previous?.values[k] || k === rule.field,
+    (k) => !only || current?.values[k] !== previous?.values[k] || k === rule.field || refs.includes(k),
   )
   return (
     <Overlay
@@ -45,10 +58,11 @@ export function Inspect({
           <b>
             {hit.rule}　{rule.message}
           </b>
-          <span className="qa-chip">{hit.change}</span>
+          <span className="qa-chip">{data?.condition || hit.change}</span>
         </div>
         <p className="qa-note">
           {rule.field}　·　{hit.reason}
+          {data?.held && '　·　历史异常尚未重验'}
         </p>
         {error ? (
           <div className="form-error">{error}</div>
@@ -57,7 +71,7 @@ export function Inspect({
         ) : (
           <>
             <div className="qa-bar">
-              <b>{hit.identity ? JSON.parse(hit.identity).join(' / ') : '业务键未对齐'}</b>
+              <b>{identity ? JSON.parse(identity).join(' / ') : '业务键未对齐'}</b>
               {current && previous && (
                 <label className="qa-consent">
                   <input type="checkbox" checked={only} onChange={(e) => toggle(e.target.checked)} />
@@ -79,21 +93,24 @@ export function Inspect({
                     <tr key={k} className={rule.field === k ? 'qa-target' : ''}>
                       <td>
                         {k} {run.config.plan.keys.includes(k) && <small>业务键</small>}
+                        {refs.includes(k) && <small>触发字段</small>}
                       </td>
-                      {run.parent && <td>{previous ? previous.values[k] || '∅' : '—'}</td>}
+                      {run.parent && <td>{previous ? showValue(previous.values[k]) : '—'}</td>}
                       <td
                         className={
                           current && previous && current.values[k] !== previous.values[k] ? 'qa-diff' : ''
                         }
                       >
-                        {current ? current.values[k] || '∅' : '—'}
+                        {current ? showValue(current.values[k]) : '—'}
                       </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-            <small>空单元格显示为 ∅。改变列顺序不会影响按名称比对。记录仅在当前项目内可查。</small>
+            <small>
+              空单元格显示为 ∅。首尾空白加引号标记。改变列顺序不会影响按名称比对。记录仅在当前项目内可查。
+            </small>
           </>
         )}
       </div>

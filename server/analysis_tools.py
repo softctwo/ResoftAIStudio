@@ -382,7 +382,7 @@ _MONEY = enhanced.MONEY
 def _check(params, compliance):
     data = _table(params["data"], "待检查数据")
     rules = _table(params["rules"], "规则表", ("id", "field", "check", "arg", "message"), 48)
-    results, details, failed_rules, affected, sections, finding_data = enhanced.audit(data, rules)
+    results, details, failed_rules, affected, sections, finding_data, gaps = enhanced.audit(data, rules)
     title = "监管数据合规分析" if compliance else "监管数据测试"
     note = ""
     if details:
@@ -393,10 +393,11 @@ def _check(params, compliance):
     report = _report(
         "compliance" if compliance else "test",
         title,
-        f"核验 {len(data)} 条明细，{len(rules)} 条规则中 {failed_rules} 条未通过，涉及 {affected} 条明细。",
+        f"核验 {len(data)} 条明细，{len(rules)} 条规则中 {failed_rules} 条未通过，涉及 {affected} 条明细。"
+        + (f"有 {len(gaps)} 条条件规则未完整覆盖，须复核触发列和送测范围。" if gaps else ""),
         [
             ("检查明细", len(data)),
-            ("规则通过", f"{len(rules) - failed_rules}/{len(rules)}"),
+            ("规则通过", f"{sum(row[3] == '通过' for row in results)}/{len(rules)}"),
             ("异常明细", affected),
         ],
         ["规则编号", "字段", "检查内容", "结论", "异常数", "样例定位"],
@@ -405,6 +406,8 @@ def _check(params, compliance):
         affected,
         note,
     )
+    if gaps:
+        report["conditionGaps"] = gaps
     report["_findingData"] = finding_data
     return enhanced.attach(report, _md, sections)
 

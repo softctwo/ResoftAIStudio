@@ -94,7 +94,14 @@ export type Dispatch = {
     latest: number
     counts: Record<string, number>
     blocks: string[]
-    examples: { original: number; round: number; current: number | null; reason: string; moved: boolean }[]
+    examples: {
+      original: number
+      round: number
+      current: number | null
+      reason: string
+      condition?: string
+      moved: boolean
+    }[]
     eligible: boolean
     digest: string
   }

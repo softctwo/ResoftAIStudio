@@ -288,7 +288,8 @@ function Tracking({ d, props }: { d: Detail; props: RuleProps }) {
               {s.counts.map((v, i) => {
                 const item = s.tickets[v.id],
                   r = d.proof!.plan.rules[i],
-                  c = d.proof!.trace[i]
+                  c = d.proof!.trace[i],
+                  condition = s.conditions?.[v.id]
                 return (
                   <tr key={v.id}>
                     <td title={c.text}>
@@ -300,7 +301,20 @@ function Tracking({ d, props }: { d: Detail; props: RuleProps }) {
                       <small>{v.id}</small>
                     </td>
                     <td>{v.checked}</td>
-                    <td>{v.skipped}</td>
+                    <td>
+                      {v.skipped}
+                      {condition ? (
+                        <small
+                          className={
+                            condition.holds || condition.unknown || !condition.triggered ? 'rb-bad' : ''
+                          }
+                        >
+                          未触发 {condition.inactive} · 待核 {condition.unknown} · 未重验 {condition.holds}
+                        </small>
+                      ) : (
+                        r.check === 'required_if' && <small className="rb-bad">旧版待复测</small>
+                      )}
+                    </td>
                     <td className={v.failed ? 'rb-bad' : ''}>{v.failed}</td>
                     <td>
                       {item ? (

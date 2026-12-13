@@ -242,7 +242,7 @@ class Bundle(unittest.TestCase):
         doc = self.result(c, "quality")["quality"]
         self.assertIn("条款核验", doc)
         self.assertIn("人工核验", doc)
-        self.assertIn("46 个用例", doc)
+        self.assertIn("48 个用例", doc)
 
     def test_all_checked_rules_need_current_matching_edition(self):
         c = self.fixture(test_rulebooks.Workflow)

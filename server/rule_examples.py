@@ -8,7 +8,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 
-from . import quality_core
+from . import quality_core, rule_conditions
 from .reconciliation import required
 from .workbench import checked
 
@@ -93,7 +93,9 @@ def fixtures(r):
         value = arg.partition("=")[2]
         add("条件成立有值", "A", others=[value])
         add("条件成立空白", " ", FAIL, [value])
-        add("条件不成立空白", "", others=[alternative({value})])
+        add("条件不成立空白", "", SKIP, [alternative({value})])
+        add("触发字段为空", "", SKIP, [""])
+        add("触发值首尾有空格", "A", SKIP, [" " + value + " "])
     elif kind == "length":
         n = int(arg)
         add("恰好等长", "甲" * n)
@@ -154,10 +156,18 @@ def run(file, r, rows):
     if summary["issues"] != len(reasons):
         raise ValueError("造数证据不一致")
     out = []
+    trigger = rule_conditions.condition(r)
     for i, row in enumerate(rows, 2):
-        skipped = r["skipBlank"] and not row["values"][r["field"]].strip()
+        state = trigger(row["values"]) if trigger else rule_conditions.APPLIES
+        skipped = state != rule_conditions.APPLIES or (
+            r["skipBlank"] and not row["values"][r["field"]].strip()
+        )
         got = SKIP if skipped else FAIL if i in reasons else GOOD
-        result = row | dict(actual=got, reason=reasons.get(i, ""), passed=row["want"] == got)
+        result = row | dict(
+            actual=got,
+            reason=reasons.get(i, state if state != rule_conditions.APPLIES else ""),
+            passed=row["want"] == got,
+        )
         if r["check"] == "length" and not row["custom"]:
             value = row["values"][r["field"]]
             if len(value) > 80:

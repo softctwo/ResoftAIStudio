@@ -17,6 +17,7 @@ from . import (
     quality_plan,
     quality_population as population,
     quality_roster,
+    rule_conditions,
 )
 from .workbench import checked
 
@@ -87,13 +88,7 @@ def records(service, row, parent, body):
 
 
 def detail(service, row, parent, body):
-    ident = body.get("hit")
-    if type(ident) is not int or not 1 <= ident <= 2_000_000:
-        raise ValueError("请选择证据行")
     with evidence(service, row, parent) as db:
-        hit = db.execute("SELECT * FROM hits WHERE rowid=?", (ident,)).fetchone()
-        if not hit:
-            raise ValueError("本轮不存在该项证据")
 
         def fetch(schema, run, line, key=None):
             if not run or (line is None and not key):
@@ -112,6 +107,33 @@ def detail(service, row, parent, body):
                 values=dict(zip(headers, json.loads(found["raw"]), strict=True)),
             )
 
+        if "condition" in body:
+            rid = checked(body.get("condition"), 40)
+            line = body.get("line")
+            cfg = json.loads(row["config"])
+            s = json.loads(row["summary"])
+            if (
+                type(line) is not int
+                or not 1 <= line <= 2_000_000
+                or not any(c["id"] == rid for c in s.get("conditions", []))
+            ):
+                raise ValueError("请选择本轮条件规则的待核源行")
+            current = fetch("main", row, line)
+            rule = next(r for r in cfg["plan"]["rules"] if r["id"] == rid)
+            state = rule_conditions.condition(rule)(current["values"]) if current else ""
+            held = bool(
+                db.execute("SELECT 1 FROM condition_holds WHERE rule=? AND line=?", (rid, line)).fetchone()
+            )
+            if not current or (state != rule_conditions.UNKNOWN and not held):
+                raise ValueError("该行不在本轮触发值待核或历史异常未重验清单中")
+            previous = fetch("old", parent, None, current["identity"])
+            return dict(current=current, previous=previous, condition=state, held=held)
+        ident = body.get("hit")
+        if type(ident) is not int or not 1 <= ident <= 2_000_000:
+            raise ValueError("请选择证据行")
+        hit = db.execute("SELECT * FROM hits WHERE rowid=?", (ident,)).fetchone()
+        if not hit:
+            raise ValueError("本轮不存在该项证据")
         previous = fetch("old", parent, hit["prior"])
         current = fetch("main", row, hit["line"], previous and previous["identity"])
         return dict(current=current, previous=previous)
@@ -180,6 +202,40 @@ def download(service, row, parent, body):
             [38, 18, 12, 14, 16, 12, 12, 48, 12],
         ),
     ]
+    if conditions := summary.get("conditions"):
+        sheets.append(
+            handover._sheet(
+                "条件覆盖",
+                [
+                    "规则",
+                    "目标字段",
+                    "条件",
+                    "实际触发",
+                    "未触发",
+                    "触发值待核",
+                    "历史异常未重验",
+                    "待核示例行",
+                    "未重验示例行",
+                ],
+                [
+                    [
+                        s["id"],
+                        s["field"],
+                        s["condition"],
+                        s["triggered"],
+                        s["inactive"],
+                        s["unknown"],
+                        s["holds"],
+                        "、".join(map(str, s["examples"])),
+                        "、".join(str(x["line"]) for x in s["pending"]),
+                    ]
+                    for s in conditions
+                ],
+                [18, 24, 38, 14, 14, 16, 20, 26, 26],
+            )
+        )
+    elif rule_conditions.legacy(plan, summary):
+        sheets[0]["rows"].append(["条件规则提示", "旧版未区分是否触发，请按原口径复测"])
     bounds = summary.get("population")
     if bounds:
         sheets[0]["rows"].extend(
@@ -258,6 +314,19 @@ def download(service, row, parent, body):
         ):
             package = handover.Package(archive)
             package.data("测试底稿.xlsx", mapping_excel.write_workbook(sheets))
+            if conditions:
+                if any(c["holds"] for c in conditions):
+                    package.csv(
+                        "历史异常未重验.csv",
+                        ["规则", "本轮输入源行", "原因"],
+                        db.execute("SELECT rule,line,reason FROM condition_holds ORDER BY rule,line"),
+                    )
+                if any(c["unknown"] for c in conditions):
+                    package.csv(
+                        "触发值待核.csv",
+                        ["规则", "本轮输入源行", "原因"],
+                        rule_conditions.unknowns(db, plan, cfg["headers"], summary),
+                    )
             if bounds and bounds["outside"]:
                 labels = {v["mask"]: v["reason"] for v in bounds["reasons"]}
                 package.csv(
@@ -315,6 +384,7 @@ def download(service, row, parent, body):
                     "启用范围核对时请先检查测试范围、代码覆盖及范围外行号。未纳入部分没有接受本计划的质量检查。\n"
                     "项目内部底稿，含敏感标识，禁止直接对外转发。\n每行对应一个规则和一条记录。无本次异常行的记录显示上轮触发值与要求。"
                     "触发值摘要与要求最多 600 字，完整行请用源行号与 SHA-256 回查原始材料。CSV 以文本方式导入，危险前缀已保护。\n"
+                    "条件规则只对实际触发的记录检查目标值。历史异常未重验包含往轮异常中本轮未触发或触发值待核的同键记录，与触发值待核可能重叠。\n"
                     "同一条记录可能触发多条规则。未再检出、缺行、跳过和未对齐均不能单独证明问题已修复。\n"
                 ).encode(),
             )

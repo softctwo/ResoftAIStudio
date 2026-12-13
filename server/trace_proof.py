@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from functools import cached_property
-from . import customer, etl_design, meta_lineage
+from . import customer, etl_design, meta_lineage, rule_conditions
 from .intake import digest, encode
 from .workbench import NAMES, checked
 
@@ -214,6 +214,7 @@ class Proof:
             row = db.execute(
                 """SELECT t.id,t.kind,t.title,t.created,t.status,t.issues,t.reviewed,t.filename,
                  EXISTS(SELECT 1 FROM tasks link WHERE link.project=t.project AND link.batch=t.batch AND link.kind='etl' AND link.generated=1 AND t.kind IN ('test','compliance')) synthetic,
+                 CASE WHEN t.kind IN ('test','compliance') AND json_valid(t.result) THEN json_array_length(t.result,'$.conditionGaps') END gaps,
                  x.state,x.id run,json_extract(x.config,'$.version') book,json_extract(x.config,'$.scene') scene,
                  json_extract(x.config,'$.family') family,json_extract(x.config,'$.round') revision,
                  json_extract(x.config,'$.demo') demo
@@ -232,6 +233,8 @@ class Proof:
                     notes.append("尚未复核")
                 if row["kind"] in DATA and row["issues"]:
                     notes.append(f"仍有 {row['issues']} 项提示，需关联通过的复测")
+                if row["gaps"]:
+                    notes.append("条件规则未完整覆盖，请按原口径复测")
                 if row["run"]:
                     newer = db.execute(
                         """SELECT 1 FROM extract_runs WHERE project=? AND state='ready'
@@ -262,7 +265,9 @@ class Proof:
                     result = json.loads(qa["summary"])
                     if exercise and project != "huadong":
                         notes.append("合成演练不能作为本项目验收依据")
-                    if result["unchecked"]:
+                    if reason := rule_conditions.barrier(config["plan"], result):
+                        notes.append(reason)
+                    if result["unchecked"] and any(not c["checked"] for c in result["counts"]):
                         notes.append("存在未实际执行的规则")
                     if result["coverage"]["priorRows"] and not result["coverage"]["covered"]:
                         notes.append(label_mode + "复测覆盖不完整")

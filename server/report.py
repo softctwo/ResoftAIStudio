@@ -738,7 +738,7 @@ def _quality_block(records, start, end, blocks, sections, stats):
     rows = []
     for r in sorted(latest.values(), key=lambda item: item["completed"], reverse=True):
         coverage = (
-            "规则无样本"
+            "未完整覆盖"
             if r["unchecked"]
             else "初测"
             if not r["priorRows"]

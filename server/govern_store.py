@@ -7,6 +7,7 @@ import json
 import time
 from . import govern_evidence as proof, interview_form, interviews
 from .etl_runtime import dump
+from . import rule_conditions
 from .workbench import checked
 from .reconciliation import required
 
@@ -243,6 +244,7 @@ def overview(db, r):
     )
     cfg = json.loads(r["config"])
     scope = proof.dimensions(cfg)
+    summary = json.loads(r["summary"])
     return dict(
         board=dict(b) if b else None,
         latest=r["id"],
@@ -250,7 +252,7 @@ def overview(db, r):
         next=target["revision"] if target else 0,
         allowed=scope,
         suggested=next((k for k in scope if proof.SCOPE.search(k)), ""),
-        chain=json.loads(r["summary"])["coverage"]["chain"],
+        chain=summary["coverage"]["chain"] and not rule_conditions.legacy(cfg["plan"], summary),
         causes=CAUSES,
         phases=PHASES,
         today=interviews._today(),

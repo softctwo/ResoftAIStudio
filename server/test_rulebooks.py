@@ -172,7 +172,7 @@ class Workflow(TestCase):
     def test_archived_version_provenance_and_stable_tickets_three_rounds(self):
         d = self.base()
         row = self.op("submit", **self.confirmed(d))
-        self.assertEqual((row["nrules"], row["ncases"]), (11, 46))
+        self.assertEqual((row["nrules"], row["ncases"]), (11, 48))
         pin = self.pin(row)
         plan = self.op("use", book=pin)["plan"]
         last = ""

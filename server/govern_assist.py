@@ -5,6 +5,10 @@ import json
 from . import local_model
 
 CHECKS = {
+    "trigger": (
+        "核实触发条件变化",
+        "逐笔核对原状态与本轮状态、源交易及码表生效日期。调取状态修改记录与审批凭据，排查缺码、默认值与人工调整。未再次触发不能单独证明已修复。",
+    ),
     "keys": (
         "先确认业务键",
         "对照分派原行与本轮清单。逐列查空值、前导零、重复、漏行和机构变更，确认同一笔业务后再比内容。",
@@ -88,6 +92,8 @@ def suggest(db, r, cfg, rule, item, proof, model=False):
     typ = rule["check"]
     paths = []
     counts = proof["counts"]
+    if typ == "required_if" and counts["skipped"]:
+        paths.append("trigger")
     if item["unknown"] or any(counts[k] for k in ("unknown", "missing", "skipped")):
         paths.append("keys")
     if counts["moved"]:
@@ -132,6 +138,9 @@ def suggest(db, r, cfg, rule, item, proof, model=False):
             mode = local_model.status()["model"] + " · 本地辅助排序"
         except (ValueError, KeyError):
             mode = "本地模型未给出可用编号，已按核查依据排序"
+    if "trigger" in paths:
+        # Preserve a mandatory evidence check, even if the model suggests starting elsewhere.
+        paths = ["trigger"] + [k for k in paths if k != "trigger"]
     return dict(
         mode=mode,
         steps=[dict(title=CHECKS[k][0], instruction=CHECKS[k][1]) for k in paths],

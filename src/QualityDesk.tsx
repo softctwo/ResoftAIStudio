@@ -1,3 +1,4 @@
+import { ConditionReview } from './ConditionReview'
 import { PopulationReview } from './PopulationScope'
 import { useState } from 'react'
 import {
@@ -55,7 +56,12 @@ function Outcome({
   const gov = summary === undefined ? run.govern : summary
   const waiting = !!gov && (gov.run !== run.id || gov.pending > 0)
   const linked = run.tickets.filter((t) => t.status !== '已关闭')
+  const legacy = !s.conditions && plan.rules.some((r) => r.check === 'required_if')
+  const incomplete = legacy || !!s.unchecked || !!(!c.chain && run.parent)
+  const keyGap = !(c.keyChain ?? c.chain)
+  const noExamples = s.counts.some((v) => !v.checked && !s.conditions?.some((q) => q.id === v.id))
   const canClose =
+    !legacy &&
     latest &&
     !s.issues &&
     !s.unchecked &&
@@ -69,7 +75,7 @@ function Outcome({
     view('rows')
   }
   const values = [
-    ['实际检查', count(s.rows), '条记录'],
+    ['参检记录', count(s.rows), '条记录'],
     ['触发异常', count(s.bad), '条记录'],
     ['阻断问题', count(s.blockers), '项'],
     ['待闭环', count(linked.length), '张问题单'],
@@ -79,12 +85,8 @@ function Outcome({
       <div className="qa-bar">
         <div className="qa-caption">
           <h2>
-            <span
-              className={
-                'qa-tag ' + (s.issues ? 'bad' : s.unchecked || (!c.chain && run.parent) ? 'watch' : 'ok')
-              }
-            >
-              {s.issues ? '待复核' : s.unchecked || (!c.chain && run.parent) ? '覆盖不足' : '未检出异常'}
+            <span className={'qa-tag ' + (s.issues ? 'bad' : incomplete ? 'watch' : 'ok')}>
+              {s.issues ? '待复核' : incomplete ? '覆盖不足' : '未检出异常'}
             </span>{' '}
             {run.file}
             {run.config.source.sheet && ' / ' + run.config.source.sheet}
@@ -173,8 +175,8 @@ function Outcome({
             ))}
           </div>
           <div className="qa-line">
-            <span className={'qa-tag ' + (c.covered ? 'ok' : 'watch')}>
-              {c.covered ? '业务键覆盖完整' : '覆盖不足'}
+            <span className={'qa-tag ' + (c.covered && !legacy ? 'ok' : 'watch')}>
+              {c.covered && !legacy ? '业务键覆盖完整' : '覆盖不足'}
             </span>
             <small>
               新增键 {count(c.added)}　缺失键 {count(c.removed)}　未对齐行 {count(c.unknown)}　跳过旧异常{' '}
@@ -183,10 +185,16 @@ function Outcome({
           </div>
         </div>
       )}
-      {!!(s.unchecked || !c.chain) && (
+      <ConditionReview project={project} run={run} />
+      {legacy && (
         <div className="qa-warn">
-          {s.unchecked ? s.unchecked + ' 条规则没有可执行的样本。 ' : ''}
-          {!c.chain
+          这轮使用了旧版条件规则，检查数和通过率包含未触发记录。请按原口径复测后再验收。
+        </div>
+      )}
+      {(noExamples || keyGap) && (
+        <div className="qa-warn">
+          {noExamples ? '有规则没有可执行的样本。 ' : ''}
+          {keyGap
             ? '未设业务键、存在空键或重复键，或历次复测缺行、跳过异常。请逐项核实，暂不可批量关闭。'
             : ''}
         </div>
@@ -276,6 +284,10 @@ function Outcome({
               <tbody>
                 {plan.rules.map((r, i) => {
                   const result = s.counts[i]
+                  const trigger = s.conditions?.find((q) => q.id === r.id)
+                  const review =
+                    r.check === 'required_if' &&
+                    (!trigger || !!(trigger.holds || trigger.unknown || !trigger.triggered))
                   const rate = result.checked
                     ? Math.floor(((result.checked - result.failed) / result.checked) * 10000) / 100
                     : 0
@@ -310,12 +322,16 @@ function Outcome({
                         )}
                       </td>
                       <td>
-                        <div className="qa-rate">
-                          <i>
-                            <span style={{ width: rate + '%' }} />
-                          </i>
-                          {result.checked ? rate + '%' : '—'}
-                        </div>
+                        {review ? (
+                          <span className="qa-tag watch">待核</span>
+                        ) : (
+                          <div className="qa-rate">
+                            <i>
+                              <span style={{ width: rate + '%' }} />
+                            </i>
+                            {result.checked ? rate + '%' : '—'}
+                          </div>
+                        )}
                       </td>
                       <td>{r.message}</td>
                     </tr>

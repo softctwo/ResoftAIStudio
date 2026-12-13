@@ -478,7 +478,11 @@ class Workbench:
                         mode = local_model.status()["model"]
                     except ValueError:
                         result["modelError"] = "本地模型暂不可用，已保留工具执行结果。"
-                status = "waiting" if result["issues"] or result.get("canConfirm") else "done"
+                status = (
+                    "waiting"
+                    if result["issues"] or result.get("conditionGaps") or result.get("canConfirm")
+                    else "done"
+                )
                 if kind == "ssh" and result["issues"]:
                     status = "failed"
                 from . import catalog, operations, requirements

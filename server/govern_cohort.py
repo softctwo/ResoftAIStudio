@@ -7,6 +7,7 @@ import json
 import sqlite3
 from . import govern_evidence as proof, quality_evidence as evidence
 from .interview_form import digest
+from . import rule_conditions
 
 # A connection-private temporary file keeps identity sets off the Python heap.
 # NULL keys are individually visible and cannot pass. No raw records are copied.
@@ -49,10 +50,11 @@ def _current(db, service, current, cfg, field, rows):
     _source(db, service, current)
     db.execute("PRAGMA query_only=ON")
     unit = proof.dimension(cfg, field)
-    for code, revision, line, old_key, new_line, triggered, moved, skip, value in db.execute(f"""
+    db.create_function("not_applicable", 2, rule_conditions.by_row(cfg["plan"]["rules"], cfg["headers"]))
+    for code, revision, line, old_key, new_line, triggered, moved, skip, value, inactive in db.execute(f"""
        SELECT c.code,c.rev,c.line,c.k IS NOT NULL,r.line,x.rule,
           CASE WHEN r.k IS NULL THEN 0 ELSE {unit}!=g.unit END,g.skip,
-          CASE WHEN g.skip IS NOT NULL THEN json_extract(r.raw,g.skip) END
+          CASE WHEN g.skip IS NOT NULL THEN json_extract(r.raw,g.skip) END,not_applicable(g.rule,r.raw)
        FROM cohort c JOIN groupset g ON g.code=c.code
        LEFT JOIN source.records r ON r.k=c.k AND r.k IS NOT NULL
        LEFT JOIN source.hits x ON x.line=r.line AND x.rule=g.rule
@@ -64,7 +66,7 @@ def _current(db, service, current, cfg, field, rows):
             reason = "missing"
         elif triggered:
             reason = "persisting"
-        elif skip and not (value or "").strip():
+        elif inactive or (skip and not (value or "").strip()):
             reason = "skipped"
         else:
             reason = "passed"
@@ -76,11 +78,18 @@ def _current(db, service, current, cfg, field, rows):
             row["added"] += 1
         if reason != "passed" and len(row["examples"]) < 8:
             row["examples"].append(
-                dict(original=line, round=revision, current=new_line, reason=reason, moved=bool(moved))
+                dict(
+                    original=line,
+                    round=revision,
+                    current=new_line,
+                    reason=reason,
+                    moved=bool(moved),
+                    **({"condition": inactive} if inactive else {}),
+                )
             )
 
 
-def _finish(r, t, chain, refs):
+def _finish(r, t, chain, refs, detail):
     flags = []
     if r["revision"] == r["latest"]:
         flags.append("尚未提交后续复测")
@@ -90,7 +99,7 @@ def _finish(r, t, chain, refs):
     elif r["total"] != r["counts"]["passed"]:
         flags.append("整改期间的异常业务键未全部通过")
     if not chain:
-        flags.append("测试序列缺失业务键、存在重复、缺行或跳过旧异常")
+        flags.append(detail or "测试序列缺失业务键、存在重复、缺行或跳过旧异常")
     if r["live"]:
         flags.append("本轮同组仍有异常")
     r.update(blocks=flags, eligible=not flags, rounds=sum(v >= r["revision"] for v in refs))
@@ -106,7 +115,9 @@ def reconcile(service, db, now, field, items):
     current = now["revision"]
     rules = {v["id"]: v for v in cfg["plan"]["rules"]}
     selected = sorted({t["rule"] for t in items})
-    chain = json.loads(now["summary"])["coverage"]["chain"]
+    summary = json.loads(now["summary"])
+    detail = rule_conditions.barrier(cfg["plan"], summary)
+    chain = summary["coverage"]["chain"] and not detail
     refs = {}
     results = {}
     with closing(sqlite3.connect("", uri=True)) as tmp:
@@ -150,5 +161,5 @@ def reconcile(service, db, now, field, items):
             raise ValueError("分组与底稿轮次不符，暂停核验")
         _current(tmp, service, now, cfg, field, results)
     for code, t in keys.items():
-        _finish(results[code], t, chain, refs)
+        _finish(results[code], t, chain, refs, detail)
     return results

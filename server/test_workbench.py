@@ -136,6 +136,31 @@ class WorkbenchHTTPTests(unittest.TestCase):
         self.assertEqual(self.call(f"/api/tasks?project={self.project}"), [])
         self.ssh.assert_not_called()
 
+    def test_conditional_quick_tasks_keep_pending_checks_after_review(self):
+        from . import operations, trace_proof
+
+        rules = "id,field,check,arg,message\nD,days,required_if,code=01,天数必填\n"
+        (key,) = self.submit(self.job("compliance", data="id,code,days\n001,00,\n002,,5", rules=rules))
+        task = self.wait_for_task(key)
+        self.assertEqual((task["status"], task["issues"]), ("waiting", 0))
+        r = task["result"]
+        self.assertEqual(r["sections"][1]["rows"][0][5:8], ["0", "0", "待核"])
+        self.assertEqual(r["conditionGaps"][0]["examples"], [2])
+        self.assertEqual(r["rows"][0][3], "待核")
+        (ticket,) = operations.cases(self.server.workbench, self.project)
+        self.assertIn("核对触发范围", ticket["title"])
+        self.call("/api/review", dict(project=self.project, id=key))
+        with self.server.workbench.db() as db:
+            self.assertTrue(
+                any("未完整覆盖" in n for n in trace_proof.Proof(db, self.project).one("task", key)["issues"])
+            )
+        (second,) = self.submit(
+            self.job("test", data="id,code,days\n001,00,\n002,01,5\n003,01,", rules=rules)
+        )
+        r = self.wait_for_task(second)["result"]
+        self.assertNotIn("conditionGaps", r)
+        self.assertEqual(r["sections"][1]["rows"][0][5:8], ["2", "1", "50.00%"])
+
     def test_project_separation_review_and_restart(self):
         self.assertEqual(self.call(f"/api/state?project={self.project}")["tasks"], [])
         (key,) = self.submit(self.job("compare"))

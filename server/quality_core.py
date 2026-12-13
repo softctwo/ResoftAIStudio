@@ -8,6 +8,7 @@ import sqlite3
 import time
 from contextlib import closing
 from .data_enhanced import validate_rules
+from . import rule_conditions as conditions
 from . import quality_population as population
 from .etl_runtime import dump
 from .reconciliation import required
@@ -15,7 +16,19 @@ from .workbench import checked
 
 MAX_FINDINGS = 1_000_000
 MAX_RULES = 96
-STATUS = ("首次检出", "新增", "持续", "复发", "未对齐", "本轮未检出", "本轮跳过", "缺行", "上轮未对齐")
+STATUS = (
+    "首次检出",
+    "新增",
+    "持续",
+    "复发",
+    "未对齐",
+    "本轮未检出",
+    "本轮跳过",
+    conditions.OUT,
+    conditions.UNKNOWN,
+    "缺行",
+    "上轮未对齐",
+)
 UNIQUE = {"unique", "unique_with"}
 SCHEMA = """
 PRAGMA journal_mode=OFF;
@@ -123,7 +136,7 @@ def _align(db, previous, prior, keys, total, unknown):
                 and not report["unknown"]
                 and not report["priorUnknown"]
                 and not report["removed"]
-                and prior.get("coverage", {}).get("chain", False)
+                and prior.get("coverage", {}).get("keyChain", prior.get("coverage", {}).get("chain", False))
             )
             db.executescript("""
                 INSERT INTO seen SELECT rule,k FROM old.seen;
@@ -142,7 +155,7 @@ def _align(db, previous, prior, keys, total, unknown):
                 INSERT INTO hits(rule,line,actual,reason,change,prior)
                 SELECT o.rule,NULL,o.actual,o.reason,
                 CASE WHEN p.k IS NULL THEN '上轮未对齐' WHEN p.k IN (SELECT k FROM dup) THEN '未对齐'
-                   WHEN r.k IS NULL THEN '缺行' WHEN skipped(o.rule,r.raw) THEN '本轮跳过' ELSE '本轮未检出' END,o.line
+                   WHEN r.k IS NULL THEN '缺行' ELSE recheck(o.rule,r.raw) END,o.line
                 FROM old.hits o JOIN old.records p ON p.line=o.line
                 LEFT JOIN records r ON r.k=p.k
                 LEFT JOIN hits h ON h.line=r.line AND h.rule=o.rule WHERE o.line IS NOT NULL AND h.line IS NULL;
@@ -165,8 +178,9 @@ def execute(path, headers, records, plan, progress, previous=None, prior=None, d
     rules = normalize(plan["rules"], headers)
     keys = plan["keys"]
     checks = validate_rules(rules, [dict.fromkeys(headers, "")])
+    scope = conditions.Coverage(rules, headers)
     individual = [
-        (r["id"], r["field"], r["skipBlank"], f)
+        (r["id"], r["field"], r["skipBlank"], f, conditions.condition(r))
         for r, f in zip(rules, checks, strict=True)
         if r["check"] not in UNIQUE
     ]
@@ -219,9 +233,9 @@ def execute(path, headers, records, plan, progress, previous=None, prior=None, d
                     raise ValueError(f"第 {line} 行业务键超过 2000 字，请核实列对应")
                 key = dump(identity) if identity and all(v.strip() for v in identity) else None
                 buffer.append((line, key, dump(cells)))
-                for rid, field, optional, test in individual:
+                for rid, field, optional, test, trigger in individual:
                     value = row[field]
-                    if optional and not value.strip():
+                    if (trigger and scope.skip(rid, trigger, row, line)) or (optional and not value.strip()):
                         skipped[rid] += 1
                         continue
                     good, why = test(total - 1, row)
@@ -255,11 +269,14 @@ def execute(path, headers, records, plan, progress, previous=None, prior=None, d
             progress(step, total)
             optionals = {r["id"]: headers.index(r["field"]) for r in rules if r["skipBlank"]}
             db.create_function(
-                "skipped",
+                "recheck",
                 2,
-                lambda rule, raw: rule in optionals and not json.loads(raw)[optionals[rule]].strip(),
+                lambda rule, raw: "本轮跳过"
+                if rule in optionals and not json.loads(raw)[optionals[rule]].strip()
+                else scope.evaluate(rule, raw) or "本轮未检出",
             )
             coverage = _align(db, previous, prior or {}, keys, total, unknown)
+            scope.hold(db, coverage, bool(previous and keys))
             step = "整理规则证据"
             progress(step, total)
             db.execute("CREATE INDEX by_rule ON hits(rule,change)")
@@ -275,7 +292,9 @@ def execute(path, headers, records, plan, progress, previous=None, prior=None, d
                 )
                 for r in rules
             ]
-            unchecked = sum(1 for item in summary if not item["checked"])
+            unchecked = sum(
+                1 for item in summary if not item["checked"] or scope.stats.get(item["id"], {}).get("unknown")
+            )
             blockers = sum(amounts.get(r["id"], 0) for r in rules if r["level"] == "阻断")
             changes = dict(db.execute("SELECT change,count(*) FROM hits GROUP BY change"))
             db.commit()
@@ -290,6 +309,7 @@ def execute(path, headers, records, plan, progress, previous=None, prior=None, d
                 counts=summary,
                 changes=changes,
                 evaluated=sum(s["checked"] for s in summary),
+                **({"conditions": list(scope.stats.values())} if scope.stats else {}),
                 **({"population": guard.summary()} if guard else {}),
             )
         except sqlite3.OperationalError:

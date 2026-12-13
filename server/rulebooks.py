@@ -126,6 +126,10 @@ def edition_trace(db, project, key):
             | dict(
                 demo=bool(r["demo"]),
                 counts=result.get("counts", []),
+                conditions={
+                    s["id"]: {k: s[k] for k in ("triggered", "inactive", "unknown", "holds")}
+                    for s in result.get("conditions", [])
+                },
                 rows=result.get("rows", 0),
                 issues=result.get("issues", 0),
                 tickets=hits,

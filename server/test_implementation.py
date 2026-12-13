@@ -89,7 +89,7 @@ class Delivery(TestCase):
         row = c.op("submit", **c.confirmed(c.base()))
         item = self.evidence("rulebook")
         self.assertEqual(item["blocks"], [])
-        self.assertIn("46 个用例", item["summary"])
+        self.assertIn("48 个用例", item["summary"])
         self.assertEqual(self.queue("rulebook", "质量规则", "search")[0]["id"], item["id"])
         self.assertFalse(self.queue("rulebook"))
         self.assertEqual(self.report()[0]["rulebook"]["sample"], 1)

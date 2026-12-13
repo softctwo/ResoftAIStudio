@@ -11,6 +11,7 @@ import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
+from . import rule_conditions
 
 MONEY = re.compile(r"-?[0-9]{1,16}(?:\.[0-9]{1,2})?")
 _NUMBER = re.compile(r"-?[0-9]{1,18}(?:\.[0-9]{1,8})?")
@@ -124,6 +125,7 @@ def _rule(rule, data):
         if not sep or not expected.strip() or "=" in expected:
             raise ValueError(f"{label} 需要 字段=值 条件")
         verify_fields([other])
+        rule_conditions.condition(rule)
         return lambda i, r: (
             r[other] != expected or bool(r[field].strip()),
             f"{other} 等于 {expected} 时必填",
@@ -189,13 +191,17 @@ def audit(data, rules):
     failures = set()
     finding_data = []
     total = failed_rules = 0
+    scope = rule_conditions.Coverage(rules, list(data[0]))
     for rule, test in zip(rules, validate_rules(rules, data)):
         severity = rule.get("severity", "").strip() or "待核查"
         reference = rule.get("reference", "").strip() or "—"
         field = rule["field"]
         bad = []
         evidence = []
+        trigger = rule_conditions.condition(rule)
         for i, row in enumerate(data):
+            if trigger and scope.skip(rule["id"], trigger, row, i + 1):
+                continue
             passed, expected = test(i, row)
             if passed:
                 continue
@@ -220,12 +226,15 @@ def audit(data, rules):
             finding_data.append(dict(rule=rule, rows=evidence))
             details.append((rule["id"], ", ".join(str(i + 1) for i in bad)))
         examples = [data[i].get("account_id") or f"记录 {i + 1}" for i in bad[:3]]
+        condition = scope.stats.get(rule["id"])
+        checked = condition["triggered"] if condition else len(data)
+        pending = not checked or (condition and condition["unknown"])
         results.append(
             [
                 rule["id"],
                 field,
                 rule["message"],
-                "异常" if bad else "通过",
+                "异常" if bad else "待核" if pending else "通过",
                 len(bad),
                 "、".join(examples) or "—",
             ]
@@ -237,9 +246,9 @@ def audit(data, rules):
                 field,
                 rule["check"],
                 rule["arg"] or "—",
-                len(data),
+                checked,
                 len(bad),
-                f"{(len(data) - len(bad)) / len(data):.2%}",
+                "待核" if pending else f"{(checked - len(bad)) / checked:.2%}",
                 reference,
             ]
         )
@@ -256,7 +265,27 @@ def audit(data, rules):
             summary,
         ),
     ]
-    return results, details, failed_rules, len(failures), sections, finding_data
+    if scope.stats:
+        sections.append(
+            section(
+                "条件覆盖",
+                ["规则编号", "字段", "条件", "实际触发", "未触发", "触发值待核", "待核示例序号"],
+                [
+                    [
+                        v["id"],
+                        v["field"],
+                        v["condition"],
+                        v["triggered"],
+                        v["inactive"],
+                        v["unknown"],
+                        "、".join(map(str, v["examples"])) or "—",
+                    ]
+                    for v in scope.stats.values()
+                ],
+            )
+        )
+    gaps = [v for v in scope.stats.values() if v["unknown"] or not v["triggered"]]
+    return results, details, failed_rules, len(failures), sections, finding_data, gaps
 
 
 def _pair(text):

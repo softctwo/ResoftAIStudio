@@ -1,0 +1,122 @@
+.qa-conditions {
+  border-radius: 9px;
+  border: 1px solid #d8e6f6;
+  overflow: hidden;
+  --qc-color: #20569e;
+  --qc-bg: #f3f8ff;
+}
+.qa-conditions.needs-work {
+  --qc-color: #935114;
+  --qc-bg: #fff8eb;
+  border-color: #f2ddbb;
+}
+.qa-conditions .qc-title {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  border: none;
+  padding: 11px 14px;
+  width: 100%;
+  text-align: left;
+  background: var(--qc-bg);
+  color: var(--qc-color);
+  font-weight: 460;
+  font-size: 13px;
+  line-height: 1.6;
+}
+.qc-title svg {
+  flex-shrink: 0;
+}
+.qc-title svg:last-child {
+  transition: transform 0.15s;
+}
+.qc-title[aria-expanded='true'] svg:last-child {
+  transform: rotate(180deg);
+}
+.qc-title strong {
+  margin-left: auto;
+  font-size: 12px;
+}
+.qc-title:hover b {
+  text-decoration: underline;
+}
+.qc-target {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 22px;
+  padding: 12px 15px;
+}
+.qc-target label {
+  flex: 0 1 195px;
+}
+.qc-target label select {
+  max-width: 100%;
+}
+.qc-target > div {
+  flex: 1 1 156px;
+}
+.qc-target dl {
+  display: grid;
+  flex: 1.7 1 365px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin: 0;
+  gap: 8px;
+  text-align: right;
+}
+.qa .qc-target dl > div {
+  display: grid;
+  justify-items: end;
+  gap: 1px;
+  border: 0;
+  padding: 1px 0;
+  justify-content: end;
+}
+.qc-target dt {
+  color: #536888;
+  font-size: 12px;
+}
+.qc-target dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 620;
+  line-height: 1.45;
+}
+.qc-target .caution :is(dt, dd) {
+  color: #ad5711;
+}
+.qa .qc-help,
+.qa .qc-info {
+  margin: 0 15px;
+  border-top: 1px solid var(--edge);
+  padding: 10px 0 12px;
+}
+.qc-help .qa-line {
+  margin: 9px 0;
+}
+.qc-help form {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.qa .qc-help form input[type='text'] {
+  width: 106px;
+}
+.qc-help .qa-chip {
+  border: 1px solid #d9e4f5;
+}
+@media (max-width: 620px) {
+  .qc-target dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    text-align: left;
+  }
+  .qa .qc-target dl > div {
+    justify-items: start;
+    justify-content: start;
+  }
+  .qc-title span {
+    order: 2;
+    flex-basis: 100%;
+  }
+}

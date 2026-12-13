@@ -305,8 +305,10 @@ def _receipt(row, cfg, result):
     coverage = result["coverage"]
     issues = result["issues"]
     text = f"检查 {result['rows']:,} 条，{result['bad']:,} 条记录触发 {issues:,} 项异常，阻断 {result['blockers']:,} 项。"
+    if conditions := result.get("conditions"):
+        text += f" 条件规则触发 {sum(s['triggered'] for s in conditions):,} 项，未触发 {sum(s['inactive'] for s in conditions):,} 项，触发值待核 {sum(s['unknown'] for s in conditions):,} 项，历史异常未重验 {coverage['conditional']:,} 项。"
     if result["unchecked"]:
-        text += f" {result['unchecked']} 条规则没有执行样本。"
+        text += f" {result['unchecked']} 条规则未完整覆盖。"
     if stats := result.get("population"):
         text = f"原材料 {stats['total']:,} 条，范围外 {stats['outside']:,} 条。" + text
     if row["parent"] and not coverage["covered"]:

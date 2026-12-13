@@ -205,7 +205,7 @@ export function GovernBoard({ project, actor, run, visit, model, choose, update 
       )}
       {isCurrent && !state.chain && !empty && (
         <div className="qa-warn">
-          本测试序列业务键覆盖不全，暂不具备逐键核验条件。请先检查空键、重复、缺行与跳过项，必要时修正后以新计划重新测试。
+          本测试序列覆盖不全，暂不可核验。请先检查条件触发情况、空键、重复键、缺行与跳过项。
         </div>
       )}
       {isCurrent && unstarted && !empty && !readonly && (

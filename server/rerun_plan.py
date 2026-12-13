@@ -38,7 +38,7 @@ def results(kind, row):
         risks=s["issues"],
         gap=bool(coverage.get("priorRows") and not coverage["covered"])
         or bool(coverage and kind == "extract" and not coverage["covered"]),
-        measure=f"异常 {s['issues']} 项" + (f" · 未检查 {s['unchecked']}" if s.get("unchecked") else ""),
+        measure=f"异常 {s['issues']} 项" + (f" · 未完整覆盖 {s['unchecked']}" if s.get("unchecked") else ""),
         caution=bool(s.get("unchecked")),
     )
 

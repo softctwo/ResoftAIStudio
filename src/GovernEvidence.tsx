@@ -59,7 +59,8 @@ export function Coverage({ proof: p }: Pick<Dispatch, 'proof'>) {
           {p.examples.map((v) => (
             <p key={v.round + '-' + v.original}>
               第 {v.round} 轮原行 {v.original} →{' '}
-              {v.current ? '本轮第 ' + v.current + ' 行' : '未找到唯一记录'}　{labels[v.reason]}
+              {v.current ? '本轮第 ' + v.current + ' 行' : '未找到唯一记录'}　
+              {v.condition || labels[v.reason]}
               {v.moved ? ' · 已换组' : ''}
             </p>
           ))}

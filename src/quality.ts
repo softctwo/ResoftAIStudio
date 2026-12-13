@@ -131,7 +131,19 @@ export type Run = {
   rules: number
 }
 export type Count = { id: string; checked: number; skipped: number; failed: number }
+export type ConditionStats = {
+  id: string
+  field: string
+  condition: string
+  triggered: number
+  inactive: number
+  unknown: number
+  holds: number
+  examples: number[]
+  pending: { line: number; reason: string }[]
+}
 export type Summary = {
+  conditions?: ConditionStats[]
   population?: PopulationStats
   rows: number
   issues: number
@@ -149,6 +161,8 @@ export type Summary = {
     priorUnknown: number
     covered: boolean
     chain: boolean
+    keyChain?: boolean
+    conditional?: number
     skipped: number
   }
   counts: Count[]
@@ -187,7 +201,12 @@ export type Hit = {
 }
 export type Page = { items: Hit[]; size: number; page: number; total: number }
 export type Snapshot = { line: number; identity: string; values: Record<string, string> }
-export type Inspection = { current: Snapshot | null; previous: Snapshot | null }
+export type Inspection = {
+  held?: boolean
+  condition?: string
+  current: Snapshot | null
+  previous: Snapshot | null
+}
 export const checks: Record<string, [string, string, string]> = {
   required: ['必填', '', '空字符串和只有空格的值均不通过'],
   unique: ['唯一', '', '每个值只出现一次，包括空值'],
@@ -201,7 +220,7 @@ export const checks: Record<string, [string, string, string]> = {
   is: ['固定值', 'CNY', '字段与固定值须完全匹配'],
   equal: ['字段相等', '字段名', '与参数列的文本值比较'],
   not_after: ['日期先后', '到期日', '检查日期不得晚于参数列，均须为 YYYY-MM-DD'],
-  required_if: ['条件必填', '状态=逾期', '条件成立时检查字段必填'],
+  required_if: ['条件必填', '状态=逾期', '按原码精确匹配。触发列为空或有首尾空格时必须复核'],
   length: ['最大长度', '32', '按字符计数'],
   range: ['数值范围', '0|100', '包含上下限'],
   sum: ['金额合计', '本金|利息', '核对合计金额与各分项之和'],

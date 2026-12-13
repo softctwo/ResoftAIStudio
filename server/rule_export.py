@@ -137,6 +137,10 @@ def sheets(name, d):
     for r in d["runs"]:
         for count in r["counts"]:
             t = r["tickets"].get(count["id"], {})
+            condition = r.get("conditions", {}).get(count["id"])
+            check = next(
+                (v.get("check", "") for v in d["proof"]["plan"]["rules"] if v["id"] == count["id"]), ""
+            )
             executions.append(
                 [
                     r["day"],
@@ -152,6 +156,11 @@ def sheets(name, d):
                     t.get("owner"),
                     t.get("state"),
                     r["sha"],
+                    *(
+                        [condition[k] for k in ("triggered", "inactive", "unknown", "holds")]
+                        if condition
+                        else ["旧版待复测" if check == "required_if" else "", "", "", ""]
+                    ),
                 ]
             )
     tabs.append(
@@ -171,9 +180,13 @@ def sheets(name, d):
                 "当前负责人",
                 "当前状态",
                 "底稿 SHA-256",
+                "实际触发",
+                "未触发",
+                "触发值待核",
+                "历史异常未重验",
             ],
             executions,
-            [16, 38, 12, 12, 38, 23, 15, 14, 14, 42, 21, 17, 72],
+            [16, 38, 12, 12, 38, 23, 15, 14, 14, 42, 21, 17, 72, 16, 14, 16, 20],
         )
     )
     if spec := (d["plan"].get("population") or {}).get("roster"):

@@ -143,6 +143,7 @@ export type Test = {
   issues: number
   demo: boolean
   counts: Count[]
+  conditions: Record<string, { triggered: number; inactive: number; unknown: number; holds: number }>
   tickets: Record<
     string,
     { id: string; amount: number; state: string; owner: string; category: string; version: number }
