@@ -7,12 +7,14 @@ import {
   ChevronRight,
   ClipboardList,
   FileSearch,
+  FileDown,
   Plus,
   RefreshCw,
   Save,
 } from 'lucide-react'
 import { Allocation } from './DeltaParts'
 import { Spinner } from './common'
+import { exportFile } from './extract'
 import { batchApi } from './batch'
 import { useAccess } from './Access'
 import { Choose } from './DeltaChoose'
@@ -308,6 +310,16 @@ export default function DeltaDesk(props: Props) {
         </div>
         <div className="mt-opts">
           {busy && <Spinner />}
+          {db && !db.runs.length && (
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => act(() => exportFile(project, 'replayLab', {}))}
+            >
+              <FileDown size={15} />
+              下载两版回放练习
+            </button>
+          )}
           <button
             className="mt-nudge"
             disabled={busy}

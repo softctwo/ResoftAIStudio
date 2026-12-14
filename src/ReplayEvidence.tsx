@@ -13,13 +13,14 @@ import { keyLabel } from './batch'
 import { Overlay } from './common'
 import { label, stats, type Row, type Trace } from './delta-replay'
 import './delta-replay.css'
+import { Contributions, Balance, type ExportParts } from './ReplayContributions'
 
-function Path({ t, row }: { t: Trace; row: Row }) {
+function Path({ t, row, exportParts }: { t: Trace; row: Row; exportParts?: ExportParts }) {
   return (
     <div className="rpv-path">
       <div className="dml-title">
         <b>
-          {keyLabel(row.key)}　{row.currency}
+          {keyLabel(row.key)}　{row.key.includes(row.currency) ? '' : row.currency}
         </b>
         <b>{row.field}</b>
         <small>{row.rule}</small>
@@ -29,6 +30,7 @@ function Path({ t, row }: { t: Trace; row: Row }) {
         </small>
         <strong>{row.state}</strong>
       </div>
+      <Contributions t={t} row={row} exportParts={exportParts} />
       {row.values.map((v, i) => {
         const e = t.editions[i],
           c = e.columns[row.index]
@@ -51,7 +53,11 @@ function Path({ t, row }: { t: Trace; row: Row }) {
                   </div>
                 ))
               ) : (
-                <span>{c.source || '无源字段'}</span>
+                <span>
+                  {c.terms
+                    ? c.terms.length + ' 项组成 · ' + c.terms.map((t) => t.system).join('、')
+                    : c.source || '无源字段'}
+                </span>
               )}
             </div>
             <ArrowRight size={15} />
@@ -85,14 +91,28 @@ function Path({ t, row }: { t: Trace; row: Row }) {
   )
 }
 
-export function Execution({ t }: { t: Trace }) {
+export function Execution({ t, exportParts }: { t: Trace; exportParts?: ExportParts }) {
+  const [side, pick] = useState('')
   const [state, select] = useState('')
   const [word, search] = useState('')
   const [i, choose] = useState(0)
   const rows = t.results.filter(
     (r) =>
       (!state || state === r.state) &&
-      [r.field, r.ref, ...r.key, r.currency, ...r.values.map((v) => v.value), ...r.values.map((v) => v.error)]
+      (!side ||
+        (side === '两侧'
+          ? r.reconciliation?.unresolved.length === 2
+          : r.reconciliation?.unresolved.includes(side))) &&
+      [
+        r.field,
+        r.ref,
+        ...r.key,
+        r.currency,
+        ...t.editions.flatMap((e) => e.columns[r.index].terms?.map((t) => t.system + ' ' + t.physical) || []),
+        ...r.values.flatMap((v) => v.parts?.flatMap((p) => p.examples.flatMap((x) => x.keys)) || []),
+        ...r.values.map((v) => v.value),
+        ...r.values.map((v) => v.error),
+      ]
         .join(' ')
         .toLowerCase()
         .includes(word.trim().toLowerCase()),
@@ -130,6 +150,15 @@ export function Execution({ t }: { t: Trace }) {
           </div>
         ))}
       </div>
+      <Balance
+        t={t}
+        side={side}
+        pick={(s) => {
+          pick(s)
+          choose(0)
+          select('')
+        }}
+      />
       <div className="dml-title dml-filter">
         <div className="dml-switch">
           {['', ...Object.keys(t.counts)].map((s) => (
@@ -204,7 +233,9 @@ export function Execution({ t }: { t: Trace }) {
           <ArrowRight size={14} />
         </button>
       </div>
-      {current && <Path t={t} row={current} />}
+      {current && (
+        <Path t={t} row={current} key={current.ref + ':' + current.index} exportParts={exportParts} />
+      )}
       <details>
         <summary>输入快照与执行依据</summary>
         <p>{t.config.basis}</p>
@@ -214,7 +245,8 @@ export function Execution({ t }: { t: Trace }) {
         {t.config.bindings.map((b) => (
           <div key={b.key} className="rpv-proof">
             <small>
-              {b.key} ← {b.name} · {b.source.sheet || '文本'} · 表头 {b.source.header}
+              {b.physical ? b.system + ' · ' + b.physical : b.key} ← {b.name} · {b.source.sheet || '文本'} ·
+              表头 {b.source.header}
             </small>
             <small>
               {Object.entries(b.columns)

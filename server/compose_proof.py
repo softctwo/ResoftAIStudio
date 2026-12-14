@@ -12,14 +12,14 @@ PAGE = 25
 CAP = 12000
 
 
-def breakdown(conn, design, cfg, row):
+def breakdown(conn, design, cfg, row, *, only=None):
     """A missing group has no source line. It never stands in for a missing amount."""
     refs = json.loads(row["refs"])
     values = json.loads(row["payload"])
     entries = []
     cache = {}
     for field, value in zip(design.plan.fields, values, strict=True):
-        if not field.parts:
+        if not field.parts or only is not None and field.target not in only:
             continue
         raw = []
         parts = []
@@ -114,7 +114,7 @@ def workbook(conn, meta, cell):
         ["报送日", meta["date"]],
         ["目标表", meta["table"]],
         ["场景", meta["scene"]],
-        ["联调编号", meta["run"]],
+        ["比对批次" if meta.get("replay") else "联调编号", meta["run"]],
         ["演练", "是" if meta["demo"] else "未识别为演练"],
         ["主表原行", str(meta["line"])],
         *[[name, value] for name, value in zip(meta["keyNames"], meta["key"], strict=True)],
@@ -123,8 +123,17 @@ def workbook(conn, meta, cell):
         ["目标单位", cell["unit"]],
         ["计算结果", cell["value"] if cell["value"] is not None else "留空"],
         ["工作簿摘要", meta["digest"]],
-        ["联调证据摘要", meta["sha"]],
+        ["回放摘要" if meta.get("replay") else "联调证据摘要", meta["sha"]],
     ]
+    if meta.get("replay"):
+        cover.extend(
+            [
+                ["调查项", meta["subject"]],
+                ["取数凭据", meta["basis"]],
+                ["关联版对应", meta["linkedSide"] or "未指定"],
+                ["用途", "仅说明指定快照与版本的模拟结果，需独立核对实际运行记录。"],
+            ]
+        )
     roll = [
         [
             "字段组成行",

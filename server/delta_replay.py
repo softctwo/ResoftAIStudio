@@ -12,13 +12,13 @@ from pathlib import Path
 import tempfile
 import threading
 
-from . import batch_queries, batches, delta_fields, delta_mapping as lineage, delta_scan
+from . import compose_replay, batch_queries, batches, delta_fields, delta_mapping as lineage, delta_scan
 from . import etl_runtime, extracts, materials, mapping_excel, meta_lineage, reconciliation as rec
 from . import standard_spec as spec, wire_engine
 from .reconciliation import required
 from .workbench import checked
 
-OPS = {"replayPlan", "replayCheck", "replayApply", "replayDetach", "replayTemplate"}
+OPS = {"replayPlan", "replayCheck", "replayApply", "replayDetach", "replayTemplate", "replayParts"}
 LIMIT = 1200
 _active = ContextVar("delta_replay", default=None)
 _slots = threading.BoundedSemaphore(2)
@@ -53,9 +53,13 @@ class Plan:
     skipped: int
     currency: bool
     amount: bool
+    route_keys: list
 
 
 def sources(book, design, scene):
+    if design.composition:
+        yield from design.sources
+        return
     systems = lineage.source_systems(book, scene)
     for s in design.sources:
         names = systems.get(s["key"], set())
@@ -81,7 +85,9 @@ def compile_plan(db, project, facts, trace, dual):
     if not fields:
         raise ValueError("请先关联有数值差异的金额列或异常属性列")
     p = lineage.Project(db, project, facts)
+    qualified = any(scene in p.book(v).combinations for v in versions)
     group = {}
+    route_keys = []
     editions = []
     plans = []
     keys = []
@@ -93,8 +99,6 @@ def compile_plan(db, project, facts, trace, dual):
             raise ValueError("回放工作簿与取数快照不一致，请重新核实")
         meta_lineage.attach(db, project, book)
         design = book.scene(scene).require()
-        if design.composition:
-            raise ValueError("组合场景请在源表联调查看各路贡献和原行，再用相同材料执行整场复测")
         data = design.plan.fields
         target = book.scenes[scene][1][1]
         if n and target != editions[0]["tableId"]:
@@ -108,8 +112,21 @@ def compile_plan(db, project, facts, trace, dual):
         else:
             current_names = {f.target for f in data}
             targets = [t for t in targets if t in current_names]
+        route_keys.append({})
         for source in sources(book, design, scene):
+            key = source["key"]
+            if qualified:
+                if not source["system"]:
+                    raise ValueError("组合回放需逐路声明来源系统，请先核实同名表")
+                source = dict(source, physical=source.get("physical", source["table"]))
+                actual = compose_replay.origin(source)
+                source = {k: source[k] for k in ("system", "table", "role", "fields", "physical")} | dict(
+                    key=actual, aliases=[]
+                )
+            route_keys[-1][key] = source["key"]
             prior = group.setdefault(source["key"], dict(source, fields=[], versions=[]))
+            if qualified:
+                prior["aliases"].append(source["table"])
             if prior["system"].casefold() != source["system"].casefold():
                 raise ValueError(f"{source['table']} 的来源系统已改变，不能当作同一份底稿")
             prior["versions"].append(version)
@@ -135,6 +152,7 @@ def compile_plan(db, project, facts, trace, dual):
                     system=r["system"],
                     rule=r["rule"],
                     row=r["row"],
+                    **compose_replay.details(design, data[idx]),
                 )
             )
         editions.append(
@@ -205,6 +223,7 @@ def compile_plan(db, project, facts, trace, dual):
         len(facts["items"]) - len(eligible),
         currency,
         any(r["kind"] == "money" for r in rules),
+        route_keys,
     )
 
 
@@ -239,7 +258,11 @@ def recent_sources(db, project, facts, plan):
         c = json.loads(r["config"])
         if c["version"] not in wanted or c["demo"] != facts["run"]["demo"]:
             continue
-        if {b["key"] for b in c["bindings"]} != {s["key"] for s in plan.sources}:
+        routes = plan.route_keys[next(i for i, e in enumerate(plan.editions) if e["version"] == c["version"])]
+        if any(b["key"] not in routes for b in c["bindings"]):
+            continue
+        paired = [dict(b, key=routes[b["key"]]) for b in c["bindings"]]
+        if {b["key"] for b in paired} != {s["key"] for s in plan.sources}:
             continue
         result.append(
             dict(
@@ -247,7 +270,7 @@ def recent_sources(db, project, facts, plan):
                 version=c["version"],
                 created=r["created"],
                 actor=r["actor"],
-                bindings=c["bindings"],
+                bindings=paired,
             )
         )
         if len(result) >= 8:
@@ -283,13 +306,26 @@ def validate_options(db, project, facts, ref, plan, raw):
     unit = checked(raw.get("unit", ""), 8)
     if plan.amount and unit not in rec.UNITS or not plan.amount and unit:
         raise ValueError("请核实两版加工输出的金额单位")
+    for ed in plan.editions:
+        for rule, col in zip(plan.rules, ed["columns"], strict=True):
+            if rule["kind"] == "money" and any(t["dest"] != unit for t in col.get("terms", [])):
+                raise ValueError("回放金额单位与字段组成声明不一致，计数字段请按属性比对")
     basis = required(raw.get("basis"), 300, "填写本次回放的源系统、时点及快照凭据")
     if len(basis) < 5 or not basis.isprintable():
         raise ValueError("请用单行文字记录来源，至少五个字")
+    orientation = raw.get("linkedSide", "")
+    if (
+        orientation not in ("", "本次", "基准")
+        or orientation
+        and (len(plan.editions) != 2 or not plan.amount)
+    ):
+        raise ValueError("请核对关联版对应报送侧，仅支持两版金额回放")
     bindings = extracts.bind(db, project, plan, raw.get("bindings"))
     docs = {}
     pick = {}
-    for b in bindings:
+    for b, s in zip(bindings, plan.sources, strict=True):
+        if s.get("physical"):
+            b.update(system=s["system"], physical=s["physical"], aliases=s["aliases"], versions=s["versions"])
         source = b["source"]
         doc = materials.get(db, project, source["id"])
         if doc["sha"] in {d["sha"] for d in facts["run"]["docs"].values()}:
@@ -313,6 +349,7 @@ def validate_options(db, project, facts, ref, plan, raw):
         currency=currency,
         basis=basis,
         bindings=bindings,
+        **(dict(linkedSide=orientation) if orientation else {}),
     ), docs
 
 
@@ -321,7 +358,7 @@ def verify_docs(service, project, docs):
         materials.verify(service, project, doc)
 
 
-def observe(plan, design, ed, cfg, staging, db, line_field, summary):
+def observe(plan, design, ed, cfg, staging, db, line_field, summary, bindings):
     """Read only the original business keys. Keep raw source values and line coordinates."""
     snapshots = {}
     stats = Counter()
@@ -378,6 +415,8 @@ def observe(plan, design, ed, cfg, staging, db, line_field, summary):
             dict(field=a, reason=b)
             for a, b in db.execute("SELECT field,reason FROM issues WHERE n=? ORDER BY rowid LIMIT 12", (n,))
         ]
+        targets = {ed["columns"][j]["target"] for j in wanted if ed["columns"][j].get("terms")}
+        parts = compose_replay.observe(db, design, bindings, refs, payload, targets)
         cells = {}
         for j in wanted:
             index = ed["columns"][j]["index"]
@@ -404,6 +443,8 @@ def observe(plan, design, ed, cfg, staging, db, line_field, summary):
             if substitution:
                 note[substitution] += 1
             cells[str(j)] = dict(raw=out, sources=observed, substitution=substitution)
+            if f.target in parts:
+                cells[str(j)]["parts"] = parts[f.target]
         snapshots[ref] = dict(line=main, issues=issues, cells=cells)
         stats["待核" if issues else "唯一命中"] += 1
     return dict(
@@ -453,7 +494,7 @@ def check_workbooks(service, project, plan, cfg, docs):
             raise ValueError("回放模板的源表与原始顺序不符，请核实取数说明及页签")
 
 
-def execute(service, project, plan, cfg, docs):
+def execute(service, project, plan, cfg, docs, *, audit=None):
     if not _slots.acquire(blocking=False):
         raise ValueError("另有两组源数据回放正在处理，请稍后重试")
     try:
@@ -464,16 +505,23 @@ def execute(service, project, plan, cfg, docs):
         def read(b):
             return materials.table(service, project, docs[b["key"]], b["source"])
 
-        for design, ed in zip(plan.design, plan.editions, strict=True):
+        for design, ed, route_keys in zip(plan.design, plan.editions, plan.route_keys, strict=True):
+            if audit and ed["version"] != audit["version"]:
+                continue
             bindings = []
             for s in design.sources:
-                b = saved[s["key"]]
+                b = saved[route_keys[s["key"]]]
                 names = {k.casefold(): v for k, v in b["columns"].items()}
                 bindings.append(dict(b, columns={field: names[field.casefold()] for field in s["fields"]}))
             with tempfile.TemporaryDirectory(dir=service.root, prefix=".replay-") as folder:
 
                 def collect(staging, proof, line, summary):
-                    results.append(observe(plan, design, ed, cfg, staging, proof, line, summary))
+                    if audit:
+                        results.append(
+                            compose_replay.capture(proof, design, bindings, cfg, plan.scene, ed, audit)
+                        )
+                        return
+                    results.append(observe(plan, design, ed, cfg, staging, proof, line, summary, bindings))
 
                 etl_runtime.run(
                     read,
@@ -485,7 +533,7 @@ def execute(service, project, plan, cfg, docs):
                     observe=collect,
                 )
         verify_docs(service, project, docs)
-        return results
+        return results[0] if audit else results
     finally:
         _slots.release()
 
@@ -570,8 +618,15 @@ def report(service, project, facts, trace, plan, cfg, results):
                         original=values,
                         values=points,
                         state=state,
+                        **(
+                            compose_replay.residual(points, values, cfg.get("linkedSide"), tolerance)
+                            if rule["kind"] == "money"
+                            else {}
+                        ),
+                        **compose_replay.movement(points, [e["columns"][j] for e in plan.editions]),
                     )
                 )
+        reconciliations = compose_replay.summarize(rows)
     stages = [
         e | {k: v for k, v in r.items() if k != "rows"} for e, r in zip(plan.editions, results, strict=True)
     ]
@@ -586,6 +641,7 @@ def report(service, project, facts, trace, plan, cfg, results):
         ready=len(rows) - counts["待核"],
         scope=facts["stamp"],
         linked=trace["stamp"],
+        **reconciliations,
     )
     if len(spec.dump(data).encode()) > 5_000_000:
         raise ValueError("回放凭据超过 5 MB，请拆分业务键或核查列")
@@ -636,6 +692,11 @@ def enrich(proof, data):
             tip["reasons"].append(text)
         else:
             proof["suggestions"].append(dict(name="日期或版本差异", reasons=[text]))
+    for v in data.get("reconciliation", []):
+        if v["unresolved"]:
+            proof["alerts"].append(
+                f"{v['currency'] or '未分币种'} 按指定版本关系核实，{v['current']} 笔本次、{v['baseline']} 笔基准与回放不符。应查原作业、调前底稿和手工台账，不能据此推定调整原因。"
+            )
     proof["replayTrace"] = data
 
 
@@ -667,6 +728,8 @@ def handle(service, db, project, facts, body, proof):
         raise ValueError("请先核实源表快照、币种、时点与版本回放结果")
     if not data["ready"]:
         raise ValueError("尚无可核实的取数结果，请先核对实际业务键与源表")
+    if op == "replayParts":
+        return compose_replay.export(service, db, project, facts, trace, body, data)
     from . import delta_review
 
     form = proof["form"] | dict(replayRef=data["config"] | dict(stamp=data["stamp"]))

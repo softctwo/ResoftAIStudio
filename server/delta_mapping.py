@@ -286,6 +286,10 @@ def definition(book, scene, target):
         originalRow=short(v[14]),
         fingerprint=spec.digest(parts),
     )
+    if scene in book.combinations:
+        from . import compose_replay
+
+        compose_replay.signals(book, scene, target, item, parts, v)
     return item, parts
 
 
@@ -293,7 +297,7 @@ def compare(current, other):
     """Explain the dimensions that changed without conflating documentation with processing."""
     if not other:
         return ["目标缺失或取数不唯一"]
-    return [k for k, x in current.items() if other[1].get(k) != x]
+    return [k for k in dict.fromkeys([*current, *other[1]]) if other[1].get(k) != current.get(k)]
 
 
 def interview(p, version, scene):
@@ -378,6 +382,8 @@ def questions(col, record, decision, delta, pending):
         )
     if delta:
         add("版本管理", "核对实际运行作业的发布单与 Mapping 版本，使用相同业务键复验变更前后的结果。")
+    if record.get("formula"):
+        add("数据实施", "按各路试算核实金额单位、方向、分组粒度、选外处理及重复流水，逐路核查版本变化。")
     if not record["source"] and not record["rule"]:
         add("数据实施", "补齐物理来源与加工逻辑，确认有无需要新建补录台账的要素。")
     if record["join"]:
@@ -479,6 +485,8 @@ def analyze(p, config, against):
                     "源系统与字段": ["system", "source"],
                     "过滤条件": ["filter"],
                     "加工规则": ["rule", "constant"],
+                    "字段组成": ["formula"],
+                    "来源约束": ["constraints"],
                     "代码转换": ["dictionary", "codeCount"],
                     "关联或备选": ["related", "relatedSystem", "join"],
                     "源字段定义": ["sourceName", "sourceType"],
@@ -487,7 +495,7 @@ def analyze(p, config, against):
                     v1, v2 = (
                         (core[key], newer_def[1][key])
                         if field == "filter"
-                        else (mapping[field], newer_def[0][field])
+                        else (mapping.get(field, ""), newer_def[0].get(field, ""))
                     )
                     if v1 != v2:
                         changed.append(dict(field=field, old=short(display(v1)), new=short(display(v2))))
@@ -615,12 +623,14 @@ def handle(service, db, project, facts, body, proof):
     p = Project(db, project, facts)
     if op == "mapIndex":
         return p.menu(body)
-    result = analyze(p, body.get("config"), p.latest)
+    cfg = body.get("config")
+    against = cfg.get("against", p.latest) if isinstance(cfg, dict) else p.latest
+    result = analyze(p, cfg, against)
     token = spec.digest([result["stamp"], proof["digest"]])
     if op == "mapCheck":
         return result | dict(token=token)
     if body.get("confirmed") is not True or token != body.get("token"):
-        raise ValueError("请重新查看取数依据、最新版本和引用范围，再确认关联")
+        raise ValueError("请重新查看取数依据、对照版本和引用范围，再确认关联")
     locked = bind(project, result, body.get("basis"))
     return delta_review.inspect(
         service, db, project, facts, proof["form"] | dict(mappingRef=locked), prior_alert=proof["high"]

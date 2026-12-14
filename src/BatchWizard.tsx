@@ -399,6 +399,31 @@ export function MaterialSide({
   )
 }
 
+function repeated(values: Pair[], title: string) {
+  for (const side of sides) {
+    const previous = new Map<string, number>()
+    for (const [i, pair] of values.entries()) {
+      const name = pair[side]
+      if (!name) continue
+      const at = previous.get(name)
+      if (at)
+        return (
+          label(side) +
+          title +
+          '第 ' +
+          at +
+          ' 和第 ' +
+          (i + 1) +
+          ' 项都选择了 ' +
+          name +
+          '，请更换或移除重复项'
+        )
+      previous.set(name, i + 1)
+    }
+  }
+  return ''
+}
+
 function PairEditor({
   kind,
   title,
@@ -413,10 +438,16 @@ function PairEditor({
   samples: Samples
 }) {
   const values = cfg[kind]
+  const conflict = repeated(values, title)
   const put = (v: Pair[]) => set({ [kind]: v })
   const minimum = kind === 'keys' || (kind === 'groups' && cfg.mode === 'total') ? 1 : 0
   return (
     <div className="bw-pair-group">
+      {conflict && (
+        <div className="bw-error" role="status">
+          {conflict}
+        </div>
+      )}
       {values.map((v, i) => (
         <div className="bw-pair" key={i}>
           <span>
@@ -677,6 +708,9 @@ function verify(cfg: Config, samples: Samples) {
   if (!cfg.name.trim() || !cfg.date) throw Error('请填写批次名称和报送日期')
   if (cfg.mode === 'detail' && !cfg.keys.length) throw Error('明细核对至少需要一组业务主键')
   if (cfg.mode === 'total' && !cfg.groups.length) throw Error('汇总核对至少需要一组汇总维度')
+  const conflict =
+    repeated(cfg.keys, '业务主键') || repeated(cfg.groups, '汇总维度') || repeated(cfg.fields, '比对属性')
+  if (conflict) throw Error(conflict)
   for (const side of sides) {
     const headers = samples[side]!.headers
     if (

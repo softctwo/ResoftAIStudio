@@ -2,6 +2,8 @@ import type { Source, Sample } from './batch'
 
 export type SourceSpec = {
   key: string
+  physical?: string
+  aliases?: string[]
   table: string
   role: string
   fields: string[]
@@ -11,7 +13,46 @@ export type SourceSpec = {
 export type Binding = { key: string; source: Source; columns: Record<string, string> }
 export type Choice = Binding & { sample?: Sample }
 type Origin = { version: number; id: string; actor: string; created: number; bindings: Binding[] }
+export type Flow = {
+  ref: string
+  system: string
+  physical: string
+  alias: string
+  field: string
+  way: string
+  op: string
+  unit: string
+  dest: string
+  line: number
+  sourceLine: number
+  predicate: string
+  identity: string[]
+  join: string[]
+  missing: string
+  extra: string
+  group: string
+  role: string
+  evidence: string
+}
+export type Part = {
+  subtotal: string | null
+  count: number
+  status: string
+  examples: { line: number; keys: string[]; raw: string; amount: string }[]
+}
+export type Roll = {
+  currency: string
+  count: number
+  reported: string
+  computed: string
+  residual: string
+  gross: string
+  current: number
+  baseline: number
+  unresolved: number
+}
 type Meta = {
+  terms?: Flow[]
   index: number
   id: string
   source: string
@@ -48,6 +89,7 @@ export type Options = {
   mapping: string
   date: string
   dual: boolean
+  linkedSide?: string
   keys: string[]
   unit: string
   currency: string
@@ -57,6 +99,7 @@ export type Options = {
 export type Pin = Options & { stamp: string }
 type Point = { table: string; field: string; line?: number; raw?: string | null; absent?: boolean }
 type Output = {
+  parts?: Part[]
   state: string
   line?: number
   error?: string
@@ -66,6 +109,27 @@ type Output = {
   substitution?: string
 }
 export type Row = {
+  movement?: {
+    total: string
+    unit: string
+    sources: {
+      ref: string
+      system: string
+      physical: string
+      amounts: string[]
+      rows: number[]
+      change: string
+      delta: string
+    }[]
+  }
+  reconciliation?: {
+    reported: string
+    computed: string
+    residual: string
+    current: string
+    baseline: string
+    unresolved: string[]
+  }
   ref: string
   key: string[]
   currency: string
@@ -87,7 +151,10 @@ export type Execution = Edition & {
   inputs: { table: string; rows: number }[]
 }
 export type Trace = {
-  config: Omit<Options, 'bindings'> & { bindings: (Binding & { sha: string; name: string })[] }
+  reconciliation?: Roll[]
+  config: Omit<Options, 'bindings'> & {
+    bindings: (Binding & { sha: string; name: string; physical?: string; system?: string })[]
+  }
   editions: Execution[]
   results: Row[]
   counts: Record<string, number>
@@ -129,6 +196,23 @@ export function fact(t: Trace) {
       t.results.length +
       ' 处可核实。',
     stats(t.counts) + '。',
+    ...(t.reconciliation || [])
+      .slice(0, 3)
+      .map(
+        (r) =>
+          (r.currency || '未分币种') +
+          ' 按关联版对应' +
+          t.config.linkedSide +
+          '计算，报送差额 ' +
+          r.reported +
+          ' 元，回放差额 ' +
+          r.computed +
+          ' 元，余差 ' +
+          r.residual +
+          ' 元，有 ' +
+          r.unresolved +
+          ' 项单侧超差。',
+      ),
     notes.length ? notes.join('，') + '。' : '',
     '还需以当期运行日志、发布记录及独立复算确认实际原因。',
   ].join('')

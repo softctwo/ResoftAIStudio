@@ -36,6 +36,8 @@ export type Options = {
 }
 
 type Definition = Target & {
+  formula?: string
+  constraints?: string
   dataType: string
   required: boolean
   domain: string
@@ -130,6 +132,8 @@ export const changedLabels: Record<string, string> = {
   key: '主键',
   required: '必填',
   source: '来源',
+  formula: '字段组成',
+  constraints: '来源约束',
   system: '源系统',
   filter: '过滤条件',
   rule: '加工规则',

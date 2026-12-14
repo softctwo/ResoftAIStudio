@@ -55,6 +55,9 @@ def _example_digests():
     from . import grid_breakdown, etl_group_lab, compose_practice, blend_lab
 
     bundled.extend(etl_group_lab.samples().values())
+    from . import compose_replay_lab
+
+    bundled.extend(compose_replay_lab.statements(v) for v in (True, False))
     bundled.extend(compose_practice.inputs())
     bundled.extend(raw for _, raw in blend_lab.files())
     bundled.append(blend_lab.combined())

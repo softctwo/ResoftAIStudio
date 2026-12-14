@@ -163,7 +163,9 @@ def start(service, db, project, body, person):
         )
     ):
         raise ValueError("未知差异调查操作")
-    facts = evidence.prepare(service, db, project, body, verify=op in ("analyze", "save", "submit"))
+    facts = evidence.prepare(
+        service, db, project, body, verify=op in ("analyze", "save", "submit", "replayParts")
+    )
     if op == "analyze":
         return dict(
             facts=facts,

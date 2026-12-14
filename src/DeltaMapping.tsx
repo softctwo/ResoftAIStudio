@@ -26,6 +26,7 @@ export default function DeltaMapping(props: Props) {
 }
 function Dialog({ x, call, updateProof, close }: Props & { close: () => void }) {
   const existing = x.form.mappingRef
+  const [against, compare] = useState(existing?.against || 0)
   const [m, menu] = useState<Options>()
   const [busy, lock] = useState(false)
   const [q, search] = useState('')
@@ -71,6 +72,7 @@ function Dialog({ x, call, updateProof, close }: Props & { close: () => void }) 
   async function load(version?: number, scene?: string, start = false) {
     const result = await call<Options>('mapIndex', { ...args, version, scene })
     menu(result)
+    if (!start && m?.version !== result.version) compare(0)
     page(0)
     search('')
     marked(false)
@@ -88,6 +90,7 @@ function Dialog({ x, call, updateProof, close }: Props & { close: () => void }) 
   }, [x.facts.stamp])
   const config = {
     version: m?.version,
+    ...(against ? { against } : {}),
     scene: m?.scene,
     links: m?.topics.filter((c) => links[c.id]).map((c) => ({ topic: c.id, target: links[c.id] })),
   }
@@ -223,7 +226,7 @@ function Dialog({ x, call, updateProof, close }: Props & { close: () => void }) 
                     </small>
                   </div>
                 )}
-                <div className="dml-select">
+                <div className={'dml-select' + (m.version && m.version < m.latest ? ' dml-pair' : '')}>
                   <label>
                     关联工作簿
                     <select
@@ -239,6 +242,31 @@ function Dialog({ x, call, updateProof, close }: Props & { close: () => void }) 
                       ))}
                     </select>
                   </label>
+                  {m.version && m.version < m.latest ? (
+                    <label>
+                      对照工作簿
+                      <select
+                        aria-label="对照工作簿"
+                        disabled={busy}
+                        value={against}
+                        onChange={(e) => {
+                          compare(Number(e.target.value))
+                          write('')
+                        }}
+                      >
+                        <option value="0">与最新版 V{m.latest} 核对</option>
+                        {m.versions
+                          .filter((v) => v.version >= m.version!)
+                          .map((v) => (
+                            <option key={v.version} value={v.version}>
+                              {v.version === m.version
+                                ? '仅核实关联版 V' + m.version
+                                : '指定 V' + v.version + ' · ' + v.name + '　' + v.note}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  ) : null}
                   {!!m.scenes.length && (
                     <label>
                       取数场景

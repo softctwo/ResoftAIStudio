@@ -177,6 +177,7 @@ DELTAS = {
     "sourceSheet": ("internal", "导出取数补访核实单"),
     "replayPlan": ("batch", "查看回放计划"),
     "replayTemplate": ("internal", "导出同源回放表"),
+    "replayParts": ("internal", "导出组合回放原行"),
     "replayCheck": ("batch", "按版本回放取数"),
     "replayApply": ("batch", "关联沙箱取数回放"),
     "replayDetach": ("analysis", "解除回放依据"),
@@ -482,6 +483,7 @@ CROSS = {
 }
 EXTRACTS = {
     "composeLab": ("read", ""),
+    "replayLab": ("read", ""),
     "blendLab": ("read", ""),
     "composeProof": ("read", ""),
     "composeFile": ("internal", "导出字段组成证据"),

@@ -61,6 +61,12 @@ function Record({ v, t }: { v: Evidence; t: Trace }) {
           <small>取数范围</small>
           <span>{t.predicate || '未设置过滤条件'}</span>
         </div>
+        {r.constraints && (
+          <div>
+            <small>分路取数约束</small>
+            <span>{r.constraints}</span>
+          </div>
+        )}
         {r.related && (
           <div>
             <small>关联或备选</small>
