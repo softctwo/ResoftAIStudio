@@ -361,6 +361,14 @@ def workbook(name, d):
         from .source_trial_sheet import exhibits as trial_exhibits
 
         tabs.extend(trial_exhibits(proof["trialTrace"]))
+    if proof.get("replyTrace"):
+        from . import trial_response
+
+        tabs.extend(trial_response.exhibits(proof["replyTrace"]))
+    if d.get("trialApproval") or d.get("trialEdition"):
+        from . import trial_transfer
+
+        tabs.append(handover._sheet("补访转版", ["事项", "核实记录"], trial_transfer.trail(d), [24, 91]))
     if proof.get("mapTrace"):
         from .delta_mapping_files import exhibits as mapping_exhibits
 
@@ -433,6 +441,15 @@ def document(name, d):
         from .source_trial_sheet import narrative as trial_narrative
 
         blocks.extend(trial_narrative(proof["trialTrace"]))
+    if proof.get("replyTrace"):
+        from . import trial_response
+
+        blocks.extend(trial_response.narrative(proof["replyTrace"]))
+    if d.get("trialApproval") or d.get("trialEdition"):
+        from . import trial_transfer
+
+        blocks.append(("section", "补访转版与联调"))
+        blocks.extend(("item", k + "　" + v) for k, v in trial_transfer.trail(d))
     if proof.get("mapTrace"):
         from .delta_mapping_files import narrative
 

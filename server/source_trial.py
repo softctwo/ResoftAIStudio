@@ -319,7 +319,7 @@ def pin(raw):
     return ref
 
 
-def validate(service, db, project, facts, proof, raw):
+def rebuild(service, db, project, facts, proof, raw):
     """Recompute using only an immutable selection. No browser-supplied answers or totals are trusted."""
     from . import delta_replay
 
@@ -329,6 +329,12 @@ def validate(service, db, project, facts, proof, raw):
     group, candidate, result = assess(service, db, project, options, ref | dict(confirmed=True))
     if result["stamp"] != ref["result"]:
         raise ValueError("试算记录或依据已变化，请解除后重做")
+    return options, group, candidate, result
+
+
+def validate(service, db, project, facts, proof, raw, *, inputs=None):
+    ref = pin(raw)
+    options, group, candidate, result = inputs or rebuild(service, db, project, facts, proof, raw)
     rows = []
     for r in result["rows"]:
         row = {

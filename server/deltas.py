@@ -12,6 +12,8 @@ from . import (
     delta_fields,
     delta_mapping,
     source_trial,
+    trial_response,
+    trial_transfer,
     delta_replay,
     delta_reuse,
     materials,
@@ -70,6 +72,11 @@ def package(service, db, project, row, body):
             current = source_trial.validate(service, db, project, facts, proof, proof["form"]["trialRef"])
             if current != proof["trialTrace"]:
                 raise ValueError("取数试算结果已变化，请重新核实")
+        if proof.get("replyTrace"):
+            reply = trial_response.read(service, db, project, proof["form"]["trialReply"])
+            inputs = source_trial.rebuild(service, db, project, facts, proof, proof["form"]["trialRef"])
+            if trial_response.link(facts, proof["trialTrace"], reply, inputs) != proof["replyTrace"]:
+                raise ValueError("补访答复与已复核的依据不一致")
         for stage in proof.get("fieldTrace", {}).get("sources", []):
             doc = materials.get(db, project, stage["material"])
             if doc["sha"] != stage["sha"]:
@@ -107,6 +114,8 @@ def finalize(service, db, project, row, person, body):
     if op in ("approve", "verify"):
         data = package(service, db, project, row, body)
         store.available(db, project, data["facts"]["run"])
+        if op == "approve" and body.get("allowTrial") is True:
+            trial_transfer.consent(row, data, person, body)
     else:
         data = store.packet(db, row["id"], row["current"])
     if op == "verify":
@@ -151,6 +160,7 @@ def start(service, db, project, body, person):
         op not in delta_lookup.OPS
         and op not in delta_fields.OPS
         and op not in delta_mapping.OPS
+        and op not in trial_response.OPS
         and op not in source_trial.OPS
         and op not in delta_replay.OPS
         and op
@@ -206,9 +216,22 @@ def start(service, db, project, body, person):
             return delta_files.parse(facts, body)
         return delta_files.template(facts, body)
     raw = body.get("form")
+    if op in trial_response.OPS:
+        if not isinstance(raw, dict) or "trialRef" not in raw:
+            raise ValueError("请先关联取数试算")
+        if op == "trialIntake":
+            if "trialReply" in raw:
+                raise ValueError("已有关联的补访答复，请先解除再换表")
+            raw = raw | dict(trialReply=body.get("material"))
+        elif op == "trialRemoveReply":
+            if "trialReply" not in raw or body.get("confirmed") is not True:
+                raise ValueError("请核实解除的答复")
+            raw = {k: v for k, v in raw.items() if k != "trialReply"}
     if op == "sourceDetach":
         if not isinstance(raw, dict) or "trialRef" not in raw or body.get("confirmed") is not True:
             raise ValueError("请确认解除取数试算")
+        if "trialReply" in raw:
+            raise ValueError("请先解除补访答复")
         raw = {k: v for k, v in raw.items() if k != "trialRef"}
     if op == "sourceAttach":
         if not isinstance(raw, dict) or "trialRef" in raw:
@@ -242,6 +265,10 @@ def start(service, db, project, body, person):
     )
     if row and "coverage" in original["proof"] and "coverage" not in proof:
         raise ValueError("本调查已登记逐笔归因，请保留分段核查范围")
+    if op in trial_response.OPS:
+        if op in ("trialQuestions", "trialReviewSheet"):
+            return trial_response.download(service, db, project, facts, proof, op)
+        return proof
     if op in source_trial.OPS:
         return source_trial.handle(service, db, project, facts, body, proof)
     if op in delta_replay.OPS:
@@ -295,6 +322,8 @@ def _handle(service, body, person):
     project = required(body.get("project"), 50)
     if op != body["op"]:
         raise ValueError("无效的调查请求")
+    if op in trial_transfer.OPS:
+        return trial_transfer.handle(service, body, person)
     with service.db() as db:
         db.execute("BEGIN IMMEDIATE" if op in WRITES else "BEGIN")
         operations._require_project(db, project)

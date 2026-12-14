@@ -25,6 +25,7 @@ export type Props = {
   changed: (b: boolean) => void
   refresh: () => Promise<void>
   message: (s: string) => void
+  extract: (id: string) => void
   batch: (id?: string) => void
   ledger: (v: import('./ledgers').Link) => void
   reuse: (kind: 'knowledge' | 'product' | 'review', id: string) => void
@@ -98,6 +99,7 @@ export type Reference = {
   sha?: string
 }
 export type Form = {
+  trialReply?: { id: string; sha: string }
   trialRef?: import('./TrialContributions').TrialPin
   replayRef?: import('./delta-replay').Pin
   mappingRef?: import('./delta-mapping').Binding
@@ -157,6 +159,7 @@ export type Advice = {
   }[]
 }
 export type Proof = {
+  replyTrace?: import('./TrialResponse').Reply
   trialTrace?: import('./TrialContributions').TrialTrace
   replayTrace?: import('./delta-replay').Trace
   mapTrace?: import('./delta-mapping').Trace
@@ -248,6 +251,9 @@ export type Event = {
   digest: string
 }
 export type Detail = Snapshot & {
+  trialEligible: boolean
+  trialApproval?: import('./TrialResponse').Consent
+  trialEdition?: import('./TrialResponse').Edition | null
   liveMapping?: {
     version: number
     against: number

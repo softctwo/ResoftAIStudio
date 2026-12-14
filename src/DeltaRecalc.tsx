@@ -1,4 +1,5 @@
 import { TrialEvidence } from './TrialContributions'
+import { TrialInterview } from './TrialResponse'
 import SourceTrial from './SourceTrial'
 import DeltaReplay from './DeltaReplay'
 import { ReplayEvidence } from './ReplayEvidence'
@@ -426,12 +427,16 @@ export function Recalc({ x, edit, act, call, project, refresh, idx, select, upda
         />
         <TrialEvidence
           t={form.trialRef ? x.proof.trialTrace : undefined}
-          remove={() =>
-            act(async () =>
-              updateProof(await call<Proof>('sourceDetach', { ...source(x), form, confirmed: true })),
-            )
+          remove={
+            form.trialReply
+              ? undefined
+              : () =>
+                  act(async () =>
+                    updateProof(await call<Proof>('sourceDetach', { ...source(x), form, confirmed: true })),
+                  )
           }
         />
+        <TrialInterview key={form.trialRef?.result} {...{ x, call, project, act, updateProof }} />
         <ReplayEvidence
           t={form.replayRef ? x.proof.replayTrace : undefined}
           remove={() =>

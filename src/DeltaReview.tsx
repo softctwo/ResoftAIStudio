@@ -1,3 +1,4 @@
+import { ReplyRead, Transfer } from './TrialResponse'
 import { QualityOrigin, QualityRetest } from './DeltaQuality'
 import { ReplayEvidence } from './ReplayEvidence'
 import { MappingEvidence } from './MappingEvidence'
@@ -191,6 +192,7 @@ export function Summary({ d, audit }: { d: Snapshot; audit?: ArchiveAccess }) {
       <QualityOrigin info={d.facts.run.quality} />
       <MappingEvidence data={d.proof.mapTrace} />
       <TrialEvidence t={d.proof.trialTrace} />
+      <ReplyRead t={d.proof.replyTrace} />
       <ReplayEvidence t={d.proof.replayTrace} />
       <FieldEvidence trace={d.proof.fieldTrace} facts={d.facts} />
       <UsedSources facts={d.facts} entries={d.proof.matches} audit={audit} />
@@ -283,6 +285,8 @@ export function Review({ props, d, act, call, team, close, open, edit, finish }:
     [receipt, enter] = useState(''),
     [yes, agree] = useState(false),
     [idx, select] = useState(0)
+  const [allowTrial, allow] = useState(false)
+  const [changeReceipt, authorize] = useState('')
   const [replacement, replace] = useState<Later>()
   const canJudge = can('accept') && d.independent
   const canCancel = can('issue') && (r.control ? canJudge : r.mine)
@@ -309,6 +313,8 @@ export function Review({ props, d, act, call, team, close, open, edit, finish }:
   const checks = ['更正基准复测', '同批复测'].includes(route)
   function switchTo(v: string) {
     choose(step === v ? '' : v)
+    allow(false)
+    authorize('')
     write('')
     enter('')
     agree(false)
@@ -319,6 +325,8 @@ export function Review({ props, d, act, call, team, close, open, edit, finish }:
       note,
       receipt,
       confirmed: yes,
+      allowTrial: step === 'approve' && allowTrial,
+      changeReceipt: allowTrial ? changeReceipt : undefined,
       retest: later?.id,
       sha: later?.sha,
       qualityToken: later?.quality?.token,
@@ -405,6 +413,7 @@ export function Review({ props, d, act, call, team, close, open, edit, finish }:
             含待核查或已核查的敏感线索。需独立核对调整前后凭据与授权流程，金额本身不能证明动机。
           </p>
         )}
+        <Transfer key={d.revision} {...{ d, call, props }} reload={() => open(r.id)} />
         {d.warning && <p className="mt-alert">{d.warning}</p>}
         {route === '更正基准复测' && !d.verification && (
           <div className="mt-preview">
@@ -500,6 +509,39 @@ export function Review({ props, d, act, call, team, close, open, edit, finish }:
                 placeholder="核查决定、正式更正回执或例外凭证位置"
               />
             </label>
+            {step === 'approve' && d.trialEligible && (
+              <div className="tre-consent">
+                <label className="mt-check">
+                  <input
+                    type="checkbox"
+                    checked={allowTrial}
+                    onChange={(e) => {
+                      allow(e.target.checked)
+                      agree(false)
+                    }}
+                  />
+                  允许按本次补访取法另行转版，本次复核不改写工作簿。
+                </label>
+                {!allowTrial && (
+                  <small>仅通过调查时无需勾选。后续如需按此试算转版，须退回补证后再确认。</small>
+                )}
+                {allowTrial && (
+                  <label>
+                    改版核准凭据
+                    <input
+                      aria-label="改版核准凭据"
+                      value={changeReceipt}
+                      maxLength={240}
+                      placeholder="记录已查验的口径批准文件、版本和凭据位置"
+                      onChange={(e) => {
+                        authorize(e.target.value)
+                        agree(false)
+                      }}
+                    />
+                  </label>
+                )}
+              </div>
+            )}
             <label className="mt-check">
               <input type="checkbox" checked={yes} onChange={(e) => agree(e.target.checked)} />
               已核对所选调查版本、关联差异、复算及处置凭据。此操作不自动关闭问题或改写报送值。
@@ -510,6 +552,7 @@ export function Review({ props, d, act, call, team, close, open, edit, finish }:
                 !note.trim() ||
                 !yes ||
                 (needReceipt && !receipt.trim()) ||
+                (step === 'approve' && allowTrial && !changeReceipt.trim()) ||
                 (step === 'verify' && checks && !later?.clear)
               }
               onClick={() => act(send)}

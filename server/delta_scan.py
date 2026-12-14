@@ -10,8 +10,8 @@ from collections import OrderedDict
 
 
 MAX_BYTES = 8 * 1024 * 1024
-# Four amount sources, five field stages and at most five proposed replacements.
-MAX_SCANS = 16
+# Amount lookups, field stages/replacements, replay, trial alignment, candidate and returned workbook.
+MAX_SCANS = 20
 TTL = 300
 _recent = weakref.WeakKeyDictionary()
 _lock = threading.Lock()

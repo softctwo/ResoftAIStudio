@@ -28,7 +28,7 @@ def questions(g, c):
     ]
 
 
-def export(facts, options, g, c, r):
+def pages(facts, options, g, c, r):
     counts = r["counts"]
     batch = facts["run"]
     scope = [
@@ -147,6 +147,11 @@ def export(facts, options, g, c, r):
     ]
     if r.get("component"):
         tabs.extend(contributions(r))
+    return tabs
+
+
+def export(facts, options, g, c, r):
+    tabs = pages(facts, options, g, c, r)
     return standards.download(mapping_excel.write_workbook(tabs), "RegPilot-Field-Review-" + r["stamp"][:12])
 
 

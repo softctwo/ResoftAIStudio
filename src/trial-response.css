@@ -1,0 +1,182 @@
+.tre-body,
+.tre-consent {
+  display: grid;
+  gap: 13px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.tre-entry {
+  justify-content: space-between;
+  margin: 5px 0 8px;
+  padding: 5px 12px;
+  flex-wrap: wrap;
+}
+.tre-body small,
+.tre-body p,
+.tre-consent small {
+  display: block;
+  line-height: 1.62;
+  color: var(--muted, #566983);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.tre-body p {
+  margin: 5px 0;
+}
+.tre-body small {
+  font-size: 12px;
+}
+.tre-reply .tre-body {
+  padding: 9px 2px 0;
+}
+.tre-lead,
+.tre-banner,
+.tre-upload,
+.tre-notice {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+.tre-lead {
+  color: #415c7d;
+  justify-content: space-between;
+}
+.tre-lead b {
+  color: #173b6d;
+}
+.tre-banner {
+  justify-content: flex-start;
+  background: #ecf8f5;
+  color: #195d51;
+  border-left: 3px solid #218472;
+  padding: 12px 16px;
+  border-radius: 4px;
+}
+.tre-banner button {
+  margin-left: auto;
+}
+.tre-banner.tre-warning {
+  background: #fff7eb;
+  color: #874616;
+  border-color: #c47926;
+}
+.tre-consent {
+  background: #f0f6ff;
+  padding: 12px 15px;
+  border: 1px solid #dae7f9;
+  border-radius: 7px;
+  grid-column: 1/-1;
+}
+.tre-table {
+  max-height: 42vh;
+  overflow: auto;
+  max-width: 100%;
+  min-width: 0;
+}
+.tre-table .mt-table {
+  min-width: 770px;
+  width: 100%;
+  table-layout: fixed;
+}
+.tre-table .mt-table:is(table) :is(th, td) {
+  white-space: normal;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+  padding: 10px 12px;
+  text-align: left;
+}
+.tre-table .mt-table:has(th:nth-child(5)) :is(th, td):first-child {
+  width: 65px;
+}
+.tre-table .mt-table:has(th:nth-child(5)) :is(th, td):nth-child(4) {
+  width: 16%;
+}
+.tre-table .mt-table:has(th:nth-child(5)) :is(th, td):last-child {
+  width: 13%;
+}
+.tre-table .mt-table:not(:has(th:nth-child(5))) :is(th, td):nth-child(2) {
+  width: 75px;
+}
+.tre-table .mt-table :is(th, td) b {
+  color: #183e71;
+}
+.tre-paths {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.tre-paths section {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  justify-items: start;
+  gap: 4px;
+  background: #f5f9ff;
+  border: 1px solid #d8e4f4;
+  color: #173d76;
+  border-radius: 8px;
+  padding: 17px;
+}
+.tre-paths section + section {
+  background: #fbfcff;
+  color: #27415c;
+}
+.tre-paths b {
+  font-size: 15px;
+}
+.tre-upload {
+  padding: 15px 18px;
+  border: 1px dashed #9bb5da;
+  border-radius: 8px;
+  color: #1e4e8d;
+  background: #fbfcff;
+}
+.tre-upload div {
+  flex: 1 1 320px;
+}
+.tre-upload label.mt-file {
+  color: #1e4e8d;
+  white-space: nowrap;
+}
+.tre-bindings {
+  padding: 5px 12px;
+  border: 1px solid #d8e2f0;
+  border-radius: 8px;
+}
+.tre-bindings summary {
+  color: #183e71;
+  cursor: pointer;
+  padding: 7px 0;
+  font-weight: 600;
+}
+.tre-bindings div {
+  display: grid;
+  grid-template-columns: 1fr 3fr 2fr;
+  gap: 12px;
+  padding: 6px;
+  border-top: 1px solid #e4edf6;
+}
+.tre-bindings code {
+  color: #405a7c;
+}
+.tre-notice svg {
+  flex-shrink: 0;
+}
+.tre-notice {
+  flex-wrap: nowrap;
+}
+@media (max-width: 680px) {
+  .tre-paths {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .tre-bindings div {
+    grid-template-columns: 1fr 2fr;
+  }
+  .tre-bindings code {
+    grid-column: 1/-1;
+  }
+  .tre-body button {
+    white-space: normal;
+  }
+}

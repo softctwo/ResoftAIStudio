@@ -39,6 +39,13 @@ CREATE TABLE IF NOT EXISTS delta_publications(
  FOREIGN KEY(report,revision) REFERENCES delta_versions(report,revision)
 );
 CREATE INDEX IF NOT EXISTS delta_published ON delta_publications(item);
+CREATE TABLE IF NOT EXISTS trial_adoptions(
+ project TEXT NOT NULL, report TEXT NOT NULL, revision INTEGER NOT NULL, version INTEGER NOT NULL,
+ run TEXT NOT NULL UNIQUE REFERENCES extract_runs(id),payload TEXT NOT NULL, stamp TEXT NOT NULL,
+ PRIMARY KEY(report,revision), UNIQUE(project,version),
+ FOREIGN KEY(report,revision) REFERENCES delta_versions(report,revision),
+ FOREIGN KEY(project,version) REFERENCES mapping_books(project,version)
+);
 """
 HEAD = """SELECT d.*,v.digest,v.actor,json_extract(r.config,'$.name') batch,r.revision batchRevision,r.demo
  FROM delta_reports d JOIN delta_versions v ON d.id=v.report AND v.revision=d.current
@@ -169,10 +176,12 @@ def detail(service, db, project, row, person, body):
     except ValueError as e:
         later = None
         warning = str(e)
-    from . import delta_mapping
+    from . import delta_mapping, trial_transfer
 
     return dict(
         **d,
+        trialEligible=trial_transfer.eligible(d["proof"]),
+        trialEdition=trial_transfer.receipt(db, key, revision),
         liveMapping=delta_mapping.latest_changes(db, project, facts, d["proof"]),
         record=head(row, person),
         revision=revision,
@@ -300,6 +309,11 @@ def write(db, project, row, data, body, person, state, op):
         (key, revision, now, who, member, op, state, note, receipt, digest, standards.pack(data)),
     )
     if editing:
+        if "trialReply" in form:
+            db.execute(
+                "INSERT INTO material_uses VALUES(?,?,?)",
+                (form["trialReply"]["id"], key + ":" + str(revision), "取数补访答复"),
+            )
         db.executemany(
             "INSERT INTO material_uses VALUES(?,?,?)",
             [

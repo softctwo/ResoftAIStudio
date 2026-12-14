@@ -202,6 +202,14 @@ def inspect(service, db, project, facts, raw, *, verify=False, prior_alert=False
         from . import source_trial
 
         notes.append(source_trial.pin(raw["trialRef"])["basis"])
+    reply = None
+    if "trialReply" in raw:
+        if "trialRef" not in raw:
+            raise ValueError("补访答复必须关联对应的试算")
+        from . import trial_response
+
+        reply = trial_response.read(service, db, project, raw["trialReply"])
+        notes.extend(trial_response.responses(reply))
     assigned = {
         "owner": "整改责任人",
         "due": "计划完成日期",
@@ -356,7 +364,12 @@ def inspect(service, db, project, facts, raw, *, verify=False, prior_alert=False
         form["replayRef"] = ref
         delta_replay.enrich(proof, replay)
     if "trialRef" in raw:
-        trial = source_trial.validate(service, db, project, facts, proof, raw["trialRef"])
+        inputs = source_trial.rebuild(service, db, project, facts, proof, raw["trialRef"])
+        trial = source_trial.validate(service, db, project, facts, proof, raw["trialRef"], inputs=inputs)
+        if reply:
+            proof["replyTrace"] = trial_response.link(facts, trial, reply, inputs)
+            form["trialReply"] = {k: reply[k] for k in ["id", "sha"]}
+            alerts.append("取数补访 · " + trial_response.summary(proof["replyTrace"]))
         form["trialRef"] = trial["config"]
         proof["trialTrace"] = trial
         alerts.append("取数试算 · " + trial["advice"] + "。试算仅用于补访，不代替实际复测与整改。")

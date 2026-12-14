@@ -166,4 +166,21 @@ run('compose-trial', async ({ p, dir, dialog, button, hit, text, go, check, fit,
   await choose('解除试算引用')
   await choose('确认解除试算引用')
   await desk.locator('.st-evidence').waitFor({ state: 'detached' })
+  await choose('取数字段试算')
+  await test('posted_fen', '按月末账载本金复核信贷借据，关注应计利息是否应剔除')
+  await take('纳入调查草稿')
+  await require('./trial-response.cjs')({
+    p,
+    python,
+    desk,
+    choose,
+    dialog,
+    check,
+    assert,
+    text,
+    shot,
+    fit,
+    take,
+    button,
+  })
 })

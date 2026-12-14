@@ -912,6 +912,10 @@ function App() {
                     model={model}
                     ledger={ledgerLink}
                     focus={deltaFocus}
+                    extract={(extractId) => {
+                      sendMapping({ extractId })
+                      goto('ETL 开发')
+                    }}
                     reuse={(kind, id) => void locateTarget({ kind, id }).catch((e) => message(e.message))}
                     changed={markDelta}
                     message={message}
