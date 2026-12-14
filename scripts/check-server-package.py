@@ -95,6 +95,18 @@ def check():
         ):
             raise ValueError("服务包离线 Mapping 评测失败")
 
+        rebuilt = home / "rechecked"
+        run("-m", "scripts.mapping_lab.reexport", sample, "--previous", report, "--out", rebuilt)
+        if (
+            not (rebuilt / "reexport.json").is_file()
+            or not (rebuilt / "Mapping-逐字段盲测.xlsx").is_file()
+            or any(
+                (report / name).read_bytes() != (rebuilt / name).read_bytes()
+                for name in ("metrics.json", "sealed.json", "agent.json", "Mapping-盲测分析.html")
+            )
+        ):
+            raise ValueError("服务包未能使用封存预测复算 Mapping")
+
         data = home / "test-only"
         new = home / "restored"
         keyfile = home / "secret"

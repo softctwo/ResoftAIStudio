@@ -12,7 +12,7 @@ import tempfile
 from unittest import mock, TestCase
 import zipfile
 
-from scripts.mapping_lab import benchmark as lab, full_model, predict, reference, worker
+from scripts.mapping_lab import benchmark as lab, full_model, predict, reference, reexport, worker, worksheets
 from . import blueprint, mapping_excel
 
 
@@ -208,6 +208,11 @@ class Boundary(TestCase):
             data = mapping_excel.read_workbook("合成.xlsx", base64.b64encode(file.read_bytes()).decode())
             sheets = {s["name"]: s["rows"] for s in data["sheets"]}
             self.assertEqual(len(sheets["逐字段对照"]), 9)
+            self.assertEqual(len(sheets["逐表结果"]), 3)
+            totals = {r[0]: r[3] for r in sheets["按来源构成"][1:]}
+            self.assertEqual(totals, {"开发": "1", "全部有标签": "1"})
+            self.assertEqual(len(sheets["多场景矩阵"]), 3)
+            self.assertNotIn("口径访谈", sheets)
             self.assertIn("=2+2", str(sheets["逐字段对照"]))
             with zipfile.ZipFile(io.BytesIO(file.read_bytes())) as z:
                 self.assertFalse(any(b"<f>" in z.read(n) for n in z.namelist()))
@@ -259,3 +264,141 @@ class Boundary(TestCase):
             self.assertEqual(doc["sources"][0]["type"], "INTEGER")
             self.assertNotIn("WHERE", str(doc))
             self.assertEqual(len(predict.run(doc)["results"]), 1)
+
+
+class ReviewWorkbook(TestCase):
+    @staticmethod
+    def sheets(out):
+        blob = next(out.glob("*.xlsx")).read_bytes()
+        result = mapping_excel.read_workbook("合成.xlsx", base64.b64encode(blob).decode())
+        return {s["name"]: s["rows"] for s in result["sheets"]}
+
+    def test_parameter_changes_are_visible_and_blank_rows_do_not_become_null(self):
+        x = example()
+        for n, value in enumerate(("001", "002")):
+            i = 7 + 8 * n
+            x["rows"][2][i : i + 8] = [""] * 6 + ["常量 '" + value + "'", ""]
+        y = example(2)
+        y["rows"][2][7:15] = [""] * 6 + ["置空", ""]
+        y["rows"][2][15:] = [""] * 8
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            for sample in (x, y):
+                with (root / (sample["name"] + ".csv")).open("w", encoding="utf-8", newline="") as f:
+                    csv.writer(f).writerows(sample["rows"])
+            out = root / "report"
+            lab.prepare(root, out)
+            lab.blind(out, stress=False)
+            stats = lab.report(out)["agent"]["all_multi"]
+            sheets = self.sheets(out)
+            matrix = sheets["多场景矩阵"][1:]
+            self.assertEqual(len(matrix), 4)
+            self.assertCountEqual([r[5] for r in matrix], ["来源不同"] * 2 + ["参数不同", "尚缺依据"])
+            self.assertEqual(sum(r[6] == "一致" for r in matrix), stats["whole_hit"])
+            topics = sheets["口径访谈"][1:]
+            cases = sheets["口径适用明细"][1:]
+            self.assertEqual(len(topics), 2)
+            self.assertEqual(len(cases), 3)
+            top = next(t for t in topics if t[3] == "常量")
+            self.assertEqual(top[5:9], ["2", "1", "2", "置空"])
+            self.assertIn("分组条件", top[10])
+            self.assertCountEqual([t[7] for t in cases if t[0] == top[0]], ["001", "002"])
+            self.assertEqual(sum(t[6] == "置空" for t in cases), 1)
+
+    def test_whole_field_requires_exact_multiplicity_and_kind(self):
+        a = dict(kind="常量", value="001", refs=[])
+        b = dict(kind="置空", value="", refs=[])
+
+        def rows(*rs):
+            return [dict(score=True, ref=r) for r in rs]
+
+        self.assertEqual(worksheets.outcome(rows(a, b), [b, a]), ("取法不同", "一致"))
+        self.assertEqual(worksheets.outcome(rows(a, a), [a]), ("取法相同", "不符"))
+        self.assertEqual(worksheets.outcome(rows(a, b), [a, b, a]), ("取法不同", "不符"))
+
+    def test_topic_cannot_combine_incomplete_identifiers_across_targets(self):
+        fields = dict(f1=dict(name="机构", field=""), f2=dict(name="", field="x"))
+        gold = {k: dict(fields=fields, title=k) for k in ("t1", "t2")}
+        audit = [
+            dict(
+                score=True,
+                fid=fid,
+                ref=dict(kind="常量", value="0", sheet="合成", line=3),
+                branch=0,
+                pred={},
+                group=1,
+            )
+            for fid in fields
+        ]
+        items = {k: dict(split="dev", audit=audit) for k in gold}
+        topics, cases = worksheets.interviews(gold, items, list(gold))
+        self.assertEqual(len(topics[2]), 4)
+        self.assertEqual(len(set(r[0] for r in cases[2])), 4)
+        self.assertTrue(all(r[8] == "未覆盖分支" for r in cases[2]))
+
+    def test_reexport_does_not_run_inference_or_mutate_sealed_trial(self):
+        with tempfile.TemporaryDirectory() as temp:
+            d = Path(temp)
+            f = save_wide(d)
+            old, out = d / "first", d / "second"
+            lab.prepare(f, old)
+            lab.blind(old, parts=("dev",), stress=False)
+            metrics = lab.report(old)
+            seal = lab.load(old, "sealed")
+            # A previous, compatible version without the new presentation modules.
+            for key in reexport.PRESENTATION:
+                if key.endswith("workbook.py"):
+                    seal["source"][key] = "a" * 64
+                else:
+                    del seal["source"][key]
+            (old / "sealed.json").write_bytes(predict.encode(seal))
+            before = {p.name: lab.sha(p) for p in old.iterdir()}
+            with mock.patch.object(predict, "run", side_effect=AssertionError("must not predict again")):
+                self.assertEqual(metrics, reexport.reexport(f, old, out))
+            self.assertEqual(before, {p.name: lab.sha(p) for p in old.iterdir()})
+            for name in ("sealed.json", "inputs.json", "agent.json", "metrics.json"):
+                self.assertEqual(before[name], lab.sha(out / name))
+            stamp = lab.load(out, "reexport")
+            self.assertEqual(stamp["sealed"], before["sealed.json"])
+            self.assertEqual(stamp["source"], lab.provenance())
+            self.assertEqual(stamp["metrics"], before["metrics.json"])
+            sheets = self.sheets(out)
+            self.assertIn("未再次调用", sheets["评测口径"][1][1])
+            self.assertIn("本次制表", str(sheets["复现指纹"]))
+            with self.assertRaises(FileExistsError):
+                reexport.reexport(f, old, out)
+            with self.assertRaisesRegex(ValueError, "原结果目录"):
+                reexport.reexport(f, old, old / "child")
+
+    def test_reexport_fails_closed_for_changed_programs_inputs_predictions_and_metrics(self):
+        with tempfile.TemporaryDirectory() as temp:
+            d = Path(temp)
+            f = save_wide(d)
+            old = d / "first"
+            lab.prepare(f, old)
+            lab.blind(old, stress=False)
+            lab.report(old)
+            seal = lab.load(old, "sealed")
+            changes = copy.deepcopy(seal)
+            changes["source"][str(Path("server", "agent_scoring.py"))] = "0" * 64
+            foreign = copy.deepcopy(seal)
+            foreign["outputs"]["../outside"] = "1" * 64
+            cases = (
+                ("封存预测清单", old / "sealed.json", predict.encode(foreign)),
+                ("程序已变更", old / "sealed.json", predict.encode(changes)),
+                ("被改动", old / "agent.json", b"{}"),
+                ("逐组复算", old / "metrics.json", b"{}"),
+                ("原始材料", f, f.read_bytes() + b"\n"),
+            )
+            for i, (error, file, changed) in enumerate(cases):
+                out = d / ("reject" + str(i))
+                before = file.read_bytes()
+                with self.subTest(error=error):
+                    try:
+                        file.write_bytes(changed)
+                        with self.assertRaisesRegex(ValueError, error):
+                            reexport.reexport(f, old, out)
+                        self.assertEqual(list(out.glob("*.xlsx")), [])
+                        self.assertEqual(list(out.glob("*.html")), [])
+                    finally:
+                        file.write_bytes(before)

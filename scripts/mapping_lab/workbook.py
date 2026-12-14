@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import Counter
 
 from server import agent_followup as followup, agent_priority, mapping_excel
-from . import benchmark as lab
+from . import benchmark as lab, worksheets
 
 NAMES = {
     "baseline": "原版首选",
@@ -225,6 +225,18 @@ def overview(profile, seal):
         [
             "复核覆盖",
             "提示行按预测分支和目标字段去重。统计表限有对照目标，含多出分支。可判已答仅含已配对、原取法明确且初稿已给取法的行。不符覆盖为其中提示内不符占全部不符的比例。",
+        ],
+        [
+            "多场景矩阵",
+            "横向展开有对照的多场景表。各路可判定时，按取法、物理来源、参数的顺序归类差异。整组对照核对全部分支，多出分支见完整候选初稿。",
+        ],
+        [
+            "口径访谈",
+            "评分后按目标物理字段、中文名和原取法汇总常量及置空。合并提问，逐表逐场景核实答案。缺少字段编号或中文名时不跨表归并。",
+        ],
+        [
+            "口径适用明细",
+            "先按访谈编号筛选，再确认每条记录的取值范围、依据和例外。只收集明确置空或常量，空白、复杂加工、访谈备注均不算置空。",
         ],
         ["保密", "仅限项目内核对，含物理表名、来源记录和原始加工说明，禁止公开上传。"],
         ["输入指纹", seal["input"]],
@@ -516,7 +528,7 @@ def source_shapes(gold, results):
     for part in ("holdout", "all", "dev"):
         buckets = {}
         for code, item in results["agent"].items():
-            if part != "all" and part != item["split"]:
+            if item["split"] not in lab.PARTS or (part != "all" and part != item["split"]):
                 continue
             sources = {k for group in gold[code]["groups"] for k in lab.scoring.sources(group)}
             systems = {k[0] for k in sources}
@@ -689,19 +701,24 @@ def render(out, results, measures):
     seal = lab.load(out, "sealed")
     gold = lab.load(out, "gold")
     split = lab.load(out, "partition")
+    predictions = lab.load(out, "agent")["results"]
+    # Unlabeled targets belong to the working lists, never to the metric population.
+    working = results.copy()
     if set(seal["parts"]) == set(lab.PARTS):
         for mode in ("agent", "baseline"):
-            unseen = lab.scoring.collect(gold, split, lab.load(out, mode)["results"], ("unlabeled",))
-            results[mode] = {**results[mode], **unseen}
+            guesses = predictions if mode == "agent" else lab.load(out, mode)["results"]
+            unseen = lab.scoring.collect(gold, split, guesses, ("unlabeled",))
+            working[mode] = {**results[mode], **unseen}
     sheets = [
         overview(profile, seal),
         metrics(measures),
         gains(measures),
         issues(measures),
         source_shapes(gold, results),
-        *details(gold, split, results),
-        *priorities(gold, split, results, lab.load(out, "agent")["results"], measures),
-        draft(gold, split, lab.load(out, "agent")["results"]),
+        *details(gold, split, working),
+        *priorities(gold, split, working, predictions, measures),
+        *(tab(*item) for item in worksheets.review_sheets(gold, results["agent"], predictions, PART)),
+        draft(gold, split, predictions),
     ]
     check = []
     for title, files in [
@@ -711,6 +728,19 @@ def render(out, results, measures):
         ("原始文件", lab.load(out, "origins")),
     ]:
         check.extend([[title, f, h] for f, h in files.items()])
+    if (out / "reexport.json").exists():
+        manifest = lab.load(out, "reexport")
+        if manifest["sealed"] != lab.sha(out / "sealed.json") or manifest["source"] != lab.provenance():
+            raise ValueError("重制报表的程序或封存指纹不一致")
+        sheets[0]["rows"].insert(
+            1,
+            [
+                "本次生成",
+                "使用原始封存预测重新核对，未再次调用 Agent 或模型。预测代码与本次制表代码见复现指纹。",
+            ],
+        )
+        check.append(["原封存", "sealed.json", manifest["sealed"]])
+        check.extend([["本次制表", k, h] for k, h in manifest["source"].items()])
     if seal.get("model"):
         check.append(["本机模型", seal["model"], seal.get("weights", "")])
     sheets.append(tab("复现指纹", "类型 文件 SHA256", check, [15, 58, 76]))
