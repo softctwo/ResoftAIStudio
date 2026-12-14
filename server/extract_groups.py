@@ -17,6 +17,8 @@ LIMIT = 50
 
 
 def system_of(book, sid, entry):
+    if "system" in entry:
+        return entry["system"]
     key = entry["key"]
     direct = {r[2].casefold(): r[2] for _, r in book.links[sid] if r[2] and r[3].casefold() == key}
     if direct:
@@ -51,9 +53,10 @@ def design_group(service, project, body):
         refs = []
         for src in d.sources:
             system = system_of(book, sid, src)
-            key = spec.digest([system.casefold(), src["key"], sid if not system else ""])[:32]
+            physical = src.get("physical", src["table"])
+            key = spec.digest([system.casefold(), physical.casefold(), sid if not system else ""])[:32]
             owners[(sid, src["key"])] = key
-            s = specs.setdefault(key, dict(key=key, system=system, table=src["table"], refs=[], join=[]))
+            s = specs.setdefault(key, dict(key=key, system=system, table=physical, refs=[], join=[]))
             s["refs"].append(dict(scene=sid, role=src["role"], join=src["join"], size=len(src["fields"])))
             refs.append(key)
             for f in src["fields"]:

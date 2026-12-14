@@ -16,6 +16,7 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { api, formatTime, type Ticket } from './domain'
+import { CompositionProof, Coverage } from './CompositionProof'
 import { useAccess } from './Access'
 import { pairsLabel } from './MappingJoin'
 import { count } from './batch'
@@ -262,7 +263,13 @@ function Rows({
             <tr>
               {(issues
                 ? ['源表', '源行', '字段', '拦截原因', '异常值', '投影序号']
-                : ['投影序号', ...run.summary.sources.map((t) => t.table + ' · 源行'), ...run.summary.headers]
+                : [
+                    '投影序号',
+                    ...run.summary.sources.map(
+                      (t) => t.table + (t.role === '明细' ? ' · 组首行' : ' · 源行'),
+                    ),
+                    ...run.summary.headers,
+                  ]
               ).map((h, i) => (
                 <th key={i}>{h}</th>
               ))}
@@ -282,7 +289,12 @@ function Rows({
                   </>
                 ) : (
                   <>
-                    <td>{count(r.n)}</td>
+                    <td>
+                      {count(r.n)}{' '}
+                      {run.state === 'ready' && run.config.combined && (
+                        <CompositionProof project={project} run={run.id} record={r.n} />
+                      )}
+                    </td>
                     {r.refs.map((v, k) => (
                       <td key={k}>{v ?? '—'}</td>
                     ))}
@@ -481,6 +493,7 @@ export function ExtractResult({
         ...(changes ? ['复测变化'] : []),
         ...(run.issues ? ['异常分组', '原始异常'] : []),
         ...(run.rows ? ['投影明细'] : []),
+        ...(run.config.combined && run.summary.sources?.some((s) => s.system) ? ['分路核对'] : []),
         ...(links.length ? ['关联覆盖'] : []),
         ...(applied.length ? ['默认与备用'] : []),
         '执行依据',
@@ -802,6 +815,8 @@ export function ExtractResult({
                   </table>
                   {!run.tickets.length && <div className="ex-empty">此轮及前序联调没有检出异常</div>}
                 </div>
+              ) : view === '分路核对' ? (
+                <Coverage run={run} />
               ) : view === '执行依据' ? (
                 <Trace run={run} />
               ) : view === '异常分组' ? (

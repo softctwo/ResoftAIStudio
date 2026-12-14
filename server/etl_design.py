@@ -12,7 +12,7 @@ import json
 from collections import defaultdict
 from dataclasses import dataclass
 
-from . import blueprint, etl_actions, mapping_engine as engine, mapping_store
+from . import compose_contract, blueprint, etl_actions, mapping_engine as engine, mapping_store
 from .workbench import checked
 from .mapping_rules import is_period
 from .etl_runtime import predicate, dependencies
@@ -53,6 +53,7 @@ class Design:
     sql: str
     rows: list
     actions: list
+    composition: dict | None = None
 
     def require(self):
         if not self.info["ready"]:
@@ -63,6 +64,7 @@ class Design:
     def detail(self):
         return dict(
             **self.info,
+            **({"terms": self.composition["terms"]} if self.composition else {}),
             sources=self.sources,
             issues=self.issues[:2000],
             actions=self.actions,
@@ -102,6 +104,7 @@ class Workbook:
         self.tables = {}
         self.table_lines = {}
         self.source_lines = {}
+        self.by_table = defaultdict(list)
         self.fields = defaultdict(dict)
         self.scenes = {}
         self.links = defaultdict(list)
@@ -162,8 +165,10 @@ class Workbook:
                 elif i == 4:
                     self.sources[key] = v
                     self.source_lines[key] = n
+                    self.by_table[key[:2]].append(v)
                 elif i == 5:
                     self.codes[v[0]][v[1]] = v[2]
+        self.combinations = compose_contract.catalog(book, self.scenes)
         for n, r in data["字段映射"]:
             if r[0] not in self.scenes:
                 self.issues.append(_issue("字段映射", n, "场景ID 不存在", "对照取数场景修正编号"))
@@ -276,7 +281,9 @@ class Workbook:
                     remark=v[12],
                 )
             )
-        if any(len(names) > 1 for names in systems.values()):
+        combined = key in self.combinations or any(r["rule"] == compose_contract.COMPOSE for r in rows)
+        composition = None
+        if not combined and any(len(names) > 1 for names in systems.values()):
             issues.append(
                 _issue("取数场景", n, "同一物理表名对应多个源系统", "请使用不同的库名前缀区分物理表")
             )
@@ -289,7 +296,20 @@ class Workbook:
         where = sql = ""
         if len(rows) > 512:
             issues.append(_issue("取数场景", n, "映射行超过 512 条", "请核对重复映射并拆分场景"))
-        if 0 < len(rows) <= 512:
+        if combined and not any(i["severity"] == "error" for i in issues):
+            try:
+                compiled, diagnostics = compose_contract.for_workbook(self, key, rows)
+                issues += diagnostics
+                if compiled:
+                    plan = compiled.plan
+                    sources = compiled.sources
+                    where = compiled.where
+                    sql = compiled.sql
+                    composition = compiled.composition
+                    eligible = len(rows)
+            except compose_contract.Invalid as e:
+                issues.append(e.detail)
+        elif not combined and 0 < len(rows) <= 512:
             checked_rows = mapping_store.inspect(rows)
             issues += checked_rows["issues"]
             eligible = len(checked_rows["eligible"])
@@ -297,7 +317,10 @@ class Workbook:
                 _, plans = engine._compile(mapping_store.prepare(rows))
                 if len(plans) == 1:
                     plan = plans[0]
-        if plan and plan.base:
+        if combined:
+            if plan is None and not any(i["severity"] == "error" for i in issues):
+                issues.append(_issue("取数来源", 1, "组合场景无法生成计划", "核对来源与字段组成"))
+        elif plan and plan.base:
             try:
                 where, filters = predicate(s[3], plan.base, self.date)
                 sources = dependencies(plan, filters)
@@ -318,7 +341,9 @@ class Workbook:
             )
         issues += self.advisories.get(key, ())
         count = sum(i["severity"] == "error" for i in issues)
-        if plan and not count:
+        if count:
+            sql = ""
+        if plan and not count and not combined:
             sql = plan.sql[:-1] + ("\nWHERE " + where if where else "") + ";"
         info = dict(
             id=key,
@@ -338,7 +363,9 @@ class Workbook:
         materialized = bool(fields) and s[1] in self.table_lines
         actions = etl_actions.checklist(issues, indexes, self.table_lines.get(s[1]), materialized, n)
         info["actionCount"] = len(actions)
-        return Design(info, plan, sources, where, issues, sql, rows, actions)
+        if combined:
+            info["combined"] = True
+        return Design(info, plan, sources, where, issues, sql, rows, actions, composition)
 
     def review(self):
         result = []

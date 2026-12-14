@@ -2,6 +2,7 @@ import { createPortal } from 'react-dom'
 import { useEffect, useState } from 'react'
 import { ArrowRight, FileSearch } from 'lucide-react'
 import { Overlay, Spinner } from './common'
+import { CompositionProof } from './CompositionProof'
 import { extract } from './extract'
 import type { Material } from './batch'
 import './extract-groups.css'
@@ -9,6 +10,9 @@ import './extract-merge.css'
 
 type Input = { field: string; column: string; value: string | null }
 type Source = {
+  grouped?: boolean
+  system?: string
+  physical?: string
   table: string
   role: string
   name: string
@@ -33,6 +37,7 @@ type Field = {
   relatedField: string
 }
 type Evidence = {
+  combined?: string[]
   id: string
   scene: string
   name: string
@@ -222,7 +227,16 @@ function Trace({
                         <small>{m.targetType}</small>
                       </td>
                       <td>
-                        <Cell sources={e.sources} table={m.sourceTable} field={m.sourceField} />
+                        {e.combined?.includes(m.targetField) ? (
+                          <CompositionProof
+                            project={project}
+                            run={e.id}
+                            record={e.seq}
+                            field={m.targetField}
+                          />
+                        ) : (
+                          <Cell sources={e.sources} table={m.sourceTable} field={m.sourceField} />
+                        )}
                         {m.relatedField && (
                           <>
                             <small>备用来源</small>
@@ -248,7 +262,9 @@ function Trace({
               {e.sources.map((s) => (
                 <div key={s.table}>
                   <b>
-                    {s.role} · {s.table} · {s.name} {s.sheet} · {s.line ? '原行 ' + s.line : '未匹配'}
+                    {s.role} · {s.system && s.system + ' / ' + s.physical + ' · '}
+                    {s.table} · {s.name} {s.sheet} ·{' '}
+                    {s.line ? (s.grouped ? '明细已分组，请从组合字段查看原行' : '原行 ' + s.line) : '未匹配'}
                   </b>
                   <small>{s.sha}</small>
                   <div className="em-values">

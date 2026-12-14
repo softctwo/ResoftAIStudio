@@ -121,7 +121,7 @@
 .mp-tabs {
   border-bottom: 1px solid var(--mp-line);
   padding: 0 13px 0 17px;
-  gap: 23px;
+  gap: clamp(12px, calc(5cqw - 43px), 23px);
   overflow-x: auto;
 }
 .mp-tabs button {
@@ -709,6 +709,12 @@
   justify-content: center;
   color: var(--mp-blue);
   gap: 9px;
+}
+@container mapping (max-width:1190px) {
+  .mp-tabs button {
+    font-size: 13px;
+    gap: 5px;
+  }
 }
 @container mapping (max-width:970px) {
   .mp-inspect {

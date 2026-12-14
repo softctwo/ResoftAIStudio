@@ -106,6 +106,8 @@ def candidates(book, scene, metric):
         return None
     n, row = ties[0]
     design = book.scene(scene).require()
+    if design.composition:
+        raise ValueError("组合场景不能按单一来源试换列，请在联调中对照各路取数依据")
     f = next(f for f in design.plan.fields if f.target == metric)
     if f.key or f.alias != "s" or f.op not in ("COPY", "CENTS") or f.related:
         return None

@@ -1,3 +1,6 @@
+import { createPortal } from 'react-dom'
+import { ExtractIntake, type Choice } from './ExtractIntake'
+import './extract-groups.css'
 import { useEffect, useState } from 'react'
 import {
   ArrowRight,
@@ -5,6 +8,8 @@ import {
   ChevronRight,
   Database,
   FileSpreadsheet,
+  Files,
+  RefreshCw,
   Play,
   ShieldCheck,
   TriangleAlert,
@@ -22,7 +27,6 @@ import { batchApi, blankSource, sameCol, sourceFor, type Material, type Source, 
 import { pairsLabel } from './MappingJoin'
 import { extract, type Design, type Scene, type Plan, type PlanSource, type RunDetail } from './extract'
 
-type Choice = { source: Source; sample?: Sample; columns: Record<string, string> }
 type Props = {
   project: string
   actor: string
@@ -49,6 +53,7 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
       }),
     ),
   )
+  const [many, stage] = useState(false)
   const [material, setDocs] = useState<Material[]>([])
   const [index, choose] = useState(0)
   const [error, fail] = useState('')
@@ -102,6 +107,27 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
     })
     ack(false)
     fail('')
+  }
+  async function verifyRemaining() {
+    busy('verify')
+    ack(false)
+    fail('')
+    const refreshed: Record<string, Choice> = {}
+    const notes: string[] = []
+    for (const s of scene.sources) {
+      const c = choices[s.key]
+      if (!c.source.id || c.sample) continue
+      try {
+        const sample = await batchApi<Sample>(project, 'preview', { source: c.source })
+        refreshed[s.key] = { ...c, sample }
+        if (!complete(s, refreshed[s.key])) notes.push(s.table + ' · 列名有变化，请重新核对')
+      } catch (e) {
+        notes.push(s.table + ' · ' + (e as Error).message)
+      }
+    }
+    update((v) => ({ ...v, ...refreshed }))
+    fail(notes.join('　'))
+    busy('')
   }
   async function loadDemo(invalid: boolean) {
     busy('demo')
@@ -261,6 +287,44 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
           </div>
         )}
         {scene.sources.length > 1 && (
+          <div className="ei-actions">
+            {scene.sources.some((s) => !choices[s.key].source.id) && (
+              <button className="link" disabled={!!pending} onClick={() => stage(true)}>
+                <Files size={15} />
+                批量识别源表
+              </button>
+            )}
+            {scene.sources.some((s) => choices[s.key].source.id && !choices[s.key].sample) && (
+              <button className="link" disabled={!!pending} onClick={verifyRemaining}>
+                {pending === 'verify' ? <Spinner /> : <RefreshCw size={14} />}核验其余绑定
+              </button>
+            )}
+            <small>
+              已核对列名 {done} / {scene.sources.length} · 请确认每路原件和报送日
+            </small>
+          </div>
+        )}
+        {many &&
+          createPortal(
+            <ExtractIntake
+              project={project}
+              specs={scene.sources}
+              current={choices}
+              add={add}
+              apply={(pairs) => {
+                update((v) => ({ ...v, ...pairs }))
+                ack(false)
+                stage(false)
+                fail('')
+                expand(false)
+                const i = scene.sources.findIndex((s) => !complete(s, pairs[s.key] || choices[s.key]))
+                choose(i < 0 ? 0 : i)
+              }}
+              close={() => stage(false)}
+            />,
+            document.body,
+          )}
+        {scene.sources.length > 1 && (
           <div className="ex-table-tabs">
             {scene.sources.map((s, i) => (
               <button
@@ -273,7 +337,7 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
                 }}
               >
                 {complete(s, choices[s.key]) ? <Check size={14} /> : <Database size={14} />}
-                {s.table} · {s.role}
+                {s.table} · {s.physical ? s.system : s.role}
               </button>
             ))}
           </div>
@@ -297,7 +361,11 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
           key={source.key}
           project={project}
           side="left"
-          caption={source.table}
+          caption={
+            source.physical
+              ? source.system + ' / ' + source.physical + ' · ' + source.table + ' (' + source.role + ')'
+              : source.table
+          }
           ordinal={index + 1}
           docs={material}
           selected={selected.source}
@@ -312,7 +380,7 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
           sample={selected.sample}
           uploaded={(d) => add(d)}
           loading={(v) => busy(v ? 'upload' : '')}
-          locked={pending === 'submit' || pending === 'demo'}
+          locked={pending === 'submit' || pending === 'demo' || pending === 'verify'}
         />
         {selected.sample && (
           <div className="ex-options">
@@ -366,7 +434,15 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
         {!('scope' in scene) && (
           <>
             <p className="ex-where">
-              取数范围　{scene.where || '全部主表记录'}
+              {source.physical ? (
+                <>
+                  {source.system} / {source.physical}　{source.condition || '全量'}
+                  {source.missing && ' · 未命中' + source.missing + ' · 选外' + source.extra}
+                  {source.group && ' · 防重组 ' + source.group}
+                </>
+              ) : (
+                <>取数范围　{scene.where || '全部主表记录'}</>
+              )}
               {source.join.length > 0 && '　·　关联 ' + pairsLabel(source.join)}
             </p>
             <label className="bw-check">

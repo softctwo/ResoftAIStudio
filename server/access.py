@@ -12,6 +12,7 @@ POSTS = {
     "/api/case-detail": ("read", ""),
     "/api/case-list": ("read", ""),
     "/api/cases": ("issue", "保存问题"),
+    "/api/mapping/combine": ("read", ""),
     "/api/mapping/matrix": ("read", ""),
     "/api/mapping/matrixSheet": ("internal", "导出目标表取数矩阵"),
     "/api/mapping/matrixAdd": ("mapping", "创建同一目标表的取数场景草稿"),
@@ -478,6 +479,9 @@ CROSS = {
     "download": ("internal", "导出勾稽底稿"),
 }
 EXTRACTS = {
+    "composeLab": ("read", ""),
+    "composeProof": ("read", ""),
+    "composeFile": ("internal", "导出字段组成证据"),
     "outputTrace": ("read", ""),
     "mergePlan": ("read", ""),
     "mergeRecord": ("read", ""),

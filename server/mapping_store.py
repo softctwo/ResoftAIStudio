@@ -180,10 +180,30 @@ def handle(service, operation, body):
         raise ValueError("项目不存在")
     if operation == "sample" and body.get("blank") is True:
         return dict(name="监管数据映射设计.xlsx", sheets=blueprint.sheets(blueprint.empty()))
+    if operation == "sample" and body.get("composition") is True:
+        from . import compose_practice
+
+        return compose_practice.workbook()
     if operation == "sample":
         return dict(name="监管数据映射设计.xlsx", sheets=blueprint.sample())
     if operation == "load":
         return load(service, project, body.get("version"))
+    if operation == "combine":
+        from . import etl_design, compose_contract
+
+        raw = _validate(body.get("book"))
+        if not raw["sheets"]:
+            raise ValueError("请先准备标准工作簿")
+        wb = etl_design.Workbook(raw, 0, body.get("date"))
+        result = wb.scene(checked(body.get("scene"), 200))
+        return dict(
+            scope=result.detail(),
+            layout=compose_contract.LAYOUT,
+            issues=result.issues[:500],
+            fields=[],
+            sql=result.sql,
+            eligible=[r["rowNo"] for r in result.rows] if result.info["ready"] else [],
+        )
     if operation in ("matrix", "matrixSheet", "matrixAdd"):
         from . import mapping_matrix
 

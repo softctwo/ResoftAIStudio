@@ -27,7 +27,7 @@ HELP = """# RegPilot 离线联调工程
 4. 返回码 0 表示核验通过，原始输出 output.csv 供程序按文本读取，金额和编号不得使用电子表格自动推断。
    返回码 2 表示检测到数据问题，只输出 issues.csv 供人工排查。返回码 1 表示执行失败，忽略该次中间文件。
    每次完成均保留 proof.sqlite3（records 与 issues）及 receipt.json，包括输入和结果摘要。
-5. schema.sql、transform.sql 仅供审阅和方言迁移。完整运行与异常拦截使用 run.py。过滤只支持主表精确文本匹配，支持 AND、IN、NOT IN、等于、不等于和空值判断。
+5. schema.sql、transform.sql 仅供审阅和方言迁移。完整运行与异常拦截使用 run.py。普通场景在主表筛选，组合场景各来源先独立筛选再汇总。均为精确文本匹配，支持 AND、IN、NOT IN、等于、不等于和空值判断。
 6. 离线执行不会同步至工作台，也不会修改源文件。请按项目的数据保护要求保管和清理所有材料。
 """
 
@@ -84,9 +84,18 @@ def package(book):
                 hashes[name] = hashlib.sha256(data).hexdigest()
 
             add("README.md", HELP)
+            for name in ("LICENSE", "NOTICE"):
+                add(name, (directory.parent / name).read_bytes())
             add("run.py", (directory / "etl_offline.py").read_bytes())
             add("engine/__init__.py", b"")
-            for name in ["etl_runtime.py", "mapping_rules.py", "mapping_engine.py"]:
+            for name in [
+                "etl_runtime.py",
+                "mapping_rules.py",
+                "mapping_engine.py",
+                "compose_contract.py",
+                "compose_sql.py",
+                "compose_stage.py",
+            ]:
                 add("engine/" + name, (directory / name).read_bytes())
 
             def problem(scene, r):
@@ -149,6 +158,8 @@ def package(book):
                 sql = []
                 for spec in d.sources:
                     cols = ",\n  ".join('"' + k + '" TEXT' for k in spec["fields"])
+                    if d.composition:
+                        cols = '"__rp_line" INTEGER PRIMARY KEY,\n  ' + cols
                     sql.append(f'''CREATE TABLE "{spec["table"]}" (\n  {cols}\n);''')
                 add(prefix + "schema.sql", "\n\n".join(sql) + "\n")
                 add(prefix + "transform.sql", _sql(d))
@@ -158,7 +169,21 @@ def package(book):
                         dict(
                             target=item["target"],
                             where=d.where,
-                            inputs=[s | dict(file=f"source_{i}.csv") for i, s in enumerate(d.sources, 1)],
+                            **(
+                                {
+                                    "terms": [
+                                        {k: v for k, v in t.items() if k != "evidence"}
+                                        | dict(file="source_" + str(t["lane"] + 1) + ".csv")
+                                        for t in d.composition["terms"]
+                                    ]
+                                }
+                                if d.composition
+                                else {}
+                            ),
+                            inputs=[
+                                {k: v for k, v in s.items() if k != "evidence"} | dict(file=f"source_{i}.csv")
+                                for i, s in enumerate(d.sources, 1)
+                            ],
                             fields=d.detail()["mappings"],
                         )
                     ),
@@ -168,6 +193,7 @@ def package(book):
                         scene=key,
                         date=book.date,
                         filter=item["filter"],
+                        **({"composition": portable(d)} if d.composition else {}),
                         rows=[
                             {k: v for k, v in row.items() if k not in ("remark", "sourceName", "targetName")}
                             for row in d.rows
@@ -251,3 +277,26 @@ def download(service, project, run, body):
     except Exception:
         output.close()
         raise
+
+
+def portable(design):
+    """Export executable contracts only. Interview notes, owner names and unused metadata stay private."""
+    from .compose_contract import LANES, TERMS
+
+    data = design.composition["inputs"]
+    needed = {
+        (s["system"].casefold(), s["physical"].casefold(), k.casefold())
+        for s in design.sources
+        for k in s["fields"]
+    }
+    return dict(
+        data={
+            key: [[n, v[:-1] + [f"见项目原表第 {n} 行"]] for n, v in data["data"][key]]
+            for key in (LANES, TERMS)
+        },
+        fields=[[k, ""] for k, _ in data["fields"]],
+        ids=[[fid, system] for fid, system, _ in data["mappings"]],
+        definitions=[
+            v[:3] + ["", v[4]] for v in data["definitions"] if tuple(c.casefold() for c in v[:3]) in needed
+        ],
+    )

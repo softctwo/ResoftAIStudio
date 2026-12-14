@@ -341,7 +341,12 @@ def _project(reader, staging, result, design, bindings, output, progress, stage=
         return 0
 
     staging.set_progress_handler(checkpoint, 200000)
-    for i, spec in enumerate(design.sources[1:], 1):
+    composed = bool(getattr(design, "composition", None))
+    if composed:
+        from . import compose_stage
+
+        compose_stage.prepare(staging, result, design, bindings, info, note, lambda: bool(findings), progress)
+    for i, spec in enumerate([] if composed else design.sources[1:], 1):
         name = spec["table"]
         join = spec["join"][1]
         index = "__rp_key_" + str(i)
@@ -393,7 +398,7 @@ def _project(reader, staging, result, design, bindings, output, progress, stage=
         "(" + _join_missing([f's."{k}"' for k in left.split(",")]) + ")" for left, _ in plan.joins.values()
     ]
     columns = refs + missing_flags + [f'{f.alias}."{f.source}"' for i, f in checked_fields]
-    sql = engine.select_sql(plan, columns, design.where)
+    sql = engine.select_sql(plan, columns, "" if composed else design.where)
     key_indexes = [i for i, f in enumerate(plan.fields) if f.key]
     count = len(headers)
     table = origins[0]

@@ -93,6 +93,8 @@ def compile_plan(db, project, facts, trace, dual):
             raise ValueError("回放工作簿与取数快照不一致，请重新核实")
         meta_lineage.attach(db, project, book)
         design = book.scene(scene).require()
+        if design.composition:
+            raise ValueError("组合场景请在源表联调查看各路贡献和原行，再用相同材料执行整场复测")
         data = design.plan.fields
         target = book.scenes[scene][1][1]
         if n and target != editions[0]["tableId"]:

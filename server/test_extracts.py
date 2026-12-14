@@ -8,13 +8,13 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 import zipfile
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
+from .test_job_wait import await_job
 from . import (
     batches,
     blueprint,
@@ -163,14 +163,9 @@ class ExtractTests(unittest.TestCase):
         )
 
     def done(self, key, state="ready"):
-        limit = time.monotonic() + 6
-        while time.monotonic() < limit:
-            v = self.op("detail", id=key)
-            if v["state"] not in extracts.ACTIVE:
-                self.assertEqual(v["state"], state, v["step"])
-                return v
-            time.sleep(0.005)
-        self.fail("超时")
+        v = await_job(lambda: self.op("detail", id=key), extracts.ACTIVE)
+        self.assertEqual(v["state"], state, v["step"])
+        return v
 
     def start(self, state="ready", **opts):
         return self.done(self.op("submit", **opts)["id"], state)

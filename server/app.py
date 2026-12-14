@@ -186,6 +186,7 @@ class Handler(BaseHTTPRequestHandler):
                 if path
                 in {
                     "/api/mapping/read",
+                    "/api/mapping/combine",
                     "/api/mapping/matrix",
                     "/api/mapping/matrixSheet",
                     "/api/mapping/matrixAdd",

@@ -6,11 +6,11 @@ import io
 import json
 from pathlib import Path
 import tempfile
-import time
 import unittest
 from unittest.mock import patch
 import zipfile
 
+from .test_job_wait import await_job
 from . import (
     access,
     cross,
@@ -74,14 +74,9 @@ class Cross(unittest.TestCase):
         submission = self.call(
             "submit", person, **data, confirmed=True, digest=checked["digest"], parent=parent
         )
-        until = time.monotonic() + 8
-        while time.monotonic() < until:
-            run = self.call("detail", person, id=submission["id"])
-            if run["state"] not in ("queued", "running", "stopping"):
-                self.assertEqual(run["state"], status, run["step"])
-                return run
-            time.sleep(0.01)
-        self.fail("超时")
+        run = await_job(lambda: self.call("detail", person, id=submission["id"]))
+        self.assertEqual(run["state"], status, run["step"])
+        return run
 
     def close(self, r, person=None):
         return self.call(

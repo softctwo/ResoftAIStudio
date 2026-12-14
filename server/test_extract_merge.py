@@ -7,8 +7,8 @@ import io
 from unittest import TestCase
 from unittest.mock import patch
 from zipfile import ZipFile
-import time
 
+from .test_job_wait import await_job
 from . import access, extracts, materials, mapping_excel, vault_inventory
 from . import test_extract_groups as tg
 
@@ -30,10 +30,8 @@ class Merges(TestCase):
     def run_check(self, params, state="ready"):
         row = self.op("mergeBuild", **params)
         self.assertEqual(row["id"], self.op("mergeBuild", **params)["id"])
-        limit = time.monotonic() + 8
-        while row["state"] in extracts.ACTIVE and time.monotonic() < limit:
-            time.sleep(0.005)
-            row = self.op("mergeRecord", id=row["id"])
+        row = await_job(lambda: self.op("mergeRecord", id=row["id"]), extracts.ACTIVE)
+
         self.assertEqual(row["state"], state, row["step"])
         self.assertEqual(self.op("mergePlan", **params)["current"], row)
         return row

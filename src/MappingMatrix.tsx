@@ -42,7 +42,27 @@ type Branch = {
   hints: number
   sources: { system: string; table: string; columns: number; role: string }[]
 }
-type Cell = { lines: number[]; flags: string[]; hint?: boolean }
+type Cell = {
+  parts?: {
+    row: number
+    source: string
+    table: string
+    alias: string
+    op: string
+    field: string
+    unit: string
+    to: string
+    sign: number
+    missing: string
+    group: string
+    join: string[]
+    dedup: string[]
+    where: string
+  }[]
+  lines: number[]
+  flags: string[]
+  hint?: boolean
+}
 type Field = {
   id: string
   line: number
@@ -143,7 +163,35 @@ function Details({
               <button className="link" onClick={() => work(3, line)}>
                 字段映射第 {line} 行<ArrowUpRight size={14} />
               </button>
-              <strong>{words(a) || '未指定来源列'}</strong>
+              <strong>{c.parts?.length ? c.parts.length + ' 项组合' : words(a) || '未指定来源列'}</strong>
+              {c.parts?.map((p) => (
+                <div key={p.row}>
+                  <button
+                    className="link"
+                    onClick={() =>
+                      work(
+                        book.sheets.findIndex((v) => v.name === '字段组成'),
+                        p.row,
+                      )
+                    }
+                  >
+                    组成第 {p.row} 行 <ArrowUpRight size={13} />
+                  </button>
+                  <p>
+                    {p.sign > 0 ? '加' : '减'}　{p.source} / {p.table}
+                    {p.field && '.' + p.field} · {p.op} · {p.unit} → {p.to}
+                  </p>
+                  <p>
+                    {p.where || '全量'}　{p.join.join(' → ')}
+                    {p.missing && ' · 未命中' + p.missing}
+                  </p>
+                  {!!p.dedup.length && (
+                    <p>
+                      流水键　{p.dedup.join('、')}　{p.group && '跨源防重组 ' + p.group}
+                    </p>
+                  )}
+                </div>
+              ))}
               <p>
                 加工　{a[5] || '待核实'}　{a[6] && '默认值 ' + a[6]}　{a[7] && '码表 ' + a[7]}
               </p>
@@ -321,7 +369,12 @@ function Add({
 function Tile({ book, spot, open }: { book: Book; spot: Spot; open: () => void }) {
   const { s, f, c } = spot
   const row = c.lines.length === 1 ? part(book, c.lines[0]) : []
-  const label = c.lines.length > 1 ? '映射行重复' : words(row) || row[5] || '来源待确认'
+  const label =
+    c.lines.length > 1
+      ? '映射行重复'
+      : c.parts?.length
+        ? c.parts.length + ' 项组合 · ' + c.parts.map((p) => p.source).join(' / ')
+        : words(row) || row[5] || '来源待确认'
   return (
     <button
       aria-label={s.id + ' · ' + (f.field || f.id)}

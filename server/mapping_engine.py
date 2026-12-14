@@ -87,6 +87,7 @@ class _Field:
     related_key: str
     alias: str = "s"
     related_alias: str = ""
+    parts: list | None = None
 
 
 @dataclass
@@ -175,6 +176,10 @@ def _expression(f):
 
 
 def _render(f):
+    if f.op == "COMPOSE":
+        from .compose_sql import value_expr
+
+        return value_expr(f)
     if f.op == "NULL":
         return "NULL"
     if f.op == "CONST":

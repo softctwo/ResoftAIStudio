@@ -178,6 +178,8 @@ def enqueue(db, project, person, key, actor, book, design, items, *, parent="", 
         warningCount=design.info["warnings"],
         metadata=book.metadata,
     )
+    if design.composition:
+        cfg["combined"] = True
     fingerprint = hashlib.sha256(dump(cfg).encode()).hexdigest()
     if db.execute(
         """SELECT 1 FROM extract_runs WHERE project=? AND fingerprint=?
@@ -579,6 +581,16 @@ def handle(service, body, person=None):
                 ).rowcount:
                     raise ValueError("任务状态已变化，请刷新后重试")
                 return dict(ok=True)
+    if op == "composeLab":
+        from . import compose_practice
+        from .handover import Download
+
+        data = compose_practice.package()
+        return Download(io.BytesIO(data), len(data), "RegPilot-Composition-Practice.zip")
+    if op in ("composeProof", "composeFile"):
+        from . import compose_proof
+
+        return compose_proof.handle(service, project, body, op)
     if op == "outputTrace":
         from . import extract_trace
 

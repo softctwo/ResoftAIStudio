@@ -6,13 +6,13 @@ import hashlib
 import io
 import json
 import tempfile
-import time
 import unittest
 import zipfile
 from pathlib import Path
 from threading import Event
 from unittest.mock import patch
 
+from .test_job_wait import await_job
 from . import (
     access,
     blueprint,
@@ -68,13 +68,7 @@ class Quality(unittest.TestCase):
         return body | dict(digest=self.call("check", **body)["digest"])
 
     def finish(self, ident):
-        until = time.monotonic() + 8
-        while time.monotonic() < until:
-            row = self.call("detail", id=ident)
-            if row["state"] not in ("queued", "running", "stopping"):
-                return row
-            time.sleep(0.01)
-        self.fail("未完成")
+        return await_job(lambda: self.call("detail", id=ident))
 
     def start(self, source, plan=None, parent="", member=None):
         source = self.source(source) if isinstance(source, str) else source

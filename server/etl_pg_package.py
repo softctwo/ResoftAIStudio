@@ -156,6 +156,8 @@ def contract(book, design, program, tag):
 
 def project(book, scene, project_id):
     design = book.scene(scene).require()
+    if design.composition:
+        raise ValueError("组合取数请使用离线联调工程，当前单表 PostgreSQL 导出不能保留多路汇总证据")
     program = etl_pgsql.Program(book, design)
     raw = pretty(
         dict(

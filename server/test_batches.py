@@ -8,13 +8,13 @@ import io
 import json
 import os
 import tempfile
-import time
 import unittest
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
+from .test_job_wait import await_job
 from . import batches, handover, local_model, mapping_excel, materials, operations, report, workbench
 
 
@@ -66,14 +66,9 @@ class BatchTests(unittest.TestCase):
         )
 
     def done(self, submitted, expected="ready"):
-        stop = time.monotonic() + 12
-        while time.monotonic() < stop:
-            status = self.call("detail", id=submitted["id"])
-            if status["state"] not in batches.RUNNING:
-                self.assertEqual(status["state"], expected, status["step"])
-                return status
-            time.sleep(0.005)
-        self.fail("核对未结束")
+        status = await_job(lambda: self.call("detail", id=submitted["id"]), batches.RUNNING)
+        self.assertEqual(status["state"], expected, status["step"])
+        return status
 
     def start(self, cfg, expected="ready"):
         return self.done(self.call("submit", config=cfg), expected)

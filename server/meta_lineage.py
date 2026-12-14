@@ -103,6 +103,59 @@ def references(book, system):
                     for col in cols:
                         if col:
                             yield ref(line, tbl, col, origin, role, t, r[5], ambiguous)
+        if scene in book.combinations:
+            # Resolve physical systems from the explicit lanes even for an unfinished draft.
+            spec = book.combinations[scene]
+            lanes = spec["取数来源"]
+            bases = [a for _, a in lanes if a[4] == "主表"]
+            terms = defaultdict(list)
+            counts = Counter(a[1].casefold() for _, a in lanes)
+            for line, t in spec["字段组成"]:
+                terms[t[2].casefold()].append((line, t))
+            for line, a in lanes:
+                _, alias, origin, table, role, left, right, identity, clause = a[:9]
+                if origin.casefold() == system and table:
+                    uncertain = counts[alias.casefold()] != 1
+                    for kind, names in (("来源关联键", right), ("流水唯一键", identity)):
+                        for col in key_fields(names):
+                            yield ref(line, table, col, origin, kind, [""] * 5, role, uncertain) | dict(
+                                sheet="取数来源"
+                            )
+                    if role == "主表":
+                        clause = s[3]
+                    if clause:
+                        try:
+                            _, cols = etl_runtime.predicate(clause, table, book.date)
+                        except ValueError:
+                            cols = []
+                        for col in cols:
+                            yield ref(
+                                n if role == "主表" else line,
+                                table,
+                                col,
+                                origin,
+                                "过滤条件",
+                                [""] * 5,
+                                role,
+                                uncertain,
+                            ) | dict(sheet="取数场景" if role == "主表" else "取数来源")
+                    for term_no, term in terms[alias.casefold()]:
+                        target = book.fields.get(s[1], {}).get(term[1], (0, [""] * 5))[1]
+                        if term[3]:
+                            yield ref(
+                                term_no, table, term[3], origin, "组合取值", target, term[4], uncertain
+                            ) | dict(sheet="字段组成")
+                        elif term[4] == "计数":
+                            for col in key_fields(identity):
+                                yield ref(
+                                    term_no, table, col, origin, "组合计数", target, term[4], uncertain
+                                ) | dict(sheet="字段组成")
+                if left and len(bases) == 1 and bases[0][2].casefold() == system:
+                    for col in key_fields(left):
+                        yield ref(
+                            line, bases[0][3], col, bases[0][2], "主表关联键", [""] * 5, role, False
+                        ) | dict(sheet="取数来源")
+            continue
         if s[3]:
             design = book.scene(scene)
             if design.plan and design.plan.base and design.where:
@@ -502,6 +555,9 @@ def handle(db, asset, body, op):
 
 def editions(db, project, book):
     systems = {v[2].casefold() for entries in book.links.values() for _, v in entries if v[2]}
+    systems.update(
+        a[2].casefold() for spec in book.combinations.values() for _, a in spec["取数来源"] if a[2]
+    )
     if not systems:
         return []
     return [

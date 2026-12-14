@@ -49,6 +49,7 @@ def source_row(service, project, binding, ref, entry):
         return v[:600] + ("…" if len(v) > 600 else "") if v is not None else None
 
     return dict(
+        **({k: entry[k] for k in ("system", "physical", "group", "identity")} if "physical" in entry else {}),
         table=entry["table"],
         role=entry["role"],
         name=doc["name"],
@@ -116,11 +117,19 @@ def trace(service, project, body):
         source_row(service, project, binding, ref, entry)
         for binding, ref, entry in zip(cfg["bindings"], refs, design.sources, strict=True)
     ]
+    if design.composition:
+        for s in sources:
+            if s["role"] == "明细":
+                # The group's anchor is not a single-row explanation for an aggregate.
+                s["columns"] = []
+                s["grouped"] = True
     details = design.detail()
     mappings = {m["targetField"].casefold(): m for m in details["mappings"]}
     fields = []
     for i, (f, value) in enumerate(zip(design.plan.fields, output, strict=True)):
         m = mappings[f.target.casefold()]
+        if design.composition and f.source:
+            m = dict(m, sourceTable=f.origin)
         fields.append(
             dict(
                 m,
@@ -132,6 +141,7 @@ def trace(service, project, body):
             )
         )
     return dict(
+        **({"combined": [v.target for v in design.plan.fields if v.parts]} if design.composition else {}),
         id=run_id,
         scene=cfg["scene"],
         name=cfg["name"],

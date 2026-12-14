@@ -335,7 +335,7 @@ function Inspector({ plan: p, current, review, bind, postgres, filter, locate, d
             {name}
           </button>
         ))}
-        {p.ready && (
+        {p.ready && !p.combined && (
           <button className="pg-open" onClick={postgres}>
             <CodeXml size={14} />
             PostgreSQL 工程
@@ -351,7 +351,13 @@ function Inspector({ plan: p, current, review, bind, postgres, filter, locate, d
                   <div key={s.key}>
                     <Database size={15} />
                     <div>
-                      <b>{s.table}</b>
+                      <b>{s.system ? s.system + ' / ' + s.physical : s.table}</b>
+                      {s.system && (
+                        <small>
+                          {s.table} · {s.condition || '全量'}
+                          {s.missing && ' · 未命中' + s.missing}
+                        </small>
+                      )}
                       <small>
                         {s.role} · {s.fields.length} 列 {s.join.length > 0 && ' · ' + pairsLabel(s.join)}
                       </small>
@@ -396,7 +402,23 @@ function Inspector({ plan: p, current, review, bind, postgres, filter, locate, d
                     {['Y', '1', '主键'].includes(m.key) && <KeyRound size={12} />}
                     {m.targetField || '待确认'}
                   </span>
-                  <span title={m.sourceTable}>{m.sourceField || '—'}</span>
+                  <span title={m.sourceTable}>
+                    {p.terms && m.rule === '组合取值'
+                      ? p.terms
+                          .filter((t) => t.mapping === m.rowNo)
+                          .map(
+                            (t) =>
+                              (t.sign < 0 ? '− ' : '+ ') +
+                              p.sources[t.lane].table +
+                              ' ' +
+                              (t.column || t.op) +
+                              '（' +
+                              t.unit +
+                              '）',
+                          )
+                          .join(' ')
+                      : m.sourceField || '—'}
+                  </span>
                   <span>{m.rule || '未配置'}</span>
                 </div>
               ))}
@@ -491,9 +513,9 @@ export function ExtractDesk(props: DeskProps) {
   const access = useAccess()
   const latest = versions[0]?.version
   const [version, setVersion] = useState(latest || 0)
-  const [date, chooseDate] = useState(today())
+  const [date, chooseDate] = useState(props.initial?.date || today())
   const [book, load] = useState<Design>()
-  const [key, pick] = useState('')
+  const [key, pick] = useState(props.initial?.scene || '')
   const [inspect, inspectIssues] = useState('')
   const [plan, set] = useState<Plan>()
   const [error, fail] = useState('')

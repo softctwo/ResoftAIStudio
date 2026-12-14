@@ -76,7 +76,7 @@ class Shared:
             if (
                 b["sha"] != binding["sha"]
                 or b["source"] != binding["source"]
-                or source["table"].casefold() != entry["table"].casefold()
+                or source["table"].casefold() != entry.get("physical", entry["table"]).casefold()
                 or any(cols.get(n.casefold()) != v for n, v in binding["columns"].items())
             ):
                 raise ValueError("共享源表契约与场景绑定不一致，请重新预检")

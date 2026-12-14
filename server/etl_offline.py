@@ -84,13 +84,32 @@ def process(root, args):
     rows = config["rows"]
     if not isinstance(rows, list) or not 2 <= len(rows) <= 512:
         raise ValueError("字段数不符合要求")
-    check, plans = engine._compile(rules.normalize(rows))
-    if check["summary"]["errorCount"] or len(plans) != 1 or not any(f.key for f in plans[0].fields):
-        raise ValueError("场景编译失败，请更新工作簿后重新导出")
-    plan = plans[0]
-    where, cols = runtime.predicate(config["filter"], plan.base, date)
-    sources = runtime.dependencies(plan, cols)
-    design = SimpleNamespace(plan=plan, where=where, sources=sources)
+    if config.get("composition"):
+        if __package__:
+            from . import compose_contract
+        else:
+            from engine import compose_contract
+        spec = config["composition"]
+        mappings = [(fid, source, r) for (fid, source), r in zip(spec["ids"], rows, strict=True)]
+        design, issues = compose_contract.compile_scene(
+            spec["data"],
+            spec["fields"],
+            mappings,
+            spec["definitions"],
+            [config["scene"], "", "", config["filter"]],
+            date,
+        )
+        if not design or any(i["severity"] == "error" for i in issues):
+            raise ValueError("组合场景未通过结构检查，请回到源工作簿核实")
+        sources = design.sources
+    else:
+        check, plans = engine._compile(rules.normalize(rows))
+        if check["summary"]["errorCount"] or len(plans) != 1 or not any(f.key for f in plans[0].fields):
+            raise ValueError("场景编译失败，请更新工作簿后重新导出")
+        plan = plans[0]
+        where, cols = runtime.predicate(config["filter"], plan.base, date)
+        sources = runtime.dependencies(plan, cols)
+        design = SimpleNamespace(plan=plan, where=where, sources=sources)
     links = []
     for i, s in enumerate(sources, 1):
         name = f"source_{i}.csv"

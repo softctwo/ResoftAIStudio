@@ -779,3 +779,47 @@
     padding-inline: 10px;
   }
 }
+
+.ei-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.ei-actions small {
+  margin-left: auto;
+}
+.eg-scroll.ei-list {
+  max-height: min(55dvh, 555px);
+}
+.ei-list select {
+  padding: 7px 9px;
+  max-width: 260px;
+  color: #233753;
+  background: #fff;
+  border: 1px solid #cbd9e7;
+  border-radius: 6px;
+  font-size: 13px;
+}
+.ei-list summary {
+  white-space: nowrap;
+}
+.ei-list .eg-warn {
+  color: #a64212;
+}
+.ei-list th:first-child {
+  min-width: 155px;
+}
+.ei-picker {
+  cursor: pointer;
+  gap: 7px;
+}
+.ei-list tr td {
+  vertical-align: top;
+}
+.ei-box .modal-footer {
+  flex-wrap: wrap;
+}
+.ei-box .eg-ack {
+  flex-wrap: wrap;
+}

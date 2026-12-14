@@ -4,6 +4,7 @@ import { useAccess } from './Access'
 import { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react'
 import {
   ArrowRight,
+  GitMerge,
   Grid2X2,
   BrainCircuit,
   BookOpen,
@@ -38,20 +39,23 @@ import { toCSV } from './DataGrid'
 import type { DeskProps } from './extract'
 import './mapping.css'
 const ProposalDesk = lazy(() => import('./ProposalDesk'))
+const CompositionDesk = lazy(() => import('./CompositionDesk'))
 const MappingMatrix = lazy(() => import('./MappingMatrix'))
 const SourceDesk = lazy(() => import('./SourceDesk'))
 const InterviewDesk = lazy(() => import('./InterviewDesk'))
 const ExtractDesk = lazy(() => import('./ExtractDesk').then((m) => ({ default: m.ExtractDesk })))
 
 type Sheet = { name: string; rows: string[][]; headerRow?: number; merges?: string[]; hidden?: boolean }
-type Book = { name: string; sheets: Sheet[] }
+export type Book = { name: string; sheets: Sheet[] }
 type Version = { note: string; name: string; created: number; version: number }
 type Load = { book: Book | null; versions: Version[] }
 type Inspection = {
+  scope?: import('./extract').Plan
+  layout?: Record<string, string>
   eligible: number[]
   sql: string
   fields: { rowNo: number; expression: string; transform: string }[]
-  issues: { rowNo: number; message: string; severity: string; suggestion: string }[]
+  issues: { sheet?: string; rowNo: number; message: string; severity: string; suggestion: string }[]
 }
 type Row = { n: number; v: string[] }
 const operations = [
@@ -66,6 +70,7 @@ const operations = [
   '字典转换',
   '优先级',
   '置空',
+  '组合取值',
 ]
 const items = (sheet?: Sheet): Row[] => sheet?.rows.slice(1).map((v, i) => ({ n: i + 1, v })) || []
 const blank = (n: number) => Array<string>(n).fill('')
@@ -144,6 +149,7 @@ export function Mapping({
   const [count, setCount] = useState('24')
   const [next, setNext] = useState(false)
   const [original, setOriginal] = useState<number>()
+  const [composeError, setComposeError] = useState('')
   const [check, setCheck] = useState<Inspection>()
   const [hint, setHint] = useState('')
   const [inspector, setInspector] = useState(() => window.innerWidth >= 1215)
@@ -324,6 +330,18 @@ export function Mapping({
         return { m, f, t, v, row }
       })
   }, [standard, scene, targets, mappings, src, codes, date, tablename])
+  const combined = useMemo(
+    () =>
+      !!scene &&
+      (canonical.some((c) => c.v[5]?.trim() === '组合取值') ||
+        book.sheets.some(
+          (s) =>
+            ['取数来源', '字段组成'].includes(s.name) &&
+            s.rows.slice(1).some((v) => v[0]?.trim() === scene.v[0]?.trim()),
+        )),
+    [book, scene, canonical],
+  )
+  const composing = tab === '组合取数' || combined
   const selected = canonical.find((r) => r.m.n === selection) || canonical[0]
   const candidates = useMemo(() => {
     if (!selected) return []
@@ -365,11 +383,15 @@ export function Mapping({
   useEffect(() => {
     setCheck(undefined)
     setSelectedRules([])
-    if (!canonical.length || integrity) return
+    setComposeError('')
+    if (!scene || (!composing && (!canonical.length || integrity))) return
     let active = true
     const tm = setTimeout(
       () =>
-        call<Inspection>('check', { rows: canonical.map((c) => c.row) })
+        (composing
+          ? call<Inspection>('combine', { book, scene: scene.v[0].trim(), date })
+          : call<Inspection>('check', { rows: canonical.map((c) => c.row) })
+        )
           .then((r) => {
             if (active) {
               setCheck(r)
@@ -377,7 +399,7 @@ export function Mapping({
             }
           })
           .catch((e) => {
-            if (active) setError(getError(e))
+            if (active) (composing ? setComposeError : setError)(getError(e))
           }),
       200,
     )
@@ -385,7 +407,7 @@ export function Mapping({
       active = false
       clearTimeout(tm)
     }
-  }, [canonical, integrity])
+  }, [canonical, integrity, book, scene, date, composing])
   function edit(changes: Record<number, { n: number; patch: Record<number, string> }>) {
     const sheets = book.sheets.map((s, i) => {
       const change = changes[i]
@@ -503,6 +525,11 @@ export function Mapping({
           : check?.eligible.includes(c.row.rowNo))),
   )
   function execute() {
+    if (combined) {
+      setDialog('')
+      setTab('组合取数')
+      return
+    }
     const rows = canonical.filter((c) => selectedRules.includes(c.row.rowNo)).map((c) => c.row)
     const scope = [
       table?.v[2],
@@ -525,7 +552,9 @@ export function Mapping({
     (c) => selectedRules.includes(c.row.rowNo) && (c.row.required === 'Y' || c.row.key === 'Y'),
   ).length
   const eligible = check?.eligible.length || 0
-  const issues = check?.issues.filter((i) => i.rowNo === selected?.row.rowNo)
+  const issues = check?.issues.filter(
+    (i) => (!i.sheet || i.sheet === '字段映射') && i.rowNo === selected?.row.rowNo,
+  )
   function inspectorPanel() {
     if (!selected || !inspector) return null
     const { v, t, m, f, row } = selected
@@ -605,7 +634,7 @@ export function Mapping({
             '源字段',
             4,
             false,
-            src.filter((r) => r.v[1] === v[3]).map((r) => r.v[2]),
+            src.filter((r) => r.v[1] === v[3] && (!v[2] || r.v[0] === v[2])).map((r) => r.v[2]),
           )}
           <label>
             加工逻辑
@@ -633,7 +662,7 @@ export function Mapping({
             : (v[6] ||
                 (t[5] !== 'Y' &&
                   operations.includes(v[5]) &&
-                  !['当期日期', '优先级', '置空'].includes(v[5]))) && (
+                  !['当期日期', '优先级', '置空', '组合取值'].includes(v[5]))) && (
                 <details className="mj-default" open={!!v[6]}>
                   <summary>空值处理{v[6] ? ' · 已填写默认值' : ' · 保留 NULL'}</summary>
                   {input('默认值（输出口径）', 6)}
@@ -653,14 +682,21 @@ export function Mapping({
               </button>
             </>
           )}
-          <MappingJoin
-            key={m.n}
-            row={m}
-            inputs={src}
-            rows={canonical.map((c) => c.m)}
-            patch={(patch) => edit({ 3: { n: m.n, patch } })}
-            focus={setSelection}
-          />
+          {combined ? (
+            <button className="link" onClick={() => setTab('组合取数')}>
+              <GitMerge size={14} />
+              组合取数与关联键
+            </button>
+          ) : (
+            <MappingJoin
+              key={m.n}
+              row={m}
+              inputs={src}
+              rows={canonical.map((c) => c.m)}
+              patch={(patch) => edit({ 3: { n: m.n, patch } })}
+              focus={setSelection}
+            />
+          )}
           <label>
             访谈纪要
             <textarea
@@ -675,50 +711,52 @@ export function Mapping({
               {i.message} · {i.suggestion}
             </div>
           ))}
-          <div className="mp-assist">
-            <strong>
-              <Sparkles size={15} /> 取数建议
-            </strong>
-            {candidates.length ? (
-              <>
-                {model && (
-                  <button
-                    className="link"
-                    onClick={() =>
-                      void guard('分析源字段', async () => {
-                        const r = await call<{ index: number; reason: string; model: string }>('suggest', {
-                          target: t.slice(2, 5).join(' '),
-                          options: candidates.map((c) => c.v.slice(0, 5).join(' ')),
+          {v[5] !== '组合取值' && (
+            <div className="mp-assist">
+              <strong>
+                <Sparkles size={15} /> 取数建议
+              </strong>
+              {candidates.length ? (
+                <>
+                  {model && (
+                    <button
+                      className="link"
+                      onClick={() =>
+                        void guard('分析源字段', async () => {
+                          const r = await call<{ index: number; reason: string; model: string }>('suggest', {
+                            target: t.slice(2, 5).join(' '),
+                            options: candidates.map((c) => c.v.slice(0, 5).join(' ')),
+                          })
+                          setAI(r)
                         })
-                        setAI(r)
-                      })
-                    }
-                  >
-                    本地模型复核
-                  </button>
-                )}
-                {ai && (
-                  <p>
-                    {ai.model} · {ai.reason}
-                  </p>
-                )}
-                {candidates.map(({ v: s }, i) => (
-                  <button
-                    key={i}
-                    title="采用来源"
-                    onClick={() =>
-                      edit({ 3: { n: m.n, patch: { 2: s[0], 3: s[1], 4: s[2], 5: v[5] || '直取' } } })
-                    }
-                  >
-                    {ai?.index === i ? '推荐 · ' : ''}
-                    {s[1]}.{s[2]} <ArrowRight size={13} />
-                  </button>
-                ))}
-              </>
-            ) : (
-              <small>未找到同名字段，请维护源字段目录。</small>
-            )}
-          </div>
+                      }
+                    >
+                      本地模型复核
+                    </button>
+                  )}
+                  {ai && (
+                    <p>
+                      {ai.model} · {ai.reason}
+                    </p>
+                  )}
+                  {candidates.map(({ v: s }, i) => (
+                    <button
+                      key={i}
+                      title="采用来源"
+                      onClick={() =>
+                        edit({ 3: { n: m.n, patch: { 2: s[0], 3: s[1], 4: s[2], 5: v[5] || '直取' } } })
+                      }
+                    >
+                      {ai?.index === i ? '推荐 · ' : ''}
+                      {s[0]} / {s[1]}.{s[2]} <ArrowRight size={13} />
+                    </button>
+                  ))}
+                </>
+              ) : (
+                <small>未找到同名字段，请维护源字段目录。</small>
+              )}
+            </div>
+          )}
           {v[13] && book.sheets.some((s) => s.name === v[13]) && (
             <button
               className="link"
@@ -780,11 +818,27 @@ export function Mapping({
           </button>
           <button
             className="primary"
-            disabled={!access.can('analysis') || !eligible || !!integrity}
-            onClick={() => setDialog('生成 ETL 并验证')}
+            disabled={combined ? !access.can('read') : !access.can('analysis') || !eligible || !!integrity}
+            onClick={() =>
+              combined
+                ? !eligible || integrity
+                  ? setTab('组合取数')
+                  : dirty || !versions.length
+                    ? setDialog('保存版本')
+                    : setTab('源表联调')
+                : setDialog('生成 ETL 并验证')
+            }
           >
             <Play size={15} />
-            {tab === '源表联调' ? '造数验证' : '生成与验证'}
+            {combined
+              ? !eligible || integrity
+                ? '检查组合'
+                : dirty || !versions.length
+                  ? '保存联调版本'
+                  : '进入联调'
+              : tab === '源表联调'
+                ? '造数验证'
+                : '生成与验证'}
           </button>
         </div>
       </div>
@@ -807,6 +861,7 @@ export function Mapping({
             '字段设计',
             '业务分析',
             '多场景矩阵',
+            '组合取数',
             '工作簿',
             'SQL 预览',
             '智能对源',
@@ -818,6 +873,7 @@ export function Mapping({
               Layers,
               BrainCircuit,
               Grid2X2,
+              GitMerge,
               Table2,
               CodeXml,
               Waypoints,
@@ -827,7 +883,7 @@ export function Mapping({
             ][i]
             return (
               <button
-                disabled={!standard && (i === 0 || i === 1 || i === 2 || i === 4)}
+                disabled={!standard && (i === 0 || i === 1 || i === 2 || i === 3 || i === 5)}
                 key={x}
                 className={x === tab ? 'on' : ''}
                 onClick={() => setTab(x)}
@@ -883,6 +939,34 @@ export function Mapping({
             />
           </Suspense>
         )}
+        {tab === '组合取数' && standard && (
+          <Suspense fallback={<Spinner />}>
+            <CompositionDesk
+              key={scene?.v[0]}
+              {...{ book, date, setDate, project, update, work, dirty }}
+              current={scene?.v[0] || ''}
+              select={selectScene}
+              target={selected?.v[5] === '组合取值' ? selected.v[1] : ''}
+              scope={check?.scope}
+              layout={check?.layout}
+              error={composeError || integrity}
+              version={versions[0]?.version || 0}
+              sample={
+                !dirty && !versions.length
+                  ? () =>
+                      void guard('准备三路演练', async () => {
+                        const b = await call<Book>('sample', { composition: true })
+                        reset(b, true)
+                        setTab('组合取数')
+                        setDate('2026-11-30')
+                      })
+                  : undefined
+              }
+              navigate={setTab}
+              archive={() => setDialog('保存版本')}
+            />
+          </Suspense>
+        )}
         {tab === '多场景矩阵' && standard && (
           <Suspense fallback={<Spinner />}>
             <MappingMatrix
@@ -904,7 +988,7 @@ export function Mapping({
             />
           </Suspense>
         )}
-        {!['访谈协同', '源表联调', '智能对源', '多场景矩阵', '业务分析'].includes(tab) &&
+        {!['访谈协同', '源表联调', '智能对源', '多场景矩阵', '业务分析', '组合取数'].includes(tab) &&
           scene &&
           integrity && <div className="mp-hint">{integrity}</div>}
         {['字段设计', 'SQL 预览'].includes(tab) && (scene || items(tables).length > 0) && (
@@ -946,8 +1030,12 @@ export function Mapping({
               取数条件
             </button>
             <div className="mp-right" />
-            <button disabled={!canonical.length} className="link" onClick={analysis}>
-              元数据分析
+            <button
+              disabled={!canonical.length}
+              className="link"
+              onClick={combined ? () => setTab('组合取数') : analysis}
+            >
+              {combined ? '组合取数' : '元数据分析'}
             </button>
             <label>
               数据日 <input type="date" value={date} onChange={(e) => setDate(e.target.value)} />
@@ -1075,7 +1163,8 @@ export function Mapping({
                   <tbody>
                     {options.map((c) => {
                       const r = c.row,
-                        ok = check?.eligible.includes(r.rowNo)
+                        ok = check?.eligible.includes(r.rowNo),
+                        terms = check?.scope?.terms?.filter((t) => t.mapping === r.rowNo)
                       return (
                         <tr
                           key={c.m.n}
@@ -1122,8 +1211,38 @@ export function Mapping({
                             </span>
                           </td>
                           <td title={r.sourceTable}>
-                            <b>{r.sourceField || c.v[6] || '—'}</b>
-                            <small>{r.sourceTable || '—'}</small>
+                            {r.rule === '组合取值' ? (
+                              <>
+                                <button
+                                  className="link"
+                                  onClick={() => {
+                                    setSelection(c.m.n)
+                                    setTab('组合取数')
+                                  }}
+                                >
+                                  <GitMerge size={13} />
+                                  {terms?.length ? terms.length + ' 项组合' : '核对组成'}
+                                </button>
+                                <small>
+                                  {terms
+                                    ?.map(
+                                      (t, i) =>
+                                        (t.sign < 0 ? '− ' : i ? ' + ' : '') +
+                                        check?.scope?.sources[t.lane]?.table,
+                                    )
+                                    .join('') || '逐项核实来源'}
+                                </small>
+                              </>
+                            ) : (
+                              <>
+                                <b>{r.sourceField || c.v[6] || '—'}</b>
+                                <small>
+                                  {r.sourceTable && combined
+                                    ? c.v[2] + ' / ' + r.sourceTable
+                                    : r.sourceTable || '—'}
+                                </small>
+                              </>
+                            )}
                             {r.relatedTable && (
                               <small className="mj-source" title={pairsLabel([r.joinKey, r.relatedKey])}>
                                 ↳ {r.relatedTable} ·{' '}
@@ -1162,7 +1281,15 @@ export function Mapping({
         {tab === 'SQL 预览' && (
           <div className="mp-scroll">
             <p>
-              SQLite 合成数据演练 · {eligible} / {canonical.length} 个字段 · 书面过滤条件、未解析逻辑不执行
+              {combined ? (
+                '组合场景 · SQLite 沙箱执行计划 · 运行前核验流水键、范围及来源类型，分路汇总后关联 · ' + date
+              ) : (
+                <>
+                  SQLite 合成数据演练 · {eligible} / {canonical.length} 个字段 ·
+                  书面过滤条件、未解析逻辑不执行
+                </>
+              )}
+              {composeError && <span role="alert">{composeError}</span>}
             </p>
             {check?.issues.map((i, j) => (
               <button
@@ -1171,12 +1298,19 @@ export function Mapping({
                 onClick={() => {
                   setSearch('')
                   setFilter('全部字段')
+                  if (combined && i.sheet) {
+                    const index = book.sheets.findIndex((s) => s.name === i.sheet)
+                    if (index !== -1) {
+                      work(index, i.rowNo)
+                      return
+                    }
+                  }
                   setSelection(i.rowNo - 1)
                   setInspector(true)
                   setTab('字段设计')
                 }}
               >
-                第 {i.rowNo} 行　{i.message} · {i.suggestion}
+                {combined && i.sheet} 第 {i.rowNo} 行　{i.message} · {i.suggestion}
               </button>
             ))}
             <pre>{check?.sql || '暂无可执行 SQL，请完善字段配置。'}</pre>
@@ -1268,6 +1402,7 @@ export function Mapping({
         {tab === '源表联调' && (
           <Suspense fallback={<Spinner />}>
             <ExtractDesk
+              initial={combined ? { scene: scene?.v[0] || '', date } : undefined}
               state={state}
               versions={versions}
               caseRefresh={caseRefresh}
@@ -1309,7 +1444,9 @@ export function Mapping({
             />
           </Suspense>
         )}
-        {!['版本记录', '源表联调', '访谈协同', '智能对源', '多场景矩阵', '业务分析'].includes(tab) && (
+        {!['版本记录', '源表联调', '访谈协同', '智能对源', '多场景矩阵', '业务分析', '组合取数'].includes(
+          tab,
+        ) && (
           <div className="mp-sheets">
             {book.sheets.map((s, i) => (
               <button key={i} className={tab === '工作簿' && i === sheet ? 'on' : ''} onClick={() => work(i)}>

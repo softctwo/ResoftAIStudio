@@ -5,6 +5,7 @@ import { requireLogin } from './Access'
 export type Problem = { sheet: string; rowNo: number; message: string; suggestion: string; severity: string }
 export type Action = Problem & { count: number; role: string; affected: number }
 export type Scene = {
+  combined?: boolean
   id: string
   name: string
   target: string
@@ -37,7 +38,20 @@ export type Design = {
   issues: Problem[]
   issueCount: number
 }
-export type PlanSource = { key: string; table: string; role: string; fields: string[]; join: string[] }
+export type PlanSource = {
+  system?: string
+  physical?: string
+  condition?: string
+  missing?: string
+  extra?: string
+  group?: string
+  identity?: string[]
+  key: string
+  table: string
+  role: string
+  fields: string[]
+  join: string[]
+}
 export type Field = {
   rowNo: number
   key: string
@@ -50,6 +64,17 @@ export type Field = {
   rule: string
 }
 export type Plan = Scene & {
+  terms?: {
+    mapping: number
+    row: number
+    target: string
+    lane: number
+    column: string
+    op: string
+    unit: string
+    targetUnit: string
+    sign: number
+  }[]
   metadata: CustomerVersion[]
   metaTag: string
   actions: (Action & { rows: number[] })[]
@@ -121,6 +146,15 @@ export type RunDetail = RunHead & {
       table: string
       rows: number
       matched: number
+      role?: string
+      system?: string
+      physical?: string
+      selected?: number
+      groups?: number
+      extraRows?: number
+      missing?: string
+      extra?: string
+      extraExamples?: number[]
       stage?: 'first' | 'reuse'
       join?: string[]
       missingKey?: number
@@ -130,6 +164,7 @@ export type RunDetail = RunHead & {
     keys: string[]
   }
   config: {
+    combined?: boolean
     bindings: Binding[]
     sql: string
     where: string
@@ -144,6 +179,7 @@ export type RunDetail = RunHead & {
   tickets: (Pick<Ticket, 'id' | 'status' | 'title' | 'version' | 'owner'> & Group & { prior: number })[]
 }
 export type DeskProps = {
+  initial?: { scene: string; date: string }
   state: State
   actor: string
   caseRefresh: number
@@ -178,7 +214,15 @@ export const status = (key: string) =>
 export const activeRun = (run: RunHead) => ['running', 'queued', 'stopping'].includes(run.state)
 export async function exportFile(
   project: string,
-  op: 'package' | 'download' | 'pgPackage' | 'pgReview' | 'groupLab' | 'mergeFile',
+  op:
+    | 'package'
+    | 'download'
+    | 'pgPackage'
+    | 'pgReview'
+    | 'groupLab'
+    | 'mergeFile'
+    | 'composeFile'
+    | 'composeLab',
   body: object,
 ) {
   const response = await fetch('/api/extract', {

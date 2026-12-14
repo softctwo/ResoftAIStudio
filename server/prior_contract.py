@@ -72,6 +72,8 @@ def content(db, project, book, tid, scene, asset):
     if scene not in book.scenes or tid not in book.tables or book.scenes[scene][1][1] != tid:
         raise ValueError("请选取已归档目标表下的取数场景")
     design = book.scene(scene).require()
+    if design.composition:
+        raise ValueError("组合取数需保留全部来源及粒度，不能拆成单表验收取法")
     source = customer.version(db, project, asset)
     table = design.plan.base
     systems = {(r[2], r[3]) for _, r in book.links[scene] if r[3].casefold() == table.casefold()}

@@ -52,9 +52,11 @@ def _example_digests():
     bundled.extend(wire_sample.fixed_sample(stage) for stage in range(3))
     bundled.extend(wire_sample.xml_sample(stage) for stage in range(3))
     bundled.append(quality_roster.example())
-    from . import grid_breakdown, etl_group_lab
+    from . import grid_breakdown, etl_group_lab, compose_practice
 
     bundled.extend(etl_group_lab.samples().values())
+    bundled.extend(compose_practice.inputs())
+    bundled.append(compose_practice.conflicting())
 
     bundled.extend(grid_example.example(stage) for stage in range(3))
     bundled.extend(grid_breakdown.example(side) for side in ("left", "right"))

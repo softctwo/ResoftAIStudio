@@ -44,7 +44,7 @@ def assess(book, n, fid, sid, links, problems):
     if not r[5]:
         flags.append("加工待确认")
     op, _ = mapping_engine._rule(r[5], r[4], r[3], r[6], "")
-    if op not in ("CONST", "NULL", "PERIOD"):
+    if r[5] != "组合取值" and op not in ("CONST", "NULL", "PERIOD"):
         if not all(key):
             flags.append("来源待补")
         elif key not in book.sources:
@@ -93,6 +93,40 @@ def branch(book, sid, line, values, fields):
     for (_, tab), v in sources.items():
         v["role"] = "关联" if tab in children else "主表"
     cells = [assess(book, n, k, sid, links, errors) for k, (n, _) in fields.items()]
+    if design.composition:
+        sources = {
+            (s["system"], s["physical"]): dict(
+                system=s["system"], table=s["physical"], columns=len(s["fields"]), role=s["role"]
+            )
+            for s in design.sources
+        }
+        for cell, (fid, _) in zip(cells, fields.items(), strict=True):
+            parts = []
+            for term in design.composition["terms"]:
+                if term["fid"] != fid:
+                    continue
+                s = design.sources[term["lane"]]
+                parts.append(
+                    dict(
+                        row=term["row"],
+                        source=s["system"],
+                        table=s["physical"],
+                        alias=s["table"],
+                        field=term["column"],
+                        op=term["op"],
+                        join=s["join"],
+                        dedup=s["identity"],
+                        where=s["condition"],
+                        sign=term["sign"],
+                        unit=term["unit"],
+                        to=term["targetUnit"],
+                        missing=s["missing"],
+                        group=s["group"],
+                    )
+                )
+            if parts:
+                cell["parts"] = parts
+                cell["hint"] = False
     problems = []
     if book.invalid.get((2, (sid,))):
         problems.append("场景标识重复，先修正取数场景表")
@@ -100,9 +134,9 @@ def branch(book, sid, line, values, fields):
         problems.append("需指定访谈负责人")
     if any(not v["system"] for v in sources.values()):
         problems.append("部分源表尚未明确系统")
-    if len([k for k in sources if k[1] not in children]) > 1:
+    if not design.composition and len([k for k in sources if k[1] not in children]) > 1:
         problems.append("有多张主表候选，明确分场出数还是同键关联")
-    if len({k[1] for k in sources}) != len(sources):
+    if not design.composition and len({k[1] for k in sources}) != len(sources):
         problems.append("跨系统同名表，需明确各自角色和来源")
     extra = set(links) - set(fields)
     if extra:
@@ -178,7 +212,24 @@ def build(book, table):
             candidates = cell["lines"]
             if len(candidates) == 1:
                 link = mapping_rows[candidates[0]]
-                variants[i].add(tuple(link[2:12]))
+                parts = tuple(
+                    (
+                        v["source"],
+                        v["table"],
+                        v["field"],
+                        v["op"],
+                        v["sign"],
+                        v["unit"],
+                        v["to"],
+                        v["where"],
+                        tuple(v["join"]),
+                        tuple(v["dedup"]),
+                        v["group"],
+                        v["missing"],
+                    )
+                    for v in cell.get("parts", [])
+                )
+                variants[i].add(tuple(link[2:12]) + parts)
             else:
                 variants[i].add(None)
     check_scope(scene)
@@ -263,6 +314,10 @@ def cell_text(cell, rows):
     if r[6]:
         rule += " [" + r[6] + "]"
     text = [value, rule + " · 行 " + str(line)]
+    for p in cell.get("parts", []):
+        text.append(
+            f"{'加' if p['sign'] == 1 else '减'} {p['source']} / {p['table']}.{p['field']} {p['op']} {p['unit']}→{p['to']} · 组成行{p['row']}"
+        )
     if cell["flags"]:
         text.append(" / ".join(cell["flags"]))
     if cell.get("hint"):
