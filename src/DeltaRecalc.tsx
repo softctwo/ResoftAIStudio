@@ -1,3 +1,4 @@
+import { TrialEvidence } from './TrialContributions'
 import SourceTrial from './SourceTrial'
 import DeltaReplay from './DeltaReplay'
 import { ReplayEvidence } from './ReplayEvidence'
@@ -381,7 +382,7 @@ export function Recalc({ x, edit, act, call, project, refresh, idx, select, upda
             <FieldWizard {...{ x, call, project, updateProof }} />
             {facts.run.value.left && <Lookup {...{ x, call, project, updateProof }} />}
             {facts.trialSource && can('batch') && form.lookups?.base && (
-              <SourceTrial {...{ x, call, project }} />
+              <SourceTrial {...{ x, call, project, updateProof }} />
             )}
             {can('internal') && (
               <button
@@ -421,6 +422,14 @@ export function Recalc({ x, edit, act, call, project, refresh, idx, select, upda
                   act(async () =>
                     updateProof(await call<Proof>('mapDetach', { ...source(x), form, confirmed: true })),
                   )
+          }
+        />
+        <TrialEvidence
+          t={form.trialRef ? x.proof.trialTrace : undefined}
+          remove={() =>
+            act(async () =>
+              updateProof(await call<Proof>('sourceDetach', { ...source(x), form, confirmed: true })),
+            )
           }
         />
         <ReplayEvidence

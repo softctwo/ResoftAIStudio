@@ -174,6 +174,8 @@ DELTAS = {
     "reuseLink": ("share", "将调查原因关联已有条目"),
     "sourceChoices": ("batch", "核对取数字段候选"),
     "sourceTrial": ("batch", "沙箱试算取数字段"),
+    "sourceAttach": ("batch", "关联取数试算"),
+    "sourceDetach": ("analysis", "解除取数试算"),
     "sourceSheet": ("internal", "导出取数补访核实单"),
     "replayPlan": ("batch", "查看回放计划"),
     "replayTemplate": ("internal", "导出同源回放表"),
@@ -483,6 +485,7 @@ CROSS = {
 }
 EXTRACTS = {
     "composeLab": ("read", ""),
+    "composeTrialLab": ("read", ""),
     "priorLab": ("read", ""),
     "replayLab": ("read", ""),
     "blendLab": ("read", ""),

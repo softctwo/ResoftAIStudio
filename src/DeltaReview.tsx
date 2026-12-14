@@ -36,6 +36,7 @@ import {
   type Archive,
   type Snapshot,
 } from './deltas'
+import { TrialEvidence } from './TrialContributions'
 import { RowValues, Decomposition, Totals } from './DeltaRecalc'
 export function Badge({ v }: { v: string }) {
   return (
@@ -189,6 +190,7 @@ export function Summary({ d, audit }: { d: Snapshot; audit?: ArchiveAccess }) {
       </header>
       <QualityOrigin info={d.facts.run.quality} />
       <MappingEvidence data={d.proof.mapTrace} />
+      <TrialEvidence t={d.proof.trialTrace} />
       <ReplayEvidence t={d.proof.replayTrace} />
       <FieldEvidence trace={d.proof.fieldTrace} facts={d.facts} />
       <UsedSources facts={d.facts} entries={d.proof.matches} audit={audit} />

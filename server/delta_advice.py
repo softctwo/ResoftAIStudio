@@ -128,6 +128,29 @@ def rank(facts, proof, prior, model):
     ]:
         if signals.get(hint) and stage not in grounded:
             grounded.append(stage)
+    trial = proof.get("trialTrace")
+    if trial:
+        c = trial["counts"]
+        component = trial.get("component", {})
+        out = c["outsideChanged"] + c["unverifiedChanged"]
+        other = component.get("otherMembersChanged", 0)
+        cancelled = component.get("offsetGroups", 0)
+        warnings.append(
+            f"取数试算核实 {c['verified']} 笔。消除偏离 {c['fixed']}，新增偏离 {c['regressed']}，未获验证的变动 {out}。"
+            + trial["advice"]
+            + "。"
+        )
+        if cancelled or other:
+            warnings.append(
+                f"正负变化相抵 {cancelled} 组，选中业务键以外的原行变动 {other} 行。请核实来源明细与覆盖范围。"
+            )
+        if (
+            c["fixed"]
+            and not any([c["regressed"], c["still"], out, other, cancelled, trial["skipped"]])
+            and c["verified"] == len(trial["rows"])
+            and "系统加工逻辑" not in grounded
+        ):
+            grounded.append("系统加工逻辑")
     grounded = [k for k in grounded if k in names]
     if model and len(names) > 1:
         counts = proof["math"]["counts"]
@@ -151,6 +174,19 @@ def rank(facts, proof, prior, model):
                 结构已通过=t["ready"],
                 涉及关联=sum(bool(i["mapping"]["join"]) for i in t["items"]),
                 涉及码表=sum(bool(i["mapping"]["dictionary"]) for i in t["items"]),
+            )
+        if trial:
+            safe["取数试算"] = dict(
+                可核实=c["verified"],
+                消除偏离=c["fixed"],
+                保持相符=c["held"],
+                新增偏离=c["regressed"],
+                仍有偏离=c["still"],
+                选外变动=c["outsideChanged"],
+                缺证变动=c["unverifiedChanged"],
+                其他调查项=trial["skipped"],
+                正负相抵=cancelled,
+                其他原行变动=other,
             )
         if replay:
             safe["同源回放"] = dict(

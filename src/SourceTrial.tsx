@@ -3,14 +3,39 @@ import { ArrowRight, Check, FileSpreadsheet, FlaskConical, Play, ScanLine } from
 import { Overlay, Spinner } from './common'
 import { useAccess } from './Access'
 import { amount, count, keyLabel } from './batch'
-import { file, source, type Study, type Call } from './deltas'
+import { file, source, type Study, type Call, type Proof } from './deltas'
+import { Contributions, type TrialLeg, type TrialRow } from './TrialContributions'
 import './source-trial.css'
 
-type Candidate = { field: string; name: string; type: string; line: number }
+type Candidate = {
+  field: string
+  name: string
+  type: string
+  line: number
+  action?: 'column' | 'direction'
+  unit?: string
+}
+type Term = {
+  alias: string
+  part: number
+  direction: string
+  source: string
+  system: string
+  table: string
+  where: string
+  op: string
+  identity: string[]
+  rule: string
+  unit: string
+  targetUnit: string
+  rejected: Record<string, number>
+  candidates: Candidate[]
+}
 type Branch = {
   id: string
   scene: string
   name: string
+  components?: Term[]
   line: number
   source: string
   table: string
@@ -41,32 +66,20 @@ type Trial = {
   counts: Record<string, number>
   excluded: number
   advice: string
-  rows: {
-    ref: string
-    key: string[]
-    line: number
-    origin: number
-    currency: string
-    current: string
-    expected: string | null
-    trial: string
-    movement: string
-    raw: string | null
-    status: string
-    reason: string
-    receipt: string
-    priorGap: string | null
-    trialGap: string | null
-  }[]
+  rows: TrialRow[]
+  component?: TrialLeg
 }
-type Props = { x: Study; call: Call; project: string }
+type Props = { x: Study; call: Call; project: string; updateProof: (p: Proof) => void }
 
 function Readout({ data }: { data: Trial }) {
   const c = data.counts
   const missing = c.unverifiedChanged + c.outsideChanged
+  const [details, display] = useState(false)
+  const leg = data.component
   const [filter, set] = useState('')
   const rows = data.rows.filter((r) => !filter || r.status === filter)
-  const canAsk = !!c.fixed && !c.regressed && !c.still && !missing
+  const canAsk =
+    !!c.fixed && !c.regressed && !c.still && !missing && !leg?.offsetGroups && !leg?.otherMembersChanged
   return (
     <>
       <div className={canAsk ? 'st-advice st-good' : 'st-advice'}>
@@ -94,65 +107,88 @@ function Readout({ data }: { data: Trial }) {
           </div>
         ))}
       </div>
-      <div className="dl-row st-tools">
-        <strong>选中项 · 金额按币种列示，单位为元</strong>
-        <select aria-label="按试算结果筛选" value={filter} onChange={(e) => set(e.target.value)}>
-          <option value="">全部 {data.rows.length} 笔</option>
-          {[...new Set(data.rows.map((v) => v.status))].map((k) => (
-            <option key={k}>{k}</option>
-          ))}
-        </select>
-      </div>
-      <div className="mt-scroll st-compare">
-        <table className="mt-table">
-          <thead>
-            <tr>
-              {[
-                '业务键 / 送测行',
-                '主表行 / 候选原值',
-                '本次',
-                '试算',
-                '独立复算',
-                '变动',
-                '原偏离 → 试算偏离',
-                '核验',
-              ].map((k) => (
-                <th key={k}>{k}</th>
+      {leg && (
+        <>
+          <div className="st-switch">
+            <button aria-pressed={!details} onClick={() => display(false)}>
+              逐笔核验 · {data.rows.length}
+            </button>
+            <button aria-pressed={details} onClick={() => display(true)}>
+              原行贡献 · {leg.memberCount}
+            </button>
+            <span className={leg.offsetGroups || leg.otherMembersChanged ? 'st-risk' : ''}>
+              正负相抵 {leg.offsetGroups} 组 · 其他原行变动 {leg.otherMembersChanged} 行
+            </span>
+          </div>
+        </>
+      )}
+      {details && leg ? (
+        <Contributions rows={data.rows} c={leg} />
+      ) : (
+        <>
+          <div className="dl-row st-tools">
+            <strong>选中项 · 金额按币种列示，单位为元</strong>
+            <select aria-label="按试算结果筛选" value={filter} onChange={(e) => set(e.target.value)}>
+              <option value="">全部 {data.rows.length} 笔</option>
+              {[...new Set(data.rows.map((v) => v.status))].map((k) => (
+                <option key={k}>{k}</option>
               ))}
-            </tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={r.ref}>
-                <td>
-                  {keyLabel(r.key)}
-                  <small>
-                    {r.currency || '未标币种'} · 第 {r.line} 行
-                  </small>
-                </td>
-                <td>
-                  第 {r.origin} 行<small>{r.raw ?? '空值'}</small>
-                </td>
-                <td>{amount(r.current)}</td>
-                <td>
-                  <b>{amount(r.trial)}</b>
-                </td>
-                <td>{r.reason ? '—' : amount(r.expected)}</td>
-                <td>{amount(r.movement)}</td>
-                <td>{r.reason ? '—' : amount(r.priorGap) + ' → ' + amount(r.trialGap)}</td>
-                <td>
-                  <b
-                    className={r.status === '消除偏离' ? 'st-safe' : r.status === '保持相符' ? '' : 'st-risk'}
-                  >
-                    {r.status}
-                  </b>
-                  <small>{r.reason || r.receipt}</small>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
+            </select>
+          </div>
+          <div className="mt-scroll st-compare">
+            <table className="mt-table">
+              <thead>
+                <tr>
+                  {[
+                    '业务键 / 送测行',
+                    leg ? '主表行 / 试算贡献（' + leg.targetUnit + '）' : '主表行 / 候选原值',
+                    '本次',
+                    '试算',
+                    '独立复算',
+                    '变动',
+                    '原偏离 → 试算偏离',
+                    '核验',
+                  ].map((k) => (
+                    <th key={k}>{k}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.ref}>
+                    <td>
+                      {keyLabel(r.key)}
+                      <small>
+                        {r.currency || '未标币种'} · 第 {r.line} 行
+                      </small>
+                    </td>
+                    <td>
+                      第 {r.origin} 行<small>{r.raw ?? '空值'}</small>
+                    </td>
+                    <td>{amount(r.current)}</td>
+                    <td>
+                      <b>{amount(r.trial)}</b>
+                    </td>
+                    <td>{r.reason ? '—' : amount(r.expected)}</td>
+                    <td>{amount(r.movement)}</td>
+                    <td>{r.reason ? '—' : amount(r.priorGap) + ' → ' + amount(r.trialGap)}</td>
+                    <td>
+                      <b
+                        className={
+                          r.status === '消除偏离' ? 'st-safe' : r.status === '保持相符' ? '' : 'st-risk'
+                        }
+                      >
+                        {r.status}
+                      </b>
+                      <small>{r.reason || r.receipt}</small>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
       <small>
         本场景选外 {count(c.outside)} 笔，金额变动 {count(c.outsideChanged)} 笔。选中项未获独立验证的变动{' '}
         {c.unverifiedChanged} 笔。金额相同但原文变化 {count(c.formatOnly)} 笔。
@@ -164,7 +200,7 @@ function Readout({ data }: { data: Trial }) {
   )
 }
 
-export default function SourceTrial({ x, call, project }: Props) {
+export default function SourceTrial({ x, call, project, updateProof }: Props) {
   const { can } = useAccess()
   const [open, show] = useState(false)
   const [plan, set] = useState<Choices>()
@@ -175,10 +211,22 @@ export default function SourceTrial({ x, call, project }: Props) {
   const [result, save] = useState<Trial>()
   const [busy, lock] = useState(false)
   const [error, fail] = useState('')
-  const group = plan?.groups.find((g) => g.id === id)
+  const [part, select] = useState(0)
+  const branch = plan?.groups.find((g) => g.id === id)
+  const leg = branch?.components?.find((g) => g.part === part)
+  const group = branch && { ...branch, ...leg }
   const field = group?.candidates.find((c) => c.field === candidate)
   const options = { ...source(x), form: x.form }
-  const args = { ...options, selected: id, candidate, basis, confirmed, token: plan?.token }
+  const args = {
+    ...options,
+    selected: id,
+    candidate,
+    basis,
+    confirmed,
+    part: leg?.part,
+    unit: leg?.unit,
+    token: plan?.token,
+  }
   async function act(work: () => Promise<void>) {
     fail('')
     lock(true)
@@ -192,6 +240,7 @@ export default function SourceTrial({ x, call, project }: Props) {
   }
   function change(g?: Branch) {
     pick(g?.id || '')
+    select(g?.components?.[0]?.part || 0)
     choose('')
     ack(false)
     describe('')
@@ -205,7 +254,7 @@ export default function SourceTrial({ x, call, project }: Props) {
       show(true)
       const p = await call<Choices>('sourceChoices', options)
       set(p)
-      change(p.groups.find((g) => g.eligible && g.candidates.length) || p.groups[0])
+      change(p.groups.find((g) => g.eligible && (g.candidates.length || g.components?.length)) || p.groups[0])
     })
   const close = () => {
     if (!busy) show(false)
@@ -250,10 +299,24 @@ export default function SourceTrial({ x, call, project }: Props) {
               <button className="secondary" disabled={busy} onClick={close}>
                 返回复算
               </button>
+              {result && !x.form.trialRef && (
+                <button
+                  className="primary"
+                  disabled={busy}
+                  onClick={() =>
+                    act(async () => {
+                      updateProof(await call<Proof>('sourceAttach', { ...args, result: result.stamp }))
+                      show(false)
+                    })
+                  }
+                >
+                  纳入调查草稿
+                </button>
+              )}
               {result
                 ? can('internal') && (
                     <button
-                      className="primary"
+                      className={x.form.trialRef ? 'primary' : 'secondary'}
                       disabled={busy}
                       onClick={() =>
                         act(() => file(project, 'sourceSheet', { ...args, result: result.stamp }))
@@ -298,7 +361,7 @@ export default function SourceTrial({ x, call, project }: Props) {
                       .join(' · ')}
                   </small>
                 )}
-                {!group && <p>当前选中项中没有可定位的主表直取或分转元字段。可从取数反查继续核实。</p>}
+                {!group && <p>当前选中项没有可试算的单列或组合金额。可从取数反查继续核实。</p>}
                 {group && (
                   <>
                     {!result && (
@@ -319,17 +382,61 @@ export default function SourceTrial({ x, call, project }: Props) {
                         </select>
                       </label>
                     )}
+                    {!result && branch?.components && (
+                      <div className="st-pick">
+                        <strong>选择试算的一路</strong>
+                        <div>
+                          {branch.components.map((v) => (
+                            <button
+                              disabled={busy}
+                              aria-pressed={v.part === part}
+                              key={v.part}
+                              onClick={() => {
+                                change(branch)
+                                select(v.part)
+                              }}
+                            >
+                              <small>
+                                组成第 {v.part} 行 · {v.alias}
+                              </small>
+                              <b>
+                                {v.system} · {v.op === '求和' ? '汇总后' : '单值'}
+                                {v.direction === '加' ? '计入' : '扣减'}
+                              </b>
+                              <span>
+                                {v.source} · {v.unit}
+                              </span>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
                     <div className="st-track">
                       <div>
                         <small>
                           {group.system} / {group.table} · 原取数
                         </small>
-                        <b>{group.source}</b>
+                        <b>
+                          {leg && leg.direction + ' '}
+                          {group.source}
+                        </b>
                       </div>
                       <ArrowRight size={16} />
                       <div>
-                        <small>候选 · {field?.name || '同表数值列'}</small>
-                        <b>{field?.field || '待选择'}</b>
+                        <small>
+                          {leg ? (field?.action === 'direction' ? '试换方向' : '试换列') : '候选'} ·{' '}
+                          {field?.name || '同表数值列'}
+                        </small>
+                        <b>
+                          {leg &&
+                            field &&
+                            (field.action === 'direction'
+                              ? leg.direction === '加'
+                                ? '减 '
+                                : '加 '
+                              : leg.direction + ' ')}
+                          {field?.field || '待选择'}
+                        </b>
                       </div>
                       <ArrowRight size={16} />
                       <div>
@@ -340,11 +447,23 @@ export default function SourceTrial({ x, call, project }: Props) {
                       </div>
                     </div>
                     <small>
-                      {group.name} · 字段映射第 {group.line} 行 · {group.owner}　
-                      {group.where || '全部主表记录'}
+                      {group.name} · 字段映射第 {group.line} 行 · {group.owner} ·
+                      {leg && (
+                        <>
+                          组成第 {leg.part} 行 · {leg.alias} ·
+                        </>
+                      )}
+                      {group.where || (leg ? '该路未加筛选' : '全部主表记录')}
                     </small>
                     {result ? (
-                      <Readout data={result} />
+                      <>
+                        <Readout data={result} />
+                        <small>
+                          {x.form.trialRef
+                            ? '当前草稿已附一份试算，须先解除才能替换。'
+                            : '纳入调查后可编辑事实摘要。请保存调查草稿以留存复核，源数据和 Mapping 保持原样。'}
+                        </small>
+                      </>
                     ) : !group.eligible ? (
                       <p className="dl-risk">
                         该场景没有可验证的独立复算金额。请确认底数、台账和口径增减已逐项匹配，且底稿与联调源文件不同。
@@ -354,7 +473,7 @@ export default function SourceTrial({ x, call, project }: Props) {
                     ) : (
                       <>
                         <label className="st-line">
-                          试算字段
+                          {leg ? '试算假设' : '试算字段'}
                           <select
                             aria-label="候选取数字段"
                             disabled={busy}
@@ -365,10 +484,22 @@ export default function SourceTrial({ x, call, project }: Props) {
                               fail('')
                             }}
                           >
-                            <option value="">从原版源字段目录选一列</option>
+                            <option value="">
+                              {leg ? '只换一列，或仅反转原列的加减方向' : '从原版源字段目录选一列'}
+                            </option>
                             {group.candidates.map((c) => (
                               <option key={c.field} value={c.field}>
+                                {leg && c.action === 'direction'
+                                  ? '仅反转方向 · ' +
+                                    leg.direction +
+                                    '改' +
+                                    (leg.direction === '加' ? '减' : '加') +
+                                    ' · '
+                                  : leg
+                                    ? '换列 · '
+                                    : ''}
                                 {c.field} · {c.name} · {c.type} · 目录第 {c.line} 行
+                                {leg && c.action !== 'direction' && !c.unit ? ' · 单位待核实' : ''}
                               </option>
                             ))}
                           </select>
@@ -388,7 +519,18 @@ export default function SourceTrial({ x, call, project }: Props) {
                           />
                         </label>
                         <small>
-                          只变更此场景的一个来源列，按原快照、关联条件和单位重跑全场景，同时检查选外变化。未绑定过的字段须与原件表头同名。
+                          {leg
+                            ? '仅变更选中的一项，按原快照复跑全场景，校验其他字段和原行贡献。'
+                            : '只变更此场景的一个来源列，按原快照、关联条件和单位重跑全场景，同时检查选外变化。'}
+                          未绑定过的字段须与原件表头同名。
+                          {leg && Object.keys(leg.rejected).length > 0 && (
+                            <>
+                              已排除　
+                              {Object.entries(leg.rejected)
+                                .map(([k, v]) => k + ' ' + v + ' 列')
+                                .join(' · ')}
+                            </>
+                          )}
                         </small>
                         <label className="mt-check">
                           <input
@@ -398,6 +540,11 @@ export default function SourceTrial({ x, call, project }: Props) {
                             onChange={(e) => ack(e.target.checked)}
                           />
                           已获准在本项目沙箱读取所选列，并核实复算底稿来源独立
+                          {leg && (
+                            <>
+                              ，该路原值单位为{leg.unit}，输出单位为{leg.targetUnit}
+                            </>
+                          )}
                         </label>
                       </>
                     )}

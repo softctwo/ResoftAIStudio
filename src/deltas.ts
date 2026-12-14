@@ -98,6 +98,7 @@ export type Reference = {
   sha?: string
 }
 export type Form = {
+  trialRef?: import('./TrialContributions').TrialPin
   replayRef?: import('./delta-replay').Pin
   mappingRef?: import('./delta-mapping').Binding
   fieldProof?: import('./delta-fields').Binding
@@ -156,6 +157,7 @@ export type Advice = {
   }[]
 }
 export type Proof = {
+  trialTrace?: import('./TrialContributions').TrialTrace
   replayTrace?: import('./delta-replay').Trace
   mapTrace?: import('./delta-mapping').Trace
   fieldTrace?: import('./delta-fields').Trace

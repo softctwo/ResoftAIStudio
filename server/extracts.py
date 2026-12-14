@@ -581,6 +581,12 @@ def handle(service, body, person=None):
                 ).rowcount:
                     raise ValueError("任务状态已变化，请刷新后重试")
                 return dict(ok=True)
+    if op == "composeTrialLab":
+        from . import compose_trial_lab
+        from .handover import Download
+
+        data = compose_trial_lab.package()
+        return Download(io.BytesIO(data), len(data), "RegPilot-Composition-Trial.zip")
     if op == "priorLab":
         from . import prior_lab
         from .handover import Download

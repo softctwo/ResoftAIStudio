@@ -66,6 +66,10 @@ def package(service, db, project, row, body):
             delta_mapping.validate(db, project, facts, proof["form"]["mappingRef"])
         if proof.get("replayTrace"):
             delta_replay.validate(service, db, project, facts, proof["mapTrace"], proof["form"]["replayRef"])
+        if proof.get("trialTrace"):
+            current = source_trial.validate(service, db, project, facts, proof, proof["form"]["trialRef"])
+            if current != proof["trialTrace"]:
+                raise ValueError("取数试算结果已变化，请重新核实")
         for stage in proof.get("fieldTrace", {}).get("sources", []):
             doc = materials.get(db, project, stage["material"])
             if doc["sha"] != stage["sha"]:
@@ -202,6 +206,16 @@ def start(service, db, project, body, person):
             return delta_files.parse(facts, body)
         return delta_files.template(facts, body)
     raw = body.get("form")
+    if op == "sourceDetach":
+        if not isinstance(raw, dict) or "trialRef" not in raw or body.get("confirmed") is not True:
+            raise ValueError("请确认解除取数试算")
+        raw = {k: v for k, v in raw.items() if k != "trialRef"}
+    if op == "sourceAttach":
+        if not isinstance(raw, dict) or "trialRef" in raw:
+            raise ValueError("调查已有试算，请先解除后再关联")
+        if body.get("confirmed") is not True:
+            raise ValueError("请核对试算及影响范围")
+        raw = raw | dict(trialRef=source_trial.pin(body))
     if op == "replayDetach":
         if not isinstance(raw, dict) or "replayRef" not in raw or body.get("confirmed") is not True:
             raise ValueError("请确认解除回放依据")

@@ -37,6 +37,16 @@ def remember(proof):
     # Only a digest-checked revision can populate this slot. Never take saved results from the request.
     if _active.get() is not None:
         _active.get()["prior"] = proof.get("replayTrace")
+        _active.get()["trial"] = proof.get("trialTrace")
+
+
+def require_trial(project, scope, ref):
+    access = _active.get() or {}
+    prior = access.get("trial")
+    if prior and prior["scope"] == scope and prior["config"] == ref:
+        return
+    if access.get("person"):
+        access["person"].require(project, "batch")
 
 
 @dataclass

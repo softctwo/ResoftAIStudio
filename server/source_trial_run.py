@@ -11,7 +11,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 
-from . import etl_design, etl_runtime, extracts, materials, reconciliation as rec
+from . import compose_trial, etl_design, etl_runtime, extracts, materials, reconciliation as rec
 
 
 def prepare(service, db, project, run, group, candidate):
@@ -21,30 +21,36 @@ def prepare(service, db, project, run, group, candidate):
     original = book.scene(scene).require()
     if book.digest != cfg["digest"] or extracts._sql(original) != cfg["sql"] or run["sha"] != group["sha"]:
         raise ValueError("联调工作簿或原编译结果已变化，请重新联调")
-    # Only mutate this request's projection of the archived workbook.
-    for i, (n, r) in enumerate(book.links[scene]):
-        if n == group["line"] and r[4] == group["source"]:
-            book.links[scene][i] = (n, [*r[:4], candidate, *r[5:]])
-            break
+    if group.get("part"):
+        design = compose_trial.recompile(book, scene, original, group, candidate)
+        source_key = group["key"]
     else:
-        raise ValueError("未定位到原取数行")
-    design = book.scene(scene).require()
-    before, after = original.plan, design.plan
-    adjust = [
-        replace(f, source=g.source, source_type=g.source_type) if f.target == group["target"] else f
-        for f, g in zip(before.fields, after.fields, strict=True)
-    ]
-    if (
-        design.where != original.where
-        or before.joins != after.joins
-        or before.names != after.names
-        or before.base != after.base
-        or adjust != after.fields
-        or not any(
-            f.target == group["target"] and f.source.casefold() == candidate.casefold() for f in after.fields
-        )
-    ):
-        raise ValueError("除试算列外其他加工条件发生变化，已拦截")
+        # Only mutate this request's projection of the archived workbook.
+        for i, (n, r) in enumerate(book.links[scene]):
+            if n == group["line"] and r[4] == group["source"]:
+                book.links[scene][i] = (n, [*r[:4], candidate, *r[5:]])
+                break
+        else:
+            raise ValueError("未定位到原取数行")
+        design = book.scene(scene).require()
+        before, after = original.plan, design.plan
+        adjust = [
+            replace(f, source=g.source, source_type=g.source_type) if f.target == group["target"] else f
+            for f, g in zip(before.fields, after.fields, strict=True)
+        ]
+        if (
+            design.where != original.where
+            or before.joins != after.joins
+            or before.names != after.names
+            or before.base != after.base
+            or adjust != after.fields
+            or not any(
+                f.target == group["target"] and f.source.casefold() == candidate.casefold()
+                for f in after.fields
+            )
+        ):
+            raise ValueError("除试算列外其他加工条件发生变化，已拦截")
+        source_key = after.base
     prior = {b["key"]: b for b in cfg["bindings"]}
     requested = []
     docs = {}
@@ -60,7 +66,7 @@ def prepare(service, db, project, run, group, candidate):
         columns = {}
         for field in s["fields"]:
             if field.casefold() not in names:
-                if s["key"] != after.base or field.casefold() != candidate.casefold():
+                if s["key"] != source_key or field.casefold() != candidate.casefold():
                     raise ValueError("须保持原有源字段绑定")
                 if field.casefold() in {f.casefold() for f in names.values()}:
                     raise ValueError("备选字段与其他实际来源重合，请先核实列别名")
@@ -139,7 +145,7 @@ def compare(original, trial, group, options, raw, headers):
                 movement=rec.text(new - old),
                 status=status,
                 origin=line,
-                raw=raw[n],
+                raw=raw.get(n),
                 priorGap=rec.text(old - expected) if expected is not None else None,
                 trialGap=rec.text(new - expected) if expected is not None else None,
             )
@@ -180,7 +186,7 @@ def execute(service, project, run, design, bindings, docs, group, candidate, opt
         return materials.table(service, project, docs[b["key"]], b["source"])
 
     def observe(stage, result, line, summary):
-        if summary["issues"]:
+        if summary["issues"] or group.get("part"):
             return
         # Access one explicitly selected column only for the investigator's selected rows.
         spec = design.sources[0]
@@ -217,4 +223,15 @@ def execute(service, project, run, design, bindings, docs, group, candidate, opt
             raise ValueError("试算改变了输出结构、行数或筛选范围")
         with extracts.evidence(service, project, run) as original, closing(sqlite3.connect(path)) as db:
             outcome = compare(original, db, group, options, raw, result["headers"])
-    return outcome | dict(excluded=result["excluded"], advice=conclusion(outcome["counts"]))
+            if group.get("part"):
+                compose_trial.compare(original, db, group, candidate, design, outcome)
+    advice = conclusion(outcome["counts"])
+    if outcome.get("component", {}).get("offsetGroups") and not outcome["counts"]["regressed"]:
+        advice = "有流水变化相互抵消，请逐笔核实后再评估取法"
+    if (
+        outcome.get("component", {}).get("otherMembersChanged")
+        and not outcome["counts"]["regressed"]
+        and not outcome["counts"]["outsideChanged"]
+    ):
+        advice = "范围外有流水贡献变化，请核实未匹配成员或组内抵消"
+    return outcome | dict(excluded=result["excluded"], advice=advice)

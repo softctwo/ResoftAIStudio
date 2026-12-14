@@ -7,10 +7,10 @@ from contextlib import nullcontext
 from decimal import Decimal, localcontext
 import json
 
-from . import batches, delta_math, delta_scan, etl_design, extract_merge, extracts
+from . import compose_trial, batches, delta_math, delta_scan, etl_design, extract_merge, extracts
 from . import mapping_engine, materials, reconciliation as rec, standard_spec as spec
 
-OPS = {"sourceChoices", "sourceTrial", "sourceSheet"}
+OPS = {"sourceChoices", "sourceTrial", "sourceSheet", "sourceAttach", "sourceDetach"}
 
 
 def origin(db, project, facts):
@@ -106,9 +106,24 @@ def candidates(book, scene, metric):
         return None
     n, row = ties[0]
     design = book.scene(scene).require()
-    if design.composition:
-        raise ValueError("组合场景不能按单一来源试换列，请在联调中对照各路取数依据")
     f = next(f for f in design.plan.fields if f.target == metric)
+    if f.parts:
+        parts = compose_trial.legs(book, design, f)
+        if not parts:
+            return None
+        return dict(
+            line=n,
+            target=metric,
+            label=fields[row[1]][1][3],
+            owner=book.scenes[scene][1][4],
+            components=parts,
+            candidates=[],
+            source="",
+            system="",
+            table="",
+            where=design.where,
+            rule="组合取值",
+        )
     if f.key or f.alias != "s" or f.op not in ("COPY", "CENTS") or f.related:
         return None
     system, primary, old = row[2:5]
@@ -212,7 +227,7 @@ def plan(service, db, project, facts, proof):
             continue
         detail = candidates(book, cfg["scene"], meta["value"]["left"])
         if not detail:
-            skipped["非主表金额直取或分转元"] += len(rows)
+            skipped["未识别适用的金额组成或主表直取、分转元"] += len(rows)
             continue
         options.append(
             dict(
@@ -250,23 +265,20 @@ def plan(service, db, project, facts, proof):
         tolerance=meta["tolerance"],
         demo=meta["demo"],
     )
-    return data | dict(token=spec.digest(["trial-plan-v1", proof["digest"], facts["stamp"], data]))
+    return data | dict(token=spec.digest(["trial-plan-v2", proof.get("matches", []), facts["stamp"], data]))
 
 
-def handle(service, db, project, facts, body, proof):
-    options = plan(service, db, project, facts, proof)
-    if body["op"] == "sourceChoices":
-        return options
-
+def assess(service, db, project, options, body):
     from . import source_trial_run as runner, standards
 
     standards.confirm(body, options["token"])
     group = next((g for g in options["groups"] if g["id"] == body.get("selected")), None)
     if not group or not group["eligible"]:
         raise ValueError("请先定位场景，并匹配与联调原件不同的复算底稿")
+    group = compose_trial.resolve(group, body, options["unit"])
     candidate = next((c for c in group["candidates"] if c["field"] == body.get("candidate")), None)
     if not candidate:
-        raise ValueError("请选择主表字典中其他数值型来源")
+        raise ValueError("请选择对应来源的可用金额列或组成方向")
     basis = rec.required(body.get("basis"), 300, "请记录拟核实的取数依据")
     if len(basis) < 5 or not basis.isprintable():
         raise ValueError("请用至少五个字说明试算依据")
@@ -280,7 +292,9 @@ def handle(service, db, project, facts, body, proof):
         with extracts.evidence(service, project, run):
             pass
 
-    key = spec.digest(["source-trial-v1", project, options["token"], group["id"], col, bindings])
+    key = spec.digest(
+        ["source-trial-v2", project, options["token"], group["id"], group.get("part"), col, bindings]
+    )
     data = delta_scan.get(
         service,
         key,
@@ -288,6 +302,95 @@ def handle(service, db, project, facts, body, proof):
         verify,
     )
     result = data | dict(basis=basis, bindings=bindings, stamp=spec.digest([key, basis, data]))
+    return group, candidate, result
+
+
+def pin(raw):
+    if not isinstance(raw, dict):
+        raise ValueError("取数试算依据无效")
+    ref = {
+        k: rec.required(raw.get(k), limit, "请确认完整的试算记录")
+        for k, limit in [("basis", 300), ("token", 64), ("result", 64), ("selected", 64), ("candidate", 128)]
+    }
+    if raw.get("part") is not None:
+        if type(raw["part"]) is not int or not isinstance(raw.get("unit"), str):
+            raise ValueError("请核实字段组成行与金额单位")
+        ref.update(part=raw["part"], unit=raw["unit"])
+    return ref
+
+
+def validate(service, db, project, facts, proof, raw):
+    """Recompute using only an immutable selection. No browser-supplied answers or totals are trusted."""
+    from . import delta_replay
+
+    ref = pin(raw)
+    delta_replay.require_trial(project, facts["stamp"], ref)
+    options = plan(service, db, project, facts, proof)
+    group, candidate, result = assess(service, db, project, options, ref | dict(confirmed=True))
+    if result["stamp"] != ref["result"]:
+        raise ValueError("试算记录或依据已变化，请解除后重做")
+    rows = []
+    for r in result["rows"]:
+        row = {
+            k: r[k]
+            for k in (
+                "ref",
+                "currency",
+                "line",
+                "current",
+                "trial",
+                "movement",
+                "priorGap",
+                "trialGap",
+                "reason",
+                "status",
+            )
+        }
+        row["expected"] = None if r["reason"] else r["expected"]
+        if "contribution" in r:
+            item = r["contribution"]
+            row["contribution"] = {k: v for k, v in item.items() if k != "members"} | dict(
+                count=len(item["members"])
+            )
+        rows.append(row)
+    data = dict(
+        config=ref,
+        scope=facts["stamp"],
+        rows=rows,
+        counts=result["counts"],
+        advice=result["advice"],
+        date=options["date"],
+        version=options["version"],
+        digest=options["digest"],
+        tolerance=options["tolerance"],
+        unit=options["unit"],
+        sha=group["sha"],
+        scene=group["scene"],
+        name=group["name"],
+        owner=group["owner"],
+        system=group["system"],
+        table=group["table"],
+        line=group["line"],
+        target=group["target"],
+        source=group["source"],
+        rule=group["rule"],
+        where=group["where"],
+        candidate=candidate["name"],
+        skipped=len(facts["items"]) - len(rows),
+        sources=[dict(id=b["source"]["id"], key=b["key"], sha=b["sha"]) for b in result["bindings"]],
+    )
+    if result.get("component"):
+        data["component"] = result["component"]
+    return data
+
+
+def handle(service, db, project, facts, body, proof):
+    if body["op"] in ("sourceAttach", "sourceDetach"):
+        return proof
+    options = plan(service, db, project, facts, proof)
+    if body["op"] == "sourceChoices":
+        return options
+    group, candidate, result = assess(service, db, project, options, body)
     if body["op"] == "sourceTrial":
         return result
     if body.get("result") != result["stamp"]:

@@ -198,6 +198,10 @@ def inspect(service, db, project, facts, raw, *, verify=False, prior_alert=False
 
         trace, record = delta_fields.validate(service, db, project, facts, raw["fieldProof"])
         notes.extend(s["config"]["basis"] for s in trace["sources"])
+    if "trialRef" in raw:
+        from . import source_trial
+
+        notes.append(source_trial.pin(raw["trialRef"])["basis"])
     assigned = {
         "owner": "整改责任人",
         "due": "计划完成日期",
@@ -351,5 +355,10 @@ def inspect(service, db, project, facts, raw, *, verify=False, prior_alert=False
     if replay:
         form["replayRef"] = ref
         delta_replay.enrich(proof, replay)
+    if "trialRef" in raw:
+        trial = source_trial.validate(service, db, project, facts, proof, raw["trialRef"])
+        form["trialRef"] = trial["config"]
+        proof["trialTrace"] = trial
+        alerts.append("取数试算 · " + trial["advice"] + "。试算仅用于补访，不代替实际复测与整改。")
     proof["digest"] = standard_spec.digest([facts["stamp"], proof])
     return proof

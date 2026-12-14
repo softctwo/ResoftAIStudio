@@ -1,3 +1,4 @@
+import { trialFinding } from './TrialContributions'
 import { fact } from './delta-replay'
 import { tasks } from './delta-mapping'
 import { describe } from './delta-fields'
@@ -240,6 +241,11 @@ export function Causes(p: Prepare) {
               <input type="date" value={f.due} onChange={(e) => edit({ due: e.target.value })} />
             </label>
           </div>
+          {proof.trialTrace && f.trialRef && !f.finding && (
+            <button className="link" onClick={() => edit({ finding: trialFinding(proof.trialTrace!) })}>
+              <FileText size={14} /> 用取数试算生成事实摘要
+            </button>
+          )}
           {proof.replayTrace && f.replayRef && !f.finding && (
             <button className="link" onClick={() => edit({ finding: fact(proof.replayTrace!) })}>
               <FileText size={14} />

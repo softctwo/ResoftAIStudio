@@ -529,11 +529,11 @@ export default function CompositionDesk({
       )}
     </div>
   )
-  async function download() {
+  async function download(which: 'composeLab' | 'composeTrialLab') {
     wait(true)
     fail('')
     try {
-      await exportFile(project, 'composeLab', {})
+      await exportFile(project, which, {})
     } catch (e) {
       fail((e as Error).message)
     } finally {
@@ -569,7 +569,16 @@ export default function CompositionDesk({
               载入三路演练
             </button>
           )}
-          <button className="secondary" disabled={busy} onClick={download}>
+          <button
+            className="secondary"
+            disabled={busy}
+            onClick={() => download('composeTrialLab')}
+            title="含独立凭据、三路快照和历史本金"
+          >
+            <Download size={15} />
+            下载试算练习
+          </button>
+          <button className="secondary" disabled={busy} onClick={() => download('composeLab')}>
             {busy ? <Spinner /> : <Download size={15} />}下载三路练习
           </button>
         </div>

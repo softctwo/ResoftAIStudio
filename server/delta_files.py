@@ -357,6 +357,10 @@ def workbook(name, d):
         from .delta_lookup_files import exhibits as source_exhibits
 
         tabs.extend(source_exhibits(d["facts"], proof["matches"]))
+    if proof.get("trialTrace"):
+        from .source_trial_sheet import exhibits as trial_exhibits
+
+        tabs.extend(trial_exhibits(proof["trialTrace"]))
     if proof.get("mapTrace"):
         from .delta_mapping_files import exhibits as mapping_exhibits
 
@@ -425,6 +429,10 @@ def document(name, d):
         from .delta_lookup_files import explanation as source_explanation
 
         blocks.extend(source_explanation(proof["matches"]))
+    if proof.get("trialTrace"):
+        from .source_trial_sheet import narrative as trial_narrative
+
+        blocks.extend(trial_narrative(proof["trialTrace"]))
     if proof.get("mapTrace"):
         from .delta_mapping_files import narrative
 
