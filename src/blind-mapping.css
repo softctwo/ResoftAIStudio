@@ -1,0 +1,348 @@
+.bm {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  container-type: inline-size;
+  font-variant-numeric: tabular-nums;
+}
+.bm-head,
+.bm-tools,
+.bm-actions,
+.bm-notice,
+.bm-head > .link,
+.bm-search {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 9px;
+}
+.bm-head,
+.bm-tools {
+  padding: 11px 17px;
+  gap: 11px 14px;
+}
+.bm-head strong {
+  font-size: 16px;
+  color: #132f51;
+  border-left: 1px solid var(--p-line);
+  padding-left: 14px;
+}
+.bm-actions,
+.bm-search {
+  margin-left: auto;
+}
+.bm-summary {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0;
+  background: #f6f9fe;
+  padding: 12px 0;
+  border-block: 1px solid var(--p-line);
+}
+.bm-summary > div {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 0 20px;
+  position: relative;
+}
+.bm-summary > div + div {
+  border-left: 1px solid var(--p-line);
+}
+.bm-summary span {
+  font-size: 12px;
+  font-weight: 600;
+  color: #446084;
+}
+.bm-summary b {
+  font-size: 22px;
+  line-height: 1.22;
+  letter-spacing: -0.4px;
+  color: #163964;
+}
+.bm-summary > div:first-child b {
+  color: var(--p-blue);
+}
+.bm-summary small {
+  position: absolute;
+  right: 15px;
+  bottom: 0;
+}
+.bm-note,
+.bm-explain,
+.bm-foot,
+.bm-notice {
+  font-size: 12px;
+  line-height: 1.6;
+  padding: 8px 17px;
+  overflow-wrap: anywhere;
+  color: #536c8e;
+}
+.bm-note,
+.bm-notice {
+  background: #f1f7ff;
+  color: #295a9d;
+}
+.bm-explain {
+  padding-top: 0;
+}
+.bm-foot {
+  border-top: 1px solid var(--p-line);
+  background: #f9fbfd;
+}
+.bm-head,
+.bm-actions,
+.bm-tools,
+.bm-summary,
+.bm-note,
+.bm-notice,
+.bm-foot,
+.bm-explain {
+  flex-shrink: 0;
+}
+.bm .bm-tools select,
+.bm .bm-tools input {
+  font-size: 13px;
+  color: #223f65;
+  min-width: 0;
+  height: 34px;
+  max-width: 100%;
+}
+.bm .bm-tools select:first-child {
+  max-width: min(46%, 480px);
+  font-weight: 600;
+}
+.bm-search {
+  position: relative;
+  min-width: 0;
+  max-width: 100%;
+}
+.bm-search svg {
+  position: absolute;
+  left: 10px;
+  color: var(--p-dim);
+}
+.pa .bm .bm-tools label.bm-search input[type='search'] {
+  padding-left: 30px;
+}
+.bm-count {
+  color: var(--p-dim);
+  font-size: 12px;
+}
+.bm-scroll {
+  overflow: auto;
+  flex: 1;
+  min-height: 150px;
+  border-top: 1px solid var(--p-line);
+}
+.bm-scroll table {
+  table-layout: fixed;
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  min-width: 790px;
+  font-size: 13px;
+}
+.bm-scroll :is(th, td) {
+  text-align: left;
+  vertical-align: middle;
+  padding: 9px 14px;
+  overflow-wrap: anywhere;
+  border-bottom: 1px solid var(--p-line);
+  white-space: normal;
+}
+.bm-scroll th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #f3f7fb;
+  color: #466286;
+  font-size: 12px;
+}
+.bm-scroll tr:hover > td,
+.bm-active > td {
+  background: #f5f9ff;
+}
+.bm-field {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  background: transparent;
+  text-align: left;
+  padding: 2px 0;
+  min-width: 0;
+  color: #234b82;
+  line-height: 1.5;
+  white-space: normal;
+  font-size: 13px;
+}
+.bm-field span {
+  overflow-wrap: anywhere;
+  min-width: 0;
+}
+.bm-field svg {
+  color: #6283ad;
+  flex: none;
+}
+.bm .bm-actions .primary:not(:disabled) {
+  color: #fff;
+}
+.bm-field:hover,
+.bm-active .bm-field {
+  color: #095fdd;
+}
+.bm table b {
+  font-weight: 600;
+}
+.bm-rule,
+.bm-pending,
+.bm-verdict {
+  display: inline-block;
+  font-size: 12px;
+  line-height: 1.5;
+  padding: 3px 7px;
+  border-radius: 4px;
+  font-weight: 600;
+}
+.bm-rule {
+  background: #e9f2ff;
+  color: #175fc3;
+}
+.bm-pending,
+.bm-off {
+  background: #fff2dd;
+  color: #96500b;
+}
+.bm-ok {
+  background: #e2f6ef;
+  color: #06745c;
+}
+.bm-na {
+  background: #edf1f6;
+  color: #516887;
+}
+.bm-good {
+  color: #00735c;
+}
+.bm-risk {
+  color: #9a5406;
+}
+.bm-ref {
+  max-height: 4.6em;
+  overflow: auto;
+}
+.bm-scroll td.bm-unfold {
+  background: #f6faff;
+  padding: 0;
+}
+.bm-evidence {
+  display: grid;
+  grid-template-columns: 1fr 1.1fr 1fr;
+  gap: 16px;
+  padding: 16px 22px;
+  border-left: 3px solid #3983f7;
+}
+.bm-evidence > div + div {
+  border-left: 1px solid #dce6f3;
+  padding-left: 18px;
+}
+.bm-evidence strong {
+  color: #1d4d88;
+}
+.bm-evidence p,
+.bm-alt {
+  margin: 5px 0;
+}
+.bm-empty {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  min-height: 120px;
+}
+@container (max-width:1110px) {
+  .bm-summary small {
+    position: static;
+  }
+  .bm-summary > div {
+    padding: 0 12px;
+  }
+}
+@container (max-width:740px) {
+  .bm-summary {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    row-gap: 12px;
+  }
+  .bm-summary b {
+    font-size: 18px;
+  }
+  .bm .bm-tools select:first-child {
+    max-width: 100%;
+  }
+  .bm-actions,
+  .bm-search {
+    margin-left: 0;
+  }
+  .bm-head,
+  .bm-tools {
+    padding: 9px 12px;
+    gap: 7px;
+  }
+  .bm-scroll {
+    flex: none;
+    overflow: visible;
+    min-height: auto;
+  }
+  .bm-scroll :is(table, thead, tbody, tr, td) {
+    display: block;
+    width: 100%;
+    min-width: 0;
+  }
+  .bm-scroll thead {
+    display: none;
+  }
+  .bm-scroll tbody tr {
+    display: flex;
+    flex-wrap: wrap;
+    border-top: 1px solid var(--p-line);
+    padding: 8px;
+    gap: 6px;
+  }
+  .bm-scroll tr:has(.bm-unfold) {
+    padding: 0;
+  }
+  .bm-scroll td {
+    border-bottom: 0;
+    padding: 4px 8px;
+    flex: 1 1 125px;
+  }
+  .bm-scroll td:first-child {
+    flex-basis: 100%;
+  }
+  .bm-scroll td:nth-child(2)::before,
+  .bm-scroll td:nth-child(4):not(:last-child)::before,
+  .bm-scroll td:nth-child(3)::before {
+    display: block;
+    color: var(--p-dim);
+    font-size: 11px;
+  }
+  .bm-scroll td:nth-child(2)::before {
+    content: '首选来源';
+  }
+  .bm-scroll td:nth-child(3)::before {
+    content: '建议取法';
+  }
+  .bm-scroll td:nth-child(4):not(:last-child)::before {
+    content: '原 Mapping';
+  }
+  .bm-evidence {
+    grid-template-columns: 1fr;
+  }
+  .bm-evidence > div + div {
+    padding-left: 0;
+    border-left: 0;
+  }
+}

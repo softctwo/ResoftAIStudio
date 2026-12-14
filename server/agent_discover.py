@@ -449,4 +449,20 @@ def scan(db, project, body):
     _, _, targets, pins = context(db, project, body)
     query = rank.label(checked(body.get("q", ""), 100))
     report, _ = discover(db, targets, pins, query)
-    return pins | report | dict(targetCount=len(targets))
+    return pins | report | dict(targetCount=len(targets), blindToken=blind_token(project, pins, targets))
+
+
+def blind_token(project, pins, targets):
+    bare = [[row[k] for k in ("id", "field", "name", "type", "key", "required", "domain")] for row in targets]
+    return spec.digest(
+        [
+            "metadata-only-v1",
+            project,
+            pins["version"],
+            pins["target"],
+            pins["table"],
+            pins["label"],
+            bare,
+            pins["assets"],
+        ]
+    )

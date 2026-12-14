@@ -11,6 +11,7 @@ import zlib
 from . import (
     agent_discover as discovery,
     agent_review,
+    agent_blind,
     agent_probe,
     agent_blend_check,
     agent_fields,
@@ -38,6 +39,7 @@ CREATE INDEX IF NOT EXISTS proposal_target ON mapping_proposals(project,target,c
 )
 OPS = (
     agent_review.OPS
+    | set(agent_blind.RIGHTS)
     | set(prior_store.RIGHTS)
     | set(agent_probe.RIGHTS)
     | set(agent_blend_check.RIGHTS)
@@ -82,6 +84,11 @@ def generate(db, project, body):
     profile = discovery.scene_profile(targets)
     cache = {}
     priors = prior_lookup.requested(body, chosen)
+    hints = {}
+    if "metadataStamp" in body:
+        if priors:
+            raise ValueError("盲测与历史参考须分开生成，避免混用")
+        hints = agent_blind.carry(db, project, pins, targets, body["metadataStamp"], mains)
     branches = []
     for t in mains:
         candidates = helpers[:36]
@@ -90,11 +97,13 @@ def generate(db, project, body):
 
             candidates = prior_recipes.focus(db, project, pins, t, candidates, index, priors[t["id"]], chosen)
         branch = agent_fields.branch(db, targets, profile, t, candidates, cache)
+        if hints:
+            agent_blind.followup.attach(branch, hints[t["id"]])
         if t["id"] in priors:
             prior_lookup.bind(db, project, pins, targets, branch, priors[t["id"]], cache[t["id"]][0])
         branch["id"] = "SC_" + spec.digest([pins["target"], t["id"]])[:10].upper()
         branches.append(branch)
-    if not any(any(row["options"] for row in b["rows"]) for b in branches):
+    if not any(any(row["options"] or row.get("hypotheses") for row in b["rows"]) for b in branches):
         raise ValueError("所选主表均没有可核对的来源列，请补充业务说明或改选字典")
     counts = dict(Counter(r["status"] for b in branches for r in b["rows"]))
     brief = dict(
@@ -122,6 +131,7 @@ def generate(db, project, body):
         existing=existing,
         helpers=len(helpers),
         usedHelpers=min(len(helpers), 36),
+        **(dict(metadataStamp=body["metadataStamp"]) if hints else {}),
     )
 
 
@@ -219,10 +229,16 @@ def handle(service, project, op, body, person):
     if op in agent_probe.RIGHTS:
         return agent_probe.handle(service, project, op, body, person)
     if op == "agentDraft":
+        if "metadataStamp" in body and person:
+            person.require(project, "analysis")
         return draft(service, project, body, person)
     with service.db() as db:
         db.execute("BEGIN IMMEDIATE" if op in prior_store.WRITES | {"agentReview", "agentApply"} else "BEGIN")
         operations._require_project(db, project)
+        if op in agent_blind.RIGHTS:
+            if person and op == "agentBlindFile":
+                person.require(project, "analysis")
+            return agent_blind.execute(db, project, op, body)
         if op in prior_store.RIGHTS:
             return prior_store.operate(db, project, op, body, person)
         if op == "priorMatch":

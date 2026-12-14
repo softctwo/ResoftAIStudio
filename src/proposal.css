@@ -603,3 +603,15 @@
     min-height: 320px;
   }
 }
+.pa-hints {
+  background: #f1f6fe;
+  color: #38577e;
+  border-left: 3px solid #4080d4;
+  padding: 10px 12px;
+  overflow-wrap: anywhere;
+}
+.pa-hints b {
+  display: block;
+  font-size: 12px;
+  margin-top: 6px;
+}

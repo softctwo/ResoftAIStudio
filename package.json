@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.120.0",
+  "version": "0.121.0",
   "private": true,
   "author": "张彦龙",
   "license": "AGPL-3.0-only",
@@ -128,6 +128,7 @@
     "test:boundary": "npm run build && node scripts/smoke-boundary.cjs",
     "test:trials": "npm run build && node scripts/smoke-trials.cjs",
     "test:meeting": "npm run build && node scripts/smoke-meeting.cjs",
+    "test:blind": "python3 -m unittest server.test_agent_blind server.test_blind_lab && npm run build && node scripts/smoke-blind-mapping.cjs && node scripts/smoke-lab-report.cjs && node scripts/smoke-source-scope.cjs",
     "test:mapping-agent": "python3 -m unittest server.test_mapping_agent server.test_agent_review server.test_prior && npm run build && node scripts/smoke-mapping-agent.cjs && node scripts/smoke-expert.cjs && node scripts/smoke-prior.cjs",
     "test:mapping-matrix": "python3 -m unittest server.test_mapping_matrix server.test_blueprint server.test_mapping_engine && npm run build && node scripts/smoke-mapping-matrix.cjs",
     "test:source": "npm run build && node scripts/smoke-source.cjs",

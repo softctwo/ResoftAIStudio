@@ -11,10 +11,11 @@ for system in ['信贷系统','小微贷系统','网贷系统','客户主数据'
     fields[system]=base64.b64encode(f.getvalue().encode()).decode()
 print(json.dumps(dict(book=interface(),fields=fields),ensure_ascii=True))
 `
-module.exports = async ({ server, p, go, hit }) => {
+module.exports = async ({ server, p, go, hit }, customize) => {
   const { book, fields } = JSON.parse(
     execFileSync(process.platform === 'win32' ? 'python' : 'python3', ['-c', seed], { encoding: 'utf8' }),
   )
+  if (customize) customize(book, fields)
   const project = (await p.evaluate(() => localStorage.getItem('project'))) || 'huadong'
   const call = async (op, args = {}) => {
     const v = await p.request.post(server.url + '/api/' + op, { data: { project, actor: '分析员', ...args } })

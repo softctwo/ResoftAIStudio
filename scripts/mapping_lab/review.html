@@ -1,0 +1,831 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'sha256-@script-hash@'; style-src 'sha256-@style-hash@'"
+    />
+    <title>初版 Mapping 盲测分析 · RegPilot</title>
+    <style>
+      :root {
+        color-scheme: light;
+        --ink: #142b47;
+        --muted: #556d87;
+        --line: #dce5f0;
+        --blue: #0b56cf;
+        --teal: #006d63;
+        --mist: #f1f5fa;
+        --warn: #a34a10;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        background: var(--mist);
+        color: var(--ink);
+        font:
+          14px/1.6 system-ui,
+          'PingFang SC',
+          'Microsoft YaHei',
+          sans-serif;
+        font-variant-numeric: tabular-nums;
+        overflow-wrap: anywhere;
+      }
+      button,
+      select,
+      input {
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      button,
+      select,
+      input {
+        border: 1px solid var(--line);
+        border-radius: 6px;
+        background: white;
+        padding: 6px 11px;
+        min-width: 0;
+        max-width: 100%;
+      }
+      button:hover {
+        background: #f4f8ff;
+      }
+      button:focus-visible,
+      input:focus-visible,
+      select:focus-visible,
+      summary:focus-visible {
+        outline: 3px solid #7fabff;
+        outline-offset: -2px;
+      }
+      input {
+        cursor: text;
+        width: 190px;
+      }
+      input::placeholder {
+        color: #62778c;
+      }
+      main,
+      header > div {
+        max-width: 1380px;
+        margin: auto;
+        padding: 0 32px;
+      }
+      header {
+        background: #102d51;
+        color: white;
+      }
+      header > div,
+      .bar,
+      .controls,
+      .summary {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      header > div {
+        min-height: 55px;
+      }
+      header strong {
+        font: 750 21px/1 system-ui;
+        letter-spacing: -0.6px;
+      }
+      header strong span {
+        color: #72d5ff;
+      }
+      header small {
+        margin-left: 18px;
+        color: #d6ebff;
+        border-left: 1px solid #6185a9;
+        padding-left: 18px;
+      }
+      header #stamp {
+        font-size: 12px;
+        color: #cae4ff;
+      }
+      h1,
+      h2,
+      h3,
+      p {
+        margin: 0;
+      }
+      h1 {
+        font-size: 25px;
+        letter-spacing: -0.65px;
+      }
+      h2 {
+        font-size: 17px;
+      }
+      h3 {
+        font-size: 15px;
+      }
+      small,
+      .detail {
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .top {
+        padding: 24px 0 15px;
+      }
+      .controls {
+        justify-content: flex-start;
+        gap: 9px;
+      }
+      .segments {
+        display: inline-flex;
+        background: #e3ebf6;
+        padding: 3px;
+        border-radius: 7px;
+      }
+      .segments button {
+        font-size: 13px;
+        padding: 5px 13px;
+        border: 0;
+        color: #435c75;
+        background: none;
+      }
+      .segments button[aria-pressed='true'] {
+        color: var(--blue);
+        font-weight: 650;
+        background: white;
+        box-shadow: 0 1px 3px #29417315;
+      }
+      #caution {
+        border-left: 3px solid #eaaa49;
+        background: #fff8ea;
+        color: #704419;
+        padding: 9px 14px;
+        font-size: 13px;
+      }
+      #caution.ok {
+        color: var(--teal);
+        background: #e0f6ef;
+        border-color: #16897d;
+      }
+      #cards {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 16px;
+        margin: 17px 0;
+      }
+      .card {
+        background: white;
+        display: block;
+        width: 100%;
+        text-align: left;
+        box-shadow: 0 1px 2px #0f3a6110;
+        padding: 16px 20px;
+        cursor: pointer;
+        border-radius: 9px;
+      }
+      .card[aria-pressed='true'] {
+        border-color: var(--blue);
+        box-shadow: 0 0 0 1px var(--blue);
+      }
+      .card[aria-pressed='true'] h2 {
+        color: var(--blue);
+      }
+      .card .summary {
+        margin-bottom: 13px;
+      }
+      .stats {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 10px;
+      }
+      .stat {
+        border-left: 1px solid var(--line);
+        padding-left: 18px;
+      }
+      .stat:first-child {
+        padding-left: 0;
+        border: none;
+      }
+      .stat b {
+        font-size: 26px;
+        font-weight: 670;
+        line-height: 1.36;
+        display: block;
+      }
+      .stat:first-child b {
+        color: var(--blue);
+      }
+      .stat:nth-child(3) b {
+        color: var(--teal);
+      }
+      .stat small {
+        display: block;
+      }
+      .cardfoot {
+        border-top: 1px solid var(--line);
+        display: flex;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        margin-top: 14px;
+        padding-top: 11px;
+        color: var(--muted);
+        font-size: 12px;
+        gap: 4px;
+      }
+      .box {
+        background: white;
+        border: 1px solid var(--line);
+        overflow: hidden;
+        border-radius: 9px;
+      }
+      #inspect {
+        display: grid;
+        grid-template-columns: 290px minmax(0, 1fr);
+      }
+      aside {
+        border-right: 1px solid var(--line);
+      }
+      .asideTitle {
+        padding: 15px 16px 9px;
+        border-bottom: 1px solid var(--line);
+      }
+      #tables {
+        max-height: 605px;
+        overflow: auto;
+      }
+      .tablepick {
+        display: block;
+        text-align: left;
+        width: 100%;
+        padding: 11px 16px;
+        border: 0;
+        border-bottom: 1px solid var(--line);
+        border-radius: 0;
+      }
+      .tablepick[aria-pressed='true'] {
+        background: #edf5ff;
+        box-shadow: inset 3px 0 var(--blue);
+        color: var(--blue);
+      }
+      .tablepick b {
+        display: block;
+        font-size: 13px;
+      }
+      .tablepick .bar {
+        font-size: 12px;
+        gap: 4px;
+        color: var(--muted);
+      }
+      #find {
+        padding: 15px 16px 11px;
+        gap: 10px;
+      }
+      #find h3 {
+        max-width: 100%;
+      }
+      #find .controls {
+        font-size: 13px;
+      }
+      .strip {
+        padding: 0 16px 10px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+      .strip strong {
+        color: var(--warn);
+        font-weight: 600;
+      }
+      #groups {
+        color: var(--muted);
+        padding: 0 16px;
+        font-size: 13px;
+      }
+      #groups summary {
+        cursor: pointer;
+        margin-bottom: 10px;
+        color: var(--blue);
+      }
+      #groups p {
+        margin: 8px 0;
+      }
+      #issues {
+        max-height: 520px;
+        overflow: auto;
+      }
+      .grid {
+        display: grid;
+        grid-template-columns: 1.3fr 1.4fr 1.4fr 0.95fr;
+        gap: 15px;
+        text-align: left;
+        align-items: start;
+      }
+      .columns {
+        position: sticky;
+        top: 0;
+        background: #f3f7fc;
+        z-index: 2;
+        padding: 9px 16px;
+        color: var(--muted);
+        font-size: 12px;
+        border-block: 1px solid var(--line);
+      }
+      .entry {
+        border-bottom: 1px solid var(--line);
+      }
+      .entry button {
+        width: 100%;
+        font-size: 13px;
+        padding: 12px 16px;
+        border: 0;
+        border-radius: 0;
+      }
+      .entry small {
+        display: block;
+        margin-top: 3px;
+        white-space: pre-line;
+      }
+      .entry em {
+        display: inline-block;
+        background: #fff1dc;
+        color: var(--warn);
+        font-size: 12px;
+        font-style: normal;
+        padding: 2px 7px;
+        border-radius: 4px;
+      }
+      .entry em.ok {
+        background: #e4f7f2;
+        color: var(--teal);
+      }
+      .entry em.skip {
+        background: #eaf1fb;
+        color: #496886;
+      }
+      .entry .why {
+        padding: 12px 16px;
+        border-left: 3px solid #558fee;
+        font-size: 13px;
+        color: #32547a;
+        background: #eff5fd;
+      }
+      .why p + p {
+        margin-top: 5px;
+      }
+      .empty {
+        text-align: center;
+        color: var(--muted);
+        padding: 28px 12px;
+      }
+      details.box {
+        margin: 16px 0 27px;
+        padding: 15px 18px;
+      }
+      summary {
+        cursor: pointer;
+      }
+      details.box p {
+        font-size: 13px;
+        margin: 8px 0;
+        color: var(--muted);
+      }
+      @media (max-width: 1000px) {
+        main,
+        header > div {
+          padding: 0 14px;
+        }
+        .stat b {
+          font-size: 22px;
+        }
+        .stat {
+          padding-left: 8px;
+        }
+        .card {
+          padding: 12px;
+        }
+        #inspect {
+          grid-template-columns: 222px minmax(0, 1fr);
+        }
+        .grid {
+          gap: 8px;
+        }
+      }
+      @media (max-width: 785px) {
+        #inspect {
+          display: block;
+        }
+        aside {
+          border: none;
+          border-bottom: 1px solid var(--line);
+        }
+        #tables {
+          max-height: 167px;
+        }
+        header > div {
+          padding: 12px 14px;
+          gap: 6px;
+        }
+        #cards {
+          grid-template-columns: 1fr;
+        }
+        h1 {
+          font-size: 22px;
+        }
+        .stat {
+          padding-left: 6px;
+        }
+        .stats {
+          gap: 6px;
+        }
+        .stat b {
+          font-size: 21px;
+        }
+        .grid {
+          grid-template-columns: 1fr 1fr;
+          gap: 10px;
+        }
+        .columns {
+          display: none;
+        }
+        .entry button span:first-child {
+          grid-row: 1;
+          grid-column: 1;
+        }
+        .entry button span:last-child {
+          grid-row: 1;
+          grid-column: 2;
+        }
+        .entry button span:nth-child(2):before,
+        .entry button span:nth-child(3):before {
+          display: block;
+          font-size: 11px;
+          color: var(--muted);
+        }
+        .entry button span:nth-child(2):before {
+          content: '初稿';
+        }
+        .entry button span:nth-child(3):before {
+          content: '原 Mapping';
+        }
+        #find .controls > * {
+          flex: auto;
+        }
+        .segments button {
+          padding: 5px 11px;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div>
+        <div>
+          <strong>Reg<span>Pilot</span></strong
+          ><small>业务分析 / 本机评测</small>
+        </div>
+        <div id="stamp"></div>
+      </div>
+    </header>
+    <main>
+      <section class="bar top">
+        <div>
+          <h1>初版 Mapping 盲测分析</h1>
+          <p id="context" class="detail"></p>
+        </div>
+        <div class="controls">
+          <div id="parts" class="segments" role="group" aria-label="样本范围"></div>
+          <select aria-label="预测方法" id="method"></select>
+        </div>
+      </section>
+      <div id="caution"></div>
+      <section id="cards" aria-label="选择单场景或多场景"></section>
+      <section id="inspect" class="box">
+        <aside>
+          <div class="asideTitle">
+            <h2>目标表</h2>
+            <small>按直取未命中数排序</small>
+          </div>
+          <div id="tables"></div>
+        </aside>
+        <div>
+          <div id="find" class="bar">
+            <div>
+              <h3 id="title"></h3>
+              <small id="caption" aria-live="polite"></small>
+            </div>
+            <div class="controls">
+              <select id="filter" aria-label="筛选结果">
+                <option value="miss">直取未命中</option>
+                <option value="different">严格未命中</option>
+                <option value="missing">漏掉的场景</option>
+                <option value="twins">同构来源</option>
+                <option value="pending">未计严格分</option>
+                <option value="hit">严格命中</option>
+                <option value="all">全部有内容</option>
+              </select>
+              <input
+                type="search"
+                placeholder="搜索字段、来源或诊断"
+                id="search"
+                aria-label="查找字段或诊断"
+              />
+            </div>
+          </div>
+          <div class="strip" id="reasons"></div>
+          <details id="groups">
+            <summary>查看分支配对与访谈建议</summary>
+            <div></div>
+          </details>
+          <div id="issues">
+            <div class="grid columns">
+              <span>目标字段</span><span>初稿取数</span><span>原 Mapping</span><span>诊断</span>
+            </div>
+            <div id="rows"></div>
+          </div>
+        </div>
+      </section>
+      <details class="box">
+        <summary>如何读这些结果</summary>
+        <p>
+          以目标表为单位分组。同一目标的所有场景、字段留在同一组。开发集用于优化，留出集衡量调整后的表现。全部样本包含开发集。
+        </p>
+        <p>
+          直取只看原表明确直取的系统、物理表和字段首选是否全部相同。按表等权时，先算各表直取命中率，再对有直取项的表取平均。严格一致还要核对取法和常量，未回答与漏分支计入分母。仅比较来源无法证明
+          SQL 或过滤条件正确。
+        </p>
+        <p>
+          单场景只评首分支。多场景整路一一配对，按主表与附表覆盖核对，不逐字段择优。整组一致只统计所有场景均可严格判定的目标字段，要求全组取法和数量都一致。多出分支另列。原表完全空白的项只在逐字段
+          Excel 留档。
+        </p>
+        <p>
+          元数据初稿使用可解释的检索和排序。本机模型复核只在同一分支内选列。整库独立模型要自行选主表、拆分支并选列。模型两种模式均为可选实验，按本次实际运行的选项列示。切换方法后，错误原因和字段建议也会随之变化。
+        </p>
+        <p>
+          本页含原始项目字段，请只在授权设备上查看。可在同目录的逐字段工作簿查原始记录，填写专家复核结论。
+        </p>
+      </details>
+    </main>
+    <script type="application/json" id="data">
+      @data@
+    </script>
+    <script>
+      'use strict'
+      const get = (id) => document.getElementById(id)
+      const data = JSON.parse(get('data').textContent)
+      const profile = data.profile
+      const scopes = { holdout: '留出集', dev: '开发集', all: '全部' }
+      const groups = { single: '单场景', multi: '多场景' }
+      const n = (s, k) => s[k] || 0
+      const percent = (value) => (value == null ? '—' : (value * 100).toFixed(1) + '%')
+      const pct = (a, b) => percent(b ? a / b : null)
+      const counts = (a, b) => a + ' / ' + b
+      const statsFor = (part, group) => data.metrics[method][part + '_' + group]
+      const present = (part, group) => !!statsFor(part, group)
+      const node = (tag, content, cls) => {
+        const e = document.createElement(tag)
+        if (content != null) e.textContent = content
+        if (cls) e.className = cls
+        return e
+      }
+      function control(label, active, callback, cls) {
+        const e = node('button', label, cls)
+        e.setAttribute('aria-pressed', String(active))
+        e.onclick = callback
+        return e
+      }
+      let method = 'agent',
+        part = present('holdout', 'single') || present('holdout', 'multi') ? 'holdout' : 'dev'
+      let group = present(part, 'multi') ? 'multi' : 'single'
+      let selected = '',
+        rows = []
+      for (const k of ['agent', 'baseline', 'peer', 'full_model', 'physical', 'regular', 'excluded']) {
+        if (data.labels[k]) get('method').add(new Option(data.labels[k], k))
+      }
+      get('method').onchange = (e) => {
+        method = e.target.value
+        render()
+      }
+      get('stamp').textContent = '仅限项目内部  ·  输入 ' + data.stamp
+      get('context').textContent =
+        profile.targets +
+        ' 张目标表 · ' +
+        data.tables.length +
+        ' 张参与评分 · ' +
+        (profile.partition.unlabeled || 0) +
+        ' 张无可用答案 · ' +
+        profile.columns +
+        ' 个来源字段'
+      function changeScope(p, g) {
+        part = p
+        group = present(p, g) ? g : present(p, 'multi') ? 'multi' : 'single'
+        selected = ''
+        get('search').value = ''
+        get('tables').scrollTop = 0
+        render()
+      }
+      function render() {
+        const info = get('caution')
+        const partial = profile.exclusive != null
+        info.className = partial ? '' : 'ok'
+        info.textContent = partial
+          ? '来源字典由历史表反建。' +
+            profile.exclusive +
+            ' 个字段只在一张目标表中出现。结果可能偏高，请用独立字典复验。'
+          : '本次使用独立源字典。未包含的来源仍计入准确率分母。'
+        if (['full_model', 'peer'].includes(method)) info.textContent += '  本机模型 ' + data.model + '。'
+        if (method === 'baseline')
+          info.textContent += '  原版未自动选择时按首候选计来源，未填加工规则仍按未答处理。'
+        if (method === 'excluded') info.textContent += '  已逐表剔除本表提供的来源定义。'
+        get('parts').replaceChildren()
+        for (const [p, label] of Object.entries(scopes)) {
+          if (
+            (p === 'all' && !present('holdout', 'multi') && !present('holdout', 'single')) ||
+            (!present(p, 'multi') && !present(p, 'single'))
+          )
+            continue
+          get('parts').append(control(label, p === part, () => changeScope(p, group)))
+        }
+        get('cards').replaceChildren()
+        for (const [g, label] of Object.entries(groups)) {
+          const s = statsFor(part, g)
+          if (!s) continue
+          const card = control(null, g === group, () => changeScope(part, g), 'card')
+          const summary = node('div', null, 'summary')
+          summary.append(
+            node('h2', label),
+            node('small', s.tables + ' 张表 · ' + s.groups + ' 个场景 · ' + s.present + ' 条有内容'),
+          )
+          const stats = node('div', null, 'stats')
+          for (const [key, title] of [
+            ['direct', '直取来源'],
+            ['strict', '严格一致'],
+            ['whole', '整组一致'],
+          ]) {
+            const cell = node('div', null, 'stat'),
+              a = n(s, key + '_hit'),
+              b = n(s, key)
+            cell.append(node('small', title), node('b', pct(a, b)), node('small', counts(a, b)))
+            stats.append(cell)
+          }
+          const footer = node('div', null, 'cardfoot')
+          footer.append(
+            node('span', '直取按表等权 ' + percent(s.direct_macro) + ' · ' + n(s, 'direct_tables') + ' 表'),
+            node('span', '预测 ' + n(s, 'pred') + ' 路 · 漏 ' + n(s, 'missing') + ' · 多 ' + n(s, 'extra')),
+          )
+          card.append(summary, stats, footer)
+          get('cards').append(card)
+        }
+        const tables = data.tables.filter((t) => t.group === group && (part === 'all' || t.split === part))
+        const misses = (t) => n(t.counts[method], 'direct') - n(t.counts[method], 'direct_hit')
+        tables.sort((a, b) => misses(b) - misses(a) || a.title.localeCompare(b.title, 'zh'))
+        get('tables').replaceChildren()
+        let focus
+        for (const t of [null, ...tables]) {
+          const key = t ? t.key : '',
+            s = t ? t.counts[method] : statsFor(part, group)
+          const button = control(
+            null,
+            key === selected,
+            () => {
+              selected = key
+              get('search').value = ''
+              render()
+            },
+            'tablepick',
+          )
+          const label = t ? t.title : '全部' + groups[group] + '表'
+          const meta = node('div', null, 'bar')
+          meta.append(
+            node('span', '直取 ' + counts(n(s, 'direct_hit'), n(s, 'direct'))),
+            node('span', '严格 ' + pct(n(s, 'strict_hit'), n(s, 'strict'))),
+          )
+          button.append(node('b', label), meta)
+          get('tables').append(button)
+          if (t && key === selected) focus = t
+        }
+        const s = focus ? focus.counts[method] : statsFor(part, group)
+        get('title').textContent = focus
+          ? focus.title
+          : scopes[part] + ' · ' + groups[group] + ' · 逐字段核对'
+        get('caption').textContent =
+          '严格计分 ' +
+          n(s, 'strict') +
+          ' 项 · 答错 ' +
+          n(s, 'wrong') +
+          ' · 未答 ' +
+          n(s, 'unanswered') +
+          ' · 未计严格分 ' +
+          n(s, 'excluded')
+        rows = []
+        const gaps = get('groups')
+        gaps.open = false
+        const list = gaps.querySelector('div')
+        list.replaceChildren()
+        for (const t of focus ? [focus] : tables) {
+          for (const [num, info] of Object.entries(t.gaps[method])) {
+            if (!focus && info.kind === '主表在原来源中') continue
+            const title =
+              (focus ? '' : t.title + ' · ') +
+              '原场景 ' +
+              num +
+              ' → ' +
+              (info.matched ? '分支 ' + info.matched : '漏分支')
+            const block = node('p')
+            block.append(node('b', title + ' · ' + info.kind), node('div', info.owner + ' · ' + info.ask))
+            list.append(block)
+          }
+          for (const f of t.fields) rows.push({ t, f, p: f.predictions[method] })
+        }
+        gaps.hidden = !list.children.length
+        gaps.querySelector('summary').textContent =
+          (focus ? '查看分支配对' : '查看待核分支') + '与访谈建议（' + list.children.length + '）'
+        populate()
+      }
+      const filter = {
+        miss: ({ f, p }) => f.comparable && f.kind === '直取' && !p.hit,
+        different: ({ f, p }) => f.comparable && !p.exact,
+        missing: ({ p }) => !p.branch,
+        pending: ({ f }) => !f.comparable,
+        twins: ({ p }) => p.ambiguous,
+        hit: ({ p }) => p.exact,
+        all: () => true,
+      }
+      function record({ f, p, t }) {
+        const wrap = node('div', null, 'entry')
+        const btn = node('button', null, 'grid')
+        const cell = (primary, secondary) => {
+          const el = node('span', primary)
+          el.append(node('small', secondary))
+          btn.append(el)
+        }
+        const short = (f.name || f.field) + ' · ' + f.scenario
+        cell(short, (selected ? '' : t.title + ' · ') + (f.field || '—'))
+        cell(p.rule || (p.branch ? '取法待定' : '无对应分支'), p.source || '—')
+        cell((f.kind || f.rule || '待核实') + (f.value ? ' · ' + f.value : ''), f.truth || '—')
+        const tag = node('span')
+        tag.append(
+          node('em', p.error, p.exact ? 'ok' : !f.comparable ? 'skip' : ''),
+          node('small', p.ambiguous ? '同构来源 · 展开' : '展开核实'),
+        )
+        btn.append(tag)
+        const panel = node('div', null, 'why')
+        const origin = [f.sheet, f.line ? '第 ' + f.line + ' 行' : '', f.alias ? '按单表短别名判分' : '']
+          .filter(Boolean)
+          .join(' · ')
+        panel.append(node('p', (origin || '历史记录') + '　' + (f.rule || f.kind || '无取法说明')))
+        if (p.why) panel.append(node('p', '初稿依据 · ' + p.why))
+        panel.append(node('b', data.questions[p.action]))
+        panel.hidden = true
+        btn.setAttribute('aria-expanded', 'false')
+        btn.onclick = () => {
+          panel.hidden = !panel.hidden
+          btn.setAttribute('aria-expanded', String(!panel.hidden))
+          tag.lastChild.textContent = panel.hidden ? (p.ambiguous ? '同构来源 · 展开' : '展开核实') : '收起'
+        }
+        wrap.append(btn, panel)
+        return wrap
+      }
+      function populate() {
+        const text = get('search').value.trim().toLowerCase()
+        const visible = rows
+          .filter(filter[get('filter').value])
+          .filter(
+            ({ t, f, p }) =>
+              !text ||
+              [t.title, t.physical, f.name, f.field, f.rule, f.truth, p.source, p.error]
+                .join(' ')
+                .toLowerCase()
+                .includes(text),
+          )
+        const reasons = new Map()
+        for (const { p } of visible) reasons.set(p.error, (reasons.get(p.error) || 0) + 1)
+        const summary = [...reasons]
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 4)
+          .map(([k, v]) => k + ' ' + v)
+          .join('　')
+        get('reasons').replaceChildren(
+          node('strong', '筛选后 ' + visible.length + ' 项　'),
+          node('span', summary),
+        )
+        const root = get('rows')
+        root.replaceChildren()
+        get('issues').scrollTop = 0
+        let offset = 0
+        const more = node('button', '继续显示')
+        function append() {
+          more.remove()
+          const page = visible.slice(offset, offset + 80)
+          offset += page.length
+          root.append(...page.map(record))
+          if (offset < visible.length) root.append(more)
+        }
+        more.onclick = append
+        if (visible.length) append()
+        else root.append(node('div', '当前条件下没有记录。可切换为全部有内容。', 'empty'))
+      }
+      get('search').oninput = populate
+      get('filter').onchange = populate
+      render()
+    </script>
+  </body>
+</html>

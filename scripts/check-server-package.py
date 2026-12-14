@@ -79,6 +79,22 @@ def check():
                 [sys.executable, "-B", "-Es", *args], cwd=package, check=True, capture_output=True, env=env
             ).stdout
 
+        # The offline benchmark must run from the extracted service alone.
+        sample = home / "合成借据.csv"
+        sample.write_text(
+            "字段名称,中文名称,类型,主键,是否可空,使用位置,备注,过滤条件,源系统,表中文名称,表英文名称,字段中文名称,字段英文名称,加工逻辑,访谈纪要\n"
+            "loan_no,借据编号,VARCHAR(32),Y,F,,,,合成贷款,借据表,LOAN,借据编号,loan_no,直取,\n"
+            "amount,本金,DECIMAL,Y,F,,,,合成贷款,借据表,LOAN,本金,amount,直取,\n",
+            encoding="utf-8-sig",
+        )
+        report = home / "blind"
+        run("-m", "scripts.mapping_lab", sample, "--out", report)
+        stats = json.loads((report / "metrics.json").read_text(encoding="utf-8"))
+        if stats["agent"]["all_single"]["direct_hit"] != 2 or not all(
+            (report / name).is_file() for name in ("Mapping-盲测分析.html", "Mapping-逐字段盲测.xlsx")
+        ):
+            raise ValueError("服务包离线 Mapping 评测失败")
+
         data = home / "test-only"
         new = home / "restored"
         keyfile = home / "secret"

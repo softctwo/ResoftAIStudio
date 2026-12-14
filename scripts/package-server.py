@@ -75,6 +75,8 @@ with TemporaryDirectory(dir=release) as temp:
             "scripts/bench-quality.py",
             "scripts/bench-cross.py",
             "scripts/bench-issues.py",
+            "scripts/mapping_lab/*.py",
+            "scripts/mapping_lab/review.html",
         ):
             for path in sorted(root.glob(pattern)):
                 if path.parent == root / "server" and path.name.startswith("test_"):

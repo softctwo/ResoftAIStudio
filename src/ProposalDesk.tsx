@@ -6,6 +6,7 @@ import { formatTime } from './domain'
 import { askInterview } from './interview'
 import { badge, number, type Head, type Proposal, type Scan, type Source } from './proposals'
 import ProposalReview from './ProposalReview'
+import BlindMapping, { blindInput, type FirstPass } from './BlindMapping'
 import PriorRegistry from './PriorRegistry'
 import PriorMatch, { type Reference } from './PriorMatch'
 import './proposal.css'
@@ -28,6 +29,8 @@ function Discovery({ params, scan, open }: { params: Props; scan: Scan; open: (v
   const { project, actor, version, target, model } = params
   const { can } = useAccess()
   const [data, show] = useState(scan)
+  const [blind, preview] = useState<FirstPass>()
+  const [basis, carry] = useState('')
   const [prior, match] = useState<Source>()
   const [refs, pin] = useState<Record<string, Reference>>({})
   const [sources, pick] = useState<Source[]>(() => scan.candidates.filter((v) => scan.choices.includes(v.id)))
@@ -41,6 +44,7 @@ function Discovery({ params, scan, open }: { params: Props; scan: Scan; open: (v
   const stale = data.purpose !== purpose.trim()
   const count = data.targetCount * sources.length
   function change(v: Source) {
+    carry('')
     if (sources.some((t) => t.id === v.id)) {
       pick(sources.filter((t) => t.id !== v.id))
       const copy = { ...refs }
@@ -56,6 +60,7 @@ function Discovery({ params, scan, open }: { params: Props; scan: Scan; open: (v
       if (!draft) {
         const plan = await askInterview<Scan>(project, 'agentScan', { ...args, q: query })
         if (plan.token !== data.token) {
+          carry('')
           pin({})
           pick(plan.candidates.filter((v) => plan.choices.includes(v.id)))
           if (query) fail('分析范围已变更，请重新核实所选主表。')
@@ -69,6 +74,7 @@ function Discovery({ params, scan, open }: { params: Props; scan: Scan; open: (v
             token: data.token,
             model: useAI,
             priors: Object.values(refs),
+            metadataStamp: basis || undefined,
             sources: sources.map((v) => v.id),
           }),
         )
@@ -78,6 +84,39 @@ function Discovery({ params, scan, open }: { params: Props; scan: Scan; open: (v
       wait(false)
     }
   }
+  async function first() {
+    wait(true)
+    fail('')
+    try {
+      preview(await askInterview<FirstPass>(project, 'agentBlind', blindInput(data)))
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  if (blind)
+    return (
+      <BlindMapping
+        {...{ project, model }}
+        scan={data}
+        draft={blind}
+        close={() => preview(undefined)}
+        select={(v) => {
+          pin({})
+          pick(v)
+          carry(blind.stamp)
+          show({
+            ...data,
+            candidates: [...v, ...data.candidates.filter((c) => !v.some((m) => m.id === c.id))],
+          })
+          preview(undefined)
+          limit('')
+          edit(data.purpose)
+          search('')
+        }}
+      />
+    )
   return (
     <>
       {prior && (
@@ -89,8 +128,10 @@ function Discovery({ params, scan, open }: { params: Props; scan: Scan; open: (v
           close={() => match(undefined)}
           save={(value) => {
             const next = { ...refs }
-            if (value) next[prior.id] = value
-            else delete next[prior.id]
+            if (value) {
+              carry('')
+              next[prior.id] = value
+            } else delete next[prior.id]
             pin(next)
             match(undefined)
           }}
@@ -103,6 +144,15 @@ function Discovery({ params, scan, open }: { params: Props; scan: Scan; open: (v
           <span>{number(data.tables)} 张表</span>
           <span>{number(data.columns)} 个来源字段</span>
           <span>{number(data.matched)} 张表有命中</span>
+          <button
+            className="secondary"
+            style={{ marginLeft: 'auto' }}
+            disabled={busy || stale}
+            onClick={first}
+          >
+            <ScanSearch size={15} />
+            元数据盲测
+          </button>
         </div>
         <div className="pa-line">
           <input
@@ -235,6 +285,15 @@ function Discovery({ params, scan, open }: { params: Props; scan: Scan; open: (v
       <div className="pa-launch">
         <div className="pa-picks">
           <b>出数主表 {sources.length} / 12</b>
+          {basis && (
+            <button
+              title="变更主表或采用历史参考将移除本轮元数据线索"
+              disabled={busy}
+              onClick={() => carry('')}
+            >
+              附盲测候选 · {basis.slice(0, 8)} ×
+            </button>
+          )}
           {sources.map((t) => (
             <button key={t.id} title={'取消选择 ' + badge(t)} onClick={() => change(t)} disabled={busy}>
               {badge(t)}

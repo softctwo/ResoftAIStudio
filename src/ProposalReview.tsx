@@ -88,7 +88,30 @@ function Evidence({
       <small>
         {t.field} · {t.type || '类型待补'} · 目标字段第 {t.line} 行
       </small>
-      <p className="pa-question">{row.ask}</p>
+      {row.hypotheses?.length ? (
+        <div className="pa-hints">
+          <strong>元数据初判 · 仅供核实</strong>
+          {row.hypotheses.map((h) => (
+            <div key={h.branch}>
+              <b>
+                分支 {h.branch} · {h.kind || '取法待定'}
+              </b>
+              {h.ref?.join(' / ') || '批次参数'}
+              <small>
+                {h.side.length ? '分支线索 ' + h.side.join(' / ') + ' · ' : ''}
+                {h.why}
+              </small>
+              <small className="pa-warn">{h.risks.join(' · ')}</small>
+              {h.ambiguous ? (
+                <small>已取消预选。先核实系统覆盖范围和去重条件。</small>
+              ) : !h.compatible ? (
+                <small>尚无相同取法的可用选项，需补访。</small>
+              ) : null}
+            </div>
+          ))}
+        </div>
+      ) : null}
+      <p className="pa-question">{row.originalAsk || row.ask}</p>
       {!!row.blend && (
         <button className="secondary" onClick={() => decide('组合评审')}>
           核对 {row.blend} 路明细

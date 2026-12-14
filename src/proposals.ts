@@ -45,7 +45,7 @@ type Discovery = {
   candidateCount: number
   count: number
 }
-export type Scan = Pins & Discovery & { candidates: Source[]; targetCount: number }
+export type Scan = Pins & Discovery & { candidates: Source[]; targetCount: number; blindToken: string }
 export type Target = {
   id: string
   line: number
@@ -134,6 +134,17 @@ export type BlendLayout = {
   duplicates: string
 }
 export type ProposalRow = {
+  hypotheses?: {
+    branch: number
+    ref: string[] | null
+    side: string[]
+    kind: string
+    option: string
+    why: string
+    risks: string[]
+    compatible: boolean
+    ambiguous?: boolean
+  }[]
   blend?: number
   id: string
   status: string
@@ -141,6 +152,7 @@ export type ProposalRow = {
   options: Option[]
   proposed: string
   ask: string
+  originalAsk?: string
 }
 export type Branch = {
   blend?: BlendHint | null
