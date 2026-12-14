@@ -74,7 +74,7 @@ type Result = {
   contrast: string
   columns: Column[]
 }
-type FileTag = { id: string; name: string; sha: string; header: number; sheet: string }
+export type FileTag = { id: string; name: string; sha: string; header: number; sheet: string }
 export type Probe = {
   id: string
   digest: string
@@ -110,7 +110,7 @@ type Props = {
   close: () => void
   cite: (q: Quoted) => void
 }
-type Bound = FileTag & { sheets: Material['sheets'] }
+export type Bound = FileTag & { sheets: Material['sheets'] }
 
 async function pull(project: string, draft: Proposal, probe?: string) {
   const res = await fetch('/api/interviews', {
@@ -133,7 +133,7 @@ async function pull(project: string, draft: Proposal, probe?: string) {
   )
 }
 
-function InputFile({
+export function InputFile({
   title,
   tag,
   load,
@@ -759,7 +759,7 @@ export default function CandidateSample({ draft, project, actor, model, close, c
             )}
             <div className="csp-lead">
               <b>上游快照 · {plan.branches.length} 场</b>
-              <small>CSV 或 Excel，按物理列名匹配。单表 10 万行，合计 50 万行。</small>
+              <small>按物理列名匹配。CSV 每表 10 万条，Excel 每表 2.5 万行、100 列，合计 50 万条。</small>
             </div>
             <section className="csp-files">
               {!plan.branches.length && <p>所有场景已排除，请核实评审范围。</p>}

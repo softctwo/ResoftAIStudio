@@ -12,6 +12,7 @@ from . import (
     agent_discover as discovery,
     agent_review,
     agent_probe,
+    agent_blend_check,
     agent_fields,
     agent_reason,
     operations,
@@ -31,6 +32,7 @@ CREATE TABLE IF NOT EXISTS mapping_proposals(
 CREATE INDEX IF NOT EXISTS proposal_target ON mapping_proposals(project,target,created);
 """
     + agent_probe.SCHEMA
+    + agent_blend_check.SCHEMA
     + agent_review.SCHEMA
     + prior_store.SCHEMA
 )
@@ -38,6 +40,7 @@ OPS = (
     agent_review.OPS
     | set(prior_store.RIGHTS)
     | set(agent_probe.RIGHTS)
+    | set(agent_blend_check.RIGHTS)
     | {"priorMatch", "agentScan", "agentDraft", "agentList", "agentDetail", "agentSheet", "agentOpinion"}
 )
 
@@ -211,6 +214,8 @@ def draft(service, project, body, person):
 
 
 def handle(service, project, op, body, person):
+    if op in agent_blend_check.RIGHTS:
+        return agent_blend_check.handle(service, project, op, body, person)
     if op in agent_probe.RIGHTS:
         return agent_probe.handle(service, project, op, body, person)
     if op == "agentDraft":

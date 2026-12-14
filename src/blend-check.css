@@ -1,0 +1,108 @@
+.bck-overlay .csp-toolbar select {
+  width: 315px;
+}
+.bck-overlay .csp-files .csp-file {
+  padding-block: 9px;
+}
+.bck-overlay .csp-files .csp-file > div:first-child {
+  flex-basis: 330px;
+}
+.bck-overlay .csp-file code {
+  line-height: 1.5;
+}
+.bck-overlay .csp-lead strong {
+  font-size: 16px;
+}
+.bck-overlay .csp-lane .csp-notes {
+  margin: 0;
+  border-radius: 0;
+  background: #fff6e6;
+  color: #924908;
+  padding: 7px 14px;
+}
+.bck-overlay .csp-lines span + span:before {
+  content: '　/　';
+}
+.bck-results .csp-lines span {
+  display: inline;
+}
+.bck-overlay .csp-scroll td:last-child {
+  font-size: 12px;
+}
+.bck-overlay .csp-scroll .bck-table :is(th, td):nth-child(2) {
+  width: 17%;
+}
+.bck-overlay .csp-scroll .bck-table :is(th, td):nth-child(3) {
+  width: 10%;
+}
+.bck-overlay .csp-scroll .bck-table :is(th, td):last-child {
+  width: 34%;
+}
+.bck-overlay .csp-scroll .bck-table :is(th, td) {
+  padding: 8px;
+}
+.bck-scroll {
+  overflow: auto;
+}
+.bck-scroll table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 742px;
+  text-align: right;
+  font-size: 13px;
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+}
+.bck-scroll :is(th, td) {
+  padding: 8px 9px;
+  border-top: 1px solid #e0e8f2;
+  vertical-align: top;
+}
+.bck-scroll th {
+  color: #52647d;
+  font-size: 12px;
+  font-weight: 500;
+  background: #f3f7fc;
+}
+.bck-scroll tr :is(th, td):first-child,
+.bck-scroll tr :is(th, td):last-child {
+  text-align: left;
+  width: 26%;
+}
+.bck-citation {
+  border-radius: 9px;
+  background: #ecf8f5;
+  padding: 12px 15px;
+  display: grid;
+  gap: 4px;
+}
+.bck-citation b {
+  color: #096651;
+}
+.bck-results details summary {
+  cursor: pointer;
+  color: #20598a;
+}
+@media (max-width: 700px) {
+  .bck-overlay .csp-toolbar select {
+    width: 0;
+    flex: 1;
+  }
+  .bck-overlay .csp-form label {
+    flex: 1 1 145px;
+  }
+  .bck-overlay .csp-form .csp-wide {
+    flex-basis: 100%;
+  }
+  .mbr-dialog .modal-footer {
+    gap: 6px;
+    padding: 10px 12px;
+  }
+  .mbr-dialog .modal-footer > span {
+    flex: 1 0 100%;
+  }
+  .mbr-dialog .modal-footer button {
+    padding: 6px 9px;
+    font-size: 13px;
+  }
+}

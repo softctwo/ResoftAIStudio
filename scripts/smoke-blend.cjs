@@ -105,7 +105,23 @@ run('blend', async ({ p, dialog, server, dir, hit, button, go, text, assert, sho
   await dialog.getByLabel('A01 选外记录').selectOption('登记')
   await fit()
   await shot('blend-scope')
+  await require('./blend-check.cjs')({
+    p,
+    dialog,
+    practice,
+    python,
+    click,
+    button,
+    text,
+    assert,
+    fit,
+    shot,
+    act,
+    close,
+    dir,
+  })
   await click('复核提交')
+  assert(!(await dialog.getByLabel(/引用本次独立核验/).isChecked()))
   await dialog.getByLabel('组合评审凭据').fill('演练访谈 A-11.2 和 A-11.3')
   await dialog
     .getByLabel('组合评审意见')
@@ -126,6 +142,7 @@ run('blend', async ({ p, dialog, server, dir, hit, button, go, text, assert, sho
   await click('生成 V2')
   await dialog.waitFor({ state: 'hidden' })
   const v = await call('mapping/load')
+  assert(JSON.stringify(v.book).includes('组合核验'))
   assert.equal(v.book.sheets.find((t) => t.name === '字段组成').rows.length, 7)
   assert.equal(v.book.sheets.find((t) => t.name === '取数来源').rows.length, 6)
   await hit('组合取数')

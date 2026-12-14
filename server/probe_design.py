@@ -163,6 +163,19 @@ def material(db, project, item, day):
     return sel | dict(name=doc["name"], sha=doc["sha"]), doc
 
 
+def control(db, project, body, day, docs):
+    v, doc = material(db, project, body.get("baseline"), day)
+    if v["sha"] in {x["sha"] for x in docs}:
+        raise ValueError("对照材料不可与任一上游文件相同")
+    if db.execute(
+        """SELECT 1 FROM materials WHERE project=? AND sha=? AND
+        (json_extract(meta,'$.extractId') IS NOT NULL OR json_extract(meta,'$.mergeId') IS NOT NULL)""",
+        (project, doc["sha"]),
+    ).fetchone():
+        raise ValueError("不得把项目联调产出当作独立凭据或历史报送")
+    return v, doc
+
+
 def prepare(db, project, data, body):
     field = rec.required(body.get("field"), 200, "请指定需要核实的金额字段")
     plan = describe(data, field)
@@ -199,15 +212,7 @@ def prepare(db, project, data, body):
         v, doc = material(db, project, bindings[b["scene"]], day)
         sources[b["scene"]] = v
         docs.append(doc)
-    v, doc = material(db, project, body.get("baseline"), day)
-    if v["sha"] in {x["sha"] for x in docs}:
-        raise ValueError("对照材料不可与任一上游文件相同")
-    if db.execute(
-        """SELECT 1 FROM materials WHERE project=? AND sha=? AND
-        (json_extract(meta,'$.extractId') IS NOT NULL OR json_extract(meta,'$.mergeId') IS NOT NULL)""",
-        (project, doc["sha"]),
-    ).fetchone():
-        raise ValueError("不得把项目联调产出当作独立凭据或历史报送")
+    v, doc = control(db, project, body, day, docs)
     docs.append(doc)
     cfg = dict(
         day=day,

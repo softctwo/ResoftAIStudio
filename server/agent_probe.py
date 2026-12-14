@@ -213,8 +213,6 @@ QUESTIONS = {
 
 
 def advise(evidence, role, use_model):
-    from . import local_model
-
     data = evidence["branches"]
     stats = evidence["totals"]
     cols = [c for b in data for c in b["columns"]]
@@ -227,6 +225,12 @@ def advise(evidence, role, use_model):
         "历史依赖": int(role == "历史报送"),
         "范围与单位": sum(b["status"] in ("范围待核", "单位待核", "无可核候选") for b in data),
     }
+    return prioritize(counts, QUESTIONS, use_model)
+
+
+def prioritize(counts, questions, use_model):
+    from . import local_model
+
     topics = [k for k, n in counts.items() if n] or ["口径确认"]
     mode = "规则研判"
     if use_model and len(topics) > 1:
@@ -244,4 +248,4 @@ def advise(evidence, role, use_model):
             mode = "本机模型排序"
         except (ValueError, KeyError, TypeError, OSError):
             mode = "模型不可用，保留规则排序"
-    return dict(mode=mode, items=[dict(topic=t, n=counts.get(t, 0), ask=QUESTIONS[t]) for t in topics])
+    return dict(mode=mode, items=[dict(topic=t, n=counts.get(t, 0), ask=questions[t]) for t in topics])

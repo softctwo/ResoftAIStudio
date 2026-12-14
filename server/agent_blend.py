@@ -268,7 +268,9 @@ def validate_filter(db, t, condition, all_rows):
 
 
 def provenance(stamp):
-    return (stamp.get("actor", "") + " · " + stamp["evidence"] + " · " + stamp["note"][:340]).strip(" ·")
+    return (stamp.get("actor", "") + " · " + stamp["evidence"] + " · " + stamp["note"][:340]).strip(" ·")[
+        :600
+    ]
 
 
 def shape(lane):
