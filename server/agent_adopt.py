@@ -4,7 +4,15 @@ from __future__ import annotations
 
 import time
 
-from . import agent_review, agent_sheet, blueprint, etl_design, mapping_store, standard_spec as spec
+from . import (
+    agent_blend,
+    agent_review,
+    agent_sheet,
+    blueprint,
+    etl_design,
+    mapping_store,
+    standard_spec as spec,
+)
 from .reconciliation import required
 from .workbench import checked
 
@@ -72,6 +80,9 @@ def build_rows(sid, branch, scope, data, questions, entries, known):
             )
             known.add(qid)
             continue
+        if decision.get("assembly"):
+            lane[5] = "组合取值"
+            continue
         pick = agent_review.option(item, decision["option"])
         if pick.get("support"):
             lane[12] += " · 验收参考 " + pick["why"]
@@ -81,6 +92,8 @@ def build_rows(sid, branch, scope, data, questions, entries, known):
             anchor.append(lane)
         else:
             links[pick["source"]] = pick
+    if any(v.get("assembly") for v in scope["fields"].values()):
+        return rows, missing
     if len(links) > len(anchor):
         raise ValueError("已采纳的主表字段不足以声明全部关联，请补齐主表取数或先转补访")
     used = {main["table"].casefold()}
@@ -149,7 +162,10 @@ def compose(db, project, data, slot):
             continue
         fill = slot if not added else ""
         sid = fill or branch["id"]
+        if sid in book.combinations:
+            raise ValueError("所选场景已有来源或组成登记，禁止覆盖")
         rows, missing = build_rows(sid, branch, scope, data, questions, entries, known)
+        assembly = agent_blend.write(db, branch, scope, raw, sheets, entries, sid)
         put_scene(book, sheets, data["target"], branch, scope, rows, sid, fill)
         added.append(
             dict(
@@ -158,6 +174,7 @@ def compose(db, project, data, slot):
                 system=branch["main"]["system"],
                 table=branch["main"]["table"],
                 filled=bool(fill),
+                assembly=assembly,
                 where=scope["where"],
                 accepted=len(branch["rows"]) - missing,
                 follow=missing,

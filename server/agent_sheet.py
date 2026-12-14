@@ -73,6 +73,7 @@ def export(data):
             ]
         )
     reviews = []
+    assemblies = []
     relations = []
     cases = []
     directory = {}
@@ -111,6 +112,8 @@ def export(data):
                     else "需先按主表粒度汇总，确认单位、重复与冲销",
                 ]
             )
+        detail = {r["id"]: r for r in b["related"]}
+        rules = {r["source"]: r for r in scope.get("layout", {}).get("lanes", [])}
         own = []
         requested = {}
         for t, item in zip(data["targets"], b["rows"], strict=True):
@@ -163,6 +166,37 @@ def export(data):
                 key = next(
                     (str(i) for i, v in enumerate(item["options"], 1) if v["id"] == decision["option"]), ""
                 )
+                if decision.get("assembly"):
+                    key = "组合评审"
+                    for v in decision["assembly"]["terms"] + decision["assembly"]["skipped"]:
+                        source = detail[v["source"]]
+                        cfg = rules.get(v["source"], {})
+                        omitted = bool(v.get("exclude"))
+                        assemblies.append(
+                            [
+                                sid,
+                                t["field"],
+                                v["alias"],
+                                source["system"],
+                                "V" + str(source["version"]),
+                                source["table"],
+                                v.get("column", ""),
+                                "排除" if omitted else v["op"],
+                                v.get("direction", ""),
+                                v.get("unit", ""),
+                                v.get("targetUnit", ""),
+                                relation(source["join"]),
+                                "" if omitted else "、".join(cfg["identity"]),
+                                "" if omitted else cfg["where"],
+                                "" if omitted else cfg["missing"],
+                                "" if omitted else cfg["extra"],
+                                "" if omitted else scope["layout"]["duplicates"],
+                                v.get("exclude", ""),
+                                decision["actor"],
+                                decision["evidence"],
+                                str(decision["revision"]),
+                            ]
+                        )
                 reviews[-1][7:12] = [
                     decision["decision"],
                     key,
@@ -287,6 +321,38 @@ def export(data):
             [32, 14, 70],
         )
     )
+    if assemblies:
+        tabs.append(
+            sheet(
+                "组合评审",
+                [
+                    "场景",
+                    "目标字段",
+                    "来源代号",
+                    "系统",
+                    "字典版",
+                    "表",
+                    "金额列",
+                    "取法",
+                    "方向",
+                    "来源单位",
+                    "目标单位",
+                    "分组键",
+                    "流水唯一键",
+                    "过滤",
+                    "未命中",
+                    "选外",
+                    "防重",
+                    "排除依据",
+                    "专家",
+                    "凭据",
+                    "评审次序",
+                ],
+                assemblies,
+                [20, 22, 13, 21, 10, 22, 25, 12, 10, 12, 12, 58, 40, 34, 13, 12, 14, 33, 18, 38, 12],
+                "D2",
+            )
+        )
     return standards.download(
         mapping_excel.write_workbook(tabs), "RegPilot-Mapping-Proposal-" + data["id"][:10]
     )

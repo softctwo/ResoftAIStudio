@@ -62,6 +62,9 @@ def status(db, data):
                 # New boundary, even if textually similar, needs a fresh field pass.
                 scopes[sid] = dict(**v, **stamp, fields={})
             else:
+                if v.get("layout"):
+                    scopes[sid]["layout"] = v["layout"] | stamp | dict(evidence=v["evidence"], note=v["note"])
+                    v = {k: a for k, a in v.items() if k != "layout"}
                 scopes[sid]["fields"][v["field"]] = v | stamp
     admitted = excluded = adopted_fields = follow = unread = blocked = 0
     for b in data["branches"]:
@@ -132,7 +135,7 @@ def option(item, selected):
     return c
 
 
-def actions(db, branch, scope, body):
+def actions(db, branch, scope, body, targets):
     note = required(body.get("note", ""), 400, "请写明业务口径和评审依据")
     proof = required(body.get("evidence", ""), 200, "请填写可追溯的凭据位置或访谈编号")
     stamp = dict(note=note, evidence=proof)
@@ -153,7 +156,39 @@ def actions(db, branch, scope, body):
         return [stamp | dict(field="", decision=decision, where=predicate, option="")]
     if not scope or scope["decision"] != "纳入":
         raise ValueError("请先确认场景边界并纳入")
+    if decision == "组合采纳":
+        from . import agent_blend
+
+        return agent_blend.actions(db, branch, scope, body, stamp)
     rows = {r["id"]: r for r in branch["rows"]}
+    if decision == "核对主键":
+        bindings = body.get("bindings")
+        keys = [t["id"] for t in targets if t["key"].upper() in ("Y", "是", "1")]
+        if (
+            not 2 <= len(keys) <= 8
+            or not isinstance(bindings, dict)
+            or set(bindings) != set(keys)
+            or set(scope["fields"]) & set(keys)
+        ):
+            raise ValueError("请逐列核实尚未评审的完整复合主键")
+        chosen = set()
+        output = []
+        for fid in keys:
+            r = rows[fid]
+            v = option(r, bindings[fid])
+            if (
+                v["route"] != "主表"
+                or v["rule"] not in ("直取", "日期转换")
+                or v["column"]["key"] != "Y"
+                or v["source"] != branch["main"]["id"]
+                or r["status"] == "验收分歧"
+            ):
+                raise ValueError("复合键应逐列选择已声明的主表主键，其他情形请单独评审")
+            chosen.add(v["column"]["field"])
+            output.append(stamp | dict(field=fid, decision="采纳", option=v["id"], keySet=keys))
+        if len(chosen) != len(keys) or chosen != set(branch["main"]["keys"]):
+            raise ValueError("请逐列对应完整主表主键，不可重复、遗漏或引入其他字段")
+        return output
     if decision in ("批量直取", "剩余补访"):
         result = []
         for fid, r in rows.items():
@@ -200,7 +235,7 @@ def operate(db, row, data, body, person, op):
         b = next((b for b in data["branches"] if b["id"] == body.get("scene")), None)
         if not b:
             raise ValueError("找不到所选场景")
-        edits = actions(db, b, state["scopes"].get(b["id"]), body)
+        edits = actions(db, b, state["scopes"].get(b["id"]), body, data["targets"])
         db.execute(
             "INSERT INTO mapping_opinions VALUES(?,?,?,?,?,?,?)",
             (pid, state["revision"] + 1, int(time.time()), reviewer, actor, b["id"], spec.dump(edits)),

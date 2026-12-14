@@ -64,7 +64,7 @@ CONTEXTS = (
     "信托",
 )
 UNIT = re.compile(
-    r"[\[（(【]\s*(人民币)?(亿元|万元|元|分|角|厘|百分比|%|‰|基点|bp)\s*[\]）)】]|(?:^|_)(fen|yuan|cents?|wan)(?:_|$)",
+    r"[\[（(【]\s*(人民币)?(亿元|万元|千元|元|分|角|厘|百分比|%|‰|基点|bp)\s*[\]）)】]|(?:^|_)(fen|yuan|cents?|wan)(?:_|$)",
     re.I,
 )
 HARD_LIMIT = 12
@@ -72,7 +72,7 @@ HARD_LIMIT = 12
 
 def unit(field, name):
     hits = set()
-    for _, zh, en in UNIT.findall(field + " " + name):
+    for _, zh, en in UNIT.findall(field) + UNIT.findall(name):
         hits.add(
             zh or {"fen": "分", "yuan": "元", "cent": "分", "cents": "分", "wan": "万元"}.get(en.lower(), en)
         )
@@ -104,6 +104,50 @@ def family(t):
 
 def money(t):
     return family(t) in ("int", "decimal") and bool(AMOUNT.search(t["field"] + " " + t["name"]))
+
+
+COUNT_UNITS = {
+    "借据": ("loan", "drawdown", "iou"),
+    "合同": ("contract",),
+    "交易": ("transaction", "txn"),
+    "流水": ("flow",),
+    "账户": ("account", "acct"),
+    "票据": ("bill",),
+    "凭证": ("voucher",),
+}
+
+
+def count_topic(t):
+    """Require a known business object. Never count detail rows for an unspecified metric."""
+    if family(t) not in ("int", "decimal") or t["key"].upper() in ("Y", "是", "1") or t["domain"]:
+        return ""
+    title = rank.label(t["name"])
+    en = rank.label(t["field"])
+    found = set()
+    for obj, names in COUNT_UNITS.items():
+        if re.fullmatch(r"(?:贷款)?" + obj + r"(?:总)?(?:笔数|数量|数)(?:\(笔\))?", title):
+            found.add(obj)
+        if any(en in (word + "_count", word + "_cnt") for word in names):
+            if not title or obj in title:
+                found.add(obj)
+            elif title:
+                return ""
+    if len(found) != 1:
+        return ""
+    obj = found.pop()
+    if title and not re.fullmatch(r"(?:贷款)?" + obj + r"(?:总)?(?:笔数|数量|数)(?:\(笔\))?", title):
+        return ""
+    return obj
+
+
+def count_key(obj, field, name):
+    if not obj:
+        return False
+    title = rank.label(name)
+    ident = rank.label(field)
+    if title:
+        return bool(re.fullmatch(r"(?:贷款)?" + obj + r"(?:号|编号|号码|编码|标识|序号|id)", title))
+    return any(ident == w + s for w in COUNT_UNITS[obj] for s in ("_no", "_number", "_id", "_num"))
 
 
 def focus_terms(text):
@@ -205,7 +249,8 @@ def scene_profile(targets):
                 keys.add(i)
         if money(t):
             amount.add(i)
-    return dict(keys=keys, declared=all_keys, amount=amount, index=index)
+    counts = {i: obj for i, t in enumerate(targets) if (obj := count_topic(t))}
+    return dict(keys=keys, declared=all_keys, amount=amount, index=index, counts=counts)
 
 
 def find(index, r):
@@ -222,6 +267,7 @@ def score_table(asset, name, label, rows, targets, profile, topic, ident):
     covered = set()
     matches = set()
     income = []
+    count_evidence = set()
     size = 0
     for r in rows:
         size += 1
@@ -233,6 +279,9 @@ def score_table(asset, name, label, rows, targets, profile, topic, ident):
             covered.update(found)
             if not found:
                 income.append(r["field"])
+                count_evidence.update(
+                    i for i, obj in profile["counts"].items() if count_key(obj, r["field"], r["name"])
+                )
         if not found:
             continue
         hit.update(found)
@@ -266,7 +315,7 @@ def score_table(asset, name, label, rows, targets, profile, topic, ident):
         risk.append("目标业务键待定")
     if extras:
         risk.append("存在额外主键")
-    if key_hits and amount and (extras or DETAIL.search(name) or DETAIL.search(label)):
+    if key_hits and (amount or count_evidence) and (extras or DETAIL.search(name) or DETAIL.search(label)):
         role = "明细汇总"
     elif keys and keys <= h and h - key_hits and (same or amount or terms) and not extras:
         role = "出数候选"
@@ -285,7 +334,7 @@ def score_table(asset, name, label, rows, targets, profile, topic, ident):
     if (
         role == "出数候选"
         and not amount
-        and profile["amount"]
+        and (profile["amount"] or profile["counts"])
         and (DIMENSION.search(name) or DIMENSION.search(label))
     ):
         role = "补充属性"
@@ -308,6 +357,7 @@ def score_table(asset, name, label, rows, targets, profile, topic, ident):
         semantic=len(strong),
         compatible=len(matches),
         amounts=len(amount),
+        countTopics=len(count_evidence),
         ambiguous=ambiguous,
         topic=terms,
         risks=risk,
@@ -360,12 +410,22 @@ def discover(db, targets, pins, q="", wanted=()):
                 index[id] = t
     candidates = sorted(index.values(), key=order)
     main = []
+    detail = any(
+        t["role"] == "明细汇总"
+        and t["keyMatches"] == len(profile["keys"])
+        and not any(x in t["risks"] for x in ("历史或中间表", "表过宽"))
+        for t in candidates
+    )
     for t in candidates:
         if t["role"] != "出数候选" or any(x in t["risks"] for x in ("历史或中间表", "表过宽")):
             continue
         if not (t["keyConfirmed"] == len(profile["keys"]) and t["semantic"] >= 1):
             continue
-        if profile["amount"] and not t["amounts"]:
+        if (
+            (profile["amount"] or profile["counts"])
+            and not t["amounts"]
+            and not (detail and t["declaredConfirmed"] == len(profile["declared"]) and not t["extra"])
+        ):
             continue
         main.append(t["id"])
     filtered = [

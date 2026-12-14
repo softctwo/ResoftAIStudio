@@ -136,3 +136,34 @@
     min-height: 390px;
   }
 }
+
+.ed-keyrow {
+  display: grid;
+  grid-template-columns: 2fr 3fr;
+  gap: 12px;
+  align-items: center;
+  border-top: 1px solid #e3eaf5;
+  padding-top: 10px;
+}
+.ed-keyrow label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.ed-keyrow label:has(input:checked) {
+  color: #1353b9;
+}
+.ed-keyrow small {
+  font-size: 12px;
+}
+.ed-keyrow label + label {
+  margin-top: 6px;
+}
+@media (max-width: 500px) {
+  .ed-keyrow {
+    grid-template-columns: 1fr;
+    gap: 4px;
+  }
+}

@@ -1,4 +1,5 @@
-import ExpertDecision, { Log, remaining, type Mode, type ExpertProps } from './ExpertDecision'
+import BlendReview from './BlendReview'
+import ExpertDecision, { Log, keySet, remaining, type Mode, type ExpertProps } from './ExpertDecision'
 import { useState } from 'react'
 import {
   ChevronRight,
@@ -85,6 +86,11 @@ function Evidence({
         {t.field} · {t.type || '类型待补'} · 目标字段第 {t.line} 行
       </small>
       <p className="pa-question">{row.ask}</p>
+      {!!row.blend && (
+        <button className="secondary" onClick={() => decide('组合评审')}>
+          核对 {row.blend} 路明细
+        </button>
+      )}
       {model && can('analysis') && !!row.options.length && (
         <button className="secondary" onClick={ask} disabled={busy}>
           {busy ? <Spinner /> : <Sparkles size={15} />}本机模型比选
@@ -258,11 +264,12 @@ export default function ProposalReview(props: Props) {
     scene = state.scopes[branch.id],
     admitted = scene?.decision === '纳入'
   const edit = can('accept') && draft.current
+  const keys = keySet(draft, branch)
   const direct = remaining(draft, branch, true),
     left = remaining(draft, branch)
   const close = () => decide(undefined)
   function after() {
-    if (mode === '字段评审') inspect(-1)
+    if (mode === '字段评审' || mode === '组合评审') inspect(-1)
     close()
   }
   const items = branch.rows
@@ -433,9 +440,20 @@ export default function ProposalReview(props: Props) {
                 {scene ? '重审范围' : '评审范围'}
               </button>
             )}
+            {edit && admitted && !!keys.length && (
+              <button className="link" onClick={() => decide('核对主键')}>
+                核对主键 {keys.length}
+              </button>
+            )}
             {edit && admitted && !!direct.length && (
               <button className="link" onClick={() => decide('直取清单')}>
                 核对直取 {direct.length}
+              </button>
+            )}
+            {!!branch.blend && (
+              <button className="link" onClick={() => decide('组合评审')}>
+                <GitMerge size={14} />
+                组合评审 {branch.blend.topics.length}
               </button>
             )}
             {edit && admitted && !!left.length && (
@@ -474,7 +492,12 @@ export default function ProposalReview(props: Props) {
                           </small>
                         </td>
                         <td>
-                          {v ? (
+                          {action?.assembly ? (
+                            <>
+                              {action.assembly.terms.length} 路{action.assembly.terms[0].op}
+                              <small>{action.assembly.terms.map((x) => x.alias).join(' · ')}</small>
+                            </>
+                          ) : v ? (
                             <>
                               {v.table}.{v.column.field}
                               <small>
@@ -483,7 +506,7 @@ export default function ProposalReview(props: Props) {
                             </>
                           ) : r.status === '汇总待核' ? (
                             <>
-                              {r.options.filter((o) => o.route === '汇总').length} 路汇总线索
+                              {r.blend || r.options.filter((o) => o.route === '汇总').length} 路汇总线索
                               <small>需核实参与范围</small>
                             </>
                           ) : r.total ? (
@@ -495,7 +518,7 @@ export default function ProposalReview(props: Props) {
                           )}
                         </td>
                         <td>
-                          {v?.rule || '—'}
+                          {action?.assembly ? '组合取值' : v?.rule || '—'}
                           {v?.route === '关联' && <small>关联取值</small>}
                         </td>
                         <td>
@@ -547,8 +570,16 @@ export default function ProposalReview(props: Props) {
           />
         )}
       </div>
-      {mode && (
-        <ExpertDecision {...props} {...{ mode, expert, identify, branch, after, close }} index={row} />
+      {mode === '组合评审' ? (
+        <BlendReview
+          {...props}
+          {...{ expert, identify, branch, after, close }}
+          initial={branch.rows[row]?.id}
+        />
+      ) : (
+        mode && (
+          <ExpertDecision {...props} {...{ mode, expert, identify, branch, after, close }} index={row} />
+        )
       )}
     </>
   )

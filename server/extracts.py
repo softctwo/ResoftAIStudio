@@ -581,6 +581,12 @@ def handle(service, body, person=None):
                 ).rowcount:
                     raise ValueError("任务状态已变化，请刷新后重试")
                 return dict(ok=True)
+    if op == "blendLab":
+        from . import blend_lab
+        from .handover import Download
+
+        data = blend_lab.package()
+        return Download(io.BytesIO(data), len(data), "RegPilot-Blend-Practice.zip")
     if op == "composeLab":
         from . import compose_practice
         from .handover import Download

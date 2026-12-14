@@ -3,7 +3,7 @@
 from __future__ import annotations
 from collections import Counter, defaultdict
 
-from . import agent_discover as discovery, source_rank as rank, standard_spec as spec
+from . import agent_blend, agent_discover as discovery, source_rank as rank, standard_spec as spec
 
 SIMPLE = "直接候选"
 CHECK = "口径待核"
@@ -238,7 +238,8 @@ def branch(db, targets, profile, entry, helpers, cache):
                     continue
                 options[n].append(item)
                 taken += 1
-        if taken and not is_main:
+        counts = agent_blend.count_evidence(profile, source, join) if mode == "汇总" else []
+        if (taken or counts) and not is_main:
             related.append(
                 dict(
                     id=t["id"],
@@ -249,7 +250,9 @@ def branch(db, targets, profile, entry, helpers, cache):
                     keys=t["keys"],
                     label=t["label"],
                     join=join,
-                    count=taken,
+                    count=taken + len(counts),
+                    counts=counts,
+                    asset=t["asset"],
                     keyEvidence=[
                         dict(
                             left=next(c for c in cols if c["field"] == p["left"]),
@@ -267,6 +270,12 @@ def branch(db, targets, profile, entry, helpers, cache):
         risks.append("须向源系统确认业务粒度")
     if not any(discovery.temporal(c) for c in cols):
         risks.append("未识别报告日列，核实源快照时点")
+    blend = agent_blend.build(entry, targets, profile, related, cache, options, rows)
     return dict(
-        main=entry, related=related, risks=risks, rows=rows, stats=dict(Counter(r["status"] for r in rows))
+        main=entry,
+        related=related,
+        blend=blend,
+        risks=risks,
+        rows=rows,
+        stats=dict(Counter(r["status"] for r in rows)),
     )

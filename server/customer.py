@@ -7,6 +7,7 @@ import json
 import time
 from uuid import uuid4
 from collections import Counter
+from contextlib import nullcontext
 
 from . import materials, meta_snapshot as snapshot, operations
 from .etl_runtime import dump
@@ -98,7 +99,7 @@ def changes(cols, before):
             yield old, old, snapshot.change(old, None)
 
 
-def inspect(service, project, body, save=False):
+def prepare(service, project, body, cache=None, partition=None):
     system = required(body.get("system"), 64, "请填写源系统名称")
     note = checked(body.get("note", ""), 240)
     source = body.get("source")
@@ -120,8 +121,6 @@ def inspect(service, project, body, save=False):
         if parent:
             system = parent["system"]
         previous = parent["id"] if parent else ""
-        if save and body.get("parent") != previous:
-            raise ValueError("字典基线已变化，请重新预检")
         before = selected(db, previous) if previous else {}
     config = dict(
         system=system,
@@ -132,7 +131,14 @@ def inspect(service, project, body, save=False):
         name=doc["name"],
         fillDown=body.get("fillDown") is True,
     )
-    with materials.table(service, project, doc, config["source"]) as (headers, records):
+    if partition is not None:
+        config["split"] = True
+    stream = (
+        nullcontext(partition)
+        if partition is not None
+        else materials.table(service, project, doc, config["source"], cache=cache)
+    )
+    with stream as (headers, records):
         if receipt:
             receipt.bind(config, headers)
             columns, info = snapshot.parse(
@@ -176,38 +182,29 @@ def inspect(service, project, body, save=False):
     token = hashlib.sha256(
         json.dumps([project, config, digest, previous], ensure_ascii=False, sort_keys=True).encode()
     ).hexdigest()
-    if not save:
-        return dict(
-            system=system,
-            parent=previous,
-            version=next_version,
-            coverage=coverage,
-            duplicate=unchanged,
-            token=token,
-            summary=info,
-            samples=samples[:12],
-            errors=errors,
-            warnings=warnings,
-        )
-    if body.get("confirmed") is not True or body.get("token") != token:
-        raise ValueError("请重新核对字典预检并确认数据授权")
-    if unchanged and not receipt:
-        raise ValueError("与当前版本定义一致，无需重复归档")
-    if coverage and coverage["missing"] and body.get("acceptMissing") is not True:
-        raise ValueError("请确认缺少的工作簿引用列并登记后续核查")
-    if errors:
-        raise ValueError("请先修复冲突和不完整的定义")
-    if info["removed"] and body.get("acceptRemoved") is not True:
-        raise ValueError("本次为全量替换，请确认遗漏或移除的字段")
-    actor = required(body.get("actor"), 40, "请填写登记人")
-    ident = uuid4().hex
-    with service.db() as db:
-        db.execute("BEGIN IMMEDIATE")
+    preview = dict(
+        system=system,
+        parent=previous,
+        version=next_version,
+        coverage=coverage,
+        duplicate=unchanged,
+        token=token,
+        summary=info,
+        samples=samples[:12],
+        errors=errors,
+        warnings=warnings,
+    )
+
+    def persist(db):
+        actor = required(body.get("actor"), 40, "请填写登记人")
+        ident = uuid4().hex
         last = latest(db, project, system)
         if previous != (last["id"] if last else ""):
             raise ValueError("字典基线已变化，请重新预检")
         if materials.get(db, project, doc["id"])["sha"] != doc["sha"]:
             raise ValueError("材料已变化，请重新预检")
+        if unchanged and not receipt:
+            return dict(id=previous, version=parent["version"], duplicate=True)
         if receipt:
             collection.pending(db, project, collection.get(db, project, receipt_id))
             if unchanged:
@@ -272,7 +269,140 @@ def inspect(service, project, body, save=False):
             collection.finish(
                 db, project, receipt_id, ident, next_version, actor, config, info, coverage, note, False
             )
-    return dict(id=ident, version=next_version)
+        return dict(id=ident, version=next_version)
+
+    return preview, persist
+
+
+def verify(preview, body, *, many=False):
+    if not many:
+        if body.get("parent") != preview["parent"]:
+            raise ValueError("字典基线已变化，请重新预检")
+        if body.get("confirmed") is not True or body.get("token") != preview["token"]:
+            raise ValueError("请重新核对字典预检并确认数据授权")
+        if preview["duplicate"] and not body.get("collect"):
+            raise ValueError("与当前版本定义一致，无需重复归档")
+    if preview["coverage"] and preview["coverage"]["missing"] and body.get("acceptMissing") is not True:
+        raise ValueError("请确认缺少的工作簿引用列并登记后续核查")
+    if preview["errors"]:
+        raise ValueError("请先修复冲突和不完整的定义")
+    if preview["summary"]["removed"] and body.get("acceptRemoved") is not True:
+        raise ValueError("本次为全量替换，请确认遗漏或移除的字段")
+
+
+def inspect(service, project, body, save=False):
+    preview, persist = prepare(service, project, body)
+    if not save:
+        return preview
+    verify(preview, body)
+    with service.db() as db:
+        db.execute("BEGIN IMMEDIATE")
+        return persist(db)
+
+
+def systems(service, project, params, cache):
+    if params.get("split") is not True:
+        yield required(params.get("system"), 64, "请填写各份字典对应的源系统名称"), None
+        return
+    with service.db() as db:
+        doc = materials.get(db, project, params["source"].get("id"))
+    by_system = {}
+    used = 0
+    if params.get("fillDown"):
+        raise ValueError("拆分系统时每行需提供表名，请关闭沿用表名")
+    with materials.table(service, project, doc, params["source"], cache=cache) as (head, lines):
+        pos = snapshot.resolve(head, params.get("columns"))
+        if "system" not in pos:
+            raise ValueError("拆分时需选择源系统列")
+        columns = [head[i] for i in pos.values()]
+        for n, (line, record) in enumerate(lines, 1):
+            system = required(record[pos["system"]], 64, f"第 {line} 行缺少源系统，请逐行填全")
+            block = by_system.setdefault(system.casefold(), (system, []))
+            row = [record[i] for i in pos.values()]
+            used += sum(map(len, row))
+            if len(by_system) > 24 or n > 200_000 or used > 24_000_000:
+                raise ValueError("单表拆分上限为 24 个系统、20 万行、2400 万个有效字符")
+            block[1].append((line, row))
+        if not by_system:
+            raise ValueError("源系统列没有有效定义")
+    for system, rows in by_system.values():
+        yield system, (columns, rows)
+
+
+def batch(service, project, body, save):
+    """Verify all definitions before locking. Recheck every parent and commit a single transaction."""
+    requests = body.get("items")
+    if (
+        not isinstance(requests, list)
+        or not 1 <= len(requests) <= 24
+        or not all(isinstance(i, dict) for i in requests)
+    ):
+        raise ValueError("每次可预检 1 至 24 份独立系统字典")
+    seen = set()
+    sources = set()
+    cache = {}
+    writes = []
+    views = []
+    rowcount = 0
+    for i, item in enumerate(requests, 1):
+        if item.get("collect"):
+            raise ValueError("采集单回收应逐单核实，不能混入批量登记")
+        selection = item.get("source")
+        if not isinstance(selection, dict):
+            raise ValueError("请选择字典材料")
+        key = checked(selection.get("id", ""), 40), checked(selection.get("sheet", ""), 64)
+        if key in sources:
+            raise ValueError("同一来源工作表不能绑定多个系统")
+        sources.add(key)
+        for system, partition in systems(service, project, item, cache):
+            if system.casefold() in seen:
+                raise ValueError("同一系统仅能提交一份全量字典，请先合并 " + system)
+            seen.add(system.casefold())
+            if len(seen) > 24:
+                raise ValueError("单次最多处理 24 个系统的字典")
+            params = item | dict(
+                system=system, actor=body.get("actor"), note=body.get("note", ""), collect=""
+            )
+            try:
+                if partition is not None:
+                    view, write = prepare(service, project, params, cache, partition)
+                    view["split"] = True
+                    params["acceptRemoved"] = False
+                else:
+                    view, write = prepare(service, project, params, cache)
+                view["item"] = i
+                accepted = body.get("acceptRemovedFor", [])
+                if isinstance(accepted, list) and view["system"] in accepted:
+                    params["acceptRemoved"] = True
+                if save:
+                    verify(view, params, many=True)
+            except ValueError as e:
+                raise ValueError(f"第 {i} 份 · {system}　{e}") from None
+            rowcount += view["summary"]["fields"] + view["summary"]["removed"]
+            if rowcount > 200_000:
+                raise ValueError("单批含本次移除项最多 20 万个字段，请按系统拆分")
+            views.append(view)
+            if save:
+                writes.append(write)
+    token = hashlib.sha256(
+        dump(["multi-dictionary-v1", project, [v["token"] for v in views]]).encode()
+    ).hexdigest()
+    summary = {
+        k: sum(v["summary"][k] for v in views)
+        for k in ("tables", "fields", "added", "modified", "removed", "high", "invalid", "warnCount")
+    }
+    summary["changed"] = sum(not v["duplicate"] for v in views)
+    if not save:
+        return dict(items=views, summary=summary, token=token)
+    if body.get("confirmed") is not True or token != body.get("token"):
+        raise ValueError("字典、顺序或基线已变化，请重新预检并确认授权")
+    if not summary["changed"]:
+        raise ValueError("所有字典均未变化，无需重复归档")
+    with service.db() as db:
+        db.execute("BEGIN IMMEDIATE")
+        operations._require_project(db, project)
+        results = [dict(system=v["system"], **write(db)) for write, v in zip(writes, views, strict=True)]
+    return dict(items=results, summary=summary, token=token)
 
 
 def filters(body, asset):
@@ -429,6 +559,8 @@ def handle(service, body):
             from . import meta_lineage
 
             return meta_lineage.handle(db, item, body, op)
+    if op in ("batchPreview", "batchSave"):
+        return batch(service, project, body, op == "batchSave")
     if op in ("preview", "save"):
         return inspect(service, project, body, op == "save")
     raise ValueError("未知元数据操作")

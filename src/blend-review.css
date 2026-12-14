@@ -1,0 +1,311 @@
+.mbr-dialog.overlay {
+  width: min(1090px, 96vw);
+  color: #213d5d;
+}
+.mbr-dialog .modal-header h2 {
+  overflow-wrap: anywhere;
+}
+.mbr-dialog .modal-footer > span {
+  margin-right: auto;
+  color: #425d7a;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.mbr-dialog .dialog-body {
+  padding: 0;
+}
+.mbr-view {
+  padding: 0 22px 22px;
+  display: grid;
+  gap: 13px;
+  line-height: 1.6;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.mbr-view * {
+  min-width: 0;
+}
+.mbr-view small,
+.mbr-view p {
+  color: #536b87;
+}
+.mbr-view small {
+  display: block;
+  font-size: 12px;
+}
+.mbr-view p {
+  margin: 0;
+}
+.mbr-view b,
+.mbr-view strong {
+  color: #16375d;
+}
+.mbr-view select,
+.mbr-view input:not([type='checkbox']) {
+  width: 100%;
+  border: 1px solid #ccdaea;
+  background: white;
+  min-height: 33px;
+  border-radius: 6px;
+  padding: 5px 8px;
+  display: block;
+  font-weight: 500;
+  color: #263f5f;
+  font-size: 13px;
+  box-sizing: border-box;
+}
+.mbr-view label {
+  display: grid;
+  gap: 3px;
+  font-weight: 600;
+  color: #405670;
+}
+.mbr-view .mbr-check {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 500;
+}
+.mbr-check input {
+  flex-shrink: 0;
+  accent-color: #1158be;
+}
+.mbr-steps,
+.mbr-line,
+.mbr-formula,
+.mbr-summary span,
+.mbr-alert {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 15px;
+}
+.mbr-steps {
+  border-bottom: 1px solid #dde6f1;
+  position: sticky;
+  top: 0;
+  background: #fff;
+  z-index: 2;
+}
+.mbr-steps button {
+  padding: 14px 4px 10px;
+  color: #617289;
+  font-weight: 600;
+  border-bottom: 2px solid transparent;
+  font-size: 13px;
+}
+.mbr-steps .here {
+  color: #125cc6;
+  border-color: currentColor;
+}
+.mbr-steps small {
+  margin-left: auto;
+}
+.mbr-steps button:disabled {
+  opacity: 1;
+  color: #72819a;
+}
+.mbr-alert,
+.mbr-dialog .modal-footer > span.mbr-alert,
+.mbr-view .mbr-alert {
+  color: #a44a12;
+}
+.mbr-grid {
+  display: grid;
+  grid-template-columns: 178px minmax(0, 1fr);
+  gap: 17px;
+}
+.mbr-grid nav {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  max-height: 420px;
+  overflow: auto;
+}
+.mbr-grid nav button {
+  display: grid;
+  gap: 4px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  padding: 10px;
+  text-align: left;
+}
+.mbr-grid nav button:hover {
+  background: #f3f8fe;
+}
+.mbr-grid nav .here {
+  background: #ebf4ff;
+  border-color: #bddaff;
+}
+.mbr-grid nav .here strong {
+  color: #1155b4;
+}
+.mbr-grid section {
+  display: grid;
+  gap: 10px;
+}
+.mbr-line {
+  justify-content: space-between;
+}
+.mbr-line select {
+  max-width: 190px;
+}
+.mbr-line .link,
+.mbr-view .link {
+  font-size: 13px;
+  justify-self: start;
+}
+.mbr-formula,
+.mbr-summary {
+  background: #edf5ff;
+  border-radius: 7px;
+  padding: 12px 15px;
+  color: #224f86;
+}
+.mbr-formula {
+  font-family: 'SFMono-Regular', Consolas, monospace;
+  gap: 6px 11px;
+}
+.mbr-formula > b {
+  color: #164f98;
+  font-size: 12px;
+}
+.mbr-pick,
+.mbr-lane,
+.mbr-summary > div,
+.mbr-meta {
+  display: grid;
+  gap: 12px;
+  align-items: center;
+}
+.mbr-pick,
+.mbr-lane {
+  border-top: 1px solid #e2e9f2;
+  padding: 10px 0 2px;
+}
+.mbr-pick {
+  grid-template-columns: minmax(113px, 1fr) minmax(270px, 3fr) 54px;
+}
+.mbr-pick.off {
+  background: #f9fafb;
+}
+.mbr-pick > small {
+  grid-column: 1/-1;
+}
+.mbr-select,
+.mbr-policy {
+  display: grid;
+  grid-template-columns: minmax(130px, 1fr) 106px 87px;
+  gap: 8px;
+  align-items: center;
+}
+.mbr-lane {
+  grid-template-columns: 1.2fr 1fr;
+}
+.mbr-policy .mbr-check {
+  grid-column: 1/-1;
+}
+.mbr-summary > div {
+  grid-template-columns: 200px 1fr;
+  margin-top: 9px;
+  border-top: 1px solid #d7e3f5;
+  padding-top: 8px;
+}
+.mbr-summary span {
+  display: inline-block;
+  margin-right: 18px;
+}
+.mbr-meta {
+  grid-template-columns: 1fr 2fr;
+}
+.ed-rail button.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.ed-event small {
+  display: block;
+}
+@media (max-width: 940px) {
+  .mbr-grid,
+  .mbr-lane {
+    grid-template-columns: 1fr;
+  }
+  .mbr-grid nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    max-height: 112px;
+  }
+  .mbr-grid nav button {
+    padding: 4px 9px;
+  }
+  .mbr-lane {
+    gap: 6px;
+  }
+}
+@media (max-width: 680px) {
+  .mbr-dialog .modal-header,
+  .mbr-dialog .modal-footer {
+    padding: 10px 13px;
+    gap: 7px;
+  }
+  .mbr-dialog .modal-header h2 {
+    font-size: 15px;
+  }
+  .mbr-view {
+    padding: 0 12px 14px;
+  }
+  .mbr-steps {
+    gap: 4px;
+    position: static;
+  }
+  .mbr-steps button {
+    font-size: 12px;
+    white-space: nowrap;
+    flex: 1;
+    padding-inline: 1px;
+  }
+  .mbr-steps small {
+    display: none;
+  }
+  .mbr-pick,
+  .mbr-meta,
+  .mbr-summary > div {
+    grid-template-columns: 1fr;
+  }
+  .mbr-select,
+  .mbr-policy {
+    grid-template-columns: 1fr 1fr;
+  }
+  .mbr-select > div,
+  .mbr-policy > label:first-child {
+    grid-column: 1/-1;
+  }
+  .mbr-dialog .modal-footer > span {
+    flex: 1 0 100%;
+  }
+}
+
+.mbr-pick .mbr-check {
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  gap: 4px;
+}
+.mbr-pick .mbr-check input {
+  width: 14px;
+  height: 14px;
+}
+.mbr-dialog .mbr-line > select {
+  width: min(190px, 100%);
+}
+.mbr-pick .mbr-select b {
+  display: block;
+}
+.mbr-pick > .mbr-check {
+  justify-self: end;
+}
+@media (max-width: 680px) {
+  .mbr-pick > .mbr-check {
+    justify-self: start;
+  }
+}

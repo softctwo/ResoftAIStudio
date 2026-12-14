@@ -791,7 +791,7 @@ export function Assets(props: Props) {
 
 function ProjectAssets({ state, open, workbook, reuse, share, focus, customerProps }: Props) {
   const rights = useAccess()
-  const [importing, requestImport] = useState<'' | 'new' | 'collect'>('')
+  const [importing, requestImport] = useState<'' | 'new' | 'collect' | 'batch'>('')
   const [tab, setTab] = useState<(typeof tabs)[number]>(
     customerProps.focus ? '客户元数据' : focus ? '字段字典' : '资产目录',
   )
@@ -869,6 +869,18 @@ function ProjectAssets({ state, open, workbook, reuse, share, focus, customerPro
             >
               <FileUp size={15} />
               导入客户字典
+            </button>
+          )}
+          {rights.can('mapping') && (
+            <button
+              className="secondary"
+              onClick={() => {
+                show('客户元数据')
+                requestImport('batch')
+              }}
+            >
+              <Database size={15} />
+              批量登记
             </button>
           )}
           <button className="secondary" disabled={loading} onClick={() => setRevision((v) => v + 1)}>

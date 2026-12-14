@@ -409,6 +409,8 @@ CUSTOMER = {
     "detail": ("read", ""),
     "impact": ("read", ""),
     "issue": ("issue", "登记元数据问题"),
+    "batchPreview": ("mapping", "批量预检客户字典"),
+    "batchSave": ("mapping", "批量归档客户字典"),
     "preview": ("mapping", "预检客户元数据"),
     "save": ("mapping", "归档客户元数据"),
     "proposal": ("mapping", "预览元数据引用"),
@@ -480,6 +482,7 @@ CROSS = {
 }
 EXTRACTS = {
     "composeLab": ("read", ""),
+    "blendLab": ("read", ""),
     "composeProof": ("read", ""),
     "composeFile": ("internal", "导出字段组成证据"),
     "outputTrace": ("read", ""),

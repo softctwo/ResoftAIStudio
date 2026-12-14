@@ -52,10 +52,12 @@ def _example_digests():
     bundled.extend(wire_sample.fixed_sample(stage) for stage in range(3))
     bundled.extend(wire_sample.xml_sample(stage) for stage in range(3))
     bundled.append(quality_roster.example())
-    from . import grid_breakdown, etl_group_lab, compose_practice
+    from . import grid_breakdown, etl_group_lab, compose_practice, blend_lab
 
     bundled.extend(etl_group_lab.samples().values())
     bundled.extend(compose_practice.inputs())
+    bundled.extend(raw for _, raw in blend_lab.files())
+    bundled.append(blend_lab.combined())
     bundled.append(compose_practice.conflicting())
 
     bundled.extend(grid_example.example(stage) for stage in range(3))
@@ -337,13 +339,21 @@ def _normalize(headers, items, excel):
 
 
 @contextmanager
-def table(service, project, doc, selection):
+def table(service, project, doc, selection, *, cache=None):
     spec = select(doc, selection)
     path = verify(service, project, doc)
     excel = doc["format"] == "xlsx"
     with path.open("rb") as handle:
         if excel:
-            rows = next(s for s in _excel(path)["sheets"] if s["name"] == spec["sheet"])["rows"]
+            if cache is None:
+                book = _excel(path)
+            else:
+                # Reuse the verified workbook only within one multi-sheet request.
+                if cache.get("sha") != doc["sha"]:
+                    cache.clear()
+                    cache.update(sha=doc["sha"], book=_excel(path))
+                book = cache["book"]
+            rows = next(s for s in book["sheets"] if s["name"] == spec["sheet"])["rows"]
             iterator = enumerate(rows, 1)
         else:
             reader = io.TextIOWrapper(handle, encoding=doc["encoding"], newline="")

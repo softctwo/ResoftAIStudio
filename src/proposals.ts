@@ -86,7 +86,55 @@ export type Option = {
   risks: string[]
   level: number
 }
+export type BlendHint = {
+  keys: string[]
+  where: string
+  topics: {
+    id: string
+    op: string
+    unit: string
+    blocked: string[]
+    routes: {
+      id: string
+      choices: { id: string; column: Col; unit: string; why: string; risks: string[]; valid: boolean }[]
+    }[]
+  }[]
+  lanes: {
+    id: string
+    alias: string
+    identity: Col[]
+    blocked: string[]
+    where: string
+    role: string
+    dimensions?: { currency?: string[]; period?: string[] }
+  }[]
+}
+export type BlendPolicies = { where: string; missing: string; extra: string; allRows?: boolean }
+export type BlendTerms = {
+  terms: {
+    source: string
+    alias: string
+    option: string
+    column: string
+    op: string
+    direction: string
+    unit: string
+    targetUnit: string
+  }[]
+  skipped: { source: string; alias: string; exclude: string }[]
+}
+export type BlendLayout = {
+  lanes: (BlendPolicies & {
+    alias: string
+    source: string
+    group: string
+    identity: string[]
+    role: string
+  })[]
+  duplicates: string
+}
 export type ProposalRow = {
+  blend?: number
   id: string
   status: string
   total: number
@@ -95,6 +143,7 @@ export type ProposalRow = {
   ask: string
 }
 export type Branch = {
+  blend?: BlendHint | null
   prior?: import('./PriorMatch').Reference
   id: string
   main: Source
@@ -169,6 +218,8 @@ export async function exportProposal(project: string, draft: Proposal) {
 }
 
 export type Decision = {
+  assembly?: BlendTerms
+  layout?: BlendLayout
   actor: string
   revision: number
   note: string
@@ -193,6 +244,7 @@ export type Adoption = {
     branch: string
     system: string
     table: string
+    assembly?: { sources: number; fields: number; terms: number; excluded: number; duplicates: string } | null
     filled: boolean
     where: string
     accepted: number

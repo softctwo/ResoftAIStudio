@@ -34,6 +34,7 @@ import {
   type Page,
   type Edition,
 } from './customer'
+import CustomerBatch from './CustomerBatch'
 import CollectionDesk from './CollectionDesk'
 import { CustomerImport } from './CustomerImport'
 import { AdoptionDialog, ExportDialog, FieldDialog } from './CustomerActions'
@@ -278,7 +279,11 @@ function Relations({
   )
 }
 
-type Props = CustomerProps & { request: '' | 'new' | 'collect'; consumed: () => void; revision: number }
+type Props = CustomerProps & {
+  request: '' | 'new' | 'collect' | 'batch'
+  consumed: () => void
+  revision: number
+}
 export default function CustomerDesk(props: Props) {
   const { actor, project, message, edit, visit, caseRefresh, focus, request, consumed, revision, dirty } =
     props
@@ -442,6 +447,7 @@ export default function CustomerDesk(props: Props) {
                 导入首份字典
               </button>
             )}
+
             <button className="secondary" onClick={template}>
               <Download size={15} />
               下载模板
@@ -725,6 +731,20 @@ export default function CustomerDesk(props: Props) {
             close()
             switchVersion(key)
             reload()
+          }}
+        />
+      )}
+      {modal === 'batch' && (
+        <CustomerBatch
+          project={project}
+          actor={actor}
+          systems={systems}
+          close={close}
+          saved={(key, n) => {
+            close()
+            switchVersion(key)
+            reload()
+            message('已完成 ' + n + ' 个系统的字典归档，可前往业务分析生成初稿')
           }}
         />
       )}

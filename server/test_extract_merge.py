@@ -29,10 +29,13 @@ class Merges(TestCase):
 
     def run_check(self, params, state="ready"):
         row = self.op("mergeBuild", **params)
-        self.assertEqual(row["id"], self.op("mergeBuild", **params)["id"])
+        # An immediately detected evidence error may already be retryable on the next request.
+        # The queue test below verifies duplicates while a job is still outstanding.
         row = await_job(lambda: self.op("mergeRecord", id=row["id"]), extracts.ACTIVE)
 
         self.assertEqual(row["state"], state, row["step"])
+        if state not in ("failed", "cancelled"):
+            self.assertEqual(row["id"], self.op("mergeBuild", **params)["id"])
         self.assertEqual(self.op("mergePlan", **params)["current"], row)
         return row
 
@@ -215,9 +218,14 @@ class Merges(TestCase):
         args = self.plan(self.submit_lab(self.demo()[3]))
         cfg = self.op("mergePlan", **args)["config"]
         path = self.s.root / self.p / "extracts" / (cfg["parts"][1]["id"] + ".sqlite3")
+        original = path.read_bytes()
         path.write_bytes(b"broken")
         r = self.run_check(args, "failed")
         self.assertIn("摘要", r["step"])
         self.assertIsNone(r["output"])
         self.assertEqual(r["sha"], "")
         self.assertFalse(list(path.parent.glob(r["id"] + ".*")))
+        path.write_bytes(original)
+        retry = self.run_check(args)
+        self.assertNotEqual(retry["id"], r["id"])
+        self.assertEqual(self.op("mergeRecord", id=r["id"]), r)

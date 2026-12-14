@@ -17,7 +17,15 @@ import {
 } from './proposals'
 import './expert-decision.css'
 
-export type Mode = '本场评审' | '评审记录' | '转入新版' | '字段评审' | '直取清单' | '补访清单'
+export type Mode =
+  | '核对主键'
+  | '组合评审'
+  | '本场评审'
+  | '评审记录'
+  | '转入新版'
+  | '字段评审'
+  | '直取清单'
+  | '补访清单'
 export type ExpertProps = {
   actor: string
   project: string
@@ -41,6 +49,22 @@ function eligible(v: Option) {
     ['直取', '分转元', '日期转换'].includes(v.rule) &&
     (v.route === '主表' || (v.route === '关联' && v.join.length > 0))
   )
+}
+export function keySet(d: Proposal, b: Branch) {
+  const cols = d.targets.filter((t) => ['Y', '1', '是'].includes(t.key.toUpperCase()))
+  if (cols.length < 2 || cols.length > 8 || cols.length !== b.main.keys.length) return []
+  const decisions = d.review.scopes[b.id]?.fields || {}
+  const choices = cols.map((t) => {
+    const row = b.rows.find((r) => r.id === t.id)!
+    const options = row.options.filter(
+      (v) => v.route === '主表' && v.column.key === 'Y' && ['直取', '日期转换'].includes(v.rule),
+    )
+    return { t, options: row.status === '验收分歧' || decisions[t.id] ? [] : options }
+  })
+  return choices.every((k) => k.options.length) &&
+    b.main.keys.every((key) => choices.some((c) => c.options.some((v) => v.column.field === key)))
+    ? choices
+    : []
 }
 export function remaining(d: Proposal, b: Branch, plain = false) {
   const fields = d.review.scopes[b.id]?.fields || {}
@@ -117,6 +141,23 @@ function Events({ draft, project }: { draft: Proposal; project: string }) {
               <div key={a.field}>
                 {a.field ? draft.targets.find((t) => t.id === a.field)?.field : '场景'}　{a.decision}　
                 {a.where}
+                {a.assembly?.terms.map((t) => (
+                  <small key={t.alias}>
+                    {branch.related.find((s) => s.id === t.source)?.system} · {t.alias}　
+                    {t.column || '唯一流水'}　{t.op} · {t.direction}　{t.unit} → {t.targetUnit}
+                  </small>
+                ))}
+                {a.assembly?.skipped.map((t) => (
+                  <small key={t.alias}>
+                    排除 {t.alias} · {t.exclude}
+                  </small>
+                ))}
+                {a.layout?.lanes.map((l) => (
+                  <small key={l.alias}>
+                    {l.alias} · {l.where || '全量'} · 未命中{l.missing} · 选外{l.extra} ·{' '}
+                    {l.identity.join('、')} {l.group}
+                  </small>
+                ))}
                 {opt && opt.table + '.' + opt.column.field + ' · ' + opt.rule}
               </div>
             )
@@ -159,6 +200,14 @@ export default function ExpertDecision(props: Args) {
     [sure, check] = useState(false)
   const [slot, fill] = useState(''),
     [plan, preview] = useState<Adoption>()
+  const compound = mode === '核对主键'
+  const keys = compound ? keySet(draft, b) : []
+  const [bindings, bind] = useState<Record<string, string>>({})
+  const selectedKeys = keys.map(
+    ({ t, options }) => options.find((v) => v.id === bindings[t.id])?.column.field,
+  )
+  const validKeys =
+    selectedKeys.length > 1 && !!selectedKeys.every(Boolean) && new Set(selectedKeys).size === keys.length
   const batch = mode === '直取清单' || mode === '补访清单'
   const items = batch ? remaining(draft, b, mode === '直取清单') : []
   const vacant = draft.existing.filter((s) => !s.filled && !s.where)
@@ -193,7 +242,7 @@ export default function ExpertDecision(props: Args) {
       ? !!plan && sure
       : (team || !!expert.trim()) &&
         !!proofText.trim() &&
-        (!!verdict || batch) &&
+        (!!verdict || batch || (compound && validKeys)) &&
         ((!reset && !batch) || sure) &&
         (verdict !== '纳入' || !!where.trim() || all) &&
         (verdict !== '采纳' || !!pick))
@@ -217,7 +266,14 @@ export default function ExpertDecision(props: Args) {
           expert,
           scene: b.id,
           field: field ? target.id : '',
-          decision: mode === '直取清单' ? '批量直取' : mode === '补访清单' ? '剩余补访' : verdict,
+          bindings: compound ? bindings : undefined,
+          decision: compound
+            ? '核对主键'
+            : mode === '直取清单'
+              ? '批量直取'
+              : mode === '补访清单'
+                ? '剩余补访'
+                : verdict,
           option: pick,
           note,
           evidence: proofText,
@@ -297,6 +353,12 @@ export default function ExpertDecision(props: Args) {
                     <p>
                       {s.where || '已确认全量'}　采纳 {s.accepted}　补访 {s.follow}
                     </p>
+                    {s.assembly && (
+                      <p>
+                        组合取值 · {s.assembly.sources} 路来源，{s.assembly.fields} 项字段，{s.assembly.terms}{' '}
+                        项组成，排除 {s.assembly.excluded} 项 · {s.assembly.duplicates}
+                      </p>
+                    )}
                     <small>
                       {s.ready ? '通过场景设计检查，仍须联调' : '待补访，暂停联调'}　{s.warnings} 项提醒
                     </small>
@@ -326,7 +388,47 @@ export default function ExpertDecision(props: Args) {
               </>
             )}
             {field && <p>{row.ask}</p>}
-            {!batch ? (
+            {compound ? (
+              <>
+                <p>
+                  目标表按 {keys.length}{' '}
+                  列区分一条记录。请逐列核实前导零、日期和粒度，全部对应后可共用一份访谈凭据。
+                </p>
+                {keys.map(({ t, options }) => (
+                  <div className="ed-keyrow" key={t.id}>
+                    <div>
+                      <b>{t.name || t.field}</b>
+                      <small>
+                        {t.field} · {t.type}
+                      </small>
+                    </div>
+                    <div>
+                      {options.map((o) => (
+                        <label key={o.id}>
+                          <input
+                            aria-label={'主键 ' + t.field + ' 对应 ' + o.column.field}
+                            type="checkbox"
+                            checked={bindings[t.id] === o.id}
+                            onChange={(e) => bind({ ...bindings, [t.id]: e.target.checked ? o.id : '' })}
+                          />
+                          <span>
+                            {o.column.field} · {o.column.name}
+                            <small>
+                              {o.column.type} · {o.rule} · 字典第 {o.column.line} 行
+                            </small>
+                            {o.risks.length > 0 && <small className="pa-warn">{o.risks.join(' · ')}</small>}
+                          </span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+                <small>
+                  已核实 {selectedKeys.filter(Boolean).length} / {keys.length}{' '}
+                  列。需完整覆盖主表主键，各列只用一次。
+                </small>
+              </>
+            ) : !batch ? (
               <div role="group" aria-label="评审结论" className="ed-decisions">
                 {(field ? ['采纳', '补访', '退回'] : ['纳入', '排除', '退回']).map((k) => (
                   <button
@@ -396,6 +498,17 @@ export default function ExpertDecision(props: Args) {
                     maxLength={1200}
                   />
                 </label>
+                {!!b.blend?.where && b.blend.where !== where && (
+                  <button
+                    className="link"
+                    onClick={() => {
+                      filter(b.blend!.where)
+                      full(false)
+                    }}
+                  >
+                    采用建议时点　{b.blend.where}
+                  </button>
+                )}
                 {!where.trim() && (
                   <label className="ed-tick">
                     <input type="checkbox" checked={all} onChange={(e) => full(e.target.checked)} />

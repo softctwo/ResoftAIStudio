@@ -24,7 +24,7 @@ type Props = {
   saved: (id: string) => void
 }
 
-function Findings({ info }: { info: Preview }) {
+export function Findings({ info }: { info: Preview }) {
   const s = info.summary
   return (
     <>
