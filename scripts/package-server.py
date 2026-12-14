@@ -4,6 +4,7 @@ from pathlib import Path
 import hashlib
 import os
 import runpy
+import re
 import json
 import zipfile
 from tempfile import TemporaryDirectory
@@ -26,6 +27,13 @@ def check(path, expected):
         raise ValueError(f"文件校验失败 {path}")
 
 
+samples = json.loads((root / "scripts/packaged-samples.json").read_text(encoding="utf-8"))
+if len(samples) != len(set(samples)) or any(
+    not re.fullmatch(r"docs/[A-Za-z0-9-]+\.zip", item) or not (root / item).is_file() for item in samples
+):
+    raise ValueError("离线演练包清单存在重复、路径不合规或文件缺失")
+
+
 with TemporaryDirectory(dir=release) as temp:
     staged = Path(temp) / "server.zip"
     with zipfile.ZipFile(staged, "w", compression=zipfile.ZIP_DEFLATED) as out:
@@ -44,16 +52,7 @@ with TemporaryDirectory(dir=release) as temp:
             "dist/pdfjs/*/*",
             "docs/*.md",
             "docs/*.xlsx",
-            "docs/Condition-Example.zip",
-            "docs/Compound-Example.zip",
-            "docs/delta-queue-example.zip",
-            "docs/RegPilot-Loan-Practice.zip",
-            "docs/RegPilot-Analysis-Practice.zip",
-            "docs/RegPilot-Composition-Practice.zip",
-            "docs/RegPilot-Blend-Practice.zip",
-            "docs/RegPilot-Compose-Replay.zip",
-            "docs/RegPilot-Reuse-Composition.zip",
-            "docs/RegPilot-Composition-Trial.zip",
+            *samples,
             "docs/*.png",
             "README.md",
             "LICENSE",

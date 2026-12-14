@@ -1,0 +1,364 @@
+.csp-overlay.overlay {
+  width: min(1050px, 96vw);
+}
+.csp-overlay .dialog-panel {
+  max-height: 94dvh;
+}
+.csp-body,
+.csp-stack,
+.csp-files,
+.csp-notes,
+.csp-advice {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.csp-body small,
+.csp-small,
+.csp-notes,
+.csp-advice small,
+.csp-lane footer {
+  display: block;
+  color: var(--muted, #556581);
+  font-size: 12px;
+  line-height: 1.65;
+  white-space: normal;
+}
+.csp-body p,
+.csp-advice p {
+  margin: 0;
+}
+.csp-toolbar,
+.csp-lead,
+.csp-picker,
+.csp-file,
+.csp-form,
+.csp-confirm,
+.csp-lane > header,
+.csp-tip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  min-width: 0;
+}
+.csp-toolbar,
+.csp-file,
+.csp-lead {
+  justify-content: space-between;
+}
+.csp-toolbar label,
+.csp-picker label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  max-width: 100%;
+  white-space: nowrap;
+}
+.csp-toolbar label,
+.csp-form label,
+.csp-picker label:not(.csp-upload) {
+  font-size: 13px;
+  color: #475c78;
+}
+.csp-toolbar select,
+.csp-form select,
+.csp-form input,
+.csp-picker input[type='number'],
+.csp-picker select {
+  display: block;
+  border: 1px solid #ccdaeb;
+  border-radius: 6px;
+  min-width: 0;
+  max-width: 100%;
+  font-size: 13px;
+  color: #1e3554;
+  padding: 6px 9px;
+  background: white;
+  height: 34px;
+}
+.csp-toolbar select {
+  width: 240px;
+  text-overflow: ellipsis;
+}
+.csp-toolbar {
+  border-bottom: 1px solid #dce5f0;
+  padding-bottom: 12px;
+}
+.csp-form label {
+  display: grid;
+  gap: 5px;
+  max-width: 100%;
+  min-width: 0;
+}
+.csp-form input {
+  width: 100%;
+}
+.csp-form .csp-wide {
+  flex: 1 1 280px;
+}
+.csp-files,
+.csp-lane {
+  border: 1px solid #d8e3ee;
+  gap: 0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+.csp-file,
+.csp-lane > header,
+.csp-lane footer {
+  padding: 10px 15px;
+}
+.csp-file + .csp-file {
+  border-top: 1px solid #e2eaf1;
+}
+.csp-file code {
+  display: block;
+  font:
+    12px/1.6 SFMono-Regular,
+    Consolas,
+    monospace;
+  color: #273e5a;
+  white-space: normal;
+}
+.csp-file > div:first-child {
+  flex: 1 1 365px;
+  min-width: 0;
+}
+.csp-ref {
+  background: #f7faff;
+  border-color: #c6d9ec;
+}
+.csp-picker {
+  gap: 7px;
+}
+.csp-picker .csp-upload {
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  gap: 3px;
+  font-size: 13px;
+  padding: 6px 10px;
+}
+.csp-picker .csp-upload:focus-within {
+  outline: 2px solid #246bcb;
+}
+.csp-upload input[type='file'] {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  padding: 0;
+  clip-path: inset(50%);
+}
+.csp-picker input[type='number'] {
+  width: 63px;
+}
+.csp-picker > span {
+  max-width: min(210px, 65vw);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: #0a7162;
+  font-size: 13px;
+}
+.csp-picker svg,
+.csp-advice svg {
+  vertical-align: -2px;
+  margin-right: 4px;
+  flex-shrink: 0;
+}
+.csp-picker select {
+  width: 138px;
+}
+.csp-tip,
+.csp-advice {
+  color: #20578b;
+  padding: 10px 14px;
+  border-radius: 9px;
+  background: #edf5ff;
+  gap: 10px;
+  font-size: 13px;
+}
+.csp-tip div {
+  flex: 1;
+  min-width: 0;
+}
+.csp-confirm {
+  flex-wrap: nowrap;
+  gap: 8px;
+  font-size: 13px;
+  cursor: pointer;
+  color: #304664;
+}
+.csp-confirm input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+  margin: 0;
+}
+.csp-kpis {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid #dce5f0;
+  border-radius: 10px;
+  gap: 1px;
+  background: #dce5f0;
+  overflow: hidden;
+}
+.csp-kpis > div {
+  background: #f8faff;
+  padding: 11px 17px;
+}
+.csp-kpis strong {
+  font-size: 21px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.55;
+  color: #162f53;
+}
+.csp-alert,
+.csp-badge {
+  background: #fff5df;
+  color: #87510c;
+  padding: 9px 13px;
+  border-radius: 7px;
+  font-size: 13px;
+}
+.csp-badge {
+  padding: 3px 9px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.csp-good {
+  background: #dcf5eb;
+  color: #08604d;
+}
+.csp-lane .link {
+  margin-left: auto;
+}
+.csp-scroll {
+  overflow: auto;
+}
+.csp-scroll table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 632px;
+  font-size: 13px;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+  table-layout: fixed;
+}
+.csp-scroll td,
+.csp-scroll th {
+  width: 8%;
+  padding: 8px 12px;
+  vertical-align: top;
+  border-block: 1px solid #e6edf3;
+  text-align: right;
+  white-space: normal;
+  line-height: 1.55;
+}
+.csp-scroll th {
+  font-size: 12px;
+  font-weight: 500;
+  color: #465e79;
+  background: #f3f7fc;
+}
+.csp-scroll :is(td, th):first-child {
+  width: 23%;
+  text-align: left;
+}
+.csp-scroll :is(td, th):nth-child(2) {
+  width: 14%;
+  text-align: left;
+}
+.csp-scroll :is(td, th):last-child {
+  width: 39%;
+  text-align: left;
+}
+.csp-scroll td > span {
+  display: block;
+  font-size: 12px;
+}
+.csp-best {
+  background: #f0fbf7;
+  color: #05604d;
+}
+.csp-body .csp-warn,
+.csp-error {
+  color: #af471a;
+  font-weight: 600;
+}
+.csp-lane footer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 16px;
+  justify-content: space-between;
+}
+.csp-lane summary {
+  color: #2067a6;
+  cursor: pointer;
+}
+.csp-lane details[open] {
+  flex: 1 0 100%;
+  min-width: 0;
+}
+.csp-notes {
+  display: grid;
+  gap: 5px;
+  background: #f8faff;
+  padding: 10px;
+  border-radius: 6px;
+  margin-top: 5px;
+}
+.csp-lines b {
+  margin-right: 10px;
+}
+.csp-error {
+  flex: 1 0 100%;
+  overflow-wrap: anywhere;
+  max-height: 16vh;
+  overflow: auto;
+  font-size: 13px;
+}
+@media (max-width: 735px) {
+  .csp-overlay .dialog-body,
+  .csp-overlay .modal-header,
+  .csp-overlay .modal-footer {
+    padding: 12px 14px;
+  }
+  .csp-toolbar label,
+  .csp-form label {
+    width: 100%;
+  }
+  .csp-toolbar select {
+    flex: 1;
+    width: 0;
+  }
+  .csp-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .csp-kpis > div {
+    padding: 8px 11px;
+  }
+  .csp-lane > header {
+    gap: 6px 10px;
+  }
+  .csp-lane > header small {
+    width: 100%;
+  }
+  .csp-overlay .modal-footer {
+    gap: 6px;
+  }
+  .csp-overlay .modal-footer button {
+    padding: 7px 10px;
+    font-size: 13px;
+  }
+  .csp-file {
+    padding: 10px 12px;
+  }
+}

@@ -213,7 +213,9 @@ def actions(db, branch, scope, body, targets):
     return [stamp | dict(field=fid, decision=decision, option=selected)]
 
 
-def operate(db, row, data, body, person, op):
+def operate(db, row, data, body, person, op, service):
+    from . import agent_probe
+
     pid = row["id"]
     state = data["review"]
     project = row["project"]
@@ -236,6 +238,7 @@ def operate(db, row, data, body, person, op):
         if not b:
             raise ValueError("找不到所选场景")
         edits = actions(db, b, state["scopes"].get(b["id"]), body, data["targets"])
+        agent_probe.bind(service, db, project, data, b["id"], edits, body)
         db.execute(
             "INSERT INTO mapping_opinions VALUES(?,?,?,?,?,?,?)",
             (pid, state["revision"] + 1, int(time.time()), reviewer, actor, b["id"], spec.dump(edits)),
@@ -245,4 +248,5 @@ def operate(db, row, data, body, person, op):
         raise ValueError("请先评审每个场景和纳入范围的字段，退回项需重新确认")
     from . import agent_adopt
 
+    agent_probe.recheck(service, db, project, data)
     return agent_adopt.transfer(db, project, data, person, body, op == "agentApply")

@@ -11,6 +11,7 @@ import zlib
 from . import (
     agent_discover as discovery,
     agent_review,
+    agent_probe,
     agent_fields,
     agent_reason,
     operations,
@@ -29,12 +30,14 @@ CREATE TABLE IF NOT EXISTS mapping_proposals(
 );
 CREATE INDEX IF NOT EXISTS proposal_target ON mapping_proposals(project,target,created);
 """
+    + agent_probe.SCHEMA
     + agent_review.SCHEMA
     + prior_store.SCHEMA
 )
 OPS = (
     agent_review.OPS
     | set(prior_store.RIGHTS)
+    | set(agent_probe.RIGHTS)
     | {"priorMatch", "agentScan", "agentDraft", "agentList", "agentDetail", "agentSheet", "agentOpinion"}
 )
 
@@ -208,6 +211,8 @@ def draft(service, project, body, person):
 
 
 def handle(service, project, op, body, person):
+    if op in agent_probe.RIGHTS:
+        return agent_probe.handle(service, project, op, body, person)
     if op == "agentDraft":
         return draft(service, project, body, person)
     with service.db() as db:
@@ -240,7 +245,7 @@ def handle(service, project, op, body, person):
         if data["digest"] != body.get("digest"):
             raise ValueError("分析依据已更改，请刷新")
         if op in agent_review.OPS:
-            return agent_review.operate(db, row, data, body, person, op)
+            return agent_review.operate(db, row, data, body, person, op, service)
         if op == "agentSheet":
             from . import agent_sheet
 

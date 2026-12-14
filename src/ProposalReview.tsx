@@ -1,3 +1,4 @@
+import CandidateSample, { type Quoted } from './CandidateSample'
 import BlendReview from './BlendReview'
 import ExpertDecision, { Log, keySet, remaining, type Mode, type ExpertProps } from './ExpertDecision'
 import { RecipeView } from './RecipeView'
@@ -6,6 +7,7 @@ import {
   ChevronRight,
   Database,
   FileSpreadsheet,
+  FlaskConical,
   GitMerge,
   Search,
   ShieldCheck,
@@ -274,7 +276,12 @@ export default function ProposalReview(props: Props) {
   const keys = keySet(draft, branch)
   const direct = remaining(draft, branch, true),
     left = remaining(draft, branch)
-  const close = () => decide(undefined)
+  const [samples, showSamples] = useState(false)
+  const [quote, cite] = useState<Quoted>()
+  const close = () => {
+    decide(undefined)
+    cite(undefined)
+  }
   function after() {
     if (mode === '字段评审' || mode === '组合评审') inspect(-1)
     close()
@@ -330,6 +337,10 @@ export default function ProposalReview(props: Props) {
                 ? state.phase
                 : '依据已换版 · 仅回看'}
           </span>
+          <button className="secondary" onClick={() => showSamples(true)}>
+            <FlaskConical size={15} />
+            样本核验
+          </button>
           <button className="secondary" onClick={() => decide('评审记录')}>
             评审记录 {state.revision}
           </button>
@@ -577,6 +588,26 @@ export default function ProposalReview(props: Props) {
           />
         )}
       </div>
+      {samples && (
+        <CandidateSample
+          {...props}
+          close={() => showSamples(false)}
+          cite={(q) => {
+            const index = draft.branches.findIndex((b) => b.id === q.scene)
+            const pos = draft.targets.findIndex((t) => t.id === q.probe.field)
+            if (index < 0 || pos < 0) return
+            reset()
+            switchTo(false)
+            select(index)
+            inspect(pos)
+            showSamples(false)
+            if (state.scopes[q.scene]?.decision === '纳入') {
+              cite(q)
+              decide('字段评审')
+            } else decide('本场评审')
+          }}
+        />
+      )}
       {mode === '组合评审' ? (
         <BlendReview
           {...props}
@@ -585,7 +616,12 @@ export default function ProposalReview(props: Props) {
         />
       ) : (
         mode && (
-          <ExpertDecision {...props} {...{ mode, expert, identify, branch, after, close }} index={row} />
+          <ExpertDecision
+            quote={quote}
+            {...props}
+            {...{ mode, expert, identify, branch, after, close }}
+            index={row}
+          />
         )
       )}
     </>

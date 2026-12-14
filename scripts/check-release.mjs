@@ -73,6 +73,16 @@ if (base || existsSync(resolve(root, '.git'))) {
     break
   }
 }
+const sampleList = JSON.parse(read('scripts/packaged-samples.json'))
+const samples = new Set(sampleList)
+expect(samples.size === sampleList.length, '离线演练包清单存在重复文件')
+for (const file of samples) {
+  const dest = resolve(root, file)
+  expect(
+    /^docs\/[A-Za-z0-9-]+\.zip$/.test(file) && existsSync(dest) && statSync(dest).isFile(),
+    '请核实离线演练包路径 ' + file,
+  )
+}
 let count = 0,
   images = 0
 for (const page of ['README.md', 'manuals/README.md', 'desktop/README.md']) {
@@ -86,6 +96,10 @@ for (const page of ['README.md', 'manuals/README.md', 'desktop/README.md']) {
       !isAbsolute(local) && !local.startsWith('..') && existsSync(dest) && statSync(dest).isFile(),
       '本地引用无效 ' + page + ' ' + path,
     )
+    const resource = local.replaceAll('\\', '/')
+    if (resource.startsWith('docs/') && resource.endsWith('.zip')) {
+      expect(samples.has(resource), '请先核实可公开范围并登记离线演练包 ' + resource)
+    }
     if (page === 'README.md' && m[1] && path.startsWith('docs/readme/')) images++
     count++
   }

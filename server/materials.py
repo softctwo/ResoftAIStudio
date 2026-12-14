@@ -55,7 +55,9 @@ def _example_digests():
     from . import grid_breakdown, etl_group_lab, compose_practice, blend_lab
 
     bundled.extend(etl_group_lab.samples().values())
-    from . import compose_replay_lab, prior_lab, compose_trial_lab
+    from . import compose_replay_lab, prior_lab, compose_trial_lab, probe_lab
+
+    bundled.extend([*probe_lab.files(), probe_lab.overlap()])
 
     bundled.extend(
         [

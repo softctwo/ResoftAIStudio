@@ -15,6 +15,7 @@ import {
   type Branch,
   type Option,
 } from './proposals'
+import { SampleCitation, type Quoted } from './CandidateSample'
 import './expert-decision.css'
 
 export type Mode =
@@ -34,6 +35,7 @@ export type ExpertProps = {
   update: (draft: Proposal) => void
 }
 type Args = ExpertProps & {
+  quote?: Quoted
   branch: Branch
   index: number
   mode: Mode
@@ -191,6 +193,7 @@ export default function ExpertDecision(props: Args) {
   const current = field ? scope?.fields[row.id] : scene ? scope : undefined
   const [busy, wait] = useState(false),
     [error, fail] = useState('')
+  const [linked, link] = useState(false)
   const [verdict, decide] = useState(''),
     [pick, select] = useState('')
   const [where, filter] = useState(scope?.where || ''),
@@ -275,6 +278,10 @@ export default function ExpertDecision(props: Args) {
                 ? '剩余补访'
                 : verdict,
           option: pick,
+          probe:
+            field && linked && verdict === '采纳' && props.quote
+              ? { id: props.quote.probe.id, digest: props.quote.probe.digest }
+              : undefined,
           note,
           evidence: proofText,
           where,
@@ -450,7 +457,10 @@ export default function ExpertDecision(props: Args) {
                     className={verdict === k ? 'primary' : 'secondary'}
                     aria-pressed={verdict === k}
                     key={k}
-                    onClick={() => decide(k)}
+                    onClick={() => {
+                      link(false)
+                      decide(k)
+                    }}
                     disabled={k === '采纳' && !row.options.some(eligible)}
                   >
                     {k}
@@ -484,7 +494,10 @@ export default function ExpertDecision(props: Args) {
                     name="candidate"
                     value={o.id}
                     checked={pick === o.id}
-                    onChange={() => select(o.id)}
+                    onChange={() => {
+                      link(false)
+                      select(o.id)
+                    }}
                   />
                   <span>
                     候选 {i + 1}　{o.system} / {o.table}.{o.column.field}
@@ -498,6 +511,9 @@ export default function ExpertDecision(props: Args) {
                   </span>
                 </label>
               ))}
+            {field && props.quote && verdict === '采纳' && (
+              <SampleCitation quote={props.quote} option={pick} checked={linked} onChange={link} />
+            )}
             {verdict === '纳入' && (
               <>
                 <label>
