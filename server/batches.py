@@ -282,77 +282,9 @@ def verify_result(service, project, run):
 
 
 def submit(service, project, body, demo=0, *, inline=None, grid=None, wire=None):
-    actor = required(body.get("actor"), 40, "请填写经办人")
-    key = uuid4().hex
-    parent = checked(body.get("parent", ""), 40)
     with service.db() as db:
         db.execute("BEGIN IMMEDIATE")
-        operations._require_project(db, project)
-        if (
-            db.execute(
-                "SELECT count(*) FROM batch_runs WHERE state IN ('queued','running','stopping')"
-            ).fetchone()[0]
-            >= 6
-        ):
-            raise ValueError("批次队列已满，请稍后重试")
-        family = key
-        revision = 1
-        if parent:
-            prior = _run(db, project, parent, True)
-            _latest(db, prior)
-            family = prior["family"]
-            revision = db.execute(
-                "SELECT max(revision)+1 FROM batch_runs WHERE family=?", (family,)
-            ).fetchone()[0]
-            if set(body) - {"parent", "left", "project", "actor", "op"}:
-                raise ValueError("复测只允许更换本次材料，基准和口径已锁定")
-            base = json.loads(prior["config"])
-            if bool(base.get("grid")) != bool(grid):
-                raise ValueError("表样批次需通过报表表样入口预检后复测")
-            if bool(base.get("wire")) != bool(wire):
-                raise ValueError("报文批次须按原报文结构复测")
-            if not wire and not isinstance(body.get("left"), dict):
-                raise ValueError("请上传新的本次材料")
-            cfg = wire or reconciliation.configure(db, project, base | {"left": body["left"]})
-            old, new = (materials.get(db, project, item["left"]["id"]) for item in (base, cfg))
-            if new["sha"] == old["sha"] and base["left"]["sheet"] == cfg["left"]["sheet"]:
-                raise ValueError("复测文件内容与上一版相同，请选择修复后的数据")
-        else:
-            cfg = wire or reconciliation.configure(db, project, body.get("config"))
-        if grid:
-            cfg["grid"] = grid
-            for side in reconciliation.SIDES:
-                if materials.get(db, project, cfg[side]["id"])["sha"] != grid["sources"][side]["sha"]:
-                    raise ValueError("表样材料已变化，请重新预检")
-        for side in reconciliation.SIDES:
-            materials.require_current(db, project, cfg[side], cfg["date"])
-        # Values 1..3 drive built-in guided retries. 4 is a manually assembled exercise.
-        if not demo and (
-            (parent and prior["demo"])
-            or any(
-                materials.is_exercise(db, project, materials.get(db, project, cfg[k]["id"])["sha"])
-                for k in reconciliation.SIDES
-            )
-        ):
-            demo = 4
-        if cfg["sameSource"] and cfg["left"]["id"] == cfg["right"]["id"]:
-            raise ValueError("两侧不能是同一份数据，请选择独立基准或不同工作表")
-        db.execute(
-            """INSERT INTO batch_runs(id,project,family,parent,revision,actor,created,state,step,config,demo)
-               VALUES(?,?,?,?,?,?,?,'queued','等待沙箱执行',?,?)""",
-            (key, project, family, parent, revision, actor, int(time.time()), dump(cfg), demo),
-        )
-        db.executemany(
-            "INSERT INTO material_uses VALUES(?,?,?)",
-            [(cfg[side]["id"], key, side) for side in reconciliation.SIDES],
-        )
-        log(
-            db,
-            key,
-            actor,
-            "提交复测" if parent else "新建批次",
-            "沿用基准与核对口径" if parent else cfg["name"],
-        )
+        key = enqueue(db, project, body, demo, grid=grid, wire=wire)
         if inline:
             inline(db, key)
     if inline:
@@ -360,6 +292,80 @@ def submit(service, project, body, demo=0, *, inline=None, grid=None, wire=None)
     else:
         service.workers.submit(execute, service, project, key)
     return dict(id=key)
+
+
+def enqueue(db, project, body, demo=0, *, grid=None, wire=None):
+    """Queue in a caller-owned write transaction, including any project-specific receipts."""
+    operations._require_project(db, project)
+    actor = required(body.get("actor"), 40, "请填写经办人")
+    key = uuid4().hex
+    parent = checked(body.get("parent", ""), 40)
+    if (
+        db.execute(
+            "SELECT count(*) FROM batch_runs WHERE state IN ('queued','running','stopping')"
+        ).fetchone()[0]
+        >= 6
+    ):
+        raise ValueError("批次队列已满，请稍后重试")
+    family = key
+    revision = 1
+    if parent:
+        prior = _run(db, project, parent, True)
+        _latest(db, prior)
+        family = prior["family"]
+        revision = db.execute("SELECT max(revision)+1 FROM batch_runs WHERE family=?", (family,)).fetchone()[
+            0
+        ]
+        if set(body) - {"parent", "left", "project", "actor", "op"}:
+            raise ValueError("复测只允许更换本次材料，基准和口径已锁定")
+        base = json.loads(prior["config"])
+        if bool(base.get("grid")) != bool(grid):
+            raise ValueError("表样批次需通过报表表样入口预检后复测")
+        if bool(base.get("wire")) != bool(wire):
+            raise ValueError("报文批次须按原报文结构复测")
+        if not wire and not isinstance(body.get("left"), dict):
+            raise ValueError("请上传新的本次材料")
+        cfg = wire or reconciliation.configure(db, project, base | {"left": body["left"]})
+        old, new = (materials.get(db, project, item["left"]["id"]) for item in (base, cfg))
+        if new["sha"] == old["sha"] and base["left"]["sheet"] == cfg["left"]["sheet"]:
+            raise ValueError("复测文件内容与上一版相同，请选择修复后的数据")
+    else:
+        cfg = wire or reconciliation.configure(db, project, body.get("config"))
+    if grid:
+        cfg["grid"] = grid
+        for side in reconciliation.SIDES:
+            if materials.get(db, project, cfg[side]["id"])["sha"] != grid["sources"][side]["sha"]:
+                raise ValueError("表样材料已变化，请重新预检")
+    for side in reconciliation.SIDES:
+        materials.require_current(db, project, cfg[side], cfg["date"])
+    # Values 1..3 drive built-in guided retries. 4 is a manually assembled exercise.
+    if not demo and (
+        (parent and prior["demo"])
+        or any(
+            materials.is_exercise(db, project, materials.get(db, project, cfg[k]["id"])["sha"])
+            for k in reconciliation.SIDES
+        )
+    ):
+        demo = 4
+    if cfg["sameSource"] and cfg["left"]["id"] == cfg["right"]["id"]:
+        raise ValueError("两侧不能是同一份数据，请选择独立基准或不同工作表")
+    db.execute(
+        """INSERT INTO batch_runs(id,project,family,parent,revision,actor,created,state,step,config,demo)
+           VALUES(?,?,?,?,?,?,?,'queued','等待沙箱执行',?,?)""",
+        (key, project, family, parent, revision, actor, int(time.time()), dump(cfg), demo),
+    )
+    db.executemany(
+        "INSERT INTO material_uses VALUES(?,?,?)",
+        [(cfg[side]["id"], key, side) for side in reconciliation.SIDES],
+    )
+    log(
+        db,
+        key,
+        actor,
+        "提交复测" if parent else "新建批次",
+        "沿用基准与核对口径" if parent else cfg["name"],
+    )
+    return key
 
 
 class Cancelled(Exception):

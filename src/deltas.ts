@@ -251,6 +251,8 @@ export type Event = {
   digest: string
 }
 export type Detail = Snapshot & {
+  trialCorrection?: Later | null
+  trialRetests?: import('./TrialRetest').TestReceipt[]
   trialEligible: boolean
   trialApproval?: import('./TrialResponse').Consent
   trialEdition?: import('./TrialResponse').Edition | null

@@ -46,6 +46,12 @@ CREATE TABLE IF NOT EXISTS trial_adoptions(
  FOREIGN KEY(report,revision) REFERENCES delta_versions(report,revision),
  FOREIGN KEY(project,version) REFERENCES mapping_books(project,version)
 );
+CREATE TABLE IF NOT EXISTS trial_retests(
+ project TEXT NOT NULL, report TEXT NOT NULL, revision INTEGER NOT NULL,
+ batch TEXT PRIMARY KEY REFERENCES batch_runs(id),payload TEXT NOT NULL,stamp TEXT NOT NULL,
+ FOREIGN KEY(report,revision) REFERENCES trial_adoptions(report,revision)
+);
+CREATE INDEX IF NOT EXISTS trial_checkups ON trial_retests(report,revision);
 """
 HEAD = """SELECT d.*,v.digest,v.actor,json_extract(r.config,'$.name') batch,r.revision batchRevision,r.demo
  FROM delta_reports d JOIN delta_versions v ON d.id=v.report AND v.revision=d.current
@@ -71,7 +77,10 @@ def control(db, project, *, ticket="", family=""):
             (project, ticket),
         ).fetchone()[0]
     return db.execute(
-        "SELECT count(*) FROM delta_reports WHERE project=? AND family=? AND control=1", (project, family)
+        """SELECT count(*) FROM delta_reports d WHERE d.project=? AND d.control=1 AND
+             (d.family=? OR EXISTS(SELECT 1 FROM trial_retests t JOIN batch_runs b ON b.id=t.batch
+                 WHERE t.report=d.id AND t.project=d.project AND b.family=? AND b.state='ready'))""",
+        (project, family, family),
     ).fetchone()[0]
 
 
@@ -176,12 +185,25 @@ def detail(service, db, project, row, person, body):
     except ValueError as e:
         later = None
         warning = str(e)
-    from . import delta_mapping, trial_transfer
+    from . import delta_mapping, trial_transfer, trial_retest
 
+    receipts = trial_retest.receipts(db, key, revision)
+    corrected = None
+    if receipts and not d.get("verification") and revision == row["current"]:
+        active = trial_retest.active(receipts, revision)
+        if len(active) == 2 and active[1]["state"] == "ready":
+            try:
+                corrected = delta_facts.compare_later(
+                    service, db, project, facts, replacement=active[1]["batch"], proof=d["proof"]
+                )
+            except ValueError as e:
+                warning = str(e)
     return dict(
         **d,
+        trialCorrection=corrected,
         trialEligible=trial_transfer.eligible(d["proof"]),
         trialEdition=trial_transfer.receipt(db, key, revision),
+        trialRetests=receipts,
         liveMapping=delta_mapping.latest_changes(db, project, facts, d["proof"]),
         record=head(row, person),
         revision=revision,

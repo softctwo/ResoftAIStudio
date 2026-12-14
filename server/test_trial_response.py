@@ -121,10 +121,11 @@ class Responses(unittest.TestCase):
     def identity(row):
         return dict(id=row["id"], version=row["current"], digest=row["digest"])
 
-    def send(self):
+    def send(self, route="同批复测"):
         f = deepcopy(self.args["form"])
         f.update(
-            causes=["系统加工逻辑", "人工调整"],
+            route=route,
+            causes=["系统加工逻辑", "人工调整"] + (["历史报送差错"] if route == "更正基准复测" else []),
             risk="审批可核对",
             adjustment="报送岗月末调前记录和审批单",
             approval="调账凭据一",
@@ -136,9 +137,9 @@ class Responses(unittest.TestCase):
         self.assertFalse(p["missing"], p["missing"])
         return self.op("submit", self.maker, **args, confirmed=True, proof=p["digest"])
 
-    def accept(self, allow=True, **kw):
+    def accept(self, allow=True, route="同批复测", **kw):
         self.returned(**kw)
-        row = self.send()
+        row = self.send(route)
         return self.op(
             "approve",
             self.reviewer,
@@ -293,8 +294,8 @@ class Responses(unittest.TestCase):
         self.assertIsNone(d["trialEdition"])
 
     # A one-column hypothesis on a merged loan output must preserve the sibling branch.
-    def test_single_table_project_on_one_branch_only(self):
-        from . import test_source_trial, mapping_store, test_job_wait, extracts
+    def approved_loan(self):
+        from . import test_source_trial
 
         t = test_source_trial.Loan()
         t.setUp()
@@ -328,7 +329,13 @@ class Responses(unittest.TestCase):
             confirmed=True,
             changeReceipt="补充复核凭据",
         )
-        ref = self.identity(done)
+        return self.identity(done)
+
+    def test_single_table_project_on_one_branch_only(self):
+        from . import mapping_store, test_job_wait, extracts
+
+        ref = self.approved_loan()
+        t = self.t
         plan = self.op("trialPatch", self.engineer, **ref)
         self.assertTrue(plan["merge"])
         before = mapping_store.load(t.s, t.p)["book"]
@@ -348,6 +355,50 @@ class Responses(unittest.TestCase):
                 self.assertEqual(latest["sheets"][3]["rows"][i][4], "principal_fen")
             else:
                 self.assertEqual(r, latest["sheets"][3]["rows"][i])
+
+        # A single promoted branch may never substitute for the original complete merged output.
+        self.assertEqual(len(receipt["runs"]), 2)
+        group = dict(id=receipt["group"], keys=receipt["runs"])
+        current = t.g.plan(group)
+        self.assertNotEqual(group["id"], t.group["id"])
+        params = ref | dict(phase="original")
+        with self.assertRaisesRegex(ValueError, "全部分支"):
+            self.op("trialRetestPlan", self.maker, **params)
+        rebuilt = t.g.publish(t.g.run_check(current))
+        self.assertEqual(rebuilt["summary"]["rows"], 12)
+        trial = self.op("trialRetestPlan", self.maker, **params)
+        self.assertEqual(trial["branchCount"], 2)
+        self.assertEqual(trial["left"]["id"], rebuilt["output"]["id"])
+        self.assertNotEqual(trial["left"]["id"], detail["output"]["id"])
+        self.assertEqual(trial["rows"], 12)
+        from . import materials
+
+        # Check continued integrity of the unchanged sibling, independently of the merged file.
+        other = next(k for k in group["keys"] if k != receipt["run"])
+        sibling = t.g.done(other)
+        loc = materials.verify(t.s, t.p, sibling["output"])
+        raw = loc.read_bytes()
+        try:
+            loc.write_bytes(raw + b"x")
+            with self.assertRaises(ValueError):
+                self.op("trialRetestPlan", self.maker, **params)
+        finally:
+            loc.write_bytes(raw)
+
+        checked = self.op(
+            "trialRetest",
+            self.maker,
+            **params,
+            reason="整组贷款未改取数分支也需复测",
+            confirmed=True,
+            token=trial["token"],
+        )
+        from . import batches
+
+        batch = test_job_wait.await_job(lambda: batches.detail(t.s, t.p, checked["batch"]))
+        self.assertEqual(batch["state"], "ready", batch["step"])
+        self.assertEqual(batch["docs"]["left"]["id"], rebuilt["output"]["id"])
+        self.assertEqual(batch["family"], t.run1["family"])
 
     # Two implementation windows may act on the same independently approved snapshot.
     def test_concurrent_apply_creates_one_job_and_one_immutable_version(self):

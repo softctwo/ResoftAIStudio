@@ -342,7 +342,7 @@ function Range({ config: c, job }: { config: Config; job?: Job }) {
   )
 }
 
-function Merge({
+export function Merge({
   project,
   group,
   target,
@@ -354,7 +354,7 @@ function Merge({
   group?: string
   target?: string
   back: () => void
-  actions?: Actions
+  actions?: Actions | { actor: string; investigation: true }
   id?: string
 }) {
   const { can } = useAccess()
@@ -367,6 +367,7 @@ function Merge({
   const [mode, select] = useState<'stop' | 'export' | 'review' | ''>('')
   const [retry, again] = useState(0)
   const c = job?.config || plan?.config
+  const trial = actions && 'investigation' in actions
   const pending = job && active(job)
   const done = job && ready(job)
   const s = done ? job.summary : null
@@ -472,7 +473,7 @@ function Merge({
           {!mode && (
             <button className="secondary" disabled={busy} onClick={backSafe}>
               <ArrowLeft size={15} />
-              {id ? '返回批次依据' : pending ? '返回并后台核对' : '返回联调组'}
+              {id ? '返回批次依据' : pending ? '返回并后台核对' : trial ? '返回差异调查' : '返回联调组'}
             </button>
           )}
           {mode === 'export' && (
@@ -499,7 +500,13 @@ function Merge({
               生成合并送测材料
             </button>
           )}
-          {doc && actions && can('batch') && c && !mode && (
+          {doc && trial && !mode && (
+            <button className="primary" onClick={backSafe}>
+              返回调查并核实产出
+              <ArrowRight size={14} />
+            </button>
+          )}
+          {doc && actions && !('investigation' in actions) && can('batch') && c && !mode && (
             <>
               <button className="secondary" onClick={() => actions.test(doc)}>
                 单表测试

@@ -172,6 +172,8 @@ run('compose-trial', async ({ p, dir, dialog, button, hit, text, go, check, fit,
   await require('./trial-response.cjs')({
     p,
     python,
+    pick,
+    go,
     desk,
     choose,
     dialog,

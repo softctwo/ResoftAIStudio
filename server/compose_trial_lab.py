@@ -41,12 +41,12 @@ def inputs():
     return data
 
 
-def report():
+def report(corrected=False):
     return lab.csv_bytes(
         [
             [*KEYS, "principal"],
             ["001", "0001", lab.DAY, "CNY", "1877.00"],
-            ["001", "0002", lab.DAY, "CNY", "1704.61"],
+            ["001", "0002", lab.DAY, "CNY", "1705.61" if corrected else "1704.61"],
             ["001", "0001", lab.DAY, "USD", "60.15"],
             ["001", "0003", lab.DAY, "CNY", "0.00"],
         ]
@@ -73,6 +73,7 @@ def package():
         z.writestr("03-历史本金.csv", report())
         z.writestr("04-独立凭证.csv", evidence())
         z.writestr("05-业务核实单.txt", NOTE.encode("utf-8-sig"))
+        z.writestr("06-获准更正.csv", report(True))
     return stream.getvalue()
 
 
@@ -80,4 +81,5 @@ NOTE = """合成练习 T13，全部字段与数据均为虚构。报告日 2026-
 按机构、客户、报告日、币种比对 principal，单位元。独立凭证按同样的四列标识业务，balance_yuan 为独立复算底数，before_yuan 为调整前记录。
 核实信贷系统应计入哪一列。账载本金与摊分余额的原单位为分。先独立试算 posted_fen，再试算 allocated_fen。
 核对全场景变化、选外变化、同组内相抵流水。需要独立确认每项业务定义及例外条件，试算结果不得作为口径审批。
+练习更正时，先按原历史复测，核实剩下的 1 元差异。第 06 号材料模拟获准更正的历史文件，只能在更正基准复测时使用。
 """

@@ -32,7 +32,39 @@ def samples(n):
         yield lab.lab.csv_bytes(chain([cols], rows))
 
 
-def exercise(t, n, model):
+def retest(t, n, history):
+    from server import team, test_trial_response, test_trial_retest
+
+    flow = test_trial_retest.Retest()
+    flow.timeout = 180
+    c = flow.c = test_trial_response.Responses()
+    c.t = t
+    flow.s, flow.p = t.s, t.p
+    flow.op = c.op = t.op
+    flow.maker = c.maker = t.maker
+    flow.reviewer = c.reviewer = team.Principal("r", "复核乙", False, {t.p: "reviewer"})
+    c.engineer = team.Principal("e", "实施丙", False, {t.p: "engineer"})
+    before = perf_counter()
+    req = flow.apply()
+    applied = perf_counter()
+    locked = flow.launch(req)
+    first = perf_counter()
+    assert locked["diff"] == 1
+    assert history.count(b"2005.55") == 1
+    corrected = flow.launch(flow.corrected(history.replace(b"2005.55", b"2006.55")))
+    second = perf_counter()
+    assert corrected["diff"] == 0
+    assert flow.verify(corrected)["state"] == "已验证"
+    detail = flow.detail()
+    assert detail["trialRetests"][-1]["impact"]["unchanged"] == n - 1
+    assert detail["verification"]["later"]["counts"] == {"未再检出": 2}
+    print(
+        f"核准转版与联调 {applied - before:.2f}s · 原历史 {first - applied:.2f}s · 另核更正 {second - first:.2f}s · 验证 {perf_counter() - second:.2f}s · {n:,} 户差异 2 → 1 → 0，历史仅更正尾户 1 元",
+        flush=True,
+    )
+
+
+def exercise(t, n, model, promote=False):
     start = perf_counter()
     snap = list(samples(n))
 
@@ -76,6 +108,9 @@ def exercise(t, n, model):
         raise AssertionError("原行贡献异常")
     done = perf_counter()
     t.action["basis"] = "行内示例 T13 · 待查账载本金"
+    if promote:
+        retest(t, n, history)
+        return
     p = t.attach()
     args = t.form | dict(form=p["form"])
     rec = t.op("save", t.maker, **args)
@@ -115,6 +150,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--customers", type=int, default=10000)
     parser.add_argument("--model", action="store_true")
+    parser.add_argument("--retest", action="store_true")
     args = parser.parse_args()
     if not 2 <= args.customers <= 100000:
         parser.error("客户数应为 2 至 100,000")
@@ -125,7 +161,7 @@ if __name__ == "__main__":
         if args.model:
             os.environ.pop("RESOFT_OLLAMA_PORT", None)
             helper = runtime.start()
-        exercise(test, args.customers, args.model)
+        exercise(test, args.customers, args.model, args.retest)
     finally:
         test.doCleanups()
         if helper:

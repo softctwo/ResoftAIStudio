@@ -11,7 +11,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 
-from . import compose_trial, etl_design, etl_runtime, extracts, materials, reconciliation as rec
+from . import batches, compose_trial, etl_design, etl_runtime, extracts, materials, reconciliation as rec
 
 
 def prepare(service, db, project, run, group, candidate):
@@ -218,6 +218,7 @@ def execute(service, project, run, design, bindings, docs, group, candidate, opt
             raise ValueError(
                 f"试算拦截 {result['issues']} 处。{first['field']} · {first['reason']}，请核实后再试"
             )
+        trial_output = batches.digest(root / "test.csv")
         prior = json.loads(run["summary"])
         if any(prior[k] != result[k] for k in ("headers", "keys", "rows", "excluded")):
             raise ValueError("试算改变了输出结构、行数或筛选范围")
@@ -234,4 +235,4 @@ def execute(service, project, run, design, bindings, docs, group, candidate, opt
         and not outcome["counts"]["outsideChanged"]
     ):
         advice = "范围外有流水贡献变化，请核实未匹配成员或组内抵消"
-    return outcome | dict(excluded=result["excluded"], advice=advice)
+    return outcome | dict(excluded=result["excluded"], advice=advice, outputDigest=trial_output)

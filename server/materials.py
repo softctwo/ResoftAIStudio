@@ -57,7 +57,14 @@ def _example_digests():
     bundled.extend(etl_group_lab.samples().values())
     from . import compose_replay_lab, prior_lab, compose_trial_lab
 
-    bundled.extend([*compose_trial_lab.inputs(), compose_trial_lab.report(), compose_trial_lab.evidence()])
+    bundled.extend(
+        [
+            *compose_trial_lab.inputs(),
+            compose_trial_lab.report(),
+            compose_trial_lab.report(True),
+            compose_trial_lab.evidence(),
+        ]
+    )
 
     bundled.extend(prior_lab.inputs())
 

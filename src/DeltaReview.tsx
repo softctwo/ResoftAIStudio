@@ -305,7 +305,19 @@ export function Review({ props, d, act, call, team, close, open, edit, finish }:
         ]
       : []
   const route = proof.form.route
-  const later = d.verification ? d.verification.later : route === '更正基准复测' ? replacement : d.later
+  const linked = d.trialEdition?.revision === d.revision && (!d.trialEdition.merge || d.trialEdition.assembly)
+  const direct = d.trialRetests?.find(
+    (v) => v.revision === d.revision && v.phase === 'original' && v.state === 'ready',
+  )
+  const later = d.verification
+    ? d.verification.later
+    : route === '更正基准复测'
+      ? linked
+        ? d.trialCorrection
+        : replacement
+      : linked && direct?.batch !== d.later?.id
+        ? null
+        : d.later
   const needReceipt =
     (step === 'void' && !!r.control) ||
     (['verify', 'approve'].includes(step) && !!r.high) ||
@@ -415,7 +427,7 @@ export function Review({ props, d, act, call, team, close, open, edit, finish }:
         )}
         <Transfer key={d.revision} {...{ d, call, props }} reload={() => open(r.id)} />
         {d.warning && <p className="mt-alert">{d.warning}</p>}
-        {route === '更正基准复测' && !d.verification && (
+        {route === '更正基准复测' && !linked && !d.verification && (
           <div className="mt-preview">
             <label>
               同口径的新基准核对批次

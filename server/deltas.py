@@ -14,6 +14,7 @@ from . import (
     source_trial,
     trial_response,
     trial_transfer,
+    trial_retest,
     delta_replay,
     delta_reuse,
     materials,
@@ -135,6 +136,7 @@ def finalize(service, db, project, row, person, body):
                 raise ValueError("复测依据已更新，请刷新后核对最新结果")
             if "quality" in later and body.get("qualityToken") != later["quality"]["token"]:
                 raise ValueError("两侧质量复测依据已更新，请刷新后重新核实")
+            trial_retest.verify(service, db, project, row, data, later)
             latest = batches._run(db, project, later["id"], True)
             for doc in batches._docs(db, project, json.loads(latest["config"])).values():
                 materials.verify(service, project, doc)
@@ -322,6 +324,8 @@ def _handle(service, body, person):
     project = required(body.get("project"), 50)
     if op != body["op"]:
         raise ValueError("无效的调查请求")
+    if op in trial_retest.OPS:
+        return trial_retest.handle(service, body, person)
     if op in trial_transfer.OPS:
         return trial_transfer.handle(service, body, person)
     with service.db() as db:

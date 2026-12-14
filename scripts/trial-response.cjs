@@ -3,6 +3,8 @@ const { execFileSync } = require('node:child_process')
 module.exports = async ({
   p,
   python,
+  pick,
+  go,
   desk,
   choose,
   dialog,
@@ -32,13 +34,11 @@ sys.stdout.buffer.write(excel.write_workbook(fill(book)))
 `,
     await dl.path(),
   ])
-  await dialog
-    .getByLabel('上传补访答复')
-    .setInputFiles({
-      name: '信贷业务答复.xlsx',
-      buffer: returned,
-      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    })
+  await dialog.getByLabel('上传补访答复').setInputFiles({
+    name: '信贷业务答复.xlsx',
+    buffer: returned,
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  })
   await text('采用候选', dialog.locator('.tre-banner'))
   assert.equal(await dialog.locator('.tre-table tbody tr').count(), 6)
   await fit()
@@ -51,6 +51,8 @@ sys.stdout.buffer.write(excel.write_workbook(fill(book)))
   await choose('核实原因')
   await label('系统加工逻辑').check()
   await label('人工调整').check()
+  await label('历史报送差错').check()
+  await label('验证方式').selectOption('更正基准复测')
   await label('审批与风险状态').selectOption('审批可核对')
   await label('调整事实').fill('演练调前值与报送原件有差异，按历史归档记录核对')
   await label('审批编号或存放位置').fill('T13-调整审批')
@@ -99,4 +101,65 @@ sys.stdout.buffer.write(excel.write_workbook(fill(book)))
   await text('7601', dialog)
   await shot('tri-result')
   await take('返回')
+  await p.reload()
+  await go('差异调查')
+  await desk
+    .getByRole('button', { name: /^调查记录/ })
+    .first()
+    .click()
+  await desk.locator('.dt-register tbody tr button').first().click()
+  await choose('预检原基准复测')
+  await text('改版文件与核准试算的完整输出一致', dialog)
+  await fit()
+  const confirm = async (phase, note) => {
+    const name = '提交' + phase + '基准复测'
+    assert(await button(name, dialog).isDisabled())
+    await dialog.getByLabel('复测说明').fill(note)
+    await check()
+    if (phase === '更正') await shot('trt-correct')
+    await take(name)
+    await dialog.waitFor({ state: 'detached' })
+    const done = desk.getByText('全批 ' + (phase === '原' ? 1 : 0) + ' 笔差异', { exact: true })
+    await desk
+      .locator('.trt-event')
+      .nth(phase === '原' ? 0 : 1)
+      .waitFor()
+    for (let i = 0; i < 10 && !(await done.isVisible()); i++) {
+      const response = p.waitForResponse(
+        (r) => r.url().endsWith('/api/deltas') && r.request().postDataJSON().op === 'detail',
+      )
+      await choose('刷新复测状态')
+      await response
+    }
+    await done.waitFor()
+  }
+  await shot('trt-origin')
+  await confirm('原', '先保留旧基准，核实新本金定义和历史金额的影响')
+  const flow = desk.locator('.trt-main')
+  await text('仍有异常', flow)
+  await text('未再检出', flow)
+  await flow.scrollIntoViewIfNeeded()
+  await fit()
+  await p.locator('.toast').waitFor({ state: 'hidden' })
+  await shot('trt-delta')
+  await choose('核对更正材料')
+  await dialog.getByLabel('上传获准更正').setInputFiles(pick(6))
+  await text('06-获准更正.csv', dialog)
+  await dialog.getByLabel('历史更正依据').fill('演练归档 T13 · 业务更正批准件 1205')
+  await take('预检更正范围')
+  await text('更正 1 笔 · 其余 3 行不变', dialog)
+  await text('1,705.61', dialog)
+  await fit()
+  await confirm('更正', '经独立核准后按更正历史复核')
+  assert.equal(await flow.getByText('未再检出', { exact: true }).count(), 2)
+  await choose('验证处置')
+  await label('处理意见').fill('核对全批内容、原历史下剩余的 1 元差异及获准更正后的两笔原始凭据')
+  await label('复核凭据位置').fill('演练归档 T13 · 业务更正批准件 1205')
+  await label('已核对所选调查版本').check()
+  await choose('确认验证处置')
+  await text('已验证', desk)
+  await fit()
+  await flow.scrollIntoViewIfNeeded()
+  await p.locator('.toast').waitFor({ state: 'hidden' })
+  await shot('trt-archive')
 }

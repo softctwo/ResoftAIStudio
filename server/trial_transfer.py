@@ -9,7 +9,16 @@ from __future__ import annotations
 import json
 import time
 from uuid import uuid4
-from . import delta_review, delta_store, etl_design, extracts, mapping_store, meta_lineage
+from . import (
+    trial_assembly,
+    extract_groups,
+    delta_review,
+    delta_store,
+    etl_design,
+    extracts,
+    mapping_store,
+    meta_lineage,
+)
 from . import materials, source_trial_run, standard_spec as spec, standards, operations
 from .reconciliation import required
 
@@ -49,7 +58,11 @@ def receipt(db, report, revision):
     if not row:
         return None
     data = spec_data(row)
-    return data | dict(state=row["state"], step=row["step"], output=row["output"] or "")
+    return (
+        data
+        | trial_assembly.progress(db, data)
+        | dict(state=row["state"], step=row["step"], output=row["output"] or "")
+    )
 
 
 def spec_data(row):
@@ -204,8 +217,14 @@ def propose(service, db, project, row, d):
         warnings=generated.info["warnings"],
         bindings=[dict(source=v["key"], name=v["name"], sha=v["sha"]) for v in bindings],
     )
+    jobs = [(generated, bindings)]
+    if plan["merge"]:
+        plan["assembly"], jobs = trial_assembly.plan(
+            service, db, project, source, t, new, generated, bindings
+        )
+        plan["skippedScenes"] = len(new.scenes) - len(jobs)
     plan["token"] = spec.digest(["response-v1", project, plan, bindings])
-    return plan, raw, new, generated, bindings
+    return plan, raw, new, jobs
 
 
 def handle(service, body, person):
@@ -227,7 +246,7 @@ def handle(service, body, person):
         latest = delta_store.available(db, project, d["facts"]["run"])
         if latest["id"] != row["run"]:
             raise ValueError("交付批次已有复测，请按最新结果处理")
-        plan, raw, new, generated, bindings = propose(service, db, project, row, d)
+        plan, raw, new, jobs = propose(service, db, project, row, d)
         if not save:
             return plan
         standards.confirm(body, plan["token"])
@@ -238,13 +257,20 @@ def handle(service, body, person):
         mapping_store.save_in(
             db, project, raw, plan["base"], f"取数补访 {row['id'][:12]} R{row['current']} · " + note
         )
-        extracts.enqueue(db, project, person, key, actor, new, generated, bindings)
-        receipt = plan | dict(actor=actor, reason=note, created=int(time.time()), run=key)
+        related = trial_assembly.enqueue(db, project, person, new, actor, note, plan, jobs, key)
+        receipt = plan | related | dict(actor=actor, reason=note, created=int(time.time()), run=key)
         db.execute(
             "INSERT INTO trial_adoptions VALUES(?,?,?,?,?,?,?)",
             (project, row["id"], row["current"], new.version, key, spec.dump(receipt), spec.digest(receipt)),
         )
-    service.workers.submit(extracts.execute, service, project, key)
+    try:
+        if "runs" in related:
+            service.workers.submit(extract_groups.run, service, project, related["runs"])
+        else:
+            service.workers.submit(extracts.execute, service, project, key)
+    except RuntimeError:
+        extract_groups.mark_failed(service, project, related.get("runs", [key]))
+        raise ValueError("工作簿已归档，联调队列已停止，请核实联调记录") from None
     return receipt
 
 
@@ -285,11 +311,60 @@ def trail(d):
                 ["导出时联调状态", receipt["step"]],
             ]
         )
-        if receipt.get("merge"):
+        if receipt.get("assembly"):
+            group = receipt["assembly"]
+            result.append(
+                [
+                    "合并范围",
+                    f"{group['target']} · {len(group['parts'])} 场 · 合计 {group['rows']} 行 · 原合并 {group['prior']} · 新联调组 {receipt['group']}",
+                ]
+            )
+            for p, job in zip(group["parts"], receipt["siblings"], strict=True):
+                way = "核准改版" if p["changed"] else "保持原取法"
+                result.append(
+                    ["联调分支", f"{p['scene']} · {way} · 原 {p['rows']} 行 · {job['step']} · {job['id']}"]
+                )
+            if receipt.get("merged"):
+                result.append(["重新合并记录", receipt["merged"]])
+        elif receipt.get("merge"):
             result.append(
                 [
                     "合并范围",
                     "原调查来自合并送测，请按相同场景、范围和键重新核对合并，不能将本场联调结果直接送测。",
                 ]
             )
+    for attempt in d.get("trialRetests", []):
+        correction = attempt["phase"] == "correction"
+        result.extend(
+            [
+                [
+                    "获准更正" if correction else "原历史复测",
+                    f"调查 R{attempt['revision']} · 改版 V{attempt['version']} · {attempt['actor']} · {attempt['step']}",
+                ],
+                ["复测说明", attempt["reason"]],
+                ["本次材料", attempt["left"]["name"] + " · " + attempt["left"]["sha"]],
+                ["历史材料", attempt["right"]["name"] + " · " + attempt["right"]["sha"]],
+                ["复测批次", attempt["batch"]],
+                ["核对口径校验", attempt["configHash"]],
+                ["复测归档校验", attempt["sha"] or "尚未归档"],
+            ]
+        )
+        if correction:
+            impact = attempt["impact"]
+            result.extend(
+                [
+                    ["更正凭据", attempt["authorization"]],
+                    [
+                        "历史复核",
+                        f"核对 {impact['rows']} 行，金额更正 {len(impact['adjustments'])} 笔，其他 {impact['unchanged']} 行不变。",
+                    ],
+                ]
+            )
+            for a in impact["adjustments"]:
+                result.append(
+                    [
+                        "更正业务",
+                        f"{a['ref']} · 原第 {a['original']} 行 → 新第 {a['line']} 行 · {a['currency']} {a['before']} → {a['after']} 元",
+                    ]
+                )
     return result

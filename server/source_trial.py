@@ -301,7 +301,10 @@ def assess(service, db, project, options, body):
         lambda: runner.execute(service, project, run, design, bindings, docs, group, col, options),
         verify,
     )
-    result = data | dict(basis=basis, bindings=bindings, stamp=spec.digest([key, basis, data]))
+    # Output is regenerated server-side. Keep the original investigation signature stable for
+    # earlier versions. The complete file hash is pinned separately in the retest receipt.
+    signed = {k: v for k, v in data.items() if k != "outputDigest"}
+    result = data | dict(basis=basis, bindings=bindings, stamp=spec.digest([key, basis, signed]))
     return group, candidate, result
 
 

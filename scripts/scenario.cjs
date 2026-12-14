@@ -6,7 +6,7 @@ const { tmpdir } = require('node:os')
 const { startServer, stopServer } = require('./browser-harness.cjs')
 const assert = require('node:assert/strict')
 
-module.exports = async function scenario(id, script) {
+module.exports = async function scenario(id, script, seed) {
   const dir = mkdtempSync(join(tmpdir(), 'regpilot-' + id + '-'))
   let server, browser, p
   const errors = []
@@ -15,6 +15,7 @@ module.exports = async function scenario(id, script) {
       await p.screenshot({ path: join(process.env.REGPILOT_SCREENSHOTS || tmpdir(), 'ui-' + name + '.png') })
   }
   try {
+    if (seed) await seed(dir)
     server = await startServer(
       dir,
       id === 'release',

@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { TrialRetest } from './TrialRetest'
 import { ArrowUpRight, ClipboardCheck, Download, Info, Route, Upload } from 'lucide-react'
 import { useAccess } from './Access'
 import { Overlay, Spinner } from './common'
@@ -29,6 +30,13 @@ export type Reply = {
 export type Consent = { reviewer: string; team: boolean; receipt: string; revision: number }
 type Patch = {
   merge: string
+  assembly?: {
+    target: string
+    rows: number
+    keys: string[]
+    omitted: string[]
+    parts: { scene: string; name: string; rows: number; changed: boolean; where: string }[]
+  }
   decision: string
   base: number
   version: number
@@ -57,7 +65,16 @@ type Patch = {
     evidence: string
   }
 }
-export type Edition = Patch & { run: string; actor: string; reason: string; state: string; step: string }
+export type Edition = Patch & {
+  group?: string
+  merged?: string
+  siblings?: { id: string; scene: string; step: string; rows: number; state: string }[]
+  run: string
+  actor: string
+  reason: string
+  state: string
+  step: string
+}
 
 function ReplyData({ t }: { t: Reply }) {
   return (
@@ -429,9 +446,11 @@ export function Transfer({
             </small>
             <small>
               {live.reason} · {live.step}。
-              {live.merge
-                ? '原调查含多个场景。请重新联调其余场景，合并核实后再送测。'
-                : '请核对联调结果，再按原交付批次进行复测。'}
+              {live.assembly
+                ? '原组 ' + live.assembly.parts.length + ' 场均按冻结快照联调，核对主键和覆盖后再合并送测。'
+                : live.merge
+                  ? '原调查含多个场景。请重新联调其余场景，合并核实后再送测。'
+                  : '请核对联调结果，再按原交付批次进行复测。'}
             </small>
           </div>
           <button className="secondary" onClick={() => props.extract(live.run)}>
@@ -439,6 +458,9 @@ export function Transfer({
             <ArrowUpRight size={15} />
           </button>
         </div>
+      )}
+      {live && (!live.merge || live.assembly) && (
+        <TrialRetest {...{ d, call, props, reload, live, current }} />
       )}
       {open && (
         <Overlay
@@ -541,7 +563,26 @@ export function Transfer({
                     </div>
                   ))}
                 </details>
-                {plan.merge && (
+                {plan.assembly && (
+                  <details className="tre-paths-list" open>
+                    <summary>
+                      按原组合重新联调 {plan.assembly.parts.length} 个场景 · 合计 {plan.assembly.rows} 行
+                    </summary>
+                    <small>本次仅改一处分支。其余分支按原取法、原绑定重跑，合并前核实主键和覆盖。</small>
+                    {plan.assembly.parts.map((v) => (
+                      <p key={v.scene}>
+                        <b>
+                          {v.scene} · {v.name}
+                        </b>
+                        　{v.rows} 行 · {v.changed ? '改版' : '保持取法'}　{v.where}
+                      </p>
+                    ))}
+                    {plan.assembly.omitted.length > 0 && (
+                      <small>原组未纳入的场景　{plan.assembly.omitted.join('、')}</small>
+                    )}
+                  </details>
+                )}
+                {plan.merge && !plan.assembly && (
                   <p className="mt-alert">
                     本次只重跑修改的场景。原调查来自跨场景合并，请重新联调其余场景，核实合并范围后送测。
                   </p>

@@ -175,6 +175,8 @@ DELTAS = {
     "sourceChoices": ("batch", "核对取数字段候选"),
     "sourceTrial": ("batch", "沙箱试算取数字段"),
     "trialPatch": ("mapping", "预检补访变更"),
+    "trialRetestPlan": ("batch", "预检转版复测与历史更正"),
+    "trialRetest": ("batch", "提交转版复测与历史更正"),
     "trialApply": ("mapping", "按复核答复归档取数并联调"),
     "trialIntake": ("batch", "核对业务补访答复"),
     "trialQuestions": ("internal", "导出取数补访任务"),

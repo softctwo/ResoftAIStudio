@@ -1,0 +1,132 @@
+.trt-main,
+.trt-files,
+.trt-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  min-width: 0;
+}
+.trt-main {
+  background: #fff;
+  border: 1px solid #dce5ed;
+  border-radius: 7px;
+  padding: 14px 16px;
+  color: #243b57;
+  overflow-wrap: anywhere;
+}
+.trt-title,
+.trt-next,
+.trt-event,
+.trt-file {
+  display: flex;
+  gap: 6px 16px;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.trt-title > b {
+  font-size: 15px;
+}
+.trt-title small,
+.trt-next small,
+.trt-file b,
+.trt-event div {
+  flex: 1 1 190px;
+  min-width: 0;
+}
+.trt-event {
+  border-top: 1px solid #e5ecf0;
+  padding: 10px 0 2px;
+}
+.trt-event b {
+  min-width: 98px;
+}
+.trt-next {
+  background: #eff6ff;
+  padding: 9px 14px;
+  border-radius: 5px;
+}
+.trt-event strong {
+  font-size: 13px;
+}
+.trt-grid {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+}
+.trt-grid > div {
+  padding: 12px;
+  background: #f4f7fb;
+  color: #214574;
+  border-radius: 5px;
+}
+.trt-grid b {
+  font-size: 16px;
+  display: block;
+  padding-bottom: 3px;
+}
+.trt-files {
+  gap: 0;
+  border-block: 1px solid #e1e8ef;
+}
+.trt-file {
+  padding: 10px 3px;
+}
+.trt-file + .trt-file {
+  border-top: 1px dashed #e3eaf0;
+}
+.trt-file span,
+.trt-file code {
+  color: #556b82;
+  font-size: 12px;
+}
+.trt-table {
+  max-width: 100%;
+  min-width: 0;
+  max-height: 250px;
+  overflow: auto;
+  border: 1px solid #dfe6ef;
+  border-radius: 5px;
+}
+.trt-table table {
+  border-collapse: separate;
+  border-spacing: 0;
+  width: 100%;
+  min-width: 660px;
+  font-size: 13px;
+  color: #304866;
+  font-variant-numeric: tabular-nums;
+}
+.trt-table :is(th, td) {
+  text-align: right;
+  padding: 10px 12px;
+  white-space: nowrap;
+}
+.trt-table :is(th, td):first-child {
+  white-space: normal;
+  text-align: left;
+  min-width: 163px;
+  max-width: 350px;
+  overflow-wrap: anywhere;
+}
+.trt-table th {
+  position: sticky;
+  top: 0;
+  background: #f2f6fa;
+  color: #4a627e;
+  font-weight: 500;
+}
+.trt-table td {
+  border-top: 1px solid #e2e7ec;
+}
+.trt-table tr:hover {
+  background: #f2f9ff;
+}
+.trt-table .trt-ok,
+.trt-ok {
+  color: #04715a;
+  font-weight: 600;
+}
+.trt-table .trt-warn,
+.trt-warn {
+  color: #a25308;
+  font-weight: 600;
+}
