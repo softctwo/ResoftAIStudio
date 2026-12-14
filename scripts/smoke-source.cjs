@@ -105,6 +105,8 @@ run('source', async ({ p, server, go, hit, text, button, dialog, check, fit, sho
   await dialog.getByLabel('接续说明').fill('请确认借款主体定义')
   await hit('暂存 8 行')
   await dialog.waitFor({ state: 'detached' })
+  const saved = p.locator('.toast[role="status"]').filter({ hasText: '本次选择已暂存' })
+  assert.equal(await saved.evaluate((e) => getComputedStyle(e).pointerEvents), 'none')
   await hit('清空选择')
   await hit('工作簿')
   await hit('智能对源')

@@ -454,6 +454,8 @@ RELEASES = {
     "export": ("internal", "导出发布记录"),
 }
 QUALITY = {
+    "traceRow": ("read", ""),
+    "traceFile": ("internal", "导出质量取数核验表"),
     "scopePack": ("internal", "导出送测退回核对底稿"),
     "scopeFile": ("issue", "登记送测退回"),
     "scopeDetail": ("read", ""),

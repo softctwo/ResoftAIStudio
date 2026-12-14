@@ -275,7 +275,9 @@ export type Hit = {
   prior: number | null
 }
 export type Page = { items: Hit[]; size: number; page: number; total: number }
+export type EvidenceSelection = { hit: number } | { condition: string; line: number }
 export type Snapshot = {
+  origin?: '联调输出' | '合并送测'
   decision?: {
     scope: string
     label: string
@@ -334,10 +336,19 @@ export const qa = <T>(project: string, op: string, data: object = {}) =>
   api<T>('quality', { ...data, op, project })
 export async function downloadQa(
   project: string,
-  op: 'rules' | 'download' | 'template' | 'rosterSample' | 'scopePack' | 'twinFile' | 'twinSampleFile',
+  op:
+    | 'traceFile'
+    | 'rules'
+    | 'download'
+    | 'template'
+    | 'rosterSample'
+    | 'scopePack'
+    | 'twinFile'
+    | 'twinSampleFile',
   id?: string,
   matrix = false,
   evidence?:
+    | (EvidenceSelection & { stamp: string })
     | { revision: number; token: string }
     | {
         peer: string

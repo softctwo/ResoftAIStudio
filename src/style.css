@@ -1147,6 +1147,9 @@ dd {
   text-align: right;
 }
 .toast {
+  pointer-events: none;
+  max-width: min(92vw, 720px);
+  overflow-wrap: anywhere;
   position: fixed;
   bottom: 35px;
   left: 50%;

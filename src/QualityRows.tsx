@@ -1,3 +1,4 @@
+import { QualityTrace } from './QualityTrace'
 import { SinglePosition } from './QualitySingle'
 import { WireLocate } from './QualityWire'
 import { compound, triggers } from './trigger-fields'
@@ -98,6 +99,16 @@ export function Inspect({
           <>
             <div className="qa-bar">
               <b>{identity ? JSON.parse(identity).join(' / ') : '业务键未对齐'}</b>
+              {(current?.origin || previous?.origin) && (hit.conditionLine || hit.id) && (
+                <QualityTrace
+                  project={project}
+                  id={run.id}
+                  target={rule.field}
+                  selection={
+                    hit.conditionLine ? { condition: rule.id, line: hit.conditionLine } : { hit: hit.id! }
+                  }
+                />
+              )}
               {previous?.wire && (
                 <WireLocate
                   key={'prior' + previous.line}

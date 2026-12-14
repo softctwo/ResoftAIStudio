@@ -89,13 +89,44 @@ def records(service, row, parent, body):
     return dict(items=cells, page=page, total=total, size=size)
 
 
-def detail(service, row, parent, body, *, show_original=False):
+def provenance(service, run, cfg):
+    spec = cfg.get("source") or {}
+    if (
+        cfg.get("single")
+        or cfg.get("wire")
+        or cfg["plan"]["kind"] == "cross"
+        or spec.get("delimiter") != ","
+        or spec.get("header") != 1
+        or spec.get("sheet")
+    ):
+        return ""
+    with service.db() as project:
+        doc = materials.get(project, run["project"], spec.get("id"))
+    if doc.get("format") != "csv" or doc["sha"] != cfg["sha"]:
+        return ""
+    return "合并送测" if doc.get("mergeId") else "联调输出" if doc.get("extractId") else ""
+
+
+def detail(service, row, parent, body, *, show_original=False, trace_context=False):
     with evidence(service, row, parent) as db:
 
         def describe(rule, *snapshots):
             for record in snapshots:
                 if record and (note := rule_conditions.explain(rule, record["values"])):
                     record["decision"] = note
+
+        def result(rule, current, previous, **extra):
+            if trace_context:
+                extra["rule"] = rule
+                for snapshot, schema in [(current, "main"), (previous, "old")]:
+                    if snapshot is not None:
+                        snapshot["hit"] = bool(
+                            db.execute(
+                                f"SELECT 1 FROM {schema}.hits WHERE line=? AND rule=?",
+                                (snapshot["line"], rule["id"]),
+                            ).fetchone()
+                        )
+            return dict(current=current, previous=previous, **extra)
 
         def fetch(schema, run, line, key=None):
             if not run or (line is None and not key):
@@ -110,6 +141,7 @@ def detail(service, row, parent, body, *, show_original=False):
             config = json.loads(run["config"])
             headers = config["headers"]
             values = json.loads(found["raw"])
+            origin = provenance(service, run, config)
             return dict(
                 **(
                     quality_direct.original(
@@ -119,6 +151,7 @@ def detail(service, row, parent, body, *, show_original=False):
                     else {}
                 ),
                 **({"wire": config["wire"]} if config.get("wire") else {}),
+                **({"origin": origin} if origin else {}),
                 line=found["line"],
                 identity=found["k"],
                 values=dict(zip(headers, values, strict=True)),
@@ -145,7 +178,7 @@ def detail(service, row, parent, body, *, show_original=False):
                 raise ValueError("该行不在本轮触发值待核、历史异常未重验或例外清单中")
             previous = fetch("old", parent, None, current["identity"])
             describe(rule, current, previous)
-            return dict(current=current, previous=previous, condition=state, held=held)
+            return result(rule, current, previous, condition=state, held=held)
         ident = body.get("hit")
         if type(ident) is not int or not 1 <= ident <= 2_000_000:
             raise ValueError("请选择证据行")
@@ -156,7 +189,7 @@ def detail(service, row, parent, body, *, show_original=False):
         current = fetch("main", row, hit["line"], previous and previous["identity"])
         rule = next(r for r in json.loads(row["config"])["plan"]["rules"] if r["id"] == hit["rule"])
         describe(rule, current, previous)
-        return dict(current=current, previous=previous)
+        return result(rule, current, previous)
 
 
 def download(service, row, parent, body):

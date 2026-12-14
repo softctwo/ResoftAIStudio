@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.118.0",
+  "version": "0.119.0",
   "private": true,
   "author": "张彦龙",
   "license": "AGPL-3.0-only",
@@ -56,6 +56,7 @@
     "test:quality-mirror": "python3 -m unittest server.test_quality_mirror server.test_quality_twins && python3 scripts/bench-quality-twins.py --mirror && npm run build && node scripts/smoke-quality-twins.cjs --mirror && node scripts/smoke-quality-twins.cjs --pages",
     "test:quality-twins": "python3 -m unittest server.test_quality_twins && python3 scripts/bench-quality-twins.py && npm run build && node scripts/smoke-quality-twins.cjs",
     "test:quality-wire": "python3 -m unittest server.test_quality_wire && npm run build && node scripts/smoke-quality-wire.cjs && python3 scripts/bench-wire-xml.py --parent --quality",
+    "test:quality-trace": "python3 -m unittest server.test_quality_trace && npm run build && node scripts/smoke-quality-trace.cjs",
     "test:quality": "npm run build && node scripts/smoke-quality.cjs",
     "test:quality-volume": "python3 scripts/bench-quality.py",
     "test:diagnosis": "npm run build && node scripts/smoke-diagnosis.cjs",

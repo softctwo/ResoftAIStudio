@@ -542,7 +542,9 @@ def handle(service, body, person=None, *, matrix=False):
                     (project, kind),
                 )
             ]
-        if op in ("detail", "rows", "inspect", "stop", "close", "download", "rules"):
+        if op in ("detail", "rows", "inspect", "stop", "close", "download", "rules") or (
+            not matrix and op in ("traceRow", "traceFile")
+        ):
             if op in ("stop", "close"):
                 db.execute("BEGIN IMMEDIATE")
             run = _get(db, project, body.get("id"))
@@ -563,6 +565,10 @@ def handle(service, body, person=None, *, matrix=False):
                 quality_evidence.path_for(service, run)
                 return quality_cases.close(db, run, body, person)
             parent = _get(db, project, run["parent"]) if run["parent"] else None
+    if not matrix and op in ("traceRow", "traceFile"):
+        from . import quality_trace
+
+        return quality_trace.handle(service, run, parent, body, op)
     if op == "rows":
         return quality_evidence.records(service, run, parent, body)
     if op == "inspect":

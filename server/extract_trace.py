@@ -22,7 +22,7 @@ def output_record(service, project, doc, line):
     raise ValueError("该行不是有效的输出记录起始行")
 
 
-def source_row(service, project, binding, ref, entry):
+def source_row(service, project, binding, ref, entry, *, full=False):
     with service.db() as db:
         doc = materials.get(db, project, binding["source"]["id"])
     if doc["sha"] != binding["sha"]:
@@ -46,6 +46,8 @@ def source_row(service, project, binding, ref, entry):
         materials.verify(service, project, doc)
 
     def limit(v):
+        if full:
+            return v
         return v[:600] + ("…" if len(v) > 600 else "") if v is not None else None
 
     return dict(
@@ -60,7 +62,8 @@ def source_row(service, project, binding, ref, entry):
     )
 
 
-def trace(service, project, body):
+def trace(service, project, body, *, inspection=None):
+    """Only server code can request the unabridged columns of an authorized quality row."""
     line = body.get("line")
     if type(line) is not int or not 2 <= line <= materials.MAX_INPUT:
         raise ValueError("请选择有效的输出文件原行")
@@ -69,6 +72,12 @@ def trace(service, project, body):
         if not doc.get("extractId") and not doc.get("mergeId"):
             raise ValueError("仅支持本项目内联调直接产出的送测材料")
     headers, pos, output = output_record(service, project, doc, line)
+    if inspection is not None and (
+        headers != inspection["headers"]
+        or doc["sha"] != inspection["sha"]
+        or dict(zip(headers, output, strict=True)) != inspection["values"]
+    ):
+        raise ValueError("送测输出与该轮测试的表头、原始行或摘要不一致，请核实证据")
     info = None
     seq = pos
     run_id = doc.get("extractId")
@@ -99,6 +108,11 @@ def trace(service, project, body):
         raise ValueError("送测输出与联调场景记录不符")
     cfg = json.loads(run["config"])
     summary = json.loads(run["summary"])
+    book = etl_design.Workbook.load(service, project, cfg, hints=False)
+    design = book.scene(cfg["scene"]).require()
+    if book.digest != cfg["digest"] or extracts._sql(design) != cfg["sql"]:
+        raise ValueError("工作簿或编译规则已发生变化，请按归档联调证据人工核对")
+    composite = {}
     with extracts.evidence(service, project, run) as db:
         row = db.execute("SELECT * FROM records WHERE n=?", (seq,)).fetchone()
         if not row or (info and (payload != row["payload"] or piece["line"] != row["line"])):
@@ -109,12 +123,15 @@ def trace(service, project, body):
         refs = json.loads(row["refs"])
         applied = dict(item.split(":") for item in (row["applied"] or "").split(",") if item)
         business_key = json.loads(row["business_key"])
-    book = etl_design.Workbook.load(service, project, cfg, hints=False)
-    design = book.scene(cfg["scene"]).require()
-    if book.digest != cfg["digest"] or extracts._sql(design) != cfg["sql"]:
-        raise ValueError("工作簿或编译规则已发生变化，请按归档联调证据人工核对")
+        if inspection is not None and design.composition:
+            from . import compose_proof
+
+            composite = {
+                c["target"]: c
+                for c in compose_proof.breakdown(db, design, cfg, row, only=inspection["fields"])
+            }
     sources = [
-        source_row(service, project, binding, ref, entry)
+        source_row(service, project, binding, ref, entry, full=inspection is not None)
         for binding, ref, entry in zip(cfg["bindings"], refs, design.sources, strict=True)
     ]
     if design.composition:
@@ -125,11 +142,21 @@ def trace(service, project, body):
                 s["grouped"] = True
     details = design.detail()
     mappings = {m["targetField"].casefold(): m for m in details["mappings"]}
+    systems = {n: values[2] for n, values in book.links[cfg["scene"]]} if inspection is not None else {}
     fields = []
     for i, (f, value) in enumerate(zip(design.plan.fields, output, strict=True)):
+        if inspection is not None and f.target not in inspection["fields"]:
+            continue
         m = mappings[f.target.casefold()]
         if design.composition and f.source:
             m = dict(m, sourceTable=f.origin)
+        if inspection is not None:
+            m = m | dict(
+                composition=composite.get(f.target),
+                sheet=f.sheet,
+                parameters=[f.constant, f.codes, f.join_key, f.related_key],
+                system=systems.get(f.row, ""),
+            )
         fields.append(
             dict(
                 m,
