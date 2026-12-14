@@ -94,6 +94,7 @@ def match_package(service, project, receipt, body):
     if book.digest != receipt["workbook"]:
         raise ValueError("工作簿版本摘要不符")
     design = book.scene(receipt["scene"]).require()
+    pg_receipt.verify_coverage(receipt, design)
     names = (
         package["views"]
         if receipt["sourceMode"] == "views"
@@ -193,6 +194,13 @@ def compare(service, project, run, attachment, r, review):
         materials.verify(service, project, output)
         check["fileSha"] = output["sha"]
         match = output["sha"] == attachment["sha"]
+    if match and r.get("coverage"):
+        reference = [
+            dict(selected=s["selected"], groups=s["groups"], outside=s["extraRows"], matched=s["matched"])
+            for s in result["sources"]
+        ]
+        match = r["coverage"] == reference
+        check["coverage"] = match
     if match and run["state"] == "blocked":
         with extracts.evidence(service, project, run) as proof:
             reference = pg_receipt.checks_digest(
@@ -263,6 +271,11 @@ def inspect(service, project, body, save):
         issuer=issuer,
         exportDay=package["date"],
         metadata=package["metadata"],
+        **(
+            {"lanes": [{k: s[k] for k in ("system", "role", "missing")} for s in design.sources]}
+            if design.composition
+            else {}
+        ),
         changed=current != package["metadata"],
     )
     token = pg_receipt.digest([project, material["id"], fingerprint, profile, groups])

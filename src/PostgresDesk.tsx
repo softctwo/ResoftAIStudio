@@ -19,6 +19,7 @@ import { Overlay, Spinner } from './common'
 import { useAccess } from './Access'
 import { extract, exportFile, type Design, type Plan } from './extract'
 import './postgres.css'
+import { Controls } from './PgAssembly'
 
 type File = { file: string; length: number; sha: string; text: string; limited: boolean }
 type Preview = {
@@ -49,7 +50,7 @@ const descriptions: Record<string, string> = {
   'views.psql': '授权视图快照',
 }
 const names = ['SQL 预览', '字段契约', '执行说明'] as const
-type Mode = (typeof names)[number]
+type Mode = (typeof names)[number] | '组合核验'
 function SQL({ files, locate }: { files: File[]; locate?: Props['locate'] }) {
   const [wrap, switchWrap] = useState(true)
   const [key, select] = useState('03_transform.sql')
@@ -186,7 +187,10 @@ function Contract({ plan: p, data: d, locate }: { plan: Plan; data: Preview; loc
                     m.rowNo
                   )}
                 </td>
-                <td>{[m.sourceTable, m.sourceField].filter(Boolean).join('.') || '—'}</td>
+                <td>
+                  {[m.sourceTable, m.sourceField].filter(Boolean).join('.') ||
+                    (p.terms?.some((x) => x.target === m.targetField) ? '参见组合核验' : '—')}
+                </td>
                 <td>{d.periodRows.includes(m.rowNo) ? '动态报告日' : m.rule}</td>
                 <td>f{String(i + 1).padStart(3, '0')}</td>
                 <td>
@@ -202,7 +206,7 @@ function Contract({ plan: p, data: d, locate }: { plan: Plan; data: Preview; loc
     </div>
   )
 }
-function Guide({ day }: { day: string }) {
+function Guide({ day, combined }: { day: string; combined?: boolean }) {
   const [views, switchMode] = useState(false)
   return (
     <div className="pg-guide">
@@ -241,6 +245,13 @@ function Guide({ day }: { day: string }) {
         <dd>
           逐行核对通过，检查 <code>output.csv</code> 及回执 <code>receipt.json</code>
           。原始值按文本导入，禁止直接执行可能触发公式的内容。
+          {combined && (
+            <p>
+              执行机保留 <code>contributions.zip</code>。先用 links.csv 将主表原行对应到各路组首行，再看
+              subtotals.csv 的带符号贡献、members.csv 的原行和 outside.csv
+              的选外行。工作台接收结果和回执，核查包留在现场。
+            </p>
+          )}
         </dd>
         <dt>退出码 2</dt>
         <dd>
@@ -256,7 +267,8 @@ function Guide({ day }: { day: string }) {
 export default function PostgresDesk({ actor, project, book, date, plan, close, locate }: Props) {
   const access = useAccess()
   const [preview, set] = useState<Preview>()
-  const [mode, show] = useState<Mode>('SQL 预览')
+  const tabs: readonly Mode[] = plan.combined ? ['组合核验', ...names] : names
+  const [mode, show] = useState<Mode>(tabs[0])
   const [confirmed, accept] = useState(false)
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
@@ -359,7 +371,7 @@ export default function PostgresDesk({ actor, project, book, date, plan, close, 
       {preview ? (
         <>
           <nav className="pg-nav" aria-label="工程核对">
-            {names.map((t) => (
+            {tabs.map((t) => (
               <button key={t} aria-pressed={mode === t} onClick={() => show(t)}>
                 {t}
               </button>
@@ -369,12 +381,14 @@ export default function PostgresDesk({ actor, project, book, date, plan, close, 
               工程摘要 {preview.program.slice(0, 14)}
             </small>
           </nav>
-          {mode === 'SQL 预览' ? (
+          {mode === '组合核验' ? (
+            <Controls plan={plan} />
+          ) : mode === 'SQL 预览' ? (
             <SQL files={preview.scripts} locate={locate} />
           ) : mode === '字段契约' ? (
             <Contract plan={plan} data={preview} locate={locate} />
           ) : (
-            <Guide day={date} />
+            <Guide day={date} combined={plan.combined} />
           )}
           <div className="pg-foot">
             <ShieldCheck size={15} />

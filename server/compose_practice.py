@@ -164,3 +164,22 @@ HELP = """组合取数与本金核对练习（全部为合成数据，无真实�
 4. 结果共四笔。0001 人民币，303.03 + 1,258.97 + 440.00 = 2,002.00 元，共六笔借据；0002 人民币 1,705.61 元，两笔；0001 美元 60.15，一笔；0003 人民币 0.00，零笔。客户主数据有一条选外记录，单独登记。
 5. 改用 07 替换网贷系统 06 后联调，K01 跨系统重复应被拦截。不能用删除来源行、把无效金额置零等方法消除异常。
 """
+
+
+def stress_rows(i, n):
+    for j in range(n):
+        account = f"{j:010d}"
+        prefix = ["001", account, DAY, "CNY"]
+        if not i:
+            yield [*prefix, "小企业"]
+        elif i == 1:
+            yield ["001", account, "企业", DAY]
+        else:
+            # Each customer has 2, 3 and 4 loans. Direct detail joins would yield 24 rows.
+            amounts = {
+                2: ["10101", "20202"],
+                3: ["1000.77", "258.20", "1.33"],
+                4: ["0.025001", "0.018999", "0.000321", "0.000001"],
+            }
+            for k, value in enumerate(amounts[i]):
+                yield [*prefix, f"{account}-{i}-{k}", value]

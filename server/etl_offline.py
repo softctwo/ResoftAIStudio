@@ -68,6 +68,31 @@ def read(binding):
         raise ValueError("联调过程中输入发生变化")
 
 
+def lanes(design):
+    # The day is supplied to the runner. Human evidence stays in the originating project.
+    return [{k: v for k, v in s.items() if k not in ("where", "evidence")} for s in design.sources]
+
+
+def composition(config, rows, date):
+    if __package__:
+        from . import compose_contract
+    else:
+        from engine import compose_contract
+    spec = config["composition"]
+    mappings = [(fid, source, r) for (fid, source), r in zip(spec["ids"], rows, strict=True)]
+    design, issues = compose_contract.compile_scene(
+        spec["data"],
+        spec["fields"],
+        mappings,
+        spec["definitions"],
+        [config["scene"], "", "", config["filter"]],
+        date,
+    )
+    if not design or any(i["severity"] == "error" for i in issues):
+        raise ValueError("组合场景未通过结构检查，请回到源工作簿核实")
+    return design
+
+
 def process(root, args):
     code = args.scene
     if not re.fullmatch("[0-9]{3,6}", code):
@@ -85,22 +110,7 @@ def process(root, args):
     if not isinstance(rows, list) or not 2 <= len(rows) <= 512:
         raise ValueError("字段数不符合要求")
     if config.get("composition"):
-        if __package__:
-            from . import compose_contract
-        else:
-            from engine import compose_contract
-        spec = config["composition"]
-        mappings = [(fid, source, r) for (fid, source), r in zip(spec["ids"], rows, strict=True)]
-        design, issues = compose_contract.compile_scene(
-            spec["data"],
-            spec["fields"],
-            mappings,
-            spec["definitions"],
-            [config["scene"], "", "", config["filter"]],
-            date,
-        )
-        if not design or any(i["severity"] == "error" for i in issues):
-            raise ValueError("组合场景未通过结构检查，请回到源工作簿核实")
+        design = composition(config, rows, date)
         sources = design.sources
     else:
         check, plans = engine._compile(rules.normalize(rows))

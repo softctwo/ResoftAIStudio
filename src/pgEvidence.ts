@@ -27,6 +27,7 @@ export type Finding = {
   ticket?: { id: string; status: string; owner: string; reused: boolean }
 }
 export type Summary = Row & {
+  lanes?: { system: string; role: string; missing: string }[]
   name: string
   gap: string
   sourceMode: 'files' | 'views'
@@ -38,6 +39,7 @@ export type Summary = Row & {
     count: number
     issues: number
     sha: string
+    coverage?: boolean
     fileSha?: string
   } | null
   file: string
@@ -48,6 +50,7 @@ export type Summary = Row & {
   changed: boolean
 }
 export type Receipt = {
+  coverage?: { selected: number; groups: number; outside: number; matched: number }[]
   verified: number
   sources: { file: string; sha: string; rows: number }[]
   workbook: string

@@ -47,6 +47,11 @@ def triage(staging, headers, items, design, receipt):
         | {s["join"][1] for s in design.sources if s["join"]}
         | {"组合主键", "过滤条件", "来源表"}
     )
+    if design.composition:
+        fields.update(names | {"材料绑定"})
+        for s in design.sources:
+            fields.update(s["fields"])
+            fields.update(",".join(s[k]) for k in ("left", "right", "identity") if s[k])
     totals = Counter()
     for n, (origin, line, field, reason, pg, ref, tip) in items:
         if (

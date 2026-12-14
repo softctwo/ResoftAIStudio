@@ -199,6 +199,14 @@ class Program:
             result.append(f"ANALYZE {slot};")
         return "\n".join(result) + "\n"
 
+    def table_for(self, i):
+        return f"pg_temp.rp_s{i + 1}"
+
+    def compile_value(self, f):
+        source = self.column(f.alias, f.source) if f.origin and f.source else ""
+        backup = self.column(f.related_alias, f.fallback) if f.fallback else ""
+        return project(f, source, backup, f.row in self.periods)
+
     def projection(self):
         columns = ["s.line_no AS line_1"]
         joins = []
@@ -207,19 +215,17 @@ class Program:
             condition = " AND ".join(
                 f"{self.column('s', a)}={self.column(alias, b)}" for a, b in engine.key_pairs(*pair)
             )
-            joins.append(f"LEFT JOIN pg_temp.rp_s{i + 1} {alias} ON {condition}")
+            joins.append(f"LEFT JOIN {self.table_for(i)} {alias} ON {condition}")
             columns.append(f"{alias}.line_no AS line_{i + 1}")
         for target, f in zip(self.targets, self.fields, strict=True):
-            source = self.column(f.alias, f.source) if f.origin and f.source else ""
-            backup = self.column(f.related_alias, f.fallback) if f.fallback else ""
-            value, check = project(f, source, backup, f.row in self.periods)
+            value, check = self.compile_value(f)
             columns.append(
                 f'({value})::text COLLATE "C" AS {target} /* {_identifier(f.target)} · {f.op} · {int(f.row)} */'
             )
             if check:
                 columns.append(f"{check[0]} AS has_{target}")
         where, _ = etl_runtime.predicate(
-            self.design.info["filter"],
+            "" if self.design.composition else self.design.info["filter"],
             self.plan.base,
             "",
             render_field=lambda name: self.column("s", name),
@@ -229,7 +235,7 @@ class Program:
         return (
             "CREATE TEMP TABLE rp_rows ON COMMIT DROP AS\nSELECT\n  "
             + ",\n  ".join(columns)
-            + "\nFROM pg_temp.rp_s1 s\nCROSS JOIN pg_temp.rp_param p\n"
+            + f"\nFROM {self.table_for(0)} s\nCROSS JOIN pg_temp.rp_param p\n"
             + "".join(j + "\n" for j in joins)
             + "WHERE NOT EXISTS (SELECT 1 FROM pg_temp.rp_errors)"
             + ("\n  AND " + where if where else "")
@@ -289,6 +295,8 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_temp.rp_errors);
             r"\copy (SELECT current_setting('server_version_num')) TO 'version.txt'",
             r"\copy pg_temp.rp_day FROM 'day.txt' WITH (FORMAT text,ENCODING 'UTF8')",
         ]
+        if self.design.composition:
+            parts.append(r"\copy pg_temp.rp_hashes FROM 'bound.txt' WITH (FORMAT text,ENCODING 'UTF8')")
         parts.extend(
             f"\\copy pg_temp.rp_s{i} FROM 's{i}.txt' WITH (FORMAT text,ENCODING 'UTF8')"
             for i in range(1, len(self.sources) + 1)
@@ -304,7 +312,11 @@ WHERE NOT EXISTS (SELECT 1 FROM pg_temp.rp_errors);
                 "ROLLBACK;",
             ]
         )
+        parts[-1:-1] = self.audit_files()
         return "\n".join(parts) + "\n"
+
+    def audit_files(self):
+        return []
 
     def snapshot_script(self):
         parts = [

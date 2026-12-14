@@ -1,0 +1,137 @@
+.pga {
+  font-size: 13px;
+  line-height: 1.55;
+  color: #223953;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pga h4 {
+  margin: 0 0 10px;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 14px;
+}
+.pga h4 svg {
+  color: #225abe;
+}
+.pga-program {
+  overflow: auto;
+  padding: 16px 23px;
+}
+.pga-program h4:not(:first-child) {
+  margin-top: 18px;
+}
+.pga-data {
+  border: 1px solid #dbe4ed;
+  border-radius: 8px;
+  overflow: auto;
+}
+.pga-data table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  color: inherit;
+  white-space: nowrap;
+}
+.pga-data :is(th, td) {
+  padding: 8px 12px;
+  text-align: left;
+  font-weight: 450;
+}
+.pga-data th {
+  background: #f1f5fb;
+  color: #4a617b;
+  font-weight: 600;
+}
+.pga-data tr + tr {
+  border-top: 1px solid #e8eef6;
+}
+.pga-data small {
+  display: block;
+  font-size: 11px;
+  color: #647891;
+}
+.pga-program section {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 10px 13px;
+  border-bottom: 1px solid #dce5f2;
+  background: #f5f8fd;
+  font-size: 12px;
+}
+.pga-program section > div {
+  min-width: 116px;
+}
+.pga-program section b {
+  color: #1b5eab;
+}
+.pga-program section span b {
+  font-size: 15px;
+  margin-right: 7px;
+}
+.pga-program section small {
+  display: block;
+  color: #536a84;
+  font-size: 11px;
+}
+.pga p {
+  font-size: 12px;
+  color: #506580;
+  margin: 10px 0 0;
+}
+.pga-receipt {
+  margin: 14px 0;
+}
+.pga-receipt .pga-data tr > :not(:first-child) {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.pga-warning,
+.pga-warning small {
+  color: #9d4d03;
+  background: #fffaee;
+}
+@media (max-width: 620px) {
+  .pg-nav {
+    overflow-x: auto;
+    white-space: nowrap;
+  }
+  .pg-nav button {
+    flex-shrink: 0;
+  }
+  .pga-program {
+    padding: 13px;
+  }
+  .pga-program section {
+    display: grid;
+    gap: 5px;
+  }
+}
+
+.overlay.results.pgr-modal:has(.pga-receipt) {
+  width: min(920px, 94vw);
+}
+.pga-receipt {
+  margin: 3px 0;
+}
+.pga-receipt .pga-data :is(th, td) {
+  padding: 6px 10px;
+}
+.pga-receipt .pga-data small {
+  white-space: normal;
+  max-width: 235px;
+}
+.pga-receipt .pga-data td:first-child {
+  min-width: 128px;
+}
+@media (max-width: 620px) {
+  .pga-data :is(th, td):first-child {
+    position: sticky;
+    left: 0;
+    background: #f4f8fd;
+    box-shadow: 1px 0 #dbe4ed;
+  }
+}

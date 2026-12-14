@@ -335,7 +335,7 @@ function Inspector({ plan: p, current, review, bind, postgres, filter, locate, d
             {name}
           </button>
         ))}
-        {p.ready && !p.combined && (
+        {p.ready && (
           <button className="pg-open" onClick={postgres}>
             <CodeXml size={14} />
             PostgreSQL 工程

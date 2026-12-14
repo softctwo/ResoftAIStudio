@@ -24,28 +24,10 @@ def main(n):
         for i, s in enumerate(design.sources)
     ]
 
-    def stream(i):
-        for j in range(n):
-            account = f"{j:010d}"
-            prefix = ["001", account, sample.DAY, "CNY"]
-            if not i:
-                yield [*prefix, "小企业"]
-            elif i == 1:
-                yield ["001", account, "企业", sample.DAY]
-            else:
-                # Each customer has 2, 3 and 4 loans. Direct detail joins would yield 24 rows.
-                amounts = {
-                    2: ["10101", "20202"],
-                    3: ["1000.77", "258.20", "1.33"],
-                    4: ["0.025001", "0.018999", "0.000321", "0.000001"],
-                }
-                for k, value in enumerate(amounts[i]):
-                    yield [*prefix, f"{account}-{i}-{k}", value]
-
     @contextmanager
     def read(b):
         i = b["index"]
-        yield sample.COLUMNS[i], enumerate(stream(i), 2)
+        yield sample.COLUMNS[i], enumerate(sample.stress_rows(i, n), 2)
 
     with tempfile.TemporaryDirectory() as tmp:
         proof = Path(tmp) / "proof.sqlite3"

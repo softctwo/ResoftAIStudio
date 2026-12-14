@@ -86,7 +86,7 @@ def csv_bytes(rows):
     return buf.getvalue().encode("utf-8-sig")
 
 
-def main(temp, env, admin, size):
+def main(temp, env, admin, size, assembly, volume):
     def job(folder, code, expected=0, views=False, options=()):
         out = temp / code
         origin = ["--source-schema", "approved"] if views else ["--source-dir", "."]
@@ -108,7 +108,10 @@ def main(temp, env, admin, size):
             return
         report = json.loads((out / "receipt.json").read_text())
         assert report["sourceMode"] == ("views" if views else "files")
-        assert set(report["hashes"]) == ({"issues.csv", "triage.csv"} if expected else {"output.csv"})
+        files = {"issues.csv", "triage.csv"} if expected else {"output.csv"}
+        if not expected and report.get("coverage"):
+            files.add("contributions.zip")
+        assert set(report["hashes"]) == files
         for name, digest in report["hashes"].items():
             assert hashlib.sha256((out / name).read_bytes()).hexdigest() == digest
         if expected:
@@ -126,6 +129,12 @@ def main(temp, env, admin, size):
     def rows(name):
         with (temp / name / "output.csv").open(encoding="utf-8-sig", newline="") as stream:
             return list(csv.reader(stream))[1:]
+
+    from check_compose_postgres import exercise
+
+    exercise(temp, admin, program, job, rows, volume)
+    if assembly:
+        return
 
     ledger = temp / "ledger"
     config = program(ledger, "S03")
@@ -277,14 +286,22 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--rows", type=int, default=0)
     parser.add_argument("--browser", action="store_true", help="在同一隔离实例核实浏览器回执交接流程")
+    parser.add_argument("--assembly-only", action="store_true")
+    parser.add_argument("--customers", type=int, default=0)
     args = parser.parse_args()
+    if not 0 <= args.customers <= 100000:
+        parser.error("合成组合联调限制为 10 万客户")
     if not 0 <= args.rows <= 1_000_000:
         parser.error("请使用 0 至 1000000 行")
     with tempfile.TemporaryDirectory(prefix="rp-pg-", dir="/tmp") as private:
         root = Path(private)
         with cluster(root) as (env, admin):
-            main(root, env, admin, args.rows)
+            main(root, env, admin, args.rows, args.assembly_only, args.customers)
             if args.browser:
+                subprocess.run(
+                    ["node", "scripts/smoke-compose-postgres.cjs"], check=True, env=env, cwd=ROOT, timeout=150
+                )
+            if args.browser and not args.assembly_only:
                 subprocess.run(
                     ["node", "scripts/smoke-receipts.cjs"], check=True, env=env, cwd=ROOT, timeout=150
                 )

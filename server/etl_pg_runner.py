@@ -53,7 +53,7 @@ CODE = (
 
 def verify(root, work):
     meta = json.loads((root / "manifest.json").read_text(encoding="utf-8"))
-    if meta["format"] != "regpilot.pg.v1":
+    if meta["format"] not in ("regpilot.pg.v1", "regpilot.pg.v2"):
         raise ValueError("工程格式不适用")
     identity = {key: value for key, value in meta.items() if key != "program"}
     if (
@@ -64,7 +64,17 @@ def verify(root, work):
     ):
         raise ValueError("工程清单摘要不一致")
     hashes = meta["hashes"]
-    for name in (*CODE, "program.json", *("sql/" + f for f in FILES)):
+    extra = (
+        (
+            "engine/compose_contract.py",
+            "engine/compose_sql.py",
+            "engine/compose_stage.py",
+            "engine/compose_audit.py",
+        )
+        if meta["format"] == "regpilot.pg.v2"
+        else ()
+    )
+    for name in (*CODE, *extra, "program.json", *("sql/" + f for f in FILES)):
         src = root / name
         if (
             src.is_symlink()
@@ -80,6 +90,8 @@ def verify(root, work):
             (work / src.name).write_bytes(data)
         elif name == "program.json":
             config = json.loads(data)
+    if bool(config.get("composition")) != bool(extra):
+        raise ValueError("程序类型不符")
     return meta, config
 
 
@@ -96,6 +108,11 @@ def compile_design(config, raw):
     for row in rows:
         if row["rowNo"] in config["periodRows"]:
             row["defaultValue"] = raw.replace("-", "")
+    if config.get("composition"):
+        design = offline.composition(config, rows, raw)
+        if offline.lanes(design) != config["inputs"]:
+            raise ValueError("组合取数来源与工程契约不符")
+        return design
     check, plans = engine._compile(rules.normalize(rows))
     if check["summary"]["errorCount"] or len(plans) != 1 or not any(f.key for f in plans[0].fields):
         raise ValueError("映射无法复现，请重新导出")
@@ -297,8 +314,22 @@ def run(root, args):
                 )
             )
         proof = work / "reference.sqlite3"
-        summary = runtime.run(snapshot, design, links, proof, work / "reference.csv", lambda *_: None)
+        observer = None
+        if config.get("composition"):
+            if __package__:
+                from . import compose_audit
+            else:
+                from engine import compose_audit
+            observer = compose_audit.observer(design)
+        summary = runtime.run(
+            snapshot, design, links, proof, work / "reference.csv", lambda *_: None, observe=observer
+        )
         (work / "day.txt").write_text(day + "\n", encoding="ascii")
+        composed = bool(config.get("composition"))
+        if composed:
+            (work / "bound.txt").write_text(
+                "".join(str(i) + "\t" + b["sha"] + "\n" for i, b in enumerate(links, 1)), encoding="ascii"
+            )
         version = postgres(work)
         for b in links:
             if offline.digest(b["path"]) != b["sha"]:
@@ -311,13 +342,17 @@ def run(root, args):
                 if blocked
                 else dict(checkItems=0, engineDifferences=0, relatedKeys=0, sourcePositions=0)
             )
+            coverage = []
             if not blocked:
                 checked = compare_data(work, db, design)
+                if composed:
+                    coverage = compose_audit.compare(work, db, design, summary, report)
                 (report / "issues.csv").unlink()
                 checked.rename(report / "output.csv")
         status = "blocked" if blocked else "matched"
         receipt = dict(
-            format="regpilot.pg.receipt.v1",
+            format="regpilot.pg.receipt.v2" if composed else "regpilot.pg.receipt.v1",
+            **({"coverage": coverage} if composed else {}),
             state=status,
             findings=findings,
             pgVersion=version,

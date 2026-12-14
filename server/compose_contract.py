@@ -353,7 +353,7 @@ def for_workbook(book, key, rows):
     mappings = [(*mapped[r["rowNo"]], r) for r in rows]
     addresses = {(v[2].casefold(), v[3].casefold()) for _, v in data[LANES]}
     definitions = []
-    for addr in addresses:
+    for addr in sorted(addresses):
         for source in book.by_table.get(addr, []):
             require(
                 not book.invalid.get((4, tuple(c.casefold() for c in source[:3]))),

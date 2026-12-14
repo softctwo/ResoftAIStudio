@@ -69,6 +69,23 @@ def export(service, project, data, raw):
     sources = [["顺序", "来源文件或视图", "行数", "回执声明 SHA-256"]] + [
         [n, item["file"], item["rows"], item["sha"]] for n, item in enumerate(receipt["sources"], 1)
     ]
+    if receipt.get("coverage"):
+        sources[0].extend(
+            ["上游系统", "角色", "筛入行", "选外行", "来源组", "命中主表", "未命中主表", "未命中处理"]
+        )
+        for row, v, lane in zip(sources[1:], receipt["coverage"], summary["lanes"], strict=True):
+            row.extend(
+                [
+                    lane["system"],
+                    lane["role"],
+                    v["selected"],
+                    v["outside"],
+                    v["groups"],
+                    v["matched"],
+                    receipt["verified"] - v["matched"],
+                    lane["missing"],
+                ]
+            )
     cases = [
         [
             "来源",
@@ -105,7 +122,11 @@ def export(service, project, data, raw):
     for title, rows, widths in [
         ("核对说明", overview, [30, 82]),
         ("摘要清单", sha, [22, 44, 74]),
-        ("来源快照", sources, [12, 36, 16, 74]),
+        (
+            "来源快照",
+            sources,
+            [12, 36, 16, 74] + ([26, 12, 14, 14, 14, 14, 16, 18] if receipt.get("coverage") else []),
+        ),
         ("异常跟进", cases, [27, 26, 40, 14, 14, 12, 12, 42, 18, 16, 18]),
     ]:
         sheets.append(

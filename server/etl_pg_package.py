@@ -135,6 +135,93 @@ def contract(book, design, program, tag):
         ["目标", "主键缺失或重复、长度、类型、精度、必填、空结果", "核对产品字段及数据范围"],
         ["复算", "PostgreSQL 与 SQLite 的来源行、逐列结果、文件摘要", "两侧均无异常、结果一致方可交付"],
     ]
+    extra = []
+    if design.composition:
+        checks[1] = [
+            "来源",
+            "筛入后核实主表粒度、流水唯一性、属性重复和来源缺失",
+            "按取数来源中的缺行和选外策略拦截",
+        ]
+        checks.extend(
+            [
+                ["金额", "独立汇总、跨源编号、方向和单位换算", "精确计算，目标超精度时禁止舍入交付"],
+                [
+                    "内部证据",
+                    "查看执行机上的 contributions.zip",
+                    "只回传 receipt.json 与 output.csv 或 triage.csv",
+                ],
+            ]
+        )
+        routes = [
+            [
+                "文件名",
+                "代号",
+                "来源系统",
+                "物理表",
+                "角色",
+                "主表键",
+                "来源键",
+                "唯一流水键",
+                "过滤条件",
+                "未命中",
+                "选外行",
+                "防重组",
+                "来源行",
+            ]
+        ]
+        for i, s in enumerate(design.sources, 1):
+            routes.append(
+                [
+                    f"source_{i}.csv",
+                    s["table"],
+                    s["system"],
+                    s["physical"],
+                    s["role"],
+                    ",".join(s["left"]),
+                    ",".join(s["right"]),
+                    ",".join(s["identity"]),
+                    s["condition"] or "全量",
+                    s["missing"],
+                    s["extra"],
+                    s["group"],
+                    s["row"],
+                ]
+            )
+        parts = [
+            [
+                "目标字段",
+                "映射行",
+                "组成行",
+                "来源代号",
+                "来源列",
+                "运算",
+                "方向",
+                "原单位",
+                "目标单位",
+                "来源组缺行",
+            ]
+        ]
+        for f in design.plan.fields:
+            for t in f.parts or []:
+                s = design.sources[t["lane"]]
+                parts.append(
+                    [
+                        f.target,
+                        f.row,
+                        t["row"],
+                        s["table"],
+                        t["column"] or "唯一流水",
+                        t["op"],
+                        "加" if t["sign"] == 1 else "减",
+                        t["unit"],
+                        t["targetUnit"],
+                        s["missing"],
+                    ]
+                )
+        extra = [
+            ("取数来源", routes, [20, 20, 26, 28, 12, 42, 42, 40, 44, 14, 14, 18, 12]),
+            ("字段组成", parts, [26, 12, 12, 20, 26, 12, 10, 12, 14, 18]),
+        ]
     return mapping_excel.write_workbook(
         [
             dict(
@@ -149,6 +236,7 @@ def contract(book, design, program, tag):
                 ("来源契约", sources, [14, 24, 32, 14, 32, 24, 42, 32, 16]),
                 ("目标契约", outputs, [14, 12, 27, 30, 20, 10, 10, 17, 28, 26, 18]),
                 ("核对规则", checks, [18, 72, 54]),
+                *extra,
             ]
         ]
     )
@@ -156,9 +244,16 @@ def contract(book, design, program, tag):
 
 def project(book, scene, project_id):
     design = book.scene(scene).require()
+    extra = {}
     if design.composition:
-        raise ValueError("组合取数请使用离线联调工程，当前单表 PostgreSQL 导出不能保留多路汇总证据")
-    program = etl_pgsql.Program(book, design)
+        from . import compose_postgres, etl_download, etl_offline
+
+        program = compose_postgres.Program(book, design)
+        extra["composition"] = etl_download.portable(design)
+        inputs = etl_offline.lanes(design)
+    else:
+        program = etl_pgsql.Program(book, design)
+        inputs = design.sources
     raw = pretty(
         dict(
             date=book.date,
@@ -166,7 +261,8 @@ def project(book, scene, project_id):
             views=program.views,
             periodRows=program.periods,
             filter=design.info["filter"],
-            inputs=design.sources,
+            inputs=inputs,
+            **extra,
             rows=[
                 {k: v for k, v in r.items() if k not in ("remark", "sourceName", "targetName")}
                 for r in design.rows
@@ -184,10 +280,13 @@ def project(book, scene, project_id):
     }
     for module in ("etl_runtime.py", "etl_offline.py", "mapping_rules.py", "mapping_engine.py"):
         files["engine/" + module] = (folder / module).read_bytes()
+    if design.composition:
+        for module in ("compose_contract.py", "compose_sql.py", "compose_stage.py", "compose_audit.py"):
+            files["engine/" + module] = (folder / module).read_bytes()
     for name, content in sql.items():
         files["sql/" + name] = content.encode()
     meta = dict(
-        format="regpilot.pg.v1",
+        format="regpilot.pg.v2" if design.composition else "regpilot.pg.v1",
         version=book.version,
         workbook=book.digest,
         projectKey=sha(("pg-project/" + project_id).encode()),
@@ -230,7 +329,20 @@ def handle(book, project_id, body, op):
     if body.get("confirmed") is not True or body.get("program") != meta["program"]:
         raise ValueError("请重新预览并确认版本、字典基线与工程授权")
     files["contract.xlsx"] = contract(book, design, program, meta["program"])
-    files["README.md"] = HELP.encode()
+    notes = HELP
+    if design.composition:
+        notes += """
+## 核实各路取数
+
+按 contract.xlsx 的取数来源和字段组成核对筛选条件、主键、流水防重组、缺行及选外处理。每路独立计算，在目标层合并。
+两侧逐项核对主表关联、选外行、原始金额、流水键和带符号贡献。来源分组中的行号指 CSV 起始物理行或视图 rp_order。
+成功时现场另存 contributions.zip，内含 coverage.csv 的覆盖统计、links.csv 的主表到来源组首行、members.csv 的组成组成员、
+subtotals.csv 的逐项带符号贡献和 outside.csv 的选外行。按来源代号和组首行关联核查，未命中时查合同中的处理方式。
+该包含内部核查信息，不随回执上传。工程回执登记区仅需 receipt.json 和 output.csv，拦截时改选 triage.csv。
+"""
+    files["README.md"] = notes.encode()
+    for name in ("LICENSE", "NOTICE"):
+        files[name] = (Path(__file__).parent.parent / name).read_bytes()
     for i, s in enumerate(program.sources, 1):
         template = io.StringIO(newline="")
         csv.writer(template).writerow(s["fields"])

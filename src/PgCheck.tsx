@@ -27,6 +27,8 @@ import {
   type Submission,
 } from './pgEvidence'
 
+import { Coverage } from './PgAssembly'
+
 export function Verdict({ review, result }: { review: Review; result?: (id: string) => void }) {
   const { summary: s, receipt: r } = review
   const blocked = s.state === 'blocked'
@@ -75,6 +77,7 @@ export function Verdict({ review, result }: { review: Review; result?: (id: stri
           </div>
         ))}
       </div>
+      <Coverage review={review} />
     </>
   )
 }
@@ -117,7 +120,9 @@ export function Proof({ review }: { review: Review }) {
           <div key={name}>
             <dt>{name}</dt>
             <dd>
-              {name === 'issues.csv' ? '仅回执声明，未接收此文件' : s.file}
+              {name !== (s.state === 'matched' ? 'output.csv' : 'triage.csv')
+                ? '仅回执声明，未接收此文件'
+                : s.file}
               <code>{hash}</code>
             </dd>
           </div>
