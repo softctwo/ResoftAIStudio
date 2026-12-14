@@ -2,6 +2,7 @@ import { Fragment, useState, useDeferredValue } from 'react'
 import {
   ArrowLeft,
   ListFilter,
+  MessagesSquare,
   ChevronDown,
   ChevronRight,
   FileDown,
@@ -16,6 +17,8 @@ import { saveBlob } from './domain'
 import { askInterview } from './interview'
 import type { Scan, Source } from './proposals'
 import './blind-mapping.css'
+import ScenarioDesk from './ScenarioDesk'
+import type { Plan } from './ScenarioEditor'
 
 type Column = { ref: string[]; label: string; name: string; type: string }
 type Hypothesis = {
@@ -75,6 +78,7 @@ type Group = {
 type Check = { stats: Record<string, number>; groups: Group[] }
 type Result = { model: string; rows: Record<string, Hypothesis> }
 type Props = {
+  actor: string
   project: string
   scan: Scan
   model: boolean
@@ -237,9 +241,11 @@ function EvidencePanel({
   )
 }
 
-export default function BlindMapping({ project, scan, model, draft, close, select }: Props) {
+export default function BlindMapping({ project, scan, model, draft, close, select, actor }: Props) {
   const { can } = useAccess()
   const [check, reveal] = useState<Check>()
+  const [scenario, interview] = useState<Plan>()
+  const [opened, markOpened] = useState(false)
   const [index, choose] = useState(0)
   const [query, search] = useState('')
   const [focus, filter] = useState('')
@@ -289,11 +295,13 @@ export default function BlindMapping({ project, scan, model, draft, close, selec
     filter('')
     fail('')
   }
-  async function run(op: 'compare' | 'file' | 'peer', field = '') {
+  async function run(op: 'compare' | 'file' | 'peer' | 'scenario', field = '') {
     fail('')
     wait(op)
     try {
-      if (op === 'compare') {
+      if (op === 'scenario') {
+        interview(await askInterview<Plan>(project, 'scenarioPlan', args))
+      } else if (op === 'compare') {
         const result = await askInterview<Check>(project, 'agentBlindCheck', args)
         reveal(result)
         go(
@@ -330,6 +338,17 @@ export default function BlindMapping({ project, scan, model, draft, close, selec
     }
   }
 
+  if (scenario)
+    return (
+      <ScenarioDesk
+        {...{ project, args, actor, model }}
+        fields={draft.target.fields}
+        start={scenario}
+        close={() => interview(undefined)}
+        revealed={!!check || opened}
+        onReveal={() => markOpened(true)}
+      />
+    )
   return (
     <section className="bm" aria-label="元数据盲测">
       <div className="bm-head">
@@ -340,8 +359,16 @@ export default function BlindMapping({ project, scan, model, draft, close, selec
         <strong>元数据盲测</strong>
         <small>初稿 {draft.stamp.slice(0, 8)}</small>
         <div className="bm-actions">
+          <button
+            className={check ? 'secondary' : 'primary'}
+            disabled={!!busy}
+            onClick={() => run('scenario')}
+          >
+            <MessagesSquare size={15} />
+            场景访谈
+          </button>
           {!check && (
-            <button className="primary" disabled={!!busy} onClick={() => run('compare')}>
+            <button className="secondary" disabled={!!busy} onClick={() => run('compare')}>
               <GitCompareArrows size={15} />
               对照已存 Mapping
             </button>

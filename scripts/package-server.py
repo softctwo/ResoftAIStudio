@@ -78,6 +78,7 @@ with TemporaryDirectory(dir=release) as temp:
             "scripts/loan_scope.py",
             "scripts/mapping_preflight.py",
             "scripts/mapping_lab/*.py",
+            "scripts/scenario_lab/*.py",
             "scripts/mapping_lab/review.html",
         ):
             for path in sorted(root.glob(pattern)):

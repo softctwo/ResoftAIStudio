@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import re
-from . import team, agent_blind
+from . import team, agent_blind, scenario_routes
 from .workbench import checked
 
 READS = {"/api/catalog", "/api/cases", "/api/tasks", "/api/task", "/api/inventory", "/api/preview"}
@@ -324,6 +324,7 @@ MEETINGS = {
 }
 INTERVIEWS = {
     **agent_blind.RIGHTS,
+    **scenario_routes.RIGHTS,
     "priorMatch": ("analysis", "匹配已验收取法"),
     "priorIndex": ("share", ""),
     "priorPreview": ("share", ""),

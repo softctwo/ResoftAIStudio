@@ -87,6 +87,10 @@ def check():
             "amount,本金,DECIMAL,Y,F,,,,合成贷款,借据表,LOAN,本金,amount,直取,\n",
             encoding="utf-8-sig",
         )
+        scenarios = home / "scenario-lab"
+        run("-m", "scripts.scenario_lab", "loans", "--out", scenarios)
+        if not (scenarios / "合成演练.md").is_file():
+            raise ValueError("服务端缺少场景访谈评测")
         audit = home / "input-review"
         run("-m", "scripts.mapping_preflight", sample, "--out", audit)
         if not (audit / "Mapping-输入预检.xlsx").is_file():

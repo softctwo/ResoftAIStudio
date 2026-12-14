@@ -12,6 +12,7 @@ from . import (
     agent_discover as discovery,
     agent_review,
     agent_blind,
+    scenario_routes,
     agent_probe,
     agent_blend_check,
     agent_fields,
@@ -32,6 +33,7 @@ CREATE TABLE IF NOT EXISTS mapping_proposals(
 );
 CREATE INDEX IF NOT EXISTS proposal_target ON mapping_proposals(project,target,created);
 """
+    + scenario_routes.SCHEMA
     + agent_probe.SCHEMA
     + agent_blend_check.SCHEMA
     + agent_review.SCHEMA
@@ -40,6 +42,7 @@ CREATE INDEX IF NOT EXISTS proposal_target ON mapping_proposals(project,target,c
 OPS = (
     agent_review.OPS
     | set(agent_blind.RIGHTS)
+    | set(scenario_routes.RIGHTS)
     | set(prior_store.RIGHTS)
     | set(agent_probe.RIGHTS)
     | set(agent_blend_check.RIGHTS)
@@ -233,8 +236,11 @@ def handle(service, project, op, body, person):
             person.require(project, "analysis")
         return draft(service, project, body, person)
     with service.db() as db:
-        db.execute("BEGIN IMMEDIATE" if op in prior_store.WRITES | {"agentReview", "agentApply"} else "BEGIN")
+        writes = prior_store.WRITES | scenario_routes.WRITES | {"agentReview", "agentApply"}
+        db.execute("BEGIN IMMEDIATE" if op in writes else "BEGIN")
         operations._require_project(db, project)
+        if op in scenario_routes.RIGHTS:
+            return scenario_routes.execute(db, project, op, body, person)
         if op in agent_blind.RIGHTS:
             if person and op == "agentBlindFile":
                 person.require(project, "analysis")

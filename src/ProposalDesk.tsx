@@ -98,7 +98,7 @@ function Discovery({ params, scan, open }: { params: Props; scan: Scan; open: (v
   if (blind)
     return (
       <BlindMapping
-        {...{ project, model }}
+        {...{ project, model, actor }}
         scan={data}
         draft={blind}
         close={() => preview(undefined)}
