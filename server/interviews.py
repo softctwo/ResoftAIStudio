@@ -21,10 +21,11 @@ from .etl_runtime import dump
 from .reconciliation import required
 from .workbench import checked
 
-from . import source_drafts
+from . import source_drafts, mapping_agent
 
 SCHEMA = (
-    source_drafts.SCHEMA
+    mapping_agent.SCHEMA
+    + source_drafts.SCHEMA
     + """
 CREATE TABLE IF NOT EXISTS interviews (
  id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id), base INTEGER NOT NULL, digest TEXT,
@@ -253,11 +254,13 @@ def _review(db, project, op, body):
     return dict(id=entry, version=version, summary=summary)
 
 
-def handle(service, body):
+def handle(service, body, person=None):
     project = checked(body.get("project"), 50)
     op = checked(body.get("op"), 20)
     from . import source_design
 
+    if op in mapping_agent.OPS:
+        return mapping_agent.handle(service, project, op, body, person)
     with service.db() as db:
         db.execute(
             "BEGIN IMMEDIATE"

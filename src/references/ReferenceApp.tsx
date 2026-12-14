@@ -1,3 +1,4 @@
+import { SourceNotice } from '../SourceNotice'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowLeft,
@@ -241,6 +242,7 @@ export default function ReferenceApp({ project, name, actor, close, model, proje
             })}
             <div className="ref-sub">维护</div>
             {choices('manage', '文档管理', <Files size={17} />, pending || undefined)}
+            <SourceNotice style="ref-source" />
           </div>
           <div className="ref-scope-panel">
             <b>

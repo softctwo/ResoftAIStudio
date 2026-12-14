@@ -184,6 +184,10 @@ def handle(service, operation, body):
         return dict(name="监管数据映射设计.xlsx", sheets=blueprint.sample())
     if operation == "load":
         return load(service, project, body.get("version"))
+    if operation in ("matrix", "matrixSheet", "matrixAdd"):
+        from . import mapping_matrix
+
+        return mapping_matrix.handle(operation, body)
     if operation == "save":
         return save(service, project, body.get("book"), body.get("base"), body.get("note", ""))
     if operation == "read":

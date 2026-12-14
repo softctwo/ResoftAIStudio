@@ -11,6 +11,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from uuid import uuid4
 
+from .bootstrap import install
 from . import analysis_tools, deploy, local_model, planner, report
 
 NAMES = dict(
@@ -137,7 +138,10 @@ class Workbench:
         self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
         self.workers = ThreadPoolExecutor(max_workers=3)
         with self.db() as db:
-            db.executescript("""
+            db.execute("BEGIN IMMEDIATE")
+            install(
+                db,
+                """
                 CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL);
                 CREATE TABLE IF NOT EXISTS tasks (
                     id TEXT PRIMARY KEY, project TEXT REFERENCES projects(id), batch TEXT, kind TEXT, title TEXT,
@@ -154,36 +158,37 @@ class Workbench:
                     project TEXT REFERENCES projects(id), version INTEGER, created INTEGER, name TEXT, note TEXT,
                     data BLOB NOT NULL, PRIMARY KEY (project,version));
                 CREATE INDEX IF NOT EXISTS tasks_project ON tasks(project,created);
-            """)
+            """,
+            )
             db.execute(
                 "UPDATE tasks SET status='failed',summary='服务重启，任务中断，请核实执行状态',filename='',result='{}' WHERE status='running'"
             )
-            db.executescript(knowledge.SCHEMA)
-            db.executescript(library_exchange.SCHEMA)
-            db.executescript(standards.SCHEMA)
-            db.executescript(product.SCHEMA)
+            install(db, knowledge.SCHEMA)
+            install(db, library_exchange.SCHEMA)
+            install(db, standards.SCHEMA)
+            install(db, product.SCHEMA)
             product.backfill(db)
-            db.executescript(catalog.SCHEMA)
+            install(db, catalog.SCHEMA)
             batches.init(db)
             extracts.init(db)
             quality.init(db)
             reruns.init(db)
-            db.executescript(assistant.SCHEMA)
-            db.executescript(notice_pages.SCHEMA)
-            db.executescript(atlas_catalog.SCHEMA)
-            db.executescript(customer.SCHEMA)
-            db.executescript(collection.SCHEMA)
-            db.executescript(interviews.SCHEMA)
-            db.executescript(meetings.SCHEMA)
-            db.executescript(rulebooks.SCHEMA)
-            db.executescript(delta_store.SCHEMA)
-            db.executescript(ledger_store.SCHEMA)
-            db.executescript(dossiers.SCHEMA)
-            db.executescript(schedule.SCHEMA)
-            db.executescript(issues.SCHEMA)
-            db.executescript(diagnosis.SCHEMA)
-            db.executescript(intake.SCHEMA)
-            db.executescript(team.SCHEMA)
+            install(db, assistant.SCHEMA)
+            install(db, notice_pages.SCHEMA)
+            install(db, atlas_catalog.SCHEMA)
+            install(db, customer.SCHEMA)
+            install(db, collection.SCHEMA)
+            install(db, interviews.SCHEMA)
+            install(db, meetings.SCHEMA)
+            install(db, rulebooks.SCHEMA)
+            install(db, delta_store.SCHEMA)
+            install(db, ledger_store.SCHEMA)
+            install(db, dossiers.SCHEMA)
+            install(db, schedule.SCHEMA)
+            install(db, issues.SCHEMA)
+            install(db, diagnosis.SCHEMA)
+            install(db, intake.SCHEMA)
+            install(db, team.SCHEMA)
             self.team_enabled = team.enabled(db)
             releases.init(db)
             catalog.backfill(db)

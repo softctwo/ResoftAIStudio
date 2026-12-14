@@ -1,0 +1,48 @@
+.rp-licence {
+  line-height: 1.65;
+  font-size: 14px;
+  color: #38465e;
+}
+.rp-licence b {
+  font-size: 18px;
+  color: #172746;
+}
+.rp-licence p {
+  margin: 6px 0 12px;
+}
+.rp-source-row {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.rp-source-row a,
+.rp-licence summary,
+.rp-notice-login {
+  color: #0755bd;
+  font-weight: 600;
+  cursor: pointer;
+}
+.rp-licence code,
+.rp-licence pre {
+  display: block;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  user-select: text;
+  background: #f3f6fa;
+  border-radius: 6px;
+  margin: 9px 0;
+  padding: 9px 12px;
+  font:
+    13px/1.6 Menlo,
+    Consolas,
+    monospace;
+}
+.rp-licence pre {
+  max-height: 35vh;
+  overflow-y: auto;
+}
+.rp-notice-login {
+  font-size: 13px;
+  gap: 6px;
+}

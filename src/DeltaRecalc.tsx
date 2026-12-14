@@ -1,3 +1,4 @@
+import SourceTrial from './SourceTrial'
 import DeltaReplay from './DeltaReplay'
 import { ReplayEvidence } from './ReplayEvidence'
 import DeltaMapping from './DeltaMapping'
@@ -379,6 +380,9 @@ export function Recalc({ x, edit, act, call, project, refresh, idx, select, upda
             <DeltaReplay {...{ project, x, call, updateProof }} />
             <FieldWizard {...{ x, call, project, updateProof }} />
             {facts.run.value.left && <Lookup {...{ x, call, project, updateProof }} />}
+            {facts.trialSource && can('batch') && form.lookups?.base && (
+              <SourceTrial {...{ x, call, project }} />
+            )}
             {can('internal') && (
               <button
                 className="secondary"

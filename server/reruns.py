@@ -7,6 +7,7 @@ import io
 import json
 import time
 
+from .bootstrap import install
 from . import batches, extracts, quality, cross_plan, team, rerun_plan, materials, handover, mapping_excel
 from .etl_runtime import dump
 from .reconciliation import required
@@ -44,7 +45,7 @@ NAMES = {
 
 
 def init(db):
-    db.executescript(SCHEMA)
+    install(db, SCHEMA)
     now = int(time.time())
     db.execute(
         """UPDATE rerun_steps SET state='interrupted',completed=?,detail='服务重启，请核对子任务记录后重新选择范围'

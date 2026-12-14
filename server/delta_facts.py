@@ -169,6 +169,18 @@ def prepare(service, db, project, body, *, verify=False):
             ),
         )
     data = dict(run=meta, items=items, links=links, cues=cues)
+    # UI affordance only. Reverify the actual material, product and snapshot in source_trial.
+    left = cfg["left"]
+    if (
+        grain == "明细"
+        and cfg["value"]["left"]
+        and not cfg.get("wire")
+        and not cfg.get("grid")
+        and left.get("header") == 1
+        and left.get("delimiter") == ","
+        and (docs["left"].get("extractId") or docs["left"].get("mergeId"))
+    ):
+        data["trialSource"] = True
     data["stamp"] = standard_spec.digest([project, meta, items, links])
     return data
 

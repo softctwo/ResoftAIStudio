@@ -11,6 +11,7 @@ from . import (
     delta_lookup,
     delta_fields,
     delta_mapping,
+    source_trial,
     delta_replay,
     delta_reuse,
     materials,
@@ -146,6 +147,7 @@ def start(service, db, project, body, person):
         op not in delta_lookup.OPS
         and op not in delta_fields.OPS
         and op not in delta_mapping.OPS
+        and op not in source_trial.OPS
         and op not in delta_replay.OPS
         and op
         not in (
@@ -224,6 +226,8 @@ def start(service, db, project, body, person):
     )
     if row and "coverage" in original["proof"] and "coverage" not in proof:
         raise ValueError("本调查已登记逐笔归因，请保留分段核查范围")
+    if op in source_trial.OPS:
+        return source_trial.handle(service, db, project, facts, body, proof)
     if op in delta_replay.OPS:
         return delta_replay.handle(service, db, project, facts, body, proof)
     if op in delta_mapping.OPS:

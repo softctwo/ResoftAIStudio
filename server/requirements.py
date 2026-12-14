@@ -8,6 +8,7 @@ import time
 from collections import Counter
 from uuid import uuid4
 
+from .bootstrap import install
 from . import catalog, operations
 from .intake import encode
 from .reconciliation import required
@@ -111,8 +112,8 @@ def register(db, project, task, kind, payload, result, created):
 def init(db):
     from . import policy_changes
 
-    db.executescript(SCHEMA)
-    db.executescript(policy_changes.SCHEMA)
+    install(db, SCHEMA)
+    install(db, policy_changes.SCHEMA)
     # Old databases may contain readable tasks without a traceability register.
     for r in db.execute("""SELECT id,project,kind,payload,result,created FROM tasks t WHERE kind IN ('policy','metadata')
         AND status IN ('waiting','done') AND json_array_length(result,'$.clauses')>0

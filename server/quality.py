@@ -8,6 +8,7 @@ import os
 import time
 from uuid import uuid4
 
+from .bootstrap import install
 from . import (
     batches,
     materials,
@@ -45,10 +46,10 @@ CREATE INDEX IF NOT EXISTS quality_ticket ON quality_hits(ticket);
 def init(db):
     from . import govern_store, govern_packets
 
-    db.executescript(SCHEMA)
-    db.executescript(scope_returns.SCHEMA)
-    db.executescript(govern_store.SCHEMA)
-    db.executescript(govern_packets.SCHEMA)
+    install(db, SCHEMA)
+    install(db, scope_returns.SCHEMA)
+    install(db, govern_store.SCHEMA)
+    install(db, govern_packets.SCHEMA)
     db.execute(
         """UPDATE quality_runs SET state='failed',step='服务重启，测试已中断，请重新提交',completed=?
       WHERE state IN ('queued','running','stopping')""",

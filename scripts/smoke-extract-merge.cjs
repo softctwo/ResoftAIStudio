@@ -163,4 +163,48 @@ with zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read())) as z:
   assert.equal(math.find((x) => x.past === '50').residual, '0')
   assert.equal(math.find((x) => x.manual === '-80').residual, '0')
   assert.equal(math.find((x) => !x.comparable).ledger, '13002.21')
+  await choose('取数字段试算')
+  const which = dialog.getByLabel('试算场景')
+  await which.locator('option:checked').filter({ hasText: 'LOAN_B' }).waitFor({ state: 'attached' })
+  assert.equal(await which.locator('option').count(), 2)
+  await dialog.getByLabel('候选取数字段').selectOption('principal_fen')
+  await dialog.getByLabel('试算依据').fill('代理贷款余额上次访谈未核实是否包含已计利息，本次核对纯本金')
+  const grant = dialog.locator('input[type=checkbox]')
+  assert(await button('重跑本场景 6 笔', dialog).isDisabled())
+  await grant.check()
+  await fit([1440, 1280, 1024, 800, 390, 320])
+  await shot('source-trial-plan')
+  await take('重跑本场景 6 笔')
+  const test = dialog.locator('.st-compare tbody')
+  await test.getByText('8,001.36', { exact: true }).first().waitFor()
+  assert.equal(await test.locator('tr').count(), 2)
+  await text('8,126.36', test)
+  await text('125.00 → 0.00', test)
+  await text('消除偏离', test)
+  await text('保持相符', test)
+  await dialog.locator('.st-good').waitFor()
+  await fit([1440, 1280, 1024, 800, 390, 320])
+  await shot('source-trial')
+  await dialog.getByLabel('按试算结果筛选').selectOption('消除偏离')
+  assert.equal(await test.locator('tr').count(), 1)
+  const trialSheet = p.waitForEvent('download')
+  await take('导出补访核实单')
+  const xls = await trialSheet
+  assert.match(xls.suggestedFilename(), /^RegPilot-Field-Review-.*xlsx$/)
+  const resultBook = await (
+    await call('mapping/read', {
+      name: '补访核实单.xlsx',
+      encoded: require('node:fs')
+        .readFileSync(await xls.path())
+        .toString('base64'),
+    })
+  ).json()
+  assert.deepEqual(
+    resultBook.sheets.map((v) => v.name),
+    ['补访范围', '补访答复', '逐笔试算', '原件索引'],
+  )
+  assert.equal(resultBook.sheets[2].rows.length, 3)
+  await take('返回复算')
+  const saved = await (await call('deltas', { op: 'detail', id: list.items[0].id })).json()
+  assert.equal(saved.record.current, 1)
 })

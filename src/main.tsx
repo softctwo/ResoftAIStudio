@@ -1,3 +1,4 @@
+import { SourceNotice } from './SourceNotice'
 import { useEffect, useRef, useState, lazy, Suspense } from 'react'
 import { isPdf } from './notice'
 import { ReadNotice } from './NoticeLink'
@@ -799,6 +800,7 @@ function App() {
               <Settings size={19} />
               <span>系统设置</span>
             </button>
+            <SourceNotice />
           </div>
         </aside>
         <div className="workspace">

@@ -21,6 +21,7 @@ MAX_BODY = 6_000_000
 # Do not inherit platform registry associations for browser modules.
 STATIC_TYPES = {
     ".js": "text/javascript",
+    ".txt": "text/plain; charset=utf-8",
     ".css": "text/css",
     ".html": "text/html",
     ".wasm": "application/wasm",
@@ -185,6 +186,9 @@ class Handler(BaseHTTPRequestHandler):
                 if path
                 in {
                     "/api/mapping/read",
+                    "/api/mapping/matrix",
+                    "/api/mapping/matrixSheet",
+                    "/api/mapping/matrixAdd",
                     "/api/mapping/save",
                     "/api/mapping/export",
                     "/api/meetings",
@@ -324,7 +328,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/interviews":
                 from . import interviews
 
-                return interviews.handle(service, body)
+                return interviews.handle(service, body, self.person)
             if path == "/api/library":
                 from . import library_exchange
 

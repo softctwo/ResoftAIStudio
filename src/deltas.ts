@@ -73,6 +73,7 @@ export type Item = ResultRow & {
 }
 export type Link = { id: string; reason: string; count: number }
 export type Facts = {
+  trialSource?: boolean
   stamp: string
   items: Item[]
   run: Meta

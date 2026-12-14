@@ -1,10 +1,146 @@
 # RegPilot · 监管报送实施工作台
 
-RegPilot 0.104 帮助已有监管报送产品的团队完成现场实施。把业务原话落实到 IT-Mapping，把发文落实到可测试的规则，再用同一批业务键追查新旧报送差异。已有产品继续负责正式报送。
+**RegPilot 0.107.0** 帮助已有监管报送产品的团队完成现场实施。把业务原话落实到 IT-Mapping，把发文落实到可测试的规则，再用同一批业务键追查新旧报送差异。已有产品继续负责正式报送。
+
+[快速启动](#第一次使用) · [交付价值](#交付价值) · [系统架构](#系统架构) · [核心功能实拍](#核心功能实拍) · [五册产品资料](manuals/README.md) · [验收表](manuals/01-acceptance.xlsx) · [许可](#版权与许可)
+
+## 0.107.0 版本说明
+
+- **从目标接口反推多场景 Mapping。** 选定一张已保存的集市表或报送接口表，由业务分析智能体检索本项目各系统的最新字典，列出出数主表、可关联属性和需要先汇总的明细。可用本机模型复核候选，人工决定范围、键和字段取法。
+- **把专家意见写回工作簿。** 先审场景边界和时点，再逐列采纳、退回或转补访。主键、冲突和复杂汇总等高风险项单独核实。预览本次写入与保留内容，再生成新版。评审簿和正式工作簿用途分开。
+- **复用验收过的取数逻辑。** 来源项目提交验收依据和授权，另行复核后，只共享经筛选的取法。接收方按上游产品、版本和业务场景检索，核对主键和字段定义。历史记录有分歧时并列展示，不能代替本项目签认。
+- **联动测试与归因。** 多场景矩阵按目标字段对照各路取法。差异调查可以在同一份源快照试换金额列，检查选中和未选中记录是否受影响。试算保留原基线。
+- **首次成套交付产品资料。** [0.107.0 配套手册](manuals/README.md)包含需求、设计、白皮书、用户手册、安装部署手册及 32 项 Excel 验收记录。配套手册保留本次版本，后续版本变化记录在本页。
+
+## 交付价值
+
+一笔贷款余额比历史报送多了 **125 元**。在工作台里，可以从差异行追到当时的工作簿、源总账和访谈，再用同一份数据改取本金列试算。示例中的余额从 8,126.36 元变为 8,001.36 元，同场另外五笔未变。实施人员带着这份可复算的证据找代理业务岗确认本金是否含息，确认后只改代理分支，再跑整组回归。
+
+| 现场工作 | 具体减少的重复劳动 | 可交接、可复查的结果 |
+| --- | --- | --- |
+| 需求访谈与取数 | 从目标字段和已登记字典生成问题、候选与反例，按业务岗发放 Excel，回收后只追问有分歧或缺证据的项 | 原话段号、答复人、字典版本、场景和字段评审记录 |
+| ETL 开发与测试 | 同一份源表一次绑定，多场景分别加工，合并前检查重号、漏取和同一源行多取 | 版本化工作簿、SQL、联调记录、原行和复测变化 |
+| 规则与数据治理 | 条款拆解后核对适用范围、例外和跨期要求，按规则聚合问题并分派复核 | 原文位置、规则版本、命中和跳过数量、整改与回归记录 |
+| 报表与报文核对 | 用报表编码和复合业务键对齐两侧，把金额差异拆到逐笔贡献，另外找出两边一致却同时违规的记录 | 原格、XML 节点、定长区间、独立底稿与归因证据 |
+| 交付、研发与复用 | 从已有任务和问题生成周报与文档，分开内部底稿与客户摘要，提炼获批案例和回归用例 | 交接范围、签收记录、产品需求、修复版本与跨项目复核 |
+
+**可重复演练。** 用[业务分析包](docs/RegPilot-Analysis-Practice.zip)从 1 张目标表和 5 份源字典建立 3 场 27 项候选。另建项目用[贷款联调包](docs/RegPilot-Loan-Practice.zip)核实历史少报、当前加工偏差、调前调后不一致和手工台账缺失。两包均为合成材料，操作与预期见[用户手册](manuals/04-user-guide.md)。
+
+评估效率时，在相同接口、样本和人员条件下，对照首轮取数错误数、字段返工工时、差异从发现到有证据定因的时间、复测遗漏和文档编制工时。模型命中率和演练耗时不能替代客户项目的实际交付数据。
+
+## 系统架构
+
+桌面办公智能体和浏览器共用一套交付界面。桌面可管理自己的本地服务，也可通过 HTTPS 进入团队沙箱。具体的数据处理、证据核验和任务执行均在所选服务内完成。专业知识库有独立入口和窗口，主流程不依赖建库。
+
+```mermaid
+flowchart TB
+  subgraph client["客户端"]
+    A["桌面智能体 · Electron"] --- B["工作台 · React"]
+    W["浏览器"] --- B
+    K["独立知识库 · references.html"]
+  end
+  subgraph sandbox["服务端沙箱 · Python"]
+    H["同源 API · 身份与项目权限"]
+    Plan["任务计划与人工确认"]
+    Map["访谈 · 元数据 · 专家评审"]
+    Test["ETL · 规则 · 比对 · 归因"]
+    Delivery["资产 · 文档 · 交接部署"]
+    Lookup["字典 · 制度 · 产品手册"]
+    Evidence[("SQLite 与工作区文件")]
+    L["可选本机模型 · Ollama"]
+    H --> Plan --> Map --> Test --> Delivery
+    H --> Lookup
+    Plan -.-> L
+    Map -.-> L
+    Lookup -.-> L
+    Map --> Evidence
+    Test --> Evidence
+    Delivery --> Evidence
+    Lookup --> Evidence
+  end
+  B --> H
+  K --> H
+  U["获授权的客户字典、快照与历史报送"] --> H
+  Delivery -->|"登记、预检与确认后"| R["受控 SSH 接收端"]
+  classDef default fill:#ffffff,color:#162e50,stroke:#7393bb
+  classDef core fill:#225abe,color:#ffffff,stroke:#225abe
+  classDef aux fill:#ebf9f8,color:#12564e,stroke:#56a59d
+  class H,Map,Test core
+  class K,Lookup,L aux
+  style client fill:#f1f6ff,stroke:#a4b9db,color:#163d77
+  style sandbox fill:#f6f9fd,stroke:#a4b9db,color:#163d77
+  linkStyle default stroke:#667e98
+```
+
+**模型提出候选，工具执行，专家决定。** 计算使用受限的映射表达、十进制金额和留有版本的输入。模型不直接执行任意 SQL 或远程命令。一次多场景分析可以找出需要先汇总再关联的明细，备注中的汇总说明仍需明确键、方向、单位和防重规则后单独验证。更多细节见[设计说明书](manuals/02-design.md)和[运行边界](#运行边界)。
+
+## 核心功能实拍
+
+下图取自隔离环境中的合成项目，点击可查看原图。各图按业务环节选取，来自不同练习。
+
+### 业务分析与多场景取数
+
+从监管接口出发，分别核实信贷、小微贷和网贷的出数范围，避免把同名 LOAN 表当成一份数据。
+
+![业务分析识别三张出数主表、计息明细及客户维表](docs/readme/proposal-scan.png)
+
+逐行核对同一目标字段的来源和加工方式。点击格子可以返回相应工作簿位置。
+
+![多场景矩阵展示不同的本金列、同一客户维表和未确认项](docs/readme/mapping-matrix.png)
+
+<details>
+<summary>查看访谈依据、专家评审与验收项目复用</summary>
+
+![访谈回看同一字段的多轮业务答复](docs/readme/meeting-review.png)
+
+![评审专家根据访谈及反例选择网贷本金并说明单位](docs/readme/expert-column.png)
+
+![合成 COMSTAR 资金业务按产品版本和场景核对历史取法](docs/readme/prior-match.png)
+
+</details>
+
+### 数据测试与差异归因
+
+将本次和历史逐键对齐，用独立底数、账外净额和调前归档复算。对人工调整只记录已有凭证，仍需核实依据及审批。
+
+![同表多列复算逐项显示本次、历史和独立核查结果](docs/readme/delta-bundle.png)
+
+<details>
+<summary>查看跨场景重复、报表原格、报文原件和取数试算</summary>
+
+![两个场景产生相同主键，在合并送测前拦截](docs/readme/extract-merge-blocked.png)
+
+![不同位置和金额单位的报表按编码核对](docs/readme/grid-result.png)
+
+![XML 记录回到原始行列并标明上级合同和机构字段](docs/readme/xml-parent-origin.png)
+
+![同一快照试换本金列并检查其余记录](docs/readme/source-trial.png)
+
+</details>
+
+<details>
+<summary>查看监管条款审校与本次、历史两侧的质量问题</summary>
+
+![条款的适用条件、例外及需要人工判断的内容](docs/readme/rule-reading.png)
+
+![两侧报文金额完全一致仍可同时命中规则](docs/readme/quality-twins.png)
+
+</details>
+
+<details>
+<summary>查看项目总览、交付组卷、独立知识库与部署演练</summary>
+
+![工作台区分交付待办与个人草稿](docs/readme/desk.png)
+
+![成套文档复核区分内部底稿与客户摘要](docs/readme/folio-review.png)
+
+![独立知识库按项目并列展示字典、发文和产品手册依据](docs/readme/atlas-answer.png)
+
+![离线演练记录模拟恢复失败及现场核实要求](docs/readme/release-drill.png)
+
+</details>
 
 [空白项目上手](docs/intake.md) · [分环节操作与截图](docs/workflows.md) · [团队版](docs/team.md) · [桌面版](desktop/README.md) · [开发与验证](docs/engineering.md)
-
-![RegPilot 工作台，交付待办与项目草稿分开显示](docs/overview.png)
 
 ## 第一次使用
 
@@ -44,12 +180,12 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 | 项目启动 | [实施手册](docs/implementation.md) · [计划和多项目管理](docs/schedule.md) · [报表范围与逐表核验](docs/report-scope.md) · [晨会简报](docs/assistant.md) |
 | 法规分析 | [PDF 原页核对](docs/pdf.md) · [监管要求追踪](docs/requirements.md) · [修订影响](docs/changes.md) |
 | 访谈与业务确认 | [跨场景访谈统筹](docs/brief-survey.md) · [会前提纲和分岗答复](docs/briefings.md) · [跨场分岗发放与补访](docs/brief-dispatch.md) · [批量回收与冲突取舍](docs/brief-returns.md) · [保留原件按场次回收](docs/brief-deferred.md) · [核名和新版衔接](docs/brief-continuity.md) · [换版后继续回收原题](docs/brief-carry.md) · [问答取证与补访](docs/dialogue.md) · [逐项核实](docs/meetings.md) · [Excel 发放回填](docs/interviews.md) |
-| 元数据与取数 | [客户字典](docs/customer.md) · [只读采集](docs/collection.md) · [标准接口](docs/standards.md) · [多系统对源](docs/sources.md) · [联调、组合键与离线工程](docs/etl.md) · [批量联调](docs/etl-groups.md) · [跨场景合并与差异行追溯](docs/etl-merge.md) · [合成贷款演练包](docs/RegPilot-Loan-Practice.zip) |
+| 元数据与取数 | [客户字典](docs/customer.md) · [只读采集](docs/collection.md) · [标准接口](docs/standards.md) · [多场景矩阵](docs/mapping-matrix.md) · [多系统对源](docs/sources.md) · [联调、组合键与离线工程](docs/etl.md) · [批量联调](docs/etl-groups.md) · [跨场景合并与差异行追溯](docs/etl-merge.md) · [合成贷款演练包](docs/RegPilot-Loan-Practice.zip) |
 | 数据工程 | [PostgreSQL 工程](docs/postgres.md) · [结果回执](docs/pg-receipts.md) |
 | 映射准确性 | [取数范围反例](docs/meeting-boundary.md) · [造数](docs/trial-seed.md) · [业务样例](docs/meeting-trials.md) · [检出能力](docs/trial-probe.md) · [问题和复测](docs/trial-cases.md) |
 | 规则与治理 | [原文与规则](docs/rulebooks.md) · [拆解原文与条款审校](docs/rule-assist.md) · [余额与额度比较](docs/rule-order.md) · [组合条件与例外](docs/compound-rules.md) · [条件复测](docs/conditions.md) · [分组整改](docs/governance.md) |
 | 数据测试 | [单表](docs/quality.md) · [退回与重送](docs/scope-returns.md) · [跨表勾稽](docs/cross.md) · [报表表样](docs/report-grid.md) · [报文比对](docs/wire.md) · [批量复测](docs/reruns.md) |
-| 归因与产品迭代 | [差异调查](docs/deltas.md) · [反查 Mapping 和访谈](docs/delta-mapping.md) · [同源回放](docs/delta-replay.md) · [逐环节字段核查](docs/delta-fields.md) · [匹配复算底稿](docs/delta-lookup.md) · [同表多列复算](docs/delta-bundle.md) · [汇总与追查流水](docs/delta-rollup.md) · [逐笔归因与抵消核实](docs/delta-parts.md) · [历史问题](docs/issues.md) · [归因复盘](docs/diagnosis.md) · [从调查提炼经验](docs/investigation-reuse.md) · [回归用例库](docs/investigation-reuse.md#回归用例库) · [产品版本联合验收](docs/acceptance.md) · [离线知识交换](docs/exchange.md) |
+| 归因与产品迭代 | [差异调查](docs/deltas.md) · [反查 Mapping 和访谈](docs/delta-mapping.md) · [同源回放](docs/delta-replay.md) · [逐环节字段核查](docs/delta-fields.md) · [匹配复算底稿](docs/delta-lookup.md) · [同表多列复算](docs/delta-bundle.md) · [取数字段试算](docs/source-trial.md) · [汇总与追查流水](docs/delta-rollup.md) · [逐笔归因与抵消核实](docs/delta-parts.md) · [历史问题](docs/issues.md) · [归因复盘](docs/diagnosis.md) · [从调查提炼经验](docs/investigation-reuse.md) · [回归用例库](docs/investigation-reuse.md#回归用例库) · [产品版本联合验收](docs/acceptance.md) · [离线知识交换](docs/exchange.md) |
 | 独立资料查证 | [专业知识库](docs/references.md) · [本机入口](http://127.0.0.1:8765/references.html) · 厂商字典、监管制度和中软融鑫产品手册 |
 | 项目交付 | [成套交付文档](docs/folio.md) · [交接单与回执](docs/dossier.md) · [部署与回滚](docs/deployment.md) · [加密备份](docs/vault.md) |
 
@@ -87,3 +223,11 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 - 服务端在 `.data/sandbox/` 保存 SQLite 任务、原始输入快照、成果和部署版本。可通过 `RESOFT_DATA_DIR` 覆盖。桌面默认使用 `~/Library/Application Support/RegPilot/sandbox/`。所有演练请使用合成或已获准的脱敏数据。
 - 本版采用受限工具、内存数据库、项目目录和嵌入页面隔离。服务端没有操作系统级多租户容器隔离。生产试点前需结合实际数据库方言、审批、权限、数据留存及密钥管理要求完成接入和验收。
 - SSH 适配对象为 Linux 上由用户级 systemd 管理的 JAR。已完成本地替身和接收端测试，未连接真实服务器。远程任务预检与发布分开，人工确认会重新核对授权、制品和配置摘要。
+
+## 版权与许可
+
+Copyright © 2026 张彦龙 · [GNU Affero General Public License 第 3 版，仅限此版本](LICENSE)（AGPL-3.0-only）。[版权与第三方声明](NOTICE)列出随包组件的许可位置。第三方库、运行时、模型及其他资源保留各自的授权条款。
+
+- [取回对应版本的源码](https://github.com/softctwo/ResoftAIStudio/tags)。工作台和独立知识库内的“源码与许可”指向构建时的版本。定制构建应设置 `RESOFT_SOURCE_URL` 指向该构建实际对应的 HTTPS 源码地址。
+- 每次发布都更新本页的版本说明、实际能力和限制，界面变化使用新的合成数据截图。构建后运行 `npm run check:release -- --built`，并发布与版本号对应的 Git 标签。
+- 客户字典、监管原件、产品内部手册、历史报送数据、项目工作区及访问凭证不在公开仓库中。

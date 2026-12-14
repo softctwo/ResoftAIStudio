@@ -1,3 +1,4 @@
+import { SourceNotice } from './SourceNotice'
 import { useEffect, useState, type FormEvent } from 'react'
 import {
   ArrowRight,
@@ -120,6 +121,7 @@ export function TeamLogin({ library = false }: { library?: boolean } = {}) {
           浏览器会话最多 8 小时，凭证不会保存到本地偏好。
         </small>
         <small>桌面远程模式请检查个人凭证与服务地址，更新连接配置后重新启动。</small>
+        <SourceNotice style="rp-notice-login" />
       </form>
     </div>
   )

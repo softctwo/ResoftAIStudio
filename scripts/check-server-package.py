@@ -15,6 +15,7 @@ from index_check import exercise_index
 def check_manuals(package):
     """A disconnected team must have every referenced local sample and manual."""
     pages = [package / "README.md", package / "desktop/README.md", *(package / "docs").glob("*.md")]
+    pages.extend((package / "manuals").glob("*.md"))
     for page in pages:
         for target in re.findall(r"\]\(([^)\n]+)\)", page.read_text(encoding="utf-8")):
             path = target.partition("#")[0]
@@ -50,6 +51,9 @@ def check():
                     raise ValueError("发布包包含意外内容")
                 if "/.data/" not in name:
                     z.extract(name, home)
+        for rel in ("LICENSE", "NOTICE", "dist/RegPilot-LICENSE.txt"):
+            if (root / rel).read_bytes() != (package / rel).read_bytes():
+                raise ValueError(f"随包声明不符 {rel}")
         check_manuals(package)
         exercise_index(package, required=False)
         if any(

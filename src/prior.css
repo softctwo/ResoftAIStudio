@@ -1,0 +1,134 @@
+.pt-panel.overlay {
+  width: min(750px, 96vw);
+}
+.pt-panel .modal-footer {
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.pt-panel [role='alert'] {
+  color: #ad390f;
+  overflow-wrap: anywhere;
+  flex: 1 0 100%;
+  font-size: 13px;
+}
+.pt-panel .pt-item,
+.pt-finger,
+.pt-actions,
+.pt-result {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.pt-panel .pt-item {
+  text-align: left;
+  padding: 12px 14px;
+  line-height: 1.6;
+  white-space: normal;
+  border: 1px solid #d3e0ed;
+  background: #f7faff;
+  border-radius: 7px;
+  color: #254262;
+}
+.pt-item span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pt-panel .pt-item:hover {
+  border-color: #6b9fd8;
+}
+.pt-actions,
+.pt-result {
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.pt-panel .pt-actions {
+  margin-top: 8px;
+}
+.pt-panel fieldset {
+  min-width: 0;
+  padding: 12px;
+  border-radius: 8px;
+  border: 1px solid #d3e0ed;
+}
+.pt-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.pt-proof {
+  grid-template-columns: minmax(165px, 1fr) minmax(0, 2fr);
+}
+.pt-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+.pt-table {
+  max-height: 310px;
+  overflow: auto;
+  border: 1px solid #dbe6f3;
+  border-radius: 6px;
+  flex: none;
+}
+.pt-table table {
+  width: 100%;
+  border-spacing: 0;
+  color: #284568;
+  font-size: 13px;
+  text-align: left;
+}
+.pt-table th,
+.pt-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid #e8eef7;
+  line-height: 1.55;
+}
+.pt-table th {
+  position: sticky;
+  top: 0;
+  background: #f4f8fc;
+  white-space: nowrap;
+}
+.pt-table tbody tr:last-child td {
+  border: none;
+}
+.pt-table b {
+  color: #99530a;
+  margin-left: 6px;
+}
+.pt-history {
+  border-top: 1px solid #dbe6f3;
+  padding: 8px 0;
+}
+.pa-found .pt-btn {
+  font-weight: 500;
+}
+.pt-has {
+  color: #1357b3;
+  background: #e8f1ff;
+  padding: 4px 6px;
+  border-radius: 4px;
+}
+.pa .pt-tag {
+  color: #125fa4;
+  font-weight: 500;
+}
+@media (max-width: 590px) {
+  .pt-panel .modal-footer {
+    padding: 9px;
+  }
+  .pt-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .pt-table :is(td, th) {
+    padding: 7px 8px;
+  }
+  .pt-table table {
+    min-width: 385px;
+  }
+  .pt-panel .modal-footer button {
+    font-size: 12px;
+  }
+}

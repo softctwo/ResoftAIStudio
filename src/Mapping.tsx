@@ -4,6 +4,8 @@ import { useAccess } from './Access'
 import { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react'
 import {
   ArrowRight,
+  Grid2X2,
+  BrainCircuit,
   BookOpen,
   ChevronRight,
   CheckCircle2,
@@ -35,6 +37,8 @@ import { SheetGrid } from './SheetGrid'
 import { toCSV } from './DataGrid'
 import type { DeskProps } from './extract'
 import './mapping.css'
+const ProposalDesk = lazy(() => import('./ProposalDesk'))
+const MappingMatrix = lazy(() => import('./MappingMatrix'))
 const SourceDesk = lazy(() => import('./SourceDesk'))
 const InterviewDesk = lazy(() => import('./InterviewDesk'))
 const ExtractDesk = lazy(() => import('./ExtractDesk').then((m) => ({ default: m.ExtractDesk })))
@@ -799,11 +803,31 @@ export function Mapping({
       )}
       <div className="mp-box">
         <div className="mp-tabs">
-          {['字段设计', '工作簿', 'SQL 预览', '智能对源', '访谈协同', '源表联调', '版本记录'].map((x, i) => {
-            const I = [Layers, Table2, CodeXml, Waypoints, ClipboardList, Database, History][i]
+          {[
+            '字段设计',
+            '业务分析',
+            '多场景矩阵',
+            '工作簿',
+            'SQL 预览',
+            '智能对源',
+            '访谈协同',
+            '源表联调',
+            '版本记录',
+          ].map((x, i) => {
+            const I = [
+              Layers,
+              BrainCircuit,
+              Grid2X2,
+              Table2,
+              CodeXml,
+              Waypoints,
+              ClipboardList,
+              Database,
+              History,
+            ][i]
             return (
               <button
-                disabled={!standard && (i === 0 || i === 2)}
+                disabled={!standard && (i === 0 || i === 1 || i === 2 || i === 4)}
                 key={x}
                 className={x === tab ? 'on' : ''}
                 onClick={() => setTab(x)}
@@ -834,9 +858,55 @@ export function Mapping({
             <RotateCcw size={16} />
           </button>
         </div>
-        {!['访谈协同', '源表联调', '智能对源'].includes(tab) && scene && integrity && (
-          <div className="mp-hint">{integrity}</div>
+        {tab === '业务分析' && standard && (
+          <Suspense fallback={<Spinner />}>
+            <ProposalDesk
+              key={[project, scene?.v[1], versions[0]?.version].join('-')}
+              {...{ model, actor, project, customer, dirty, standards }}
+              adopted={(id) =>
+                void guard('同步专家评审版', async () => {
+                  const v = await call<Load>('load')
+                  if (v.book) {
+                    setVersions(v.versions)
+                    reset(v.book, false)
+                    selectScene(id)
+                    setTab('多场景矩阵')
+                    message('已生成 Mapping V' + v.versions[0].version + '，请核对各场景并补齐待访项')
+                  }
+                })
+              }
+              archive={() => setDialog('保存版本')}
+              tables={items(tables).map((t) => t.v)}
+              target={scene?.v[1] || ''}
+              version={versions[0]?.version || 0}
+              change={(id) => selectScene(sceneList.find((r) => r.v[1] === id)?.v[0] || '')}
+            />
+          </Suspense>
         )}
+        {tab === '多场景矩阵' && standard && (
+          <Suspense fallback={<Spinner />}>
+            <MappingMatrix
+              {...{ book, date, update, work, call }}
+              current={scene?.v[1] || ''}
+              revision={dirty ? '当前工作稿' : versions.length ? 'V' + versions[0].version : '演练'}
+              activate={selectScene}
+              edit={(id, n) => {
+                selectScene(id)
+                if (n) {
+                  setSelection(n - 1)
+                  setInspector(true)
+                }
+                setTab('字段设计')
+                requestAnimationFrame(() =>
+                  document.querySelector('.mp-results .on')?.scrollIntoView({ block: 'nearest' }),
+                )
+              }}
+            />
+          </Suspense>
+        )}
+        {!['访谈协同', '源表联调', '智能对源', '多场景矩阵', '业务分析'].includes(tab) &&
+          scene &&
+          integrity && <div className="mp-hint">{integrity}</div>}
         {['字段设计', 'SQL 预览'].includes(tab) && (scene || items(tables).length > 0) && (
           <div className="mp-toolbar">
             <Database size={16} />
@@ -1239,7 +1309,7 @@ export function Mapping({
             />
           </Suspense>
         )}
-        {!['版本记录', '源表联调', '访谈协同', '智能对源'].includes(tab) && (
+        {!['版本记录', '源表联调', '访谈协同', '智能对源', '多场景矩阵', '业务分析'].includes(tab) && (
           <div className="mp-sheets">
             {book.sheets.map((s, i) => (
               <button key={i} className={tab === '工作簿' && i === sheet ? 'on' : ''} onClick={() => work(i)}>

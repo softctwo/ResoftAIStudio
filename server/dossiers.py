@@ -427,6 +427,10 @@ def handle(service, body, person=None):
                 action = {"sign": "已复核", "return": "已退回", "withdraw": "已撤回", "revoke": "作废"}[op]
                 note = required(body.get("comment"), 500, "请填写复核意见或原因")
                 _event(db, key, person, actor, action, note)
+                if op == "revoke":
+                    from . import prior_store
+
+                    prior_store.stop_receipt(db, project, key, _person(person), actor)
                 return dict(id=key, state=action)
         return doc
     except BaseException:

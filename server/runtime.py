@@ -1,6 +1,7 @@
 """Start a dedicated local inference service only when its model is installed."""
 
 import os
+import re
 import socket
 import subprocess
 import shutil
@@ -8,6 +9,17 @@ import time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def installed_label(models):
+    """Select one explicitly configured local library model. Never pull or follow a remote label."""
+    name = os.getenv("RESOFT_LOCAL_MODEL", "qwen3:0.6b").strip()
+    if "cloud" in name.casefold() or not re.fullmatch(
+        r"[A-Za-z0-9_][A-Za-z0-9_.+-]{0,79}:[A-Za-z0-9_][A-Za-z0-9_.+-]{0,39}", name
+    ):
+        return None
+    tag = models / "manifests" / "registry.ollama.ai" / "library" / Path(*name.split(":"))
+    return name if tag.is_file() else None
 
 
 def start():
@@ -22,10 +34,8 @@ def start():
     else:
         ollama = shutil.which("ollama") or "/usr/local/bin/ollama"
     models = Path(os.getenv("RESOFT_MODELS_DIR") or ROOT / ".data/models")
-    if (
-        not (models / "manifests/registry.ollama.ai/library/qwen3/0.6b").is_file()
-        or not Path(ollama).is_file()
-    ):
+    label = installed_label(models)
+    if not label or not Path(ollama).is_file():
         return None
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
@@ -54,7 +64,7 @@ def start():
         )
     except OSError:
         return None
-    os.environ.update(RESOFT_MODEL="qwen3:0.6b", RESOFT_OLLAMA_PORT=str(port))
+    os.environ.update(RESOFT_MODEL=label, RESOFT_OLLAMA_PORT=str(port))
     # A process can listen before Ollama finishes reading the model registry.
     # Wait for the pinned tag, keeping the desktop's 20s startup deadline bounded.
     from .local_model import status

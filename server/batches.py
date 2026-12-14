@@ -10,6 +10,7 @@ import sqlite3
 import time
 from uuid import uuid4
 
+from .bootstrap import install
 from . import batch_conditions, batch_cases, batch_queries, materials, operations, reconciliation
 from .reconciliation import dump, required
 from .workbench import checked
@@ -43,7 +44,7 @@ def log(db, key, actor, action, note=""):
 def init(db):
     from . import grid_history
 
-    db.executescript(SCHEMA + grid_history.SCHEMA)
+    install(db, SCHEMA + grid_history.SCHEMA)
     db.execute(
         "UPDATE batch_runs SET state='failed',step='服务中断，请核对材料后重新运行', completed=? WHERE state IN ('queued','running','stopping')",
         (int(time.time()),),

@@ -39,6 +39,7 @@ const samples = [
 function selected(rel) {
   return (
     [
+      /^(LICENSE|NOTICE|dist\/RegPilot-LICENSE\.txt)$/,
       /^server\/(?!test_)[a-zA-Z0-9_]+\.py$/,
       /^dist\/(index\.html|references\.html|mark\.svg|hero\.png|agents\.png)$/,
       /^dist\/assets\/[A-Za-z0-9_.-]+\.(css|js)$/,
@@ -59,6 +60,8 @@ function packageApp(resources, target, includeModel = true) {
     fs.mkdirSync(path.dirname(dest), { recursive: true })
     fs.copyFileSync(source, dest)
   }
+  copy('NOTICE')
+  copy('LICENSE')
   for (const name of desktop) copy('desktop/' + name)
   for (const name of samples) copy('server/samples/' + name)
   for (const name of fs.readdirSync(path.join(root, 'server'))) {
@@ -82,6 +85,7 @@ function packageApp(resources, target, includeModel = true) {
   }
   for (const name of [
     'server/app.py',
+    'dist/RegPilot-LICENSE.txt',
     'dist/index.html',
     'dist/references.html',
     'dist/pdfjs/pdf.worker.js',
@@ -92,7 +96,14 @@ function packageApp(resources, target, includeModel = true) {
   }
   fs.writeFileSync(
     path.join(app, 'package.json'),
-    JSON.stringify({ name: 'regpilot', productName: product, version, main: 'desktop/main.cjs' }),
+    JSON.stringify({
+      name: 'regpilot',
+      productName: product,
+      version,
+      license: 'AGPL-3.0-only',
+      author: '张彦龙',
+      main: 'desktop/main.cjs',
+    }),
   )
   const python = process.env.RESOFT_BUILD_PYTHON || (process.platform === 'win32' ? 'python' : 'python3')
   execFileSync(

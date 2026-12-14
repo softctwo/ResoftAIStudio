@@ -14,6 +14,7 @@ from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
+from .bootstrap import install
 from . import batches, etl_design, etl_regression, etl_runtime, materials, operations
 from .etl_runtime import dump
 from .reconciliation import required
@@ -35,7 +36,7 @@ ACTIVE = ("queued", "running", "stopping")
 def init(db):
     from . import pg_registry, extract_merge
 
-    db.executescript(SCHEMA + etl_regression.SCHEMA + pg_registry.SCHEMA + extract_merge.SCHEMA)
+    install(db, SCHEMA + etl_regression.SCHEMA + pg_registry.SCHEMA + extract_merge.SCHEMA)
     # Workspaces created by a pre-release build may have individual runs without a series.
     for r in db.execute(
         "SELECT id,config,summary FROM extract_runs WHERE json_extract(config,'$.family') IS NULL"

@@ -112,6 +112,7 @@ npm run test:pairs
 python3 scripts/bench-delta-queue.py --pairs --rows 1000000
 python3 scripts/bench-delta-queue.py --rows 1000000
 npm run test:parts
+npm run test:source-trial
 npm run test:delta-bundle
 python3 scripts/bench-lookup.py --bundle --rows 1000000
 npm run test:lookup
@@ -150,6 +151,7 @@ python3 scripts/check-reuse.py  # 已安装本机模型时
 npm run test:ledger
 npm run test:atlas
 python3 scripts/check-atlas.py --fields 20000
+npm run test:mapping-matrix
 npm run test:source
 npm run test:source-volume
 npm run test:standards-volume

@@ -1,0 +1,14 @@
+RegPilot 监管报送实施工作台
+Copyright © 2026 张彦龙
+SPDX-License-Identifier: AGPL-3.0-only
+
+项目原创代码使用 GNU Affero General Public License 第 3 版（仅限此版本）。
+许可全文见 LICENSE。对应版本源码见 https://github.com/softctwo/ResoftAIStudio/tags 。
+本程序按现状提供，不附带担保。具体条款以随附许可文本为准。
+
+第三方软件、模型、字体、图标、解析器及其资源保留各自的版权和许可。
+客户端及沙箱随包提供界面依赖的许可文本。PDF.js 资源许可在 dist/pdfjs 中。
+Electron、Chromium 和 Windows 内嵌 Python 的许可随对应运行时分发。
+PageIndex 及离线 Python 包的许可随各自的 wheel 提供。
+包含 Qwen3 权重的安装包另附 Qwen3-LICENSE.txt。
+导入的项目材料、制度原文、厂商字典及产品文档不属于本项目发布内容。

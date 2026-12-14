@@ -6,6 +6,7 @@ import io
 import json
 import time
 from uuid import uuid4
+from .bootstrap import install
 from . import deploy, handover, mapping_excel, operations, release_drill, release_proof
 from .etl_runtime import dump
 from .workbench import checked
@@ -87,7 +88,7 @@ def expire(db, now, project=None):
 
 
 def init(db):
-    db.executescript(SCHEMA)
+    install(db, SCHEMA)
     now = int(time.time())
     for r in db.execute("SELECT * FROM release_jobs WHERE state IN ('deploying','checking')").fetchall():
         unknown = r["mode"] == "ssh" and r["state"] == "deploying"
