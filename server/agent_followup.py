@@ -3,7 +3,7 @@
 from __future__ import annotations
 from collections import Counter, defaultdict
 
-from . import agent_fields, agent_scoring as scoring
+from . import agent_fields, agent_priority, agent_scoring as scoring
 
 
 def coverage(answer, audit):
@@ -160,10 +160,12 @@ def attach(branch, predictions):
                     kind=p["kind"],
                     why=p["why"],
                     risks=p["risks"],
+                    checks=p.get("checks", []),
                     option=candidate["id"] if candidate else "",
                     ambiguous=bool(p.get("ambiguous") or notice),
                     compatible=bool(
-                        not p.get("ambiguous")
+                        not p.get("checks")
+                        and not p.get("ambiguous")
                         and candidate
                         and candidate["rule"]
                         and candidate["rule"] == p["kind"]
@@ -174,6 +176,9 @@ def attach(branch, predictions):
             continue
         row["hypotheses"] = hints
         row["originalAsk"] = row["ask"]
+        questions = dict.fromkeys(agent_priority.questions(h) for h in hints if h.get("checks"))
+        if questions:
+            row["ask"] = "优先复核 · " + " ".join(questions)[:600] + " " + row["ask"]
         row["ask"] = (
             "请核实元数据线索 · "
             + "；".join(

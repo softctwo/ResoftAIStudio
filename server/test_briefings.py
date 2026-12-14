@@ -2,6 +2,8 @@
 
 from copy import deepcopy
 import base64
+from io import BytesIO
+from zipfile import ZipFile
 from unittest import TestCase
 from unittest.mock import patch
 from . import test_meetings, brief_questions as agent, brief_forms as forms, mapping_excel, team, meta_lineage
@@ -43,7 +45,10 @@ class Kit(TestCase):
         return self.op("briefCheck", self.eng, **identity(brief), file=file(sheets))
 
     def merge(self, brief, sheets, include=None):
-        preview = self.check(brief, sheets)
+        # Match the client. Re-encoding identical cells can change ZIP timestamps
+        # between preview and merge, which correctly invalidates the file token.
+        upload = file(sheets)
+        preview = self.op("briefCheck", self.eng, **identity(brief), file=upload)
         keys = include or [r["key"] for r in preview["items"] if r["status"] == "新增"]
         return self.op(
             "briefMerge",
@@ -52,11 +57,37 @@ class Kit(TestCase):
             confirmed=True,
             token=preview["token"],
             selection=keys,
-            file=file(sheets),
+            file=upload,
         )
 
     def note(self, brief, k, ans, **extra):
         return self.op("briefNote", self.eng, **identity(brief), key=k, answer=ans, **extra)
+
+    def test_merge_reuses_exact_uploaded_bytes_and_rejects_repackaging(self):
+        brief = self.build()
+        sheets = self.workbook(brief)
+        fill(sheets, "Q001", reply())
+        upload = file(sheets)
+        preview = self.op("briefCheck", self.eng, **identity(brief), file=upload)
+        repacked = BytesIO(base64.b64decode(upload["encoded"]))
+        with ZipFile(repacked, "a") as archive:
+            archive.comment = b"repackaged"
+        other = dict(upload, encoded=base64.b64encode(repacked.getvalue()).decode())
+        self.assertEqual(forms.opened(dict(file=upload))[0], forms.opened(dict(file=other))[0])
+        with self.assertRaisesRegex(ValueError, "预检"):
+            self.op(
+                "briefMerge",
+                self.eng,
+                **identity(brief),
+                file=other,
+                token=preview["token"],
+                selection=["Q001"],
+                confirmed=True,
+            )
+        with patch(__name__ + ".file", side_effect=[upload, other]) as render:
+            merged = self.merge(brief, sheets)
+            self.assertEqual(render.call_count, 1)
+        self.assertEqual(merged["packet"]["change"]["sha"], preview["sha"])
 
     def test_blank_minutes_with_role_splitting_and_explainable_risks(self):
         x = self.op("sample", multi=True) | dict(text="")

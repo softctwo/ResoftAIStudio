@@ -3,7 +3,7 @@
 from __future__ import annotations
 from collections import Counter
 
-from server import agent_followup as followup, mapping_excel
+from server import agent_followup as followup, agent_priority, mapping_excel
 from . import benchmark as lab
 
 NAMES = {
@@ -217,6 +217,14 @@ def overview(profile, seal):
         [
             "复核原则",
             "原 Mapping 是历史参考，未经本轮独立验收。请依据制度、实际数据和访谈复核。不得将猜测、历史调整、缺数或硬编码直接带入报送。",
+        ],
+        [
+            "优先复核",
+            "仅用初稿和元数据，按分支标记一列多用、源目标同名和疑似跨频。提示用于安排核实顺序，不推定错误，也不改变原始计分。无答案表的场景数仅沿用原有模板。",
+        ],
+        [
+            "复核覆盖",
+            "提示行按预测分支和目标字段去重。统计表限有对照目标，含多出分支。可判已答仅含已配对、原取法明确且初稿已给取法的行。不符覆盖为其中提示内不符占全部不符的比例。",
         ],
         ["保密", "仅限项目内核对，含物理表名、来源记录和原始加工说明，禁止公开上传。"],
         ["输入指纹", seal["input"]],
@@ -584,6 +592,98 @@ def draft(gold, split, predictions):
     )
 
 
+def priorities(gold, split, results, predictions, measures):
+    rows = []
+    counts = []
+    for part in ("holdout", "dev", "all"):
+        for scene in lab.SCENES:
+            s = Counter(measures["agent"].get(part + "_" + scene, {}))
+            if not s["tables"]:
+                continue
+            counts.append(
+                [
+                    PART[part],
+                    GROUP[scene],
+                    s["priority_total"],
+                    s["priority_rules"],
+                    s["strict_output"],
+                    s["priority_answered"],
+                    s["wrong"],
+                    s["priority_wrong"],
+                    ratio(s["priority_answered"], s["strict_output"]),
+                    ratio(s["priority_wrong"], s["wrong"]),
+                    s["priority_answered"] - s["priority_wrong"],
+                    s["wrong"] - s["priority_wrong"],
+                ]
+            )
+    for code in sorted(
+        predictions, key=lambda c: (split[c] == "unlabeled", split[c] != "holdout", gold[c]["title"], c)
+    ):
+        t = gold[code]
+        paired = {(x["branch"], x["fid"]): x for x in results["agent"][code]["audit"] if x["branch"]}
+        for j, branch in enumerate(predictions[code]["branches"], 1):
+            for fid, p in branch["rows"].items():
+                if not p.get("checks"):
+                    continue
+                field = t["fields"][fid]
+                x = paired.get((j, fid))
+                verdict = (
+                    "无可用对照"
+                    if split[code] == "unlabeled"
+                    else (
+                        "多出分支"
+                        if not x
+                        else "未计严格分"
+                        if not x["score"]
+                        else "未答"
+                        if not p["kind"]
+                        else "一致"
+                        if x["exact"]
+                        else "不符"
+                    )
+                )
+                rows.append(
+                    [
+                        PART[split[code]],
+                        GROUP[results["agent"][code]["group"]],
+                        t["title"],
+                        t["table"],
+                        j,
+                        field["name"],
+                        field["field"],
+                        "、".join(i["tag"] for i in p["checks"]),
+                        location(p["refs"]),
+                        p["kind"] or "待访谈",
+                        agent_priority.questions(p),
+                        "",
+                        "",
+                        "",
+                        verdict,
+                        x["group"] if x else "",
+                        x["ref"]["sheet"] if x else "",
+                        x["ref"]["line"] if x else "",
+                        code,
+                        fid,
+                    ]
+                )
+    return [
+        tab(
+            "复核覆盖",
+            "样本 场景 全部提示行 提示且有取法 可判已答 提示内可判已答 已答不符 提示内不符 已答复核占比 不符覆盖 提示内一致 未提示不符",
+            counts,
+            [16, 13, 15, 15, 14, 19, 13, 14, 22, 22, 15, 15],
+            "C2",
+        ),
+        tab(
+            "优先复核",
+            "样本 类型 目标表 物理名 预测分支 中文名 目标字段 提示 建议来源 取法假设 待核实问题 责任人 依据 结论 与原表核对 原场景 原页签 原行号 目标表标识 字段标识",
+            rows,
+            [15, 12, 26, 23, 12, 24, 22, 18, 38, 14, 58, 16, 34, 26, 16, 12, 26, 12, 22, 22],
+            "D2",
+        ),
+    ]
+
+
 def render(out, results, measures):
     profile = lab.load(out, "profile")
     seal = lab.load(out, "sealed")
@@ -600,6 +700,7 @@ def render(out, results, measures):
         issues(measures),
         source_shapes(gold, results),
         *details(gold, split, results),
+        *priorities(gold, split, results, lab.load(out, "agent")["results"], measures),
         draft(gold, split, lab.load(out, "agent")["results"]),
     ]
     check = []

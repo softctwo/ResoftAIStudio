@@ -1,6 +1,7 @@
 import { Fragment, useState, useDeferredValue } from 'react'
 import {
   ArrowLeft,
+  ListFilter,
   ChevronDown,
   ChevronRight,
   FileDown,
@@ -17,7 +18,14 @@ import type { Scan, Source } from './proposals'
 import './blind-mapping.css'
 
 type Column = { ref: string[]; label: string; name: string; type: string }
-type Hypothesis = { kind: string; pick: Column | null; why: string; risks: string[]; options: Column[] }
+type Hypothesis = {
+  checks?: { tag: string; ask: string }[]
+  kind: string
+  pick: Column | null
+  why: string
+  risks: string[]
+  options: Column[]
+}
 type Branch = {
   main: string[]
   side: string[]
@@ -162,6 +170,11 @@ function EvidencePanel({
     <div className="bm-evidence">
       <div>
         <strong>初判依据</strong>
+        {p?.checks?.map((entry) => (
+          <p className="bm-issue" key={entry.tag}>
+            <b>{entry.tag}</b> · {entry.ask}
+          </p>
+        ))}
         <p>{p?.why || '未提出对应的出数场景'}</p>
         {p?.risks.length ? <p className="bm-risk">{p.risks.join(' · ')}</p> : null}
         {r && (
@@ -239,10 +252,13 @@ export default function BlindMapping({ project, scan, model, draft, close, selec
   const original = new Map(group?.rows.map((r) => [r.fid, r]))
   const args = { ...blindInput(scan), stamp: draft.stamp }
   const fields = draft.target.fields.map((f) => ({ f, p: branch?.rows[f.id], r: original.get(f.id) }))
+  const priority = fields.filter(({ p }) => p?.checks?.length)
+  const known = priority.filter(({ p, r }) => p?.kind && r?.score)
   const needle = useDeferredValue(query.trim().toLowerCase())
   const visible = fields.filter(({ p, r, f }) => {
     if (focus === 'wrong' && (!r?.score || r.exact)) return false
-    if (focus === 'risk' && p?.kind && !p.risks.length) return false
+    if (focus === 'priority' && !p?.checks?.length) return false
+    if (focus === 'risk' && p?.kind && !p.risks.length && !p.checks?.length) return false
     if (focus === 'skip' && (!r || r.score)) return false
     if (focus === 'missing' && p?.kind) return false
     return (
@@ -258,6 +274,7 @@ export default function BlindMapping({ project, scan, model, draft, close, selec
         r?.ref.rule,
         r?.ref.value,
         ...(p?.risks || []),
+        ...(p?.checks?.flatMap((v) => [v.tag, v.ask]) || []),
         r?.error,
       ]
         .join(' ')
@@ -386,6 +403,7 @@ export default function BlindMapping({ project, scan, model, draft, close, selec
                 : check
                   ? '未覆盖'
                   : '未识别主表'}
+              {b && Object.values(b.rows).some((p) => p.checks?.length) ? ' · 有优先项' : ''}
             </option>
           ))}
         </select>
@@ -406,6 +424,7 @@ export default function BlindMapping({ project, scan, model, draft, close, selec
           <option value="">全部字段</option>
           {check && group && <option value="wrong">严格不一致</option>}
           <option value="missing">无取法建议</option>
+          {priority.length > 0 && <option value="priority">优先复核</option>}
           <option value="risk">需要核实</option>
           {check && group && <option value="skip">未计严格分</option>}
         </select>
@@ -438,6 +457,32 @@ export default function BlindMapping({ project, scan, model, draft, close, selec
           <span className="bm-risk"> 有 {draft.truncated} 个字段的检索结果被截断。</span>
         )}
       </div>
+      {priority.length > 0 && (
+        <div className="bm-priority">
+          <button
+            type="button"
+            aria-pressed={focus === 'priority'}
+            onClick={() => {
+              filter(focus === 'priority' ? '' : 'priority')
+              search('')
+              expand('')
+            }}
+          >
+            <ListFilter size={14} />
+            {focus === 'priority' ? '显示全部字段' : '优先复核 ' + priority.length + ' 项'}
+          </button>
+          <span>
+            {check && group
+              ? '本分支优先项中，已给取法且可判定 ' +
+                known.length +
+                ' 项，与原表不符 ' +
+                known.filter(({ r }) => !r?.exact).length +
+                ' 项。'
+              : '带入后取消优先项的预选，初稿和分数照常保留。'}
+            展开字段查看核实问题。
+          </span>
+        </div>
+      )}
       <div className="bm-scroll" key={index}>
         <table aria-label="初版 Mapping 逐字段核对">
           <thead>
@@ -473,6 +518,9 @@ export default function BlindMapping({ project, scan, model, draft, close, selec
                     <td>{cell(p?.pick)}</td>
                     <td>
                       <span className={p?.kind ? 'bm-rule' : 'bm-pending'}>{p?.kind || '待访谈'}</span>
+                      {!!p?.checks?.length && (
+                        <small className="bm-risk">{p.checks.map((c) => c.tag).join(' · ')}</small>
+                      )}
                     </td>
                     {check && (
                       <td>

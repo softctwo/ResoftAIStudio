@@ -102,8 +102,15 @@ function Evidence({
                 {h.why}
               </small>
               <small className="pa-warn">{h.risks.join(' · ')}</small>
+              {h.checks?.map((c) => (
+                <small key={c.tag} className="pa-warn">
+                  优先复核 · {c.tag}。{c.ask}
+                </small>
+              ))}
               {h.ambiguous ? (
                 <small>已取消预选。先核实系统覆盖范围和去重条件。</small>
+              ) : h.checks?.length ? (
+                <small>已取消预选。请核实后独立选择取法。</small>
               ) : !h.compatible ? (
                 <small>尚无相同取法的可用选项，需补访。</small>
               ) : null}

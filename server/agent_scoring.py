@@ -161,6 +161,10 @@ def evaluate(a, b, available=None):
             stats["strict"] += comparable
             stats["strict_hit"] += exact
             stats["strict_output"] += comparable and proposed
+            if p.get("checks"):
+                stats["priority_paired"] += 1
+                stats["priority_answered"] += comparable and proposed
+                stats["priority_wrong"] += comparable and proposed and not exact
             stats["wrong_source_guess"] += bool(comparable and actual and not hit)
             stats["guessed_source"] += bool(comparable and actual)
             stats["excluded"] += bool(r["present"] and not comparable)
@@ -201,6 +205,10 @@ def evaluate(a, b, available=None):
         if j not in pairs:
             stats["extra_fields"] += len(field_ids)
             stats["extra_output"] += sum(bool(p.get("kind")) for p in branch["rows"].values())
+    marked = [p for br in branches for p in br["rows"].values() if p.get("checks")]
+    if marked:
+        stats["priority_total"] = len(marked)
+        stats["priority_rules"] = sum(bool(p["kind"]) for p in marked)
     stats["penalty_den"] = stats["strict"] + stats["extra_fields"]
     stats["precision_den"] = stats["strict_output"] + stats["extra_output"]
     return stats, audit

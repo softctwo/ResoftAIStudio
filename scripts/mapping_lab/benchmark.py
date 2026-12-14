@@ -37,6 +37,7 @@ def provenance():
                 "agent_scoring",
                 "agent_first_pass",
                 "agent_source_scope",
+                "agent_priority",
                 "agent_followup",
                 "agent_blind",
                 "agent_dimensions",

@@ -5,7 +5,7 @@ import hashlib
 import json
 from pathlib import Path
 
-from server import agent_followup
+from server import agent_followup, agent_priority
 from . import benchmark, workbook
 
 
@@ -56,6 +56,7 @@ def packet(out, results, metrics):
                     source=source(pred.get("refs", [])),
                     why=pred.get("why", ""),
                     ambiguous=bool(pred.get("ambiguous")),
+                    priority=agent_priority.questions(pred),
                     action=index(who + " · " + ask),
                 )
             fields.append(row)

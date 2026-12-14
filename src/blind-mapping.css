@@ -89,6 +89,40 @@
 .bm-explain {
   padding-top: 0;
 }
+.bm-priority {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  flex: none;
+  gap: 6px 12px;
+  padding: 8px 17px;
+  border-top: 1px solid #f3dfbe;
+  color: #775124;
+  background: #fff9ee;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.bm-priority button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  background: #fff;
+  color: #914505;
+  border: 1px solid #dca462;
+  border-radius: 5px;
+  padding: 5px 8px;
+}
+.bm-priority button:is(:hover, [aria-pressed='true']) {
+  background: #914505;
+  color: #fff;
+}
+.bm-evidence .bm-issue {
+  color: #814006;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
 .bm-foot {
   border-top: 1px solid var(--p-line);
   background: #f9fbfd;

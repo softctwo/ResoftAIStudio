@@ -18,6 +18,7 @@ from . import (
     source_rank as rank,
     agent_fields,
     agent_source_scope,
+    agent_priority,
 )
 
 LIMIT = 12
@@ -698,6 +699,8 @@ class Analysis:
                     strong=len(m.strong),
                 )
             )
+        for branch in branches:
+            agent_priority.annotate(self.target, branch, self.catalog.cols)
         return dict(
             branches=branches,
             ranked=[

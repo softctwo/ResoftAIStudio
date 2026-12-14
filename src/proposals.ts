@@ -144,6 +144,7 @@ export type ProposalRow = {
     risks: string[]
     compatible: boolean
     ambiguous?: boolean
+    checks?: { tag: string; ask: string }[]
   }[]
   blend?: number
   id: string

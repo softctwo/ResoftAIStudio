@@ -518,6 +518,7 @@
                 <option value="different">严格未命中</option>
                 <option value="missing">漏掉的场景</option>
                 <option value="twins">同构来源</option>
+                <option value="priority">优先复核</option>
                 <option value="pending">未计严格分</option>
                 <option value="hit">严格命中</option>
                 <option value="all">全部有内容</option>
@@ -746,6 +747,7 @@
         missing: ({ p }) => !p.branch,
         pending: ({ f }) => !f.comparable,
         twins: ({ p }) => p.ambiguous,
+        priority: ({ p }) => !!p.priority,
         hit: ({ p }) => p.exact,
         all: () => true,
       }
@@ -764,7 +766,7 @@
         const tag = node('span')
         tag.append(
           node('em', p.error, p.exact ? 'ok' : !f.comparable ? 'skip' : ''),
-          node('small', p.ambiguous ? '同构来源 · 展开' : '展开核实'),
+          node('small', p.priority ? '优先复核 · 展开' : p.ambiguous ? '同构来源 · 展开' : '展开核实'),
         )
         btn.append(tag)
         const panel = node('div', null, 'why')
@@ -772,6 +774,7 @@
           .filter(Boolean)
           .join(' · ')
         panel.append(node('p', (origin || '历史记录') + '　' + (f.rule || f.kind || '无取法说明')))
+        if (p.priority) panel.append(node('p', '优先复核 · ' + p.priority))
         if (p.why) panel.append(node('p', '初稿依据 · ' + p.why))
         panel.append(node('b', data.questions[p.action]))
         panel.hidden = true
@@ -779,7 +782,7 @@
         btn.onclick = () => {
           panel.hidden = !panel.hidden
           btn.setAttribute('aria-expanded', String(!panel.hidden))
-          tag.lastChild.textContent = panel.hidden ? (p.ambiguous ? '同构来源 · 展开' : '展开核实') : '收起'
+          tag.lastChild.textContent = panel.hidden ? (p.priority ? '优先复核 · 展开' : p.ambiguous ? '同构来源 · 展开' : '展开核实') : '收起'
         }
         wrap.append(btn, panel)
         return wrap
@@ -791,7 +794,7 @@
           .filter(
             ({ t, f, p }) =>
               !text ||
-              [t.title, t.physical, f.name, f.field, f.rule, f.truth, p.source, p.error]
+              [t.title, t.physical, f.name, f.field, f.rule, f.truth, p.source, p.error, p.priority]
                 .join(' ')
                 .toLowerCase()
                 .includes(text),

@@ -24,6 +24,10 @@ for i,title in enumerate(("公司贷款","个人贷款","贴现业务","交易�
         if width==23:
             r[19:21]=[name,col]
         s["rows"].append(r)
+    parent=s["rows"][5][:]
+    parent[:2]=["parent_org", "上级发放机构"]
+    for lane in range(7,width,8):
+        parent[lane+1:lane+7]=["","","","","","置空"]
     for lane in range(7,width,8):
         for r in s["rows"][1:]:
             r[lane+1]="信贷系统" if lane==7 else "网贷系统"
@@ -32,6 +36,7 @@ for i,title in enumerate(("公司贷款","个人贷款","贴现业务","交易�
         s["rows"][2][lane+4:lane+6]=["历史金额","old_amt"]
         s["rows"][5][lane+6]="</script><img src=x onerror=alert(1)>"
         s["rows"][6][lane+1:lane+7]=["","","","","","置空"]
+    s["rows"].append(parent)
     if width == 23 and i%2 == 0:
         # One upstream also supplies a second cohort. The unknown filter
         # should cost one missed branch, even if every source field matches.
@@ -97,6 +102,10 @@ async function main() {
       })
     await p.locator('#filter').selectOption('twins')
     assert((await p.locator('.entry').count()) > 0)
+    await p.locator('#filter').selectOption('priority')
+    assert((await p.locator('.entry').count()) > 0)
+    await p.locator('.entry button').first().click()
+    assert((await p.locator('.why:visible').innerText()).includes('一列多用'))
     await p.locator('#filter').selectOption('all')
     await p.getByLabel('预测方法').selectOption('baseline')
     await check('baseline', 'holdout')

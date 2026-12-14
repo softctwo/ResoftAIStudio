@@ -6,6 +6,7 @@ from . import (
     agent_discover as discovery,
     agent_first_pass as first,
     agent_followup as followup,
+    agent_priority,
     agent_reference as reference,
     agent_scoring as scoring,
     mapping_excel,
@@ -20,7 +21,7 @@ RIGHTS = {
     "agentBlindFile": ("internal", "导出元数据初稿或逐字段对照"),
 }
 MAX_FIELDS = 100_000
-VERSION = "metadata-first-v1"
+VERSION = "metadata-first-v2"
 
 
 def columns(db, assets):
@@ -141,6 +142,7 @@ def source_detail(analysis, p):
     return dict(
         why=p["why"],
         risks=p["risks"],
+        checks=p.get("checks", []),
         kind=p["kind"],
         pick=item(p["refs"][0]) if p["refs"] else None,
         options=[item(r) for r in p["candidates"][:3]],
@@ -216,9 +218,25 @@ def workbook(pins, analysis, prediction, stamp, comparison):
         ["字典", "、".join(a["system"] + " v" + str(a["version"]) for a in pins["assets"])],
     ]
     rows = []
+    priorities = []
     for j, b in enumerate(prediction["branches"], 1):
         for fid, f in analysis.cols.items():
             r = b["rows"][fid]
+            if r.get("checks"):
+                priorities.append(
+                    [
+                        str(j),
+                        f["field"],
+                        f["name"],
+                        "、".join(c["tag"] for c in r["checks"]),
+                        source_text(r["refs"]),
+                        r["kind"] or "待访谈",
+                        agent_priority.questions(r),
+                        "",
+                        "",
+                        "",
+                    ]
+                )
             rows.append(
                 [
                     str(j),
@@ -248,6 +266,19 @@ def workbook(pins, analysis, prediction, stamp, comparison):
             "D2",
         )
     ]
+    if priorities:
+        manual.append(
+            ["优先复核", "同源多用、源目标同名、时间粒度等为复核线索，需核实后选择。均保留原取法与计分。"]
+        )
+        sheets.append(
+            sheet(
+                "优先复核",
+                "分支 目标字段 中文名 提示 建议来源 取法假设 待核实问题 责任人 依据 结论".split(),
+                priorities,
+                [9, 24, 23, 18, 38, 16, 58, 16, 32, 26],
+                "D2",
+            )
+        )
     if comparison:
         s = comparison["stats"]
         manual.extend(
