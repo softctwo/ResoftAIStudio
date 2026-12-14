@@ -13,7 +13,7 @@ import os
 from pathlib import Path
 import re
 
-from . import benchmark as lab, predict
+from . import benchmark as lab, expansion, predict
 
 
 MODES = {
@@ -24,6 +24,7 @@ MODES = {
     "excluded": "agent",
     "peer": "peer",
     "full_model": "full_model",
+    **dict.fromkeys(expansion.LEVELS, "agent"),
 }
 PRESENTATION = {
     str(Path("scripts", "mapping_lab", n)) for n in ("workbook.py", "worksheets.py", "reexport.py")

@@ -48,7 +48,7 @@ for i,title in enumerate(("公司贷款","个人贷款","贴现业务","交易�
         csv.writer(f).writerows(s["rows"])
 out=d/"run"
 benchmark.prepare(d,out)
-benchmark.blind(out)
+benchmark.blind(out, expand_sources=True)
 benchmark.report(out)
 `
 
@@ -100,6 +100,45 @@ async function main() {
         path: join(process.env.REGPILOT_SCREENSHOTS, 'ui-mapping-report.png'),
         animations: 'disabled',
       })
+    await p.getByLabel('预测方法').selectOption('plus4500')
+    await check('plus4500', 'holdout')
+    const stability = p.locator('#stability')
+    assert(await stability.isVisible())
+    const expanded = metrics.plus4500.holdout_multi
+    assert(expanded.synthetic > 0)
+    assert(expanded.changed > 0)
+    await stability.getByRole('button', { name: /扩库后变化/ }).click()
+    assert.equal(await p.locator('.entry').count(), expanded.changed)
+    await stability.getByRole('button', { name: /误选合成列/ }).click()
+    assert.equal(await p.locator('.entry').count(), expanded.synthetic)
+    assert.equal(await p.locator('#filter').inputValue(), 'synthetic')
+    await p.locator('.entry button').first().click()
+    const why = await p.locator('.why:visible').innerText()
+    assert(why.includes('扩库前') && why.includes('合成干扰列'))
+    if (process.env.REGPILOT_SCREENSHOTS)
+      await p.screenshot({
+        path: join(process.env.REGPILOT_SCREENSHOTS, 'ui-mapping-expansion.png'),
+        animations: 'disabled',
+      })
+    for (const width of [1280, 990, 768, 390, 320]) {
+      await p.setViewportSize({ width, height: 840 })
+      assert(
+        await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+        'expanded report overflow at ' + width,
+      )
+    }
+    await p.setViewportSize({ width: 1440, height: 950 })
+    await p.locator('#tables button').nth(1).click()
+    assert((await stability.innerText()).includes('直取命中'))
+    await p.locator('#tables button').first().click()
+    for (const code of ['plus180', 'plus900']) {
+      await p.getByLabel('预测方法').selectOption(code)
+      await check(code, 'holdout')
+    }
+    await p.getByLabel('预测方法').selectOption('agent')
+    assert(!(await stability.isVisible()))
+    assert.equal(await p.locator('#filter').inputValue(), 'miss')
+    assert.equal(await p.locator('#filter option[value=synthetic]').count(), 0)
     await p.locator('#filter').selectOption('twins')
     assert((await p.locator('.entry').count()) > 0)
     await p.locator('#filter').selectOption('priority')

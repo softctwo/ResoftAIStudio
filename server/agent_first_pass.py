@@ -26,6 +26,8 @@ LIMIT = 12
 MAX_POSTINGS = 600
 MAX_POOL = 1500
 MAX_FIELD_TABLES = 80
+MAX_CONTEXT_TABLES = 32
+MAX_CONTEXT_PAIRS = 4096
 REPORT = re.compile(
     r"^(?:(?:报告|报送|数据|统计|采集|基准)(?:日|日期)|报告期末日)$|^(?:asofdate|reportdate|datadate)$", re.I
 )
@@ -185,6 +187,7 @@ class Catalog:
         self.period = {}
         self.tables = defaultdict(list)
         self.by_suffix = defaultdict(set)
+        self.relations = defaultdict(set)
         self._keys = {}
         for c in sorted(columns, key=lambda v: (v["system"], v["table"], v["field"])):
             key = (c["system"], c["table"])
@@ -213,6 +216,8 @@ class Catalog:
             t = topic(label)
             if len(t) >= 3:
                 self.by_suffix[key[0], t[-3:]].add(key)
+                if dim.RELATION.search(t):
+                    self.relations[key[0], t[:3]].add(key)
 
     def join(self, main, side):
         if not self.keys.get(main) and not self.keys.get(side):
@@ -420,17 +425,115 @@ class Analysis:
             if cut:
                 self.truncated.add(i)
         self.grains = {}
-        self.ranking = self.profiles()
+        self.supplements = {}
+        self.ranking = self.profiles(self.matches)
+        if self.truncated and self.ranking:
+            self.ranking = self.context_profiles(self.ranking)
         self.by_table = {p.key: p for p in self.ranking}
+        self.detail_only = self.event_details()
+        self.ranking = [p for p in self.ranking if p.key not in self.detail_only]
 
-    def profiles(self):
+    def event_details(self):
+        """Exclude a finer event grain from row plans, leaving it available for review as a detail."""
+        keys = {fid for fid, col in self.cols.items() if col["key"] == "Y"}
+        if (
+            not keys
+            or dim.EVENT_TABLE.search(topic(self.target["label"]))
+            or any(dim.EVENT_KEY.search(self.terms[i].core) for i in keys)
+        ):
+            return set()
+        words = {self.terms[i].word for i in keys if self.terms[i].word}
+        entity_keys = {i for i in keys if not REPORT.fullmatch(self.terms[i].core)}
+        return {
+            p.key
+            for p in self.ranking
+            if entity_keys & p.strong
+            and dim.EVENT_TABLE.search(topic(self.catalog.labels[p.key]))
+            and any(
+                dim.EVENT_KEY.search(term.core) and term.word not in words
+                for term in (self.catalog.terms[(*p.key, c)] for c in self.catalog.keys.get(p.key, ()))
+            )
+        }
+
+    def context_tables(self, ranking):
+        """Only recheck tables already supported by other fields or an exact title.
+
+        Never split a tie at the budget boundary. A related-party sibling may
+        share just a common owner key with the target. In that case require
+        both the owner and a related table in the same system as evidence.
+        """
+        if not self.truncated:
+            return set()
+        limit = min(MAX_CONTEXT_TABLES, MAX_CONTEXT_PAIRS // len(self.truncated))
+        if not limit:
+            return set()
+        top = ranking[:limit]
+        if len(ranking) > limit:
+            last = ranking[limit]
+            cutoff = last.score, len(last.strong), len(last.hits)
+            top = [p for p in top if (p.score, len(p.strong), len(p.hits)) > cutoff]
+        tables = {p.key for p in top}
+        if not dim.RELATION.search(topic(self.target["label"])):
+            return tables
+        catalog = self.catalog
+        names = {key: topic(catalog.labels[key]) for key in tables}
+        related = set()
+        for key, title in names.items():
+            if not dim.RELATION.search(title):
+                continue
+            family = catalog.relations.get((key[0], title[:3]), ())
+            if len(family) > limit:
+                continue
+            owners = [
+                label
+                for t, label in names.items()
+                if t[0] == key[0] and 3 <= len(label) < len(title) and title.startswith(label)
+            ]
+            if owners:
+                owner = max(owners, key=len)
+                related.update(
+                    k
+                    for k in family
+                    if k not in self.scope.excluded and topic(catalog.labels[k]).startswith(owner)
+                )
+        expanded = tables | related
+        return expanded if len(expanded) <= limit else tables
+
+    def context_profiles(self, ranking):
+        """Recover evidence for branch selection, without widening the cross-table column search."""
+        tables = self.context_tables(ranking)
+        if not tables:
+            return ranking
+        # A cutoff is not positive evidence. Fill in the coverage sets on
+        # these fresh profiles, preserving the scores and order from global
+        # retrieval. Relationship-only siblings must never win the ranking.
+        known = {p.key: p for p in ranking}
+        extras = {}
+        for fid in self.truncated:
+            missing = tables.difference(m.table for m in self.matches[fid])
+            for key in sorted(missing):
+                local, _ = self.catalog.search(self.terms[fid], table=key)
+                if not local:
+                    continue
+                if key not in known:
+                    similarity = relation(topic(self.target["label"]), topic(self.catalog.labels[key]))
+                    extras[key] = known[key] = Profile(key, 0.0, similarity, set(), set(), set())
+                profile = known[key]
+                profile.hits.add(fid)
+                if local[0].score >= 90:
+                    profile.strong.add(fid)
+                if local[0].score >= 75 and self.cols[fid]["key"] == "Y":
+                    profile.keys.add(fid)
+        return [*ranking, *(extras[key] for key in sorted(extras))]
+
+    def profiles(self, evidence):
         topic_name = topic(self.target["label"])
         matrix = defaultdict(dict)
         weights = {}
         for key in sorted(self.catalog.by_name.get(topic_name, ())) if topic_name else ():
             if key not in self.catalog.archive and key not in self.scope.excluded:
                 matrix[key] = {}
-        for fid, matches in self.matches.items():
+        for fid, matches in evidence.items():
             freq = len({m.table for m in matches if m.score >= 75})
             weights[fid] = 1 / math.sqrt(max(1, freq))
             if dim.GENERIC.fullmatch(self.terms[fid].core) or REPORT.fullmatch(self.terms[fid].name):
@@ -476,6 +579,7 @@ class Analysis:
                     topic(self.catalog.labels[p.key]),
                     shared,
                     goal,
+                    self.terms,
                 )
             ):
                 chosen.append(p)
@@ -505,6 +609,20 @@ class Analysis:
         return [
             Plan(m, "同类并行来源，核对客群范围" if len(mains) > 1 else "按主题及字段覆盖选取") for m in mains
         ]
+
+    def supports_supplement(self, main, side):
+        """Do not join unrelated systems on common identifiers or report format words alone."""
+        key = (main.key, side.key)
+        if key not in self.supplements:
+            label = self.catalog.labels[side.key]
+            shared_keys = side.keys & main.keys & side.strong & main.strong
+            self.supplements[key] = bool(
+                "维度" in label
+                or any(dim.distinctive(self.terms[k].core) for k in shared_keys)
+                or (side.topic and dim.subject_overlap(topic(self.target["label"]), topic(label)))
+                or self.grain(*key)
+            )
+        return self.supplements[key]
 
     def options(self, i, plan, other):
         main = plan.main
@@ -572,6 +690,8 @@ class Analysis:
                 return False
             if dim.PEOPLE.search(term.name) and "个人" in label and dim.PARTY.search(term.name):
                 return True
+            if m.table[0] != main.key[0] and not self.supports_supplement(main, self.by_table[m.table]):
+                return False
             if not (
                 self.by_table[m.table].topic
                 or period
@@ -611,6 +731,9 @@ class Analysis:
             why = top.why
             refs = [top.ref()]
             grain = self.grain(main.key, top.table) if top.table != main.key else None
+            if top.table in self.detail_only:
+                risks.append("流水或分期键不同，核对关联条件与重复记录")
+                grain = "明细汇总"
             if top.table != main.key:
                 risks.append(
                     {

@@ -118,25 +118,73 @@ def product_scope(goal, best):
     return ""
 
 
-def parallel(first, second, a, b, shared, goal=""):
+# Ubiquitous identifiers and housekeeping columns do not establish a common
+# business population across unrelated systems.
+ADMIN = re.compile(
+    r"(?:账号|账户编号|客户标识|状态|记录状态|开户日期|销户日期|创建时间|更新时间|修改时间|录入时间|"
+    r"业务流水号|币种代码|报告日期|报送日期|批次日期|批次号|统计日期|会计日期)$"
+)
+
+
+# Different systems can identify the same person without contributing
+# independent business records. Names and ID cards alone cannot establish scope.
+IDENTITY = re.compile(
+    r"(?:客户编号|客户姓名|客户名称|姓名|电话|手机号|手机号码|证件号|证件类型|证件种类|证件类别|性别|出生日期)$"
+)
+
+
+FORM_WORDS = re.compile(r"明细|信息|清单|记录|数据|台账|汇总|快照|业务|情况|统计|报表|资料|要素|流水")
+
+
+# A keyed payment or posting can repeat the same loan many times. A
+# transaction identifier and a matching table purpose must support the
+# mismatch together. Do not infer this from "明细" or a surrogate ID alone.
+EVENT_TABLE = re.compile(
+    r"流水|分录|冲正|分期|交易(?:$|明细|日志|记录|数据)"
+    r"|(?:还款|回款|放款|计息|付息|扣款|结息|收付|偿付)(?:记录|明细|计划)"
+)
+EVENT_KEY = re.compile(
+    r"(?:流水(?:号|编号|编码|标识)|(?:交易|还款|回款|分录|分期|明细)(?:编号|序号)|(?:还款|分期)?期次)$"
+)
+
+
+def subject_overlap(a, b):
+    """A generic report format word alone does not identify a business subject."""
+
+    def phrases(label):
+        for token in FORM_WORDS.split(normalized_product(label)):
+            for i in range(len(token) - 1):
+                yield token[i : i + 2]
+
+    return not set(phrases(a)).isdisjoint(phrases(b))
+
+
+def distinctive(text):
+    return bool(text and not GENERIC.fullmatch(text) and not ADMIN.fullmatch(text))
+
+
+def parallel(first, second, a, b, shared, goal, terms):
     if not shared:
         return False
-    if a and a == b:
+    if a and a == b and subject_overlap(a, b):
         return True
     anchor = product_scope(goal, a)
     if anchor and b and anchor not in normalized_product(b) and not product_scope(goal, b):
         return False
-    if a and b and ROLE.sub("", a) == ROLE.sub("", b) and len(ROLE.sub("", a)) >= 2:
+    base = ROLE.sub("", a)
+    if base and base == ROLE.sub("", b) and subject_overlap(base, base):
         return True
     if first.key[0] != second.key[0]:
-        return bool(
-            first.keys & second.keys
-            and (
-                first.topic
-                and second.topic
-                or len(first.strong & second.strong) >= max(2, 0.6 * len(first.strong))
-            )
-        )
+        common = first.strong & second.strong
+        # Only a strong match for the same target identifier supports
+        # proposing another row source. Other fields may merely be joined.
+        if not (first.keys & second.keys & common):
+            return False
+        if not any(distinctive(terms[i].core) and not IDENTITY.fullmatch(terms[i].core) for i in common):
+            return False
+        if first.topic and second.topic and subject_overlap(goal, a) and subject_overlap(goal, b):
+            return True
+        return len(common) >= max(2, 0.6 * len(first.strong))
     return False
 
 

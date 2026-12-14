@@ -295,6 +295,31 @@
         color: var(--warn);
         font-weight: 600;
       }
+      #stability:not([hidden]) {
+        display: flex;
+        margin: 0 16px 10px;
+        padding: 8px 12px;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+        color: #31537a;
+        background: #edf4fe;
+        font-size: 12px;
+        border-radius: 6px;
+      }
+      #stability span {
+        margin-right: auto;
+      }
+      #stability button {
+        color: #174b95;
+        padding: 3px 9px;
+        font-size: 12px;
+      }
+      #stability button[aria-pressed='true'] {
+        color: white;
+        background: var(--blue);
+        border-color: var(--blue);
+      }
       #groups {
         color: var(--muted);
         padding: 0 16px;
@@ -531,6 +556,7 @@
               />
             </div>
           </div>
+          <div id="stability" hidden aria-label="扩库前后变化" role="group"></div>
           <div class="strip" id="reasons"></div>
           <details id="groups">
             <summary>查看分支配对与访谈建议</summary>
@@ -559,6 +585,9 @@
         </p>
         <p>
           元数据初稿使用可解释的检索和排序。本机模型复核只在同一分支内选列。整库独立模型要自行选主表、拆分支并选列。模型两种模式均为可选实验，按本次实际运行的选项列示。切换方法后，错误原因和字段建议也会随之变化。
+        </p>
+        <p>
+          扩库试验在原字典上分别添加合成字段，用原答案独立复算。变化项统计原表有内容的行，检查分支是否覆盖、主表、首选来源及取法。误选合成列统计其中首选含合成来源的行。分支仅重排不计变化，新增覆盖也可能选错。多余分支单列计数。
         </p>
         <p>
           本页含原始项目字段，请只在授权设备上查看。可在同目录的逐字段工作簿查原始记录，填写专家复核结论。
@@ -598,7 +627,9 @@
       let group = present(part, 'multi') ? 'multi' : 'single'
       let selected = '',
         rows = []
-      for (const k of ['agent', 'baseline', 'peer', 'full_model', 'physical', 'regular', 'excluded']) {
+      const expanded = Object.keys(data.expansions)
+      const drift = { changed: '扩库后变化', synthetic: '误选合成列' }
+      for (const k of ['agent', 'baseline', 'peer', 'full_model', 'physical', 'regular', 'excluded', ...expanded]) {
         if (data.labels[k]) get('method').add(new Option(data.labels[k], k))
       }
       get('method').onchange = (e) => {
@@ -636,6 +667,18 @@
         if (method === 'baseline')
           info.textContent += '  原版未自动选择时按首候选计来源，未填加工规则仍按未答处理。'
         if (method === 'excluded') info.textContent += '  已逐表剔除本表提供的来源定义。'
+        const additional = data.expansions[method]
+        if (additional)
+          info.textContent += '  对照试验共 ' + (profile.columns + additional) +
+            ' 列。新增合成列仅作干扰，请勿用于取数。'
+        for (const [key, title] of Object.entries(drift)) {
+          const option = get('filter').querySelector('[value="' + key + '"]')
+          if (additional && !option) get('filter').add(new Option(title, key))
+          if (!additional && option) {
+            if (get('filter').value === key) get('filter').value = 'miss'
+            option.remove()
+          }
+        }
         get('parts').replaceChildren()
         for (const [p, label] of Object.entries(scopes)) {
           if (
@@ -716,6 +759,25 @@
           n(s, 'unanswered') +
           ' · 未计严格分 ' +
           n(s, 'excluded')
+        const stability = get('stability')
+        stability.hidden = !additional
+        stability.replaceChildren()
+        if (additional) {
+          const old = focus ? focus.counts.agent : data.metrics.agent[part + '_' + group]
+          const label = '直取命中  ' + n(old, 'direct_hit') + ' → ' + n(s, 'direct_hit') +
+            '  /  ' + n(s, 'direct') + '　直取项误选合成列 ' + n(s, 'synthetic_direct') + ' 项'
+          stability.append(node('span', label))
+          for (const [key, title] of Object.entries(drift)) {
+            const count = n(s, key)
+            const button = control(title + ' ' + count, false, () => {
+              get('filter').value = get('filter').value === key ? 'all' : key
+              get('search').value = ''
+              populate()
+            })
+            button.dataset.kind = key
+            stability.append(button)
+          }
+        }
         rows = []
         const gaps = get('groups')
         gaps.open = false
@@ -748,6 +810,8 @@
         pending: ({ f }) => !f.comparable,
         twins: ({ p }) => p.ambiguous,
         priority: ({ p }) => !!p.priority,
+        changed: ({ p }) => !!p.change,
+        synthetic: ({ p }) => p.synthetic,
         hit: ({ p }) => p.exact,
         all: () => true,
       }
@@ -764,9 +828,14 @@
         cell(p.rule || (p.branch ? '取法待定' : '无对应分支'), p.source || '—')
         cell((f.kind || f.rule || '待核实') + (f.value ? ' · ' + f.value : ''), f.truth || '—')
         const tag = node('span')
+        const hint = p.synthetic
+          ? '误选合成列 · 展开'
+          : p.change
+            ? p.change + ' · 展开'
+            : p.priority ? '优先复核 · 展开' : p.ambiguous ? '同构来源 · 展开' : '展开核实'
         tag.append(
           node('em', p.error, p.exact ? 'ok' : !f.comparable ? 'skip' : ''),
-          node('small', p.priority ? '优先复核 · 展开' : p.ambiguous ? '同构来源 · 展开' : '展开核实'),
+          node('small', hint),
         )
         btn.append(tag)
         const panel = node('div', null, 'why')
@@ -774,6 +843,12 @@
           .filter(Boolean)
           .join(' · ')
         panel.append(node('p', (origin || '历史记录') + '　' + (f.rule || f.kind || '无取法说明')))
+        if (data.expansions[method]) {
+          const old = f.predictions.agent
+          const prior = old.branch ? (old.rule || '取法待定') + ' · ' + (old.source || '无首选列') : '未覆盖'
+          panel.append(node('p', '扩库前 · ' + prior + '　' + (p.change || '主表和首选取法未变')))
+          if (p.synthetic) panel.append(node('p', '本次误选了合成干扰列，请检查主表证据和关联键。'))
+        }
         if (p.priority) panel.append(node('p', '优先复核 · ' + p.priority))
         if (p.why) panel.append(node('p', '初稿依据 · ' + p.why))
         panel.append(node('b', data.questions[p.action]))
@@ -782,12 +857,14 @@
         btn.onclick = () => {
           panel.hidden = !panel.hidden
           btn.setAttribute('aria-expanded', String(!panel.hidden))
-          tag.lastChild.textContent = panel.hidden ? (p.priority ? '优先复核 · 展开' : p.ambiguous ? '同构来源 · 展开' : '展开核实') : '收起'
+          tag.lastChild.textContent = panel.hidden ? hint : '收起'
         }
         wrap.append(btn, panel)
         return wrap
       }
       function populate() {
+        for (const button of get('stability').querySelectorAll('button'))
+          button.setAttribute('aria-pressed', String(button.dataset.kind === get('filter').value))
         const text = get('search').value.trim().toLowerCase()
         const visible = rows
           .filter(filter[get('filter').value])

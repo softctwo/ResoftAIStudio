@@ -211,6 +211,113 @@ def interviews(gold, items, codes):
     )
 
 
+def expansion_sheets(gold, results, measures, parts, groups):
+    """Separate accidental stability (two different wrong sources) from a gain or a regression."""
+    from .expansion import LEVELS
+
+    if not LEVELS.keys() & results.keys():
+        return
+
+    def display(row):
+        return notation(row["pred"]) if row["branch"] else "未覆盖分支"
+
+    def verdict(row):
+        if not row["score"]:
+            return "未计分"
+        flag = "hit" if row["ref"]["kind"] == "直取" else "exact"
+        return "命中" if row[flag] else "未命中"
+
+    sums = []
+    changes = []
+    order = sorted(
+        results["agent"], key=lambda k: (results["agent"][k]["split"] != "holdout", gold[k]["title"], k)
+    )
+    for name, size in LEVELS.items():
+        if name not in measures:
+            continue
+        for part in ("holdout", "dev", "all"):
+            for scene in ("single", "multi"):
+                key = part + "_" + scene
+                if key not in measures[name]:
+                    continue
+                stats = measures[name][key]
+                original = measures["agent"][key]
+                paired = stats["paired"]
+                sums.append(
+                    [
+                        parts[part],
+                        groups[scene],
+                        size,
+                        stats["present"],
+                        stats["changed"],
+                        stats["synthetic"],
+                        stats["direct"],
+                        original["direct_hit"],
+                        stats["direct_hit"],
+                        paired.get("direct_gained", 0),
+                        paired.get("direct_lost", 0),
+                        stats["synthetic_direct"],
+                        stats["strict"],
+                        original["strict_hit"],
+                        stats["strict_hit"],
+                        stats["missing"],
+                        stats["extra"],
+                    ]
+                )
+        for k in order:
+            base = results["agent"][k]
+            current = results[name][k]
+            for a, b in zip(base["audit"], current["audit"], strict=True):
+                if not b["ref"]["present"] or not (b["change"] or b["synthetic"]):
+                    continue
+                fid = b["fid"]
+                t = gold[k]
+                f = t["fields"][fid]
+
+                mode = "直取来源" if b["ref"]["kind"] == "直取" else "严格一致"
+
+                changes.append(
+                    [
+                        parts[base["split"]],
+                        groups[base["group"]],
+                        size,
+                        t["title"],
+                        b["group"],
+                        f["name"],
+                        f["field"],
+                        b["change"],
+                        "是" if b["synthetic"] else "否",
+                        mode if b["score"] else "待核",
+                        verdict(a),
+                        verdict(b),
+                        ".".join(a["main"]),
+                        display(a),
+                        ".".join(b["main"]),
+                        display(b),
+                        notation(b["ref"], reference=True),
+                        b["ref"]["line"] or "",
+                        k,
+                        fid,
+                    ]
+                )
+    yield (
+        "扩库稳定性",
+        "样本 场景 新增合成列 原有内容 变化项 误选合成列 直取项 原直取命中 扩库直取命中 新增直取命中 丢失直取命中 直取误选合成列 严格项 原严格命中 扩库严格命中 漏分支 多分支",
+        sums,
+        [16, 12, 15, 14, 13, 16, 12, 15, 17, 17, 17, 20, 12, 15, 17, 12, 12],
+        "D2",
+    )
+    page_size = 20000
+    for offset in range(0, max(len(changes), 1), page_size):
+        yield (
+            "扩库变化" + (str(1 + offset // page_size) if offset else ""),
+            "样本 场景 新增合成列 目标表 原场景 中文名 目标字段 变化 误选合成列 评价项 扩库前 扩库后 原主表 原初稿 扩库后主表 扩库后初稿 原取法 原行号 目标表标识 字段标识",
+            changes[offset : offset + page_size],
+            [14, 12, 15, 25, 12, 24, 23, 20, 14, 15, 12, 12, 30, 36, 30, 36, 36, 12, 22, 22],
+            "D2",
+        )
+
+
 def review_sheets(gold, items, predictions, parts):
     codes = sorted(items, key=lambda k: (items[k]["split"] != "holdout", gold[k]["title"], k))
     yield from matrix(gold, items, predictions, codes, parts)

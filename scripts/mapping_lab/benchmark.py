@@ -10,7 +10,7 @@ from pathlib import Path
 import sys
 
 from server import agent_scoring as scoring
-from . import predict, reference
+from . import expansion, predict, reference
 
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -152,7 +152,7 @@ def validate(doc, packet):
     return packet["results"]
 
 
-def blind(out, *, parts=PARTS, stress=True, peer=False, full_model=False):
+def blind(out, *, parts=PARTS, stress=True, peer=False, full_model=False, expand_sources=False):
     """Run all experiments to completion before opening answers for scoring."""
     verify(out)
     doc = load(out, "metadata")
@@ -204,6 +204,12 @@ def blind(out, *, parts=PARTS, stress=True, peer=False, full_model=False):
             validate(d, r)
             packets[code] = r
         seal("excluded", dict(mode="agent", packets=packets))
+    if expand_sources:
+        for name in expansion.LEVELS:
+            expanded = expansion.expand(labeled, name)
+            packet = predict.run(expanded)
+            validate(expanded, packet)
+            seal(name, packet)
     if peer or full_model:
         from server import local_model
 
@@ -263,11 +269,15 @@ def score(out):
                     targets=labeled["targets"],
                     sources=[s for s in labeled["sources"] if "子查询" not in s["label"]],
                 )
+            elif key in expansion.LEVELS:
+                inputs = expansion.expand(labeled, key)
             elif key in ("peer", "full_model"):
                 inputs = labeled
             pred = validate(inputs, data)
             available = columns(inputs)
         results[key] = scoring.collect(gold, split, pred, parts, available)
+    for name in expansion.LEVELS.keys() & results.keys():
+        expansion.assess(results["agent"], results[name])
     return results
 
 
@@ -322,7 +332,7 @@ def totals(results):
                     obj[denominator + "_tables"] = len(rates)
                     obj[denominator + "_macro"] = round(sum(rates) / len(rates), 6) if rates else None
                 if name != "baseline":
-                    other = "agent" if name in ("peer", "full_model") else "baseline"
+                    other = "agent" if name in ("peer", "full_model", *expansion.LEVELS) else "baseline"
                     obj["paired_to"] = other
                     obj["paired"] = dict(
                         paired(results[other], tables, scene, None if part == "all" else part)

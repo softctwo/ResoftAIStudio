@@ -16,6 +16,9 @@ def main():
     parser.add_argument(
         "--peer", action="store_true", help="另测 RESOFT_MODEL 指定的本机 Ollama 模型，不连接云端"
     )
+    parser.add_argument(
+        "--expand-sources", action="store_true", help="另用 180、900、4500 个合成源字段分别测试扩库稳定性"
+    )
     parser.add_argument("--skip-stress", action="store_true", help="跳过撤掉独有来源及去除中文名的压力测试")
     parser.add_argument(
         "--full-model",
@@ -35,6 +38,7 @@ def main():
             stress=not args.skip_stress,
             peer=args.peer,
             full_model=args.full_model,
+            expand_sources=args.expand_sources,
         )
         measures = benchmark.report(args.out)
         for method, items in measures.items():

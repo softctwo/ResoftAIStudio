@@ -21,7 +21,7 @@ RIGHTS = {
     "agentBlindFile": ("internal", "导出元数据初稿或逐字段对照"),
 }
 MAX_FIELDS = 100_000
-VERSION = "metadata-first-v2"
+VERSION = "metadata-first-v3"
 
 
 def columns(db, assets):

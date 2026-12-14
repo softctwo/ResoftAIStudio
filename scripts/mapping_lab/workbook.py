@@ -4,7 +4,7 @@ from __future__ import annotations
 from collections import Counter
 
 from server import agent_followup as followup, agent_priority, mapping_excel
-from . import benchmark as lab, worksheets
+from . import benchmark as lab, expansion, worksheets
 
 NAMES = {
     "baseline": "原版首选",
@@ -14,6 +14,7 @@ NAMES = {
     "excluded": "去掉本表独有来源",
     "physical": "去掉源中文名",
     "regular": "去掉标注子查询的表",
+    **{k: f"扩库 +{v} 个合成字段" for k, v in expansion.LEVELS.items()},
 }
 PART = {"all": "全部有标签", "dev": "开发", "holdout": "留出", "unlabeled": "无可用对照"}
 GROUP = {"single": "单场景", "multi": "多场景"}
@@ -96,7 +97,7 @@ def metrics(data):
 
 def gains(data):
     rows = []
-    for name in ("agent", "peer", "full_model"):
+    for name in ("agent", "peer", "full_model", *expansion.LEVELS):
         for key, s in data.get(name, {}).items():
             part, scene = key.split("_")
             for k, label in (("direct", "直取来源"), ("strict", "严格一致"), ("source", "可核来源")):
@@ -241,6 +242,21 @@ def overview(profile, seal):
         ["保密", "仅限项目内核对，含物理表名、来源记录和原始加工说明，禁止公开上传。"],
         ["输入指纹", seal["input"]],
     ]
+    if expansion.LEVELS.keys() & seal["outputs"].keys():
+        rows.insert(
+            4,
+            [
+                "合成扩库",
+                "在原字典上分别叠加 12 个合成业务系统的 180、900、4500 个字段。syn_ 开头的试验系统仅用作干扰。没有改变原目标和答案。对照为未扩库的元数据初稿。",
+            ],
+        )
+        rows.insert(
+            5,
+            [
+                "扩库变化",
+                "只看原表有内容的行。逐行比较分支是否覆盖、主表和首选取法。合成误选按实际首选来源计，单纯分支编号变化不计。新增覆盖仍可能选错。多余分支另见分组准确率。",
+            ],
+        )
     return tab("评测口径", "项目 说明", rows, [22, 102])
 
 
@@ -715,6 +731,7 @@ def render(out, results, measures):
         gains(measures),
         issues(measures),
         source_shapes(gold, results),
+        *(tab(*v) for v in worksheets.expansion_sheets(gold, results, measures, PART, GROUP)),
         *details(gold, split, working),
         *priorities(gold, split, working, predictions, measures),
         *(tab(*item) for item in worksheets.review_sheets(gold, results["agent"], predictions, PART)),

@@ -87,14 +87,20 @@ def check():
             "amount,本金,DECIMAL,Y,F,,,,合成贷款,借据表,LOAN,本金,amount,直取,\n",
             encoding="utf-8-sig",
         )
+        audit = home / "input-review"
+        run("-m", "scripts.mapping_preflight", sample, "--out", audit)
+        if not (audit / "Mapping-输入预检.xlsx").is_file():
+            raise ValueError("服务包未能清点原始 Mapping 宽表")
         report = home / "blind"
-        run("-m", "scripts.mapping_lab", sample, "--out", report)
+        run("-m", "scripts.mapping_lab", sample, "--out", report, "--expand-sources")
         stats = json.loads((report / "metrics.json").read_text(encoding="utf-8"))
         if stats["agent"]["all_single"]["direct_hit"] != 2 or not all(
             (report / name).is_file() for name in ("Mapping-盲测分析.html", "Mapping-逐字段盲测.xlsx")
         ):
             raise ValueError("服务包离线 Mapping 评测失败")
 
+        if any(stats[key]["all_single"]["direct"] != 2 for key in ("plus180", "plus900", "plus4500")):
+            raise ValueError("扩库实验改变了计分分母")
         rebuilt = home / "rechecked"
         run("-m", "scripts.mapping_lab.reexport", sample, "--previous", report, "--out", rebuilt)
         if (
@@ -106,6 +112,14 @@ def check():
             )
         ):
             raise ValueError("服务包未能使用封存预测复算 Mapping")
+
+        exercise = home / "loan-exercise"
+        run("-m", "scripts.loan_scope", "--out", exercise)
+        if (
+            not (exercise / "演练说明.md").is_file()
+            or len(list(exercise.glob("*/盲测结果/metrics.json"))) != 6
+        ):
+            raise ValueError("服务包未能完成独立字典的六种贷款范围演练")
 
         data = home / "test-only"
         new = home / "restored"

@@ -12,7 +12,16 @@ import tempfile
 from unittest import mock, TestCase
 import zipfile
 
-from scripts.mapping_lab import benchmark as lab, full_model, predict, reference, reexport, worker, worksheets
+from scripts.mapping_lab import (
+    benchmark as lab,
+    expansion,
+    full_model,
+    predict,
+    reference,
+    reexport,
+    worker,
+    worksheets,
+)
 from . import blueprint, mapping_excel
 
 
@@ -264,6 +273,115 @@ class Boundary(TestCase):
             self.assertEqual(doc["sources"][0]["type"], "INTEGER")
             self.assertNotIn("WHERE", str(doc))
             self.assertEqual(len(predict.run(doc)["results"]), 1)
+
+
+class LoanScope(TestCase):
+    def test_same_definitions_cannot_discover_migrations_or_hidden_portfolios(self):
+        from scripts import loan_scope
+
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = loan_scope.rehearse(Path(tmp) / "合成贷款")
+            self.assertTrue((folder / "演练说明.md").is_file())
+            with self.assertRaises(FileExistsError):
+                loan_scope.rehearse(folder)
+            expected = [
+                (1, 1, 8, 8, 8),
+                (1, 1, 9, 9, 9),
+                (3, 3, 27, 27, 9),
+                (2, 3, 18, 18, 0),
+                (4, 3, 27, 36, 0),
+                (1, 3, 9, 9, 0),
+            ]
+            for (code, _, _, _), values in zip(loan_scope.CASES, expected, strict=True):
+                with self.subTest(code=code):
+                    case = folder / code / "盲测结果"
+                    key = "all_single" if values[0] == 1 else "all_multi"
+                    metrics = lab.load(case, "metrics")["agent"][key]
+                    fields = ("groups", "pred", "direct_hit", "direct", "whole_hit")
+                    self.assertEqual(tuple(metrics[k] for k in fields), values)
+                    self.assertEqual(lab.load(case, "profile")["mode"], "独立字典")
+                    self.assertNotIn("合成测试", (case / "metadata.json").read_text(encoding="utf-8"))
+                    self.assertTrue((case / "Mapping-逐字段盲测.xlsx").is_file())
+                    self.assertTrue((case / "Mapping-盲测分析.html").is_file())
+
+
+class Expansion(TestCase):
+    def test_distractors_do_not_use_project_sources_or_replace_original_definitions(self):
+        initial = reference.project(reference.prepare(dict(sheets=[example()], warnings=[])))
+        snapshot = copy.deepcopy(initial)
+        src = lab.columns(initial)
+        for key, count in expansion.LEVELS.items():
+            trial = expansion.expand(initial, key)
+            worker.validate(trial)
+            self.assertEqual(trial["targets"], snapshot["targets"])
+            self.assertEqual(len(lab.columns(trial) - src), count)
+            self.assertFalse(src - lab.columns(trial))
+            self.assertEqual(
+                lab.digest(trial),
+                lab.digest(expansion.expand(dict(initial, sources=initial["sources"][::-1]), key)),
+            )
+            independent = expansion.expand(dict(sources=[], targets=[]), key)
+            self.assertEqual(lab.columns(independent), lab.columns(trial) - src)
+        self.assertEqual(initial, snapshot)
+        clash = dict(sources=[dict(system="SYN_BILL")], targets=[])
+        with self.assertRaisesRegex(ValueError, "代号"):
+            expansion.expand(clash, "plus180")
+        with self.assertRaisesRegex(ValueError, "10 万"):
+            expansion.expand(dict(sources=[{}] * 95501, targets=[]), "plus4500")
+
+    def test_coverage_changes_and_wrong_substitutions_are_separate_from_branch_numbers(self):
+        base = dict(
+            group=1, branch=1, main=["s", "x"], fid="m", pred=dict(kind="直取", refs=[["s", "x", "y"]])
+        )
+        self.assertFalse(expansion.change(base, dict(base, branch=3)))
+        self.assertEqual(expansion.change(base, dict(base, main=["s", "z"])), "主表变化")
+        self.assertEqual(expansion.change(base, dict(base, branch=0)), "丢失分支")
+        self.assertEqual(expansion.change(dict(base, branch=0), base), "新增覆盖")
+        changed = dict(base, pred=dict(kind="直取", refs=[["syn_retail", "retail_00", "principal"]]))
+        self.assertEqual(expansion.change(base, changed), "来源或取法变化")
+        self.assertTrue(expansion.synthetic(changed))
+        self.assertFalse(expansion.synthetic(base))
+        with self.assertRaisesRegex(ValueError, "对齐"):
+            expansion.change(base, dict(base, group=2))
+
+    def test_optional_expansion_has_a_fixed_grouping_and_independent_seals(self):
+        with tempfile.TemporaryDirectory() as temp:
+            d = Path(temp)
+            sample = save_wide(d)
+            original, expanded = d / "initial", d / "expanded"
+            lab.prepare(sample, original)
+            lab.blind(original, stress=False)
+            old = lab.report(original)
+            self.assertNotIn("扩库稳定性", ReviewWorkbook.sheets(original))
+            lab.prepare(sample, expanded)
+            seal = lab.blind(expanded, stress=False, expand_sources=True)
+            metrics = lab.report(expanded)
+            for mode in old:
+                self.assertEqual(metrics[mode], old[mode])
+                self.assertEqual(lab.load(original, mode), lab.load(expanded, mode))
+            for mode in expansion.LEVELS:
+                self.assertEqual(seal["outputs"][mode], lab.sha(expanded / (mode + ".json")))
+                x = metrics[mode]["all_multi"]
+                self.assertEqual(x["paired_to"], "agent")
+                self.assertEqual(x["direct"], old["agent"]["all_multi"]["direct"])
+                self.assertEqual(
+                    x["direct_hit"] - old["agent"]["all_multi"]["direct_hit"],
+                    x["paired"].get("direct_gained", 0) - x["paired"].get("direct_lost", 0),
+                )
+            sheets = ReviewWorkbook.sheets(expanded)
+            self.assertEqual(len(sheets["扩库稳定性"]), 7)
+            self.assertIn("扩库变化", sheets)
+            with mock.patch.object(predict, "run", side_effect=AssertionError("no inference")):
+                self.assertEqual(metrics, reexport.reexport(sample, expanded, d / "rebuilt"))
+            (expanded / "plus180.json").write_bytes(b"{}")
+            with self.assertRaisesRegex(ValueError, "替换"):
+                lab.score(expanded)
+
+    def test_never_accept_a_synthetic_reference_even_in_independent_dictionary_mode(self):
+        synthetic = dict(group=1, fid="a", ref=dict(refs=[["syn_card", "card_00", "state"]]))
+        sets = dict(example=dict(audit=[synthetic]))
+        with self.assertRaisesRegex(ValueError, "合成系统"):
+            expansion.assess(sets, sets)
 
 
 class ReviewWorkbook(TestCase):

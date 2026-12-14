@@ -75,6 +75,8 @@ with TemporaryDirectory(dir=release) as temp:
             "scripts/bench-quality.py",
             "scripts/bench-cross.py",
             "scripts/bench-issues.py",
+            "scripts/loan_scope.py",
+            "scripts/mapping_preflight.py",
             "scripts/mapping_lab/*.py",
             "scripts/mapping_lab/review.html",
         ):

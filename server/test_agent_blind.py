@@ -420,6 +420,227 @@ def doc(sources, fields, name="交易余额"):
     )
 
 
+class SourceGrain(TestCase):
+    def setUp(self):
+        self.id = col("iou_no", "借据编号", "VARCHAR(32)", "Y")
+        self.data = [self.id, col("balance", "贷款余额"), col("cust", "借款人编号"), col("ccy", "币种")]
+        self.event = col("repay_id", "回款流水号", "VARCHAR(32)", "Y")
+        self.movements = [self.event, dict(self.id, key="N"), *self.data[1:], col("paid", "还款金额")]
+        self.history = table("payment", "贷款还款流水", self.movements, "收款")
+
+    def test_same_loan_key_is_not_an_additional_balance_source(self):
+        src = [
+            field
+            for system in ("信贷", "小微", "网贷")
+            for field in table("loan", system + "贷款借据余额表", self.data, system)
+        ]
+        view = doc(self.history + src, self.data, "贷款借据余额明细")
+        for columns in (view["sources"], view["sources"][::-1]):
+            branches = first.predict(dict(view, sources=columns))["D"]["branches"]
+            self.assertCountEqual(
+                [b["main"] for b in branches], [[s, "loan"] for s in ("信贷", "小微", "网贷")]
+            )
+
+    def test_extra_sequence_in_composite_key_stays_at_detail_grain(self):
+        for label, event in (
+            ("还款分期计划", "还款期次"),
+            ("放款明细", "放款流水编号"),
+            ("计息明细", "明细序号"),
+        ):
+            detail = table("items", label, [*self.data, col("seq", event, key="Y")])
+            view = doc(detail, self.data, "借据余额快照")
+            self.assertEqual(first.predict(view)["D"]["branches"], [], label)
+
+    def test_same_event_keys_may_contribute_to_transaction_targets(self):
+        src = self.history + table("pay", "贷款还款流水", self.movements, "结算")
+        for label in ("贷款还款流水", "本期还款数据"):
+            view = doc(src, self.movements, label)
+            branches = first.predict(view)["D"]["branches"]
+            self.assertEqual(len(branches), 2, label)
+            self.assertTrue(all(b["rows"]["i0"]["kind"] == "直取" for b in branches))
+
+    def test_supplement_from_a_flow_requires_aggregation_even_without_compatible_join(self):
+        source = table("loan", "贷款借据余额", self.data)
+        # The receipt table stores the loan number in a shorter column. No verified join.
+        self.history[1]["type"] = "VARCHAR(12)"
+        view = doc(source + self.history, [*self.data, col("paid", "还款金额")], "贷款借据余额明细")
+        analysis = first.Analysis(first.Catalog(view["sources"]), view["targets"][0])
+        self.assertIsNone(analysis.grain(("S", "loan"), ("收款", "payment")))
+        result = analysis.draft()["branches"]
+        self.assertEqual([r["main"] for r in result], [["S", "loan"]])
+        row = result[0]["rows"]["i4"]
+        self.assertEqual(row["refs"], [["收款", "payment", "paid"]])
+        self.assertEqual(row["kind"], "")
+        self.assertIn("明细粒度", str(row["risks"]))
+
+    def test_physical_event_key_or_matching_target_grain_preserves_detail(self):
+        for target in (
+            [dict(self.event, name=""), *self.data],
+            [dict(self.event, field="ref_no"), *self.data],
+        ):
+            branches = first.predict(doc(self.history, target, "收款清单"))["D"]["branches"]
+            self.assertEqual([b["main"] for b in branches], [["收款", "payment"]])
+
+    def test_sole_time_key_does_not_establish_grain_conflict(self):
+        date = col("dt", "数据日期", key="Y")
+        view = doc(
+            [*self.history, *table("payment", "贷款还款流水", [date], "收款")],
+            [date, dict(self.id, key="N"), self.movements[-1]],
+            "日终还款统计",
+        )
+        self.assertEqual(len(first.predict(view)["D"]["branches"]), 1)
+
+    def test_audit_serial_does_not_disqualify_a_real_snapshot(self):
+        columns = [dict(self.id, key="N"), *self.data[1:], col("serial_no", "业务流水号", key="Y")]
+        src = table("daily", "贷款余额快照", columns)
+        self.assertEqual(
+            first.predict(doc(src, self.data, "借据余额"))["D"]["branches"][0]["main"], ["S", "daily"]
+        )
+
+
+class ContextRecovery(TestCase):
+    def setUp(self):
+        self.common = col("customer_id", "客户编号", key="Y")
+        self.noise = [r for i in range(120) for r in table("X_" + str(i), "业务档案", [self.common])]
+
+    def test_personal_identifiers_alone_cannot_establish_another_business_population(self):
+        identity = [col("id_number", "证件号码", key="Y"), col("id_kind", "证件类型"), self.common]
+        signed = [*identity, col("agreement", "协议编号")]
+        sources = table("main", "客户签约", signed, "签约") + table(
+            "contacts", "零售客户分层", identity, "营销"
+        )
+        target = doc(sources, signed, "客户签约登记")
+        result = first.predict(target)["D"]
+        self.assertEqual([r["main"] for r in result["branches"]], [["签约", "main"]])
+
+    def test_rechecking_a_high_frequency_column_does_not_reweight_original_evidence(self):
+        unique = col("quota", "已使用额度")
+        common = [self.common, col("org", "机构号"), col("account", "账号"), col("state", "状态")]
+        src = table("correct", "授信", [unique], "授信") + table(
+            "supplier", "供应商", [col("left", "使用额度"), *common], "供应链"
+        )
+        src += [r for i in range(120) for r in table("item" + str(i), "档案", common)]
+        d = doc(src, [*common, unique], "统计指标")
+        a = first.Analysis(first.Catalog(src), d["targets"][0])
+        initial = a.profiles(a.matches)
+        self.assertEqual(len(initial), 2)
+        self.assertEqual(initial[0].key, ("授信", "correct"))
+        self.assertTrue(a.truncated)
+        self.assertGreater(len(a.ranking[1].hits), len(initial[1].hits))
+        self.assertEqual(
+            [(row.key, row.score) for row in a.ranking], [(row.key, row.score) for row in initial]
+        )
+
+    def test_shared_report_format_is_not_the_same_business_scope(self):
+        common = col("no", "账号", key="Y")
+        bill = [common, col("txn", "票据流水号"), col("bid", "出票人代码"), col("amt", "支付金额")]
+        other = [common, col("paid", "支付金额"), col("city", "开通城市")]
+        for token in ("明细", "清单", "台账", "记录"):
+            with self.subTest(form=token):
+                source = table("bill", "票据支付" + token, bill, "甲") + table(
+                    "purchase", "采购" + token, other, "乙"
+                )
+                view = first.predict(doc(source, [*bill, other[-1]], "票据" + token))["D"]
+                self.assertEqual([r["main"] for r in view["branches"]], [["甲", "bill"]])
+                self.assertFalse(view["branches"][0]["rows"]["i4"]["refs"])
+
+    def test_weak_match_on_a_common_serial_does_not_establish_a_parallel_ledger(self):
+        data = [
+            col("ref", "会计流水号", key="Y"),
+            col("dr", "借方发生额"),
+            col("item", "明细科目号"),
+            col("currency", "币种"),
+            col("dt", "记账日期"),
+        ]
+        fees = [col("serial", "流水号", key="Y"), *data[1:4]]
+        src = table("acc", "记账流水", data, "核算") + table("fee", "手续费明细", fees, "收费")
+        view = first.predict(doc(src, data, "记账明细"))["D"]
+        self.assertEqual([r["main"] for r in view["branches"]], [["核算", "acc"]])
+
+    def test_external_attribute_can_still_be_joined_on_compatible_business_keys(self):
+        key = col("cust_id", "客户编号", "VARCHAR(32)", "Y")
+        customers = [key, col("name", "客户名称"), col("tier", "信用等级")]
+        owner = [key, col("units", "持有份额")]
+        src = table("client", "客户主档", customers, "客户") + table("owner", "投资归属", owner, "理财")
+        draft = first.predict(doc(src, [*customers, owner[-1]], "本行客户"))["D"]
+        self.assertEqual([r["main"] for r in draft["branches"]], [["客户", "client"]])
+        pick = draft["branches"][0]["rows"]["i3"]
+        self.assertEqual(pick["refs"], [["理财", "owner", "units"]])
+
+    def test_parallel_accounts_survive_popular_identifier_cut_without_promoting_noise(self):
+        fields = [self.common, col("bal", "贷款余额")]
+        sources = table("loan1", "个人贷款借据", fields, "a") + table("loan2", "对公贷款借据", fields, "b")
+        view = doc(sources + self.noise, fields, "贷款余额")
+        for columns in (view["sources"], view["sources"][::-1]):
+            analysis = first.Analysis(first.Catalog(columns), view["targets"][0])
+            self.assertEqual(analysis.truncated, {"i0"})
+            self.assertFalse(analysis.matches["i0"])
+            self.assertEqual(len(analysis.by_table), 2)
+            self.assertTrue(all(p.strong == {"i0", "i1"} for p in analysis.ranking))
+            branches = analysis.draft()["branches"]
+            self.assertEqual({tuple(b["main"]) for b in branches}, {("a", "loan1"), ("b", "loan2")})
+            for b in branches:
+                picked = b["rows"]["i0"]
+                self.assertEqual(picked["refs"], [[*b["main"], "customer_id"]])
+                self.assertIn("检索已截断", str(picked["risks"]))
+                self.assertEqual(picked["refs"], picked["candidates"])
+
+    def test_recovery_needs_a_supported_family_in_the_same_system(self):
+        owner = [self.common, col("name", "客户名称")]
+        percent = col("percent", "持股比例")
+        other = [self.common, col("manager", "高管客户编号")]
+        sources = (
+            table("base", "自然人客户信息表", owner)
+            + table("shares", "自然人客户股东关联表", [self.common, col("sh", "股东客户编号"), percent])
+            + table("officer", "自然人客户高管关联表", other)
+            + table("officer", "自然人客户高管关联表", other, "别的系统")
+            + table("officer_history", "自然人客户高管关联历史表", other)
+        )
+        view = doc(sources + self.noise, [*owner, percent, col("party", "关联人代码")], "股东及高管关联")
+        m = first.Analysis(first.Catalog(view["sources"]), view["targets"][0])
+        self.assertEqual(set(m.by_table), {("S", "base"), ("S", "shares"), ("S", "officer")})
+        self.assertNotIn(("S", "officer"), {p.key for p in m.profiles(m.matches)})
+        branches = m.draft()["branches"]
+        self.assertEqual(len(branches), 2)
+        self.assertTrue(all(b["side"] == ["S", "base"] for b in branches))
+        self.assertEqual({b["main"][1] for b in branches}, {"shares", "officer"})
+        without_owner = [c for c in sources if c["table"] != "base"]
+        v = doc(
+            without_owner + self.noise, [self.common, percent, col("party", "关联人代码")], "股东及高管关联"
+        )
+        probe = first.Analysis(first.Catalog(v["sources"]), v["targets"][0])
+        self.assertNotIn(("S", "officer"), probe.by_table)
+
+    def test_recheck_budget_cannot_break_table_ties_or_resurrect_unsupported_sources(self):
+        fields = [self.common, col("value", "提用本金")]
+        sources = [r for i in range(3) for r in table("tie" + str(i), "参与方", fields)]
+        view = doc(self.noise + sources, fields, "项目")
+        for option in ("MAX_CONTEXT_PAIRS", "MAX_CONTEXT_TABLES"):
+            with mock.patch.object(first, option, 2):
+                m = first.Analysis(first.Catalog(view["sources"]), view["targets"][0])
+                self.assertFalse(m.context_tables(m.ranking))
+                self.assertTrue(all(p.strong == {"i1"} for p in m.ranking))
+        d = doc(self.noise, [self.common], "不确定客群")
+        self.assertEqual(first.predict(d)["D"]["branches"], [])
+
+    def test_shared_account_and_admin_columns_do_not_imply_parallel_business(self):
+        header = [
+            col("account_no", "账号", key="Y"),
+            col("org_code", "机构号"),
+            col("status", "状态"),
+            col("updated", "更新时间"),
+        ]
+        fields = [*header, col("principal", "贷款余额")]
+        src = table("loan", "贷款借据", fields, "信贷") + table(
+            "insurance", "保险代理", [*header, col("premium", "保费")], "保险"
+        )
+        view = first.predict(doc(src, fields, "贷款账户"))["D"]
+        self.assertEqual([r["main"] for r in view["branches"]], [["信贷", "loan"]])
+        # Two genuine row sources can still share the same role-qualified subject.
+        genuine = table("one", "个人贷款借据", header, "a") + table("two", "企业贷款借据", header, "b")
+        self.assertEqual(len(first.predict(doc(genuine, header, "贷款借据"))["D"]["branches"]), 2)
+
+
 class MetadataSearch(TestCase):
     def test_directional_qualifiers_block_same_physical_name(self):
         target = col("amt", "本月借方发生额")

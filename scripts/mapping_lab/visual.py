@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 
 from server import agent_followup, agent_priority
-from . import benchmark, workbook
+from . import benchmark, expansion, workbook
 
 
 def source(refs):
@@ -59,6 +59,8 @@ def packet(out, results, metrics):
                     priority=agent_priority.questions(pred),
                     action=index(who + " · " + ask),
                 )
+                if k in expansion.LEVELS:
+                    row["predictions"][k].update(change=check["change"], synthetic=check["synthetic"])
             fields.append(row)
         tables.append(
             dict(
@@ -77,6 +79,7 @@ def packet(out, results, metrics):
         stamp=seal["input"][:12],
         model=seal["model"],
         labels={k: workbook.NAMES[k] for k in results},
+        expansions={k: v for k, v in expansion.LEVELS.items() if k in results},
         metrics=metrics,
         questions=list(questions),
         tables=tables,
