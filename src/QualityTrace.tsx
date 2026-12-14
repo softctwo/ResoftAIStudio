@@ -5,6 +5,7 @@ import { useAccess } from './Access'
 import { Overlay, Spinner } from './common'
 import { CompositionProof } from './CompositionProof'
 import { checks, downloadQa, qa, type CheckRule, type EvidenceSelection } from './quality'
+import { QualityMoves } from './QualityMoves'
 import './quality-trace.css'
 
 type Bound = {
@@ -78,6 +79,7 @@ type Round = {
 }
 type Field = { field: string; role: string; changes: string[] }
 type Proof = {
+  pairing: Record<string, string>
   rule: CheckRule
   keys: string[]
   key: string[]
@@ -334,7 +336,7 @@ function TraceView({ project, id, target, selection, exit }: Props & { exit: () 
             </>
           )}
           <button className="primary" onClick={exit}>
-            返回原行
+            {'composition' in selection ? '返回组成变化' : '返回原行'}
           </button>
         </>
       }
@@ -424,6 +426,21 @@ function TraceView({ project, id, target, selection, exit }: Props & { exit: () 
                   {field.role} · {selected}
                 </b>
                 {field.changes.length ? field.changes.map((t) => <span key={t}>{t}</span>) : null}
+                {Object.hasOwn(proof.pairing, selected) && (
+                  <QualityMoves
+                    key={selected}
+                    project={project}
+                    id={id}
+                    stamp={proof.stamp}
+                    selection={selection}
+                    target={selected}
+                    rule={proof.rule.id}
+                    names={proof.keys}
+                    values={proof.key}
+                    reason={proof.pairing[selected]}
+                    demo={proof.demo}
+                  />
+                )}
               </div>
               <div className={'qt-rounds ' + layout}>
                 {proof.previous && (
@@ -450,7 +467,7 @@ function TraceView({ project, id, target, selection, exit }: Props & { exit: () 
           </div>
           <small className="qt-caption">
             <ShieldCheck size={15} />
-            按完整值比较。分路只比较小计、笔数和缺行状态，逐笔明细请打开组成核对。实际原因仍需业务凭据。
+            按完整值比较。分路小计和笔数相同仍可能存在逐笔差异。实际原因需核查业务凭据。
           </small>
         </div>
       )}
@@ -464,7 +481,7 @@ export function QualityTrace(props: Props) {
     <>
       <button className="link" onClick={() => show(true)}>
         <FileSearch size={15} />
-        追溯取数与条件
+        {'composition' in props.selection ? '查看变动' : '追溯取数与条件'}
       </button>
       {open && createPortal(<TraceView {...props} exit={() => show(false)} />, document.body)}
     </>

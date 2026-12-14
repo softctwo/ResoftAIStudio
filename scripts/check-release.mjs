@@ -5,6 +5,7 @@ import { dirname, relative, resolve, isAbsolute } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { spawnSync } from 'node:child_process'
 import { release } from './notices.mjs'
+import { checkManualSnapshot } from './manual-snapshot.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const read = (file) => readFileSync(resolve(root, file), 'utf8')
@@ -129,6 +130,8 @@ for (const page of ['README.md', 'manuals/README.md', 'desktop/README.md']) {
   }
 }
 expect(images > 0, '请用演练项目截图展示核心功能')
+const manuals = JSON.parse(read('scripts/manual-snapshot.json'))
+errors.push(...checkManualSnapshot(root, manuals))
 for (const name of ['01-requirements', '02-design', '03-white-paper', '04-user-guide', '05-deployment']) {
   for (const type of ['md', 'docx', 'pdf']) {
     const path = 'manuals/' + name + '.' + type
@@ -160,5 +163,7 @@ console.log(
     anchors +
     ' 处页内跳转，' +
     images +
-    ' 张功能截图。许可、版本和手册快照检查通过。',
+    ' 张功能截图。许可、版本和 ' +
+    Object.keys(manuals.sha256).length +
+    ' 份手册文件校验通过。',
 )

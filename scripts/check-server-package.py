@@ -1,5 +1,6 @@
 """Rehearse a team vault recovery in an extracted server bundle. No uploads or real data."""
 
+import hashlib
 import json
 import os
 import re
@@ -14,6 +15,16 @@ from index_check import exercise_index
 
 def check_manuals(package):
     """A disconnected team must have every referenced local sample and manual."""
+    manifest = json.loads((package / "scripts/manual-snapshot.json").read_text(encoding="utf-8"))
+    for name, expected in manifest["sha256"].items():
+        path = (package / name).resolve()
+        if not path.is_relative_to((package / "manuals").resolve()) or not path.is_file():
+            raise ValueError(f"安装包未包含手册资料 {name}")
+        data = path.read_bytes()
+        if name.endswith(".md"):
+            data = data.replace(b"\r\n", b"\n")
+        if hashlib.sha256(data).hexdigest() != expected:
+            raise ValueError(f"安装包内手册资料与基线不符 {name}")
     pages = [package / "README.md", package / "desktop/README.md", *(package / "docs").glob("*.md")]
     pages.extend((package / "manuals").glob("*.md"))
     for page in pages:
@@ -51,7 +62,7 @@ def check():
                     raise ValueError("发布包包含意外内容")
                 if "/.data/" not in name:
                     z.extract(name, home)
-        for rel in ("LICENSE", "NOTICE", "dist/RegPilot-LICENSE.txt"):
+        for rel in ("LICENSE", "NOTICE", "dist/RegPilot-LICENSE.txt", "scripts/manual-snapshot.json"):
             if (root / rel).read_bytes() != (package / rel).read_bytes():
                 raise ValueError(f"随包声明不符 {rel}")
         check_manuals(package)

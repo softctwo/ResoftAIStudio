@@ -22,11 +22,14 @@ def output_record(service, project, doc, line):
     raise ValueError("该行不是有效的输出记录起始行")
 
 
-def source_row(service, project, binding, ref, entry, *, full=False):
+def source_row(service, project, binding, ref, entry, *, full=False, verify_only=False):
     with service.db() as db:
         doc = materials.get(db, project, binding["source"]["id"])
     if doc["sha"] != binding["sha"]:
         raise ValueError("联调输入材料登记不符")
+    if verify_only:
+        materials.verify(service, project, doc)
+        return None
     columns = binding["columns"]
     values = {}
     if ref is not None:
@@ -130,10 +133,25 @@ def trace(service, project, body, *, inspection=None):
                 c["target"]: c
                 for c in compose_proof.breakdown(db, design, cfg, row, only=inspection["fields"])
             }
-    sources = [
-        source_row(service, project, binding, ref, entry, full=inspection is not None)
-        for binding, ref, entry in zip(cfg["bindings"], refs, design.sources, strict=True)
-    ]
+    # A grouped detail anchor cannot explain an individual value. Verify every
+    # original, but only scan for a specific input record for a scalar projection.
+    needed = None
+    if inspection is not None:
+        needed = {
+            table.casefold()
+            for f in design.plan.fields
+            if f.target in inspection["fields"] and not f.parts
+            for table in (f.origin, f.related)
+            if table
+        }
+    sources = []
+    for binding, ref, entry in zip(cfg["bindings"], refs, design.sources, strict=True):
+        omit = needed is not None and entry["table"].casefold() not in needed
+        entry_data = source_row(
+            service, project, binding, ref, entry, full=inspection is not None, verify_only=omit
+        )
+        if entry_data is not None:
+            sources.append(entry_data)
     if design.composition:
         for s in sources:
             if s["role"] == "明细":

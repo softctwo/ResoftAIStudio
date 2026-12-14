@@ -157,6 +157,43 @@ def detail(service, row, parent, body, *, show_original=False, trace_context=Fal
                 values=dict(zip(headers, values, strict=True)),
             )
 
+        if "composition" in body:
+            sweep = json.loads(row["summary"]).get("sweep")
+            index = body["composition"]
+            if (
+                not trace_context
+                or not parent
+                or not sweep
+                or sweep.get("reason")
+                or type(index) is not int
+                or not 1 <= index <= sweep["rows"]
+            ):
+                raise ValueError("请先选择已核实的组成变动项")
+            rec = db.execute("SELECT * FROM composition_changes WHERE rowid=?", (index,)).fetchone()
+            if not rec or rec["held"]:
+                raise ValueError("本笔超出核对范围，请分路核实")
+            rule = next(
+                (
+                    r
+                    for r in json.loads(row["config"])["plan"]["rules"]
+                    if r["id"] == rec["rule"] and r["field"] == rec["field"]
+                ),
+                None,
+            )
+            if rule is None:
+                raise ValueError("原计划未包含所选组合字段")
+            current = fetch("main", row, rec["line"])
+            previous = fetch("old", parent, rec["prior"])
+            if (
+                not current
+                or not previous
+                or not current["identity"]
+                or current["identity"] != previous["identity"]
+            ):
+                raise ValueError("两轮原行未按键对齐")
+            describe(rule, current, previous)
+            return result(rule, current, previous)
+
         if "condition" in body:
             rid = checked(body.get("condition"), 40)
             line = body.get("line")
@@ -393,6 +430,26 @@ def download(service, row, parent, body):
             zipfile.ZipFile(handle, "w", zipfile.ZIP_DEFLATED, compresslevel=4) as archive,
         ):
             package = handover.Package(archive)
+            if sweep := summary.get("sweep"):
+                if reason := sweep.get("reason"):
+                    sheets[0]["rows"].append(["组成核对未完成", reason])
+                else:
+                    from . import quality_sweep
+
+                    sheets[0]["rows"].extend(
+                        [
+                            [
+                                "组成核对",
+                                "只比较在两轮均参检且唯一的业务键。逐笔变动不计入规则命中。留空时净变动仅代表可核实贡献。",
+                            ],
+                            ["对齐业务键", str(sweep["pairs"])],
+                            ["核对组合字段项", str(sweep["checked"])],
+                            ["有变化的字段项", str(sweep["changes"])],
+                            ["待核项", str(sweep["counts"]["held"])],
+                            ["两轮均无行异常的变动项", str(sweep["counts"]["quiet"])],
+                        ]
+                    )
+                    quality_sweep.archive(db, package)
             package.data("测试底稿.xlsx", mapping_excel.write_workbook(sheets))
             if conditions:
                 if any(c["holds"] for c in conditions):

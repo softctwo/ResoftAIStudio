@@ -547,6 +547,13 @@ export function QualityWizard({
               </div>
             </div>
             <SingleBasis cfg={checked.config} report={checked.singleReport} />
+            {checked.config.sweep && (
+              <p className="qa-note">
+                {checked.config.sweep.reason
+                  ? '本次不做组成核对。' + checked.config.sweep.reason
+                  : '本次复测将按两轮测试键核对组合字段的底层明细，包含两轮均无规则异常的记录。只有联调主键与测试键的列集相同，且检查直接引用该组合字段时才会逐笔对照。'}
+              </p>
+            )}
             {checked.config.wire && <WireBasis wire={checked.config.wire} />}
             <PopulationReview report={checked.population} value={checked.config.plan.population} />
             {denied && checked.returnToken && registered && access.can('issue') && (

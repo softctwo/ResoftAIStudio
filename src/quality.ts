@@ -156,7 +156,17 @@ export type Plan = {
 }
 export type Suggestion = { label: string; keys: string[]; rules: CheckRule[]; warnings: string[] }
 export type Example = { doc: Material; preview: Sample; plan: Plan }
+export type CompositionAudit = {
+  pairs: number
+  affected: number
+  checked: number
+  changes: number
+  rows: number
+  counts: Record<string, number>
+  targets: Record<string, { rule: string; changes: number; held: number }>
+}
 export type Config = {
+  sweep?: { reason?: string; scene?: string; date?: string }
   mirror?: TwinOrigin
   single?: SingleFile
   wire?: WireDetails
@@ -217,6 +227,7 @@ export type ConditionStats = {
   pending: { line: number; reason: string }[]
 }
 export type Summary = {
+  sweep?: CompositionAudit | { reason: string }
   singleReport?: SingleReport
   conditions?: ConditionStats[]
   population?: PopulationStats
@@ -275,7 +286,10 @@ export type Hit = {
   prior: number | null
 }
 export type Page = { items: Hit[]; size: number; page: number; total: number }
-export type EvidenceSelection = { hit: number } | { condition: string; line: number }
+export type EvidenceSelection =
+  | { hit: number }
+  | { condition: string; line: number }
+  | { composition: number }
 export type Snapshot = {
   origin?: '联调输出' | '合并送测'
   decision?: {
@@ -338,6 +352,7 @@ export async function downloadQa(
   project: string,
   op:
     | 'traceFile'
+    | 'traceMovesFile'
     | 'rules'
     | 'download'
     | 'template'
@@ -348,7 +363,7 @@ export async function downloadQa(
   id?: string,
   matrix = false,
   evidence?:
-    | (EvidenceSelection & { stamp: string })
+    | (EvidenceSelection & { stamp: string; target?: string; comparison?: string })
     | { revision: number; token: string }
     | {
         peer: string

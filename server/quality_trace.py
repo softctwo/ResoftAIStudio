@@ -174,7 +174,7 @@ def assessment(rule, record):
     return "命中" if record["hit"] else "已检查 · 未命中"
 
 
-def one_round(service, run, record, rule, names):
+def one_round(service, run, record, rule, names, parts=None):
     if not record:
         return None
     cfg = json.loads(run["config"])
@@ -207,6 +207,10 @@ def one_round(service, run, record, rule, names):
         dict(material=cfg["source"]["id"], line=record["line"]),
         inspection=dict(fields=set(names), headers=cfg["headers"], values=record["values"], sha=cfg["sha"]),
     )
+    if parts is not None:
+        parts.update(
+            {d["targetField"]: d["composition"]["parts"] for d in data["fields"] if d["composition"]}
+        )
     fields = {d["targetField"]: field_path(data, d, record) for d in data["fields"]}
     if set(fields) != set(names):
         raise ValueError("本条检查的字段未能逐一对应到归档取数定义")
@@ -289,11 +293,13 @@ def trim(fields):
         data.pop("signature", None)
 
 
-def resolve(service, row, parent, body):
+def resolve(service, row, parent, body, *, routes=None):
     if any(k in body for k in ("source", "material", "field", "rule", "parent", "record", "side")):
         raise ValueError("请从测试项选择要核实的记录，不可替换材料、规则或原行")
-    if ("condition" in body) == ("hit" in body) or ("hit" in body and "line" in body):
-        raise ValueError("请选择一条异常或条件待核记录")
+    if sum(k in body for k in ("hit", "condition", "composition")) != 1 or (
+        "condition" not in body and "line" in body
+    ):
+        raise ValueError("请选择一条异常、条件待核记录或组成变动项")
     context = quality_evidence.detail(service, row, parent, body, trace_context=True)
     rule = context["rule"]
     names = roles(rule)
@@ -308,7 +314,9 @@ def resolve(service, row, parent, body):
     if len(records) == 2 and (not records[0]["identity"] or records[0]["identity"] != records[1]["identity"]):
         raise ValueError("业务键不完整或未对齐，不能把不同记录合并核实")
     sides = {
-        name: one_round(service, run, context[name], rule, names)
+        name: one_round(
+            service, run, context[name], rule, names, None if routes is None else routes.setdefault(name, {})
+        )
         for name, run in zip(ROUND_NAMES, (parent, row), strict=True)
     }
     old, now = sides.values()
@@ -321,6 +329,8 @@ def resolve(service, row, parent, body):
         for k, role in names.items()
     ]
     alerts = []
+    if "composition" in body:
+        alerts.append("从组成变化进入，按该字段在本计划中的首条检查定位。明细变化与规则命中分开核实。")
     if parent and (not old or not now):
         alerts.append("仅一轮有可定位的记录，不能推断另一轮的取数。")
     if any(s and not s["origin"] for s in sides.values()):
@@ -368,6 +378,13 @@ def resolve(service, row, parent, body):
         proof["book"] = {k: ref[k] for k in ("revision", "title", "reference", "day", "digest")} | dict(
             link=link
         )
+    from . import quality_members
+
+    proof["pairing"] = {
+        k: quality_members.status(old, now, k)
+        for k in names
+        if any(s and s["fields"][k].get("parts") for s in (old, now))
+    }
     proof["stamp"] = digest(proof)
     for side in sides.values():
         if side:
@@ -376,6 +393,12 @@ def resolve(service, row, parent, body):
 
 
 def handle(service, row, parent, body, op):
+    if op in ("traceMoves", "traceMovesFile", "traceOrder"):
+        from . import quality_members
+
+        routes = {}
+        proof = resolve(service, row, parent, body, routes=routes)
+        return quality_members.handle(service, row["project"], proof, routes, body, op)
     proof = resolve(service, row, parent, body)
     if op == "traceRow":
         return proof

@@ -1,0 +1,176 @@
+.qsweep-callout {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 18px;
+  padding: 12px 15px;
+  border: 1px solid #ccdff9;
+  background: #f2f7ff;
+  border-radius: 9px;
+  font-size: 13px;
+}
+.qsweep-callout b {
+  color: #164d9d;
+  font-size: 14px;
+}
+.qsweep-callout p {
+  color: #466080;
+  margin-top: 3px;
+}
+.qsweep-overview {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: #fafcff;
+}
+.qsweep-overview > div {
+  padding: 10px 16px;
+  border-right: 1px solid var(--line);
+}
+.qsweep-overview > div:last-child {
+  border: 0;
+}
+.qsweep-overview strong {
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+}
+.qsweep-overview > div:nth-child(n + 3) strong {
+  color: #0e58bc;
+}
+.qsweep-types button {
+  padding: 5px 9px;
+  border: 1px solid #d8e3f2;
+  border-radius: 7px;
+  font-size: 12px;
+  color: #325276;
+  background: white;
+}
+.qsweep-types button:hover,
+.qsweep-types button[aria-pressed='true'] {
+  background: #edf5ff;
+  border-color: #77aafe;
+  color: #0e5ecc;
+}
+.qsweep-types button b {
+  color: inherit;
+}
+.qsweep .qa-scroll td {
+  min-width: 140px;
+  font-variant-numeric: tabular-nums;
+}
+.qsweep .qa-scroll td:first-child {
+  min-width: 175px;
+  white-space: pre-wrap;
+}
+.qsweep .qa-scroll td:last-child {
+  min-width: 98px;
+}
+.qsweep .qa-scroll td:nth-child(4) {
+  width: 26%;
+}
+.qsweep td > span {
+  display: inline-block;
+  padding: 2px 6px;
+  margin: 2px 5px 2px 0;
+  border-radius: 4px;
+  background: #edf3fd;
+  color: #325e95;
+  font-size: 12px;
+}
+.qsweep td > .attention {
+  background: #fff3db;
+  color: #8b4b0b;
+}
+.qsweep td > .link {
+  white-space: nowrap;
+  font-size: 13px;
+}
+@media (max-width: 800px) {
+  .qsweep-overview {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .qsweep-overview > div:nth-child(2) {
+    border: 0;
+  }
+}
+
+.qsweep .qa-scroll td > small {
+  display: block;
+  line-height: 1.55;
+  margin-top: 4px;
+  color: #58708d;
+}
+.qsweep .qa-bar select {
+  width: 240px;
+  max-width: 100%;
+}
+.qsweep .qa-scroll td:first-child b {
+  font-family: ui-monospace, Menlo, monospace;
+}
+.qsweep .qa-scroll td:first-child small {
+  white-space: pre-wrap;
+}
+.qsweep .qa-scroll td:nth-child(2) {
+  white-space: pre-wrap;
+}
+.qsweep .qa-bar .qa-line {
+  max-width: 100%;
+}
+@media (max-width: 780px) {
+  .qsweep .qa-scroll {
+    border: 0;
+    border-radius: 0;
+    max-height: 70vh;
+  }
+  .qsweep .qa-scroll :is(table, tbody, tr, td) {
+    display: block;
+  }
+  .qsweep .qa-scroll thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  .qsweep .qa-scroll tbody {
+    display: grid;
+    gap: 10px;
+  }
+  .qsweep .qa-scroll tbody tr {
+    border: 1px solid var(--edge);
+    border-radius: 9px;
+    overflow: hidden;
+  }
+  .qsweep .qa-scroll tbody tr td:nth-child(n) {
+    min-width: 0;
+    width: 100%;
+    max-width: none;
+    height: auto;
+    border: none;
+    padding: 5px 10px;
+  }
+  .qsweep .qa-scroll tbody tr td:first-child {
+    background: #f5f9ff;
+    padding: 8px 10px;
+  }
+  .qsweep .qa-scroll tbody tr td:nth-child(2)::before {
+    content: '上轮 → 本轮　';
+    color: #58708d;
+  }
+  .qsweep .qa-scroll tbody tr td:nth-child(3)::before {
+    content: '组成变化　';
+    color: #58708d;
+  }
+  .qsweep .qa-scroll tbody tr td:last-child {
+    padding-bottom: 9px;
+  }
+  .qsweep .qa-scroll tbody tr td:last-child .link {
+    justify-content: center;
+    width: 100%;
+    min-height: 34px;
+    background: #eff6ff;
+    border-radius: 6px;
+  }
+}

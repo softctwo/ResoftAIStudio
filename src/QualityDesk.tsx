@@ -1,3 +1,4 @@
+import { QualitySweep } from './QualitySweep'
 import { conditional } from './trigger-fields'
 import { ConditionReview } from './ConditionReview'
 import { PopulationReview } from './PopulationScope'
@@ -60,6 +61,7 @@ function Outcome({
   const s = run.summary!,
     c = s.coverage,
     plan = run.config.plan
+  const sweep = s.sweep && !('reason' in s.sweep) ? s.sweep : null
   const latest = run.latest === run.id
   const [summary, update] = useState<Governance | null>()
   const gov = summary === undefined ? run.govern : summary
@@ -260,11 +262,33 @@ function Outcome({
           </button>
         </div>
       )}
+      {s.sweep && 'reason' in s.sweep && (
+        <p className="qa-warn">未完成组成核对　{s.sweep.reason}。此项不改变规则检查记录。</p>
+      )}
+      {sweep && tab !== 'sweep' && (
+        <div className="qsweep-callout">
+          <div>
+            <b>
+              底层组成 · 核对 {count(sweep.checked)} 项，{count(sweep.changes)} 项有变化
+            </b>
+            <p>
+              其中 {count(sweep.counts.quiet)} 项所在记录两轮均无规则异常，{count(sweep.counts.stable)}{' '}
+              项连各路小计和笔数也未变。
+              {sweep.counts.held > 0 ? '另有 ' + count(sweep.counts.held) + ' 项待核。' : ''}
+            </p>
+          </div>
+          <button className="secondary" onClick={() => view('sweep')}>
+            核对组成变化
+            <ArrowRight size={14} />
+          </button>
+        </div>
+      )}
       <div className="qa-tabs">
         <div>
           {[
             ['rules', '规则执行', run.rules],
             ['rows', '异常与复测', Object.values(s.changes).reduce((a, b) => a + b, 0)],
+            ...(sweep ? [['sweep', '组成变化', sweep.rows]] : []),
             ['tasks', '关联问题', run.tickets.length],
             ['govern', '分组整改', gov ? gov.pending : ''],
           ].map(([v, text, n]) => (
@@ -377,6 +401,8 @@ function Outcome({
             规则依据　{plan.scope || '未填写'}　·　通过率只计入已检查的记录。点击异常数量可定位触发行。
           </small>
         </>
+      ) : tab === 'sweep' && sweep ? (
+        <QualitySweep key={run.id} project={project} run={run} audit={sweep} />
       ) : tab === 'rows' ? (
         <EvidenceRows
           key={viewKey}

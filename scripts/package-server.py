@@ -66,6 +66,7 @@ with TemporaryDirectory(dir=release) as temp:
             "manuals/screens/*.png",
             "desktop/README.md",
             "desktop/vault.cjs",
+            "scripts/manual-snapshot.json",
             "scripts/fetch-model.py",
             "scripts/fetch-pageindex.py",
             "scripts/verify-delivery.py",

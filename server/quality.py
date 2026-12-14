@@ -153,6 +153,10 @@ def _review(db, project, body, cfg):
         if "plan" in body and quality_core.prepare(body["plan"], headers) != old["plan"]:
             raise ValueError("复测必须沿用初测的完整规则、口径和业务键")
         cfg["plan"] = old["plan"]
+        from . import quality_sweep
+
+        if sweep := quality_sweep.plan(db, project, old, cfg):
+            cfg["sweep"] = sweep
         if "book" in body:
             raise ValueError("复测按初测锁定的规则来源执行，不可替换发文版本")
         if old.get("book"):
@@ -335,6 +339,11 @@ def _receipt(row, cfg, result):
         text += f" 报文核对 V{wire['revision']} · {side}原件 {wire['rows']:,} 笔，按原始单位取值。"
     if conditions := result.get("conditions"):
         text += f" 条件规则触发 {sum(s['triggered'] for s in conditions):,} 项，未触发 {sum(s['inactive'] for s in conditions):,} 项，符合例外 {sum(s.get('exempt', 0) for s in conditions):,} 项，触发值待核 {sum(s['unknown'] for s in conditions):,} 项，历史异常未重验 {coverage['conditional']:,} 项。"
+    if sweep := result.get("sweep"):
+        if sweep.get("reason"):
+            text += " 组成核对未完成，请查看底稿核实范围。"
+        else:
+            text += f" 另核底层组成 {sweep['checked']:,} 项，发生变化 {sweep['changes']:,} 项，待核 {sweep['counts']['held']:,} 项，均不计入规则异常。"
     if result["unchecked"]:
         text += f" {result['unchecked']} 条规则未完整覆盖。"
     if stats := result.get("population"):
@@ -420,6 +429,10 @@ def execute(service, project, key):
                 )
             if profile is not None:
                 result["singleReport"] = profile
+        if cfg.get("sweep") and not matrix:
+            from . import quality_sweep
+
+            result["sweep"] = quality_sweep.evaluate(service, project, temp, prior, previous, cfg, progress)
         progress("建立台账索引", result["rows"])
         sha = batches.digest(temp)
         receipt = cross_exchange.receipt(row, cfg, result) if matrix else _receipt(row, cfg, result)
@@ -543,7 +556,8 @@ def handle(service, body, person=None, *, matrix=False):
                 )
             ]
         if op in ("detail", "rows", "inspect", "stop", "close", "download", "rules") or (
-            not matrix and op in ("traceRow", "traceFile")
+            not matrix
+            and op in ("traceRow", "traceFile", "traceMoves", "traceMovesFile", "traceOrder", "sweepRows")
         ):
             if op in ("stop", "close"):
                 db.execute("BEGIN IMMEDIATE")
@@ -565,7 +579,11 @@ def handle(service, body, person=None, *, matrix=False):
                 quality_evidence.path_for(service, run)
                 return quality_cases.close(db, run, body, person)
             parent = _get(db, project, run["parent"]) if run["parent"] else None
-    if not matrix and op in ("traceRow", "traceFile"):
+    if not matrix and op == "sweepRows":
+        from . import quality_sweep
+
+        return quality_sweep.listing(service, run, parent, body)
+    if not matrix and op in ("traceRow", "traceFile", "traceMoves", "traceMovesFile", "traceOrder"):
         from . import quality_trace
 
         return quality_trace.handle(service, run, parent, body, op)
