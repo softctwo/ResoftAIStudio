@@ -8,6 +8,7 @@ from . import (
     agent_blend,
     agent_review,
     agent_sheet,
+    prior_recipes,
     blueprint,
     etl_design,
     mapping_store,
@@ -165,6 +166,18 @@ def compose(db, project, data, slot):
         if sid in book.combinations:
             raise ValueError("所选场景已有来源或组成登记，禁止覆盖")
         rows, missing = build_rows(sid, branch, scope, data, questions, entries, known)
+        reused = prior_recipes.reconcile(branch, scope)
+        if reused:
+            for item in reused["fields"]:
+                if item["state"] in ("与参考一致", "本地调整"):
+                    rows[item["field"]][12] += (
+                        " · 组合参考 "
+                        + reused["recipe"][:12]
+                        + " · "
+                        + item["state"]
+                        + " "
+                        + "、".join(item["changes"])
+                    )
         assembly = agent_blend.write(db, branch, scope, raw, sheets, entries, sid)
         put_scene(book, sheets, data["target"], branch, scope, rows, sid, fill)
         added.append(
@@ -175,6 +188,7 @@ def compose(db, project, data, slot):
                 table=branch["main"]["table"],
                 filled=bool(fill),
                 assembly=assembly,
+                **(dict(reference=reused) if reused else {}),
                 where=scope["where"],
                 accepted=len(branch["rows"]) - missing,
                 follow=missing,

@@ -3,7 +3,17 @@ import { ChevronRight, FileCheck2, Fingerprint, Plus } from 'lucide-react'
 import { Overlay, Spinner } from './common'
 import { formatTime, today } from './domain'
 import { useAccess } from './Access'
+import { exportFile } from './extract'
 import { askInterview } from './interview'
+import {
+  ProductPins,
+  Coverage,
+  others,
+  clean,
+  type Route,
+  type ReleaseLane,
+  type SystemPin,
+} from './RecipeView'
 import { Profile, blankTags, type Tags } from './PriorMatch'
 
 type Args = { project: string; target: string; version: number; actor: string; close: () => void }
@@ -17,7 +27,7 @@ type Head = Tags & {
   token: string
 }
 type Index = {
-  scenes: { id: string; label: string }[]
+  scenes: { id: string; label: string; lanes: Route[] }[]
   assets: { id: string; system: string; version: number }[]
   receipts: { id: string; number: number; received: string; reference: string }[]
   items: Head[]
@@ -36,6 +46,9 @@ type Preview = {
     total: number
     excluded: number
     condition: boolean
+    practice?: boolean
+    lanes?: ReleaseLane[]
+    duplicates?: string
     fields: { field: string; label: string; row: number; line: number; source: string; rule: string }[]
   }
 }
@@ -88,12 +101,13 @@ function Summary({ data: { source: s, proof: p, details: d } }: { data: Preview 
           来源　{d.system} / {d.origin}　字典 V{d.version}
         </p>
         <p>
-          {p.record ? '项目验收单' : '历史验收原件'}　{p.day}　{p.reference}
+          {d.practice ? '合成演练原件' : p.record ? '项目验收单' : '历史验收原件'}　{p.day}　{p.reference}
         </p>
         {p.sha && <small>SHA-256　{p.sha}</small>}
       </div>
+      {d.lanes && <Coverage lanes={d.lanes} duplicates={d.duplicates || ''} />}
       <strong>
-        保留 {d.fields.length} / {d.total} 项主表取法
+        保留 {d.fields.length} / {d.total} 项{d.lanes ? '场景' : '主表'}取法
       </strong>
       <div className="pt-table">
         <table>
@@ -115,7 +129,7 @@ function Summary({ data: { source: s, proof: p, details: d } }: { data: Preview 
                 <td>{v.row}</td>
                 <td>
                   {v.source}
-                  <small>字典第 {v.line} 行</small>
+                  <small>{v.line ? '字典第 ' + v.line + ' 行' : '见字段组成'}</small>
                 </td>
                 <td>{v.rule}</td>
               </tr>
@@ -125,7 +139,9 @@ function Summary({ data: { source: s, proof: p, details: d } }: { data: Preview 
       </div>
       <small>
         本页显示内部凭据。对外匹配只使用代号、表和字段定义的摘要、限定规则。
-        {d.condition && '本场过滤条件留在原项目。'}
+        {d.lanes
+          ? '接收项目按自己的字典还原各路取数、主键、标准日期参数和缺失策略。原文、项目、系统名与客户记录不共享。'
+          : d.condition && '本场过滤条件留在原项目。'}
         {d.excluded ? d.excluded + ' 项不适用的取法已排除。' : ''}
         接收项目只能看到自己字典中匹配的列、建议取法和项目数。
       </small>
@@ -139,6 +155,7 @@ export default function PriorRegistry({ project, target, version, actor, close }
     [record, choose] = useState('')
   const [scene, select] = useState(''),
     [asset, pick] = useState('')
+  const [systems, pin] = useState<SystemPin[]>([])
   const [tags, update] = useState(blankTags),
     [external, switchTo] = useState(false)
   const [sha, hash] = useState(''),
@@ -157,12 +174,19 @@ export default function PriorRegistry({ project, target, version, actor, close }
     [epoch, reload] = useState(0)
   const [message, notify] = useState('')
   const data = item || draft
+  const routes = list?.scenes.find((v) => v.id === scene)?.lanes || []
+  const root = routes.find((v) => v.role === '主表')
+  const enough =
+    !routes.length ||
+    (others(routes).length === systems.length &&
+      systems.every((x) => x.asset && x.product.trim() && x.edition.trim()))
   useEffect(() => {
     let live = true
     wait(true)
     fail('')
     select('')
     pick('')
+    pin([])
     askInterview<Index>(project, 'priorIndex', { target, version: current })
       .then((r) => {
         if (live) {
@@ -196,6 +220,7 @@ export default function PriorRegistry({ project, target, version, actor, close }
     choose('')
     select('')
     pick('')
+    pin([])
     update(blankTags)
     identify(team ? name || '' : actor)
   }
@@ -213,6 +238,7 @@ export default function PriorRegistry({ project, target, version, actor, close }
   }
   const inputs = {
     ...tags,
+    ...(routes.length ? { systems } : {}),
     target,
     version: current,
     asset,
@@ -286,6 +312,7 @@ export default function PriorRegistry({ project, target, version, actor, close }
               disabled={
                 busy ||
                 !asset ||
+                !enough ||
                 !scene ||
                 !Object.values(tags).every((x) => x.trim()) ||
                 !(external ? sha && reference.trim() && day : record)
@@ -329,6 +356,23 @@ export default function PriorRegistry({ project, target, version, actor, close }
               提取本项目已验收的主表取法，在同一沙箱内供其他项目核对。仅支持直取、分转元和日期转换，须经另一位复核人检查。客户签收与取数方案验收需分别核实。
             </p>
             <div className="pt-actions">
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={async () => {
+                  wait(true)
+                  fail('')
+                  try {
+                    await exportFile(project, 'priorLab', {})
+                  } catch (e) {
+                    fail((e as Error).message)
+                  } finally {
+                    wait(false)
+                  }
+                }}
+              >
+                下载跨项目练习
+              </button>
               <span aria-live="polite">{message || '本项目 ' + (list?.items.length || 0) + ' 份记录'}</span>
               <button
                 className="primary"
@@ -359,7 +403,8 @@ export default function PriorRegistry({ project, target, version, actor, close }
             ))}
             {!list?.items.length && !busy && (
               <small>
-                提报前准备当时的标准工作簿、来源字典和验收依据。接收项目在“业务分析”勾选主表后，点击“验收参考”并填入三个代号。
+                提报前准备验收工作簿、全部有关字典和签收依据。接收项目在业务分析中按主表选择验收参考。练习代号
+                DEMO.LOAN 仅用于合成测试。
               </small>
             )}
           </>
@@ -387,7 +432,15 @@ export default function PriorRegistry({ project, target, version, actor, close }
               </label>
               <label>
                 已验收场景
-                <select disabled={busy} value={scene} onChange={(e) => select(e.target.value)}>
+                <select
+                  disabled={busy}
+                  value={scene}
+                  onChange={(e) => {
+                    select(e.target.value)
+                    pin([])
+                    pick('')
+                  }}
+                >
                   <option value="">{list.scenes.length ? '选择场景' : '该版本无此目标'}</option>
                   {list.scenes.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -397,17 +450,32 @@ export default function PriorRegistry({ project, target, version, actor, close }
                 </select>
               </label>
               <label>
-                验收时字典
+                {root ? '主表验收时字典' : '验收时字典'}
                 <select disabled={busy} value={asset} onChange={(e) => pick(e.target.value)}>
                   <option value="">选择字典</option>
-                  {list.assets.map((v) => (
-                    <option key={v.id} value={v.id}>
-                      {v.system} V{v.version}
-                    </option>
-                  ))}
+                  {list.assets
+                    .filter((v) => !root || clean(v.system) === clean(root.system))
+                    .map((v) => (
+                      <option key={v.id} value={v.id}>
+                        {v.system} V{v.version}
+                      </option>
+                    ))}
                 </select>
               </label>
             </div>
+            {root && (
+              <>
+                <div className="ed-log">
+                  <strong>
+                    出数主表　{root.system} · {root.table}
+                  </strong>
+                  <p>
+                    上方产品代号与版本对应主表。下方需登记其他所有系统的验收版本。只传递可在对方字典核实的完整取法。带机构固定值的条件不共享。
+                  </p>
+                </div>
+                <ProductPins assets={list.assets} routes={routes} items={systems} change={pin} />
+              </>
+            )}
             <label>
               验收依据
               <select

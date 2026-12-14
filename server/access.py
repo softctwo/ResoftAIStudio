@@ -483,6 +483,7 @@ CROSS = {
 }
 EXTRACTS = {
     "composeLab": ("read", ""),
+    "priorLab": ("read", ""),
     "replayLab": ("read", ""),
     "blendLab": ("read", ""),
     "composeProof": ("read", ""),

@@ -222,6 +222,7 @@ export async function exportFile(
     | 'groupLab'
     | 'mergeFile'
     | 'composeFile'
+    | 'priorLab'
     | 'replayLab'
     | 'blendLab'
     | 'composeLab',

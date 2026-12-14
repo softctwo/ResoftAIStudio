@@ -353,6 +353,130 @@ def export(data):
                 "D2",
             )
         )
+    tabs.extend(recipes(data))
     return standards.download(
         mapping_excel.write_workbook(tabs), "RegPilot-Mapping-Proposal-" + data["id"][:10]
     )
+
+
+def recipes(data):
+    from . import prior_recipes
+
+    rows = []
+    for b in data["branches"]:
+        prior = b.get("prior") or {}
+        choice = prior.get("recipe")
+        if not choice:
+            continue
+        catalog = {lane["id"]: lane for lane in choice["lanes"]}
+        review = prior_recipes.reconcile(b, data["review"]["scopes"].get(b["id"]))
+        reviewed = {v["field"]: v for v in review.get("fields", [])}
+
+        def add(item, key, rule, source, sign="", unit="", dest=""):
+            lane = catalog[key]
+            result = reviewed.get(item["field"], {})
+            rows.append(
+                [
+                    b["id"],
+                    prior["product"],
+                    prior["edition"],
+                    prior["topic"],
+                    str(choice["count"]),
+                    "已停用"
+                    if data.get("withdrawn")
+                    else "分析基线已变化"
+                    if not data.get("current")
+                    else "仅供评审",
+                    "有分歧" if item["field"] in prior["disputed"] else "",
+                    item["column"],
+                    item["label"],
+                    lane["system"],
+                    lane["table"],
+                    source,
+                    rule,
+                    sign,
+                    unit,
+                    dest,
+                    relation(lane["join"]),
+                    ", ".join(lane["identity"]),
+                    lane["where"] or "全量",
+                    lane["missing"],
+                    lane["extra"],
+                    choice["duplicates"] if lane["role"] == "明细" else "",
+                    str(len(item.get("pending", []))),
+                    result.get("state", "未纳入评审"),
+                    "、".join(result.get("changes", [])),
+                    choice["id"],
+                ]
+            )
+
+        for item in choice["direct"]:
+            add(item, item["source"], item["rule"], item["origin"])
+        for item in choice["fields"]:
+            for key, v in item["picks"].items():
+                add(item, key, item["op"], v["column"], v["direction"], v["unit"], item["unit"])
+    if not rows:
+        return []
+    return [
+        sheet(
+            "验收组合参考",
+            [
+                "场景",
+                "主表产品",
+                "产品版本",
+                "业务场景",
+                "验收项目数",
+                "引用状态",
+                "历史分歧",
+                "目标字段",
+                "业务名",
+                "本项目系统",
+                "物理表",
+                "来源列",
+                "取法",
+                "方向",
+                "单位",
+                "目标单位",
+                "关联键",
+                "流水键",
+                "日期范围",
+                "无记录",
+                "选外行",
+                "流水编号",
+                "另待核路数",
+                "评审结果",
+                "本地差别",
+                "参考指纹",
+            ],
+            rows,
+            [
+                22,
+                18,
+                16,
+                18,
+                14,
+                19,
+                14,
+                25,
+                24,
+                20,
+                24,
+                24,
+                15,
+                10,
+                12,
+                12,
+                52,
+                42,
+                30,
+                12,
+                12,
+                18,
+                17,
+                17,
+                36,
+                68,
+            ],
+            "D2",
+        )
+    ]

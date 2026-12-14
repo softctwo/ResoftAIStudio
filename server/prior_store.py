@@ -76,8 +76,12 @@ def index(db, project, body):
         raise ValueError("请选取已归档版本")
     book, _ = interviews._load(db, project, version)
     tid = checked(body.get("target", ""), 200)
+    from . import prior_composition
+
     scenes = [
-        dict(id=k, label=s[2], owner=s[4], target=s[1]) for k, (_, s) in book.scenes.items() if s[1] == tid
+        dict(id=k, label=s[2], owner=s[4], target=s[1], lanes=prior_composition.outline(book, k))
+        for k, (_, s) in book.scenes.items()
+        if s[1] == tid
     ]
     receipts = [
         dict(r)
@@ -123,11 +127,32 @@ def prepare(db, project, body):
     sid = required(body.get("scene", ""), 200, "请选择一个已验收场景")
     asset = required(body.get("asset", ""), 40, "请指定验收所用字典")
     tags = prior_contract.tags(db, body)
-    public, details = prior_contract.content(db, project, book, tid, sid, asset)
+    dependencies = []
+    if sid in book.combinations:
+        from . import prior_composition
+
+        public, details, dependencies = prior_composition.payload(
+            db, project, book, tid, sid, asset, tags, body.get("systems", [])
+        )
+    else:
+        if body.get("systems"):
+            raise ValueError("单表参考无需配置其他系统")
+        public, details = prior_contract.content(db, project, book, tid, sid, asset)
     proof = prior_contract.evidence(db, project, body, version, asset, sid)
+    from . import prior_lab
+
+    if prior_lab.example(proof["sha"]):
+        if tags["topic"] != "DEMO.LOAN":
+            raise ValueError("合成验收记录仅可在 DEMO.LOAN 演练中使用")
+        details["practice"] = True
+    if proof["record"]:
+        for d in dependencies:
+            prior_contract.internal(db, project, proof["record"], version, d["asset"], sid)
     source = dict(
         project=project, version=version, target=tid, scene=sid, asset=asset, book=book.digest, **tags
     )
+    if dependencies:
+        source["systems"] = dependencies
     return dict(source=source, public=public, details=details, proof=proof)
 
 

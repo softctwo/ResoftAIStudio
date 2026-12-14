@@ -244,6 +244,14 @@ export type Adoption = {
     branch: string
     system: string
     table: string
+    reference?: {
+      recipe: string
+      matched: number
+      changed: number
+      pending: number
+      uncovered: number
+      fields: { field: string; column: string; state: string; changes: string[]; disputed: boolean }[]
+    }
     assembly?: { sources: number; fields: number; terms: number; excluded: number; duplicates: string } | null
     filled: boolean
     where: string

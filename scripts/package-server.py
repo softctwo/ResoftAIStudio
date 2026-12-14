@@ -52,6 +52,7 @@ with TemporaryDirectory(dir=release) as temp:
             "docs/RegPilot-Composition-Practice.zip",
             "docs/RegPilot-Blend-Practice.zip",
             "docs/RegPilot-Compose-Replay.zip",
+            "docs/RegPilot-Reuse-Composition.zip",
             "docs/*.png",
             "README.md",
             "LICENSE",

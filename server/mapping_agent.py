@@ -39,20 +39,7 @@ OPS = (
 )
 
 
-def generate(db, project, body):
-    book, _, targets, pins = discovery.context(db, project, body)
-    if pins["token"] != body.get("token"):
-        raise ValueError("目标定义、业务范围或字典已变更，重新分析后再生成")
-    chosen = body.get("sources")
-    if (
-        not isinstance(chosen, list)
-        or not 1 <= len(chosen) <= discovery.HARD_LIMIT
-        or not all(isinstance(k, str) and len(k) == 24 for k in chosen)
-        or len(set(chosen)) != len(chosen)
-    ):
-        raise ValueError("请选择 1 至 12 张不同主表，每张主表各拟一个取数场景")
-    if len(chosen) * len(targets) > 3200:
-        raise ValueError("单次草案最多分析 3,200 项字段取法，请分批选择主表")
+def discovery_scope(db, targets, pins, chosen):
     report, index = discovery.discover(db, targets, pins, wanted=chosen)
     mains = [index[k] for k in chosen if k in index]
     if len(mains) != len(chosen):
@@ -67,13 +54,36 @@ def generate(db, project, body):
         and "历史或中间表" not in t["risks"]
     ]
     helpers.sort(key=discovery.order)
+    return report, mains, helpers, index
+
+
+def generate(db, project, body):
+    book, _, targets, pins = discovery.context(db, project, body)
+    if pins["token"] != body.get("token"):
+        raise ValueError("目标定义、业务范围或字典已变更，重新分析后再生成")
+    chosen = body.get("sources")
+    if (
+        not isinstance(chosen, list)
+        or not 1 <= len(chosen) <= discovery.HARD_LIMIT
+        or not all(isinstance(k, str) and len(k) == 24 for k in chosen)
+        or len(set(chosen)) != len(chosen)
+    ):
+        raise ValueError("请选择 1 至 12 张不同主表，每张主表各拟一个取数场景")
+    if len(chosen) * len(targets) > 3200:
+        raise ValueError("单次草案最多分析 3,200 项字段取法，请分批选择主表")
+    report, mains, helpers, index = discovery_scope(db, targets, pins, chosen)
     report.pop("candidates")
     profile = discovery.scene_profile(targets)
     cache = {}
     priors = prior_lookup.requested(body, chosen)
     branches = []
     for t in mains:
-        branch = agent_fields.branch(db, targets, profile, t, helpers[:36], cache)
+        candidates = helpers[:36]
+        if priors.get(t["id"], {}).get("kind") == "assembly-v1":
+            from . import prior_recipes
+
+            candidates = prior_recipes.focus(db, project, pins, t, candidates, index, priors[t["id"]], chosen)
+        branch = agent_fields.branch(db, targets, profile, t, candidates, cache)
         if t["id"] in priors:
             prior_lookup.bind(db, project, pins, targets, branch, priors[t["id"]], cache[t["id"]][0])
         branch["id"] = "SC_" + spec.digest([pins["target"], t["id"]])[:10].upper()
@@ -145,6 +155,9 @@ def detail(db, row):
     packet_data = public(row) | data | dict(current=current(db, row["project"], data["pins"]))
     if not prior_lookup.alive(db, row["project"], data):
         packet_data.update(current=False, withdrawn=True)
+    # Only the server needs the donor pointers to detect withdrawn approvals.
+    for b in packet_data["branches"]:
+        b.get("prior", {}).pop("refs", None)
     return packet_data | dict(review=agent_review.status(db, packet_data))
 
 

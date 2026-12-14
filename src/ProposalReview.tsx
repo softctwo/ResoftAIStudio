@@ -1,5 +1,6 @@
 import BlendReview from './BlendReview'
 import ExpertDecision, { Log, keySet, remaining, type Mode, type ExpertProps } from './ExpertDecision'
+import { RecipeView } from './RecipeView'
 import { useState } from 'react'
 import {
   ChevronRight,
@@ -171,6 +172,12 @@ function Scope({ draft, branch: b }: { draft: Proposal; branch: Branch }) {
           验收参考　{b.prior.product} / {b.prior.edition} / {b.prior.topic}　命中 {b.prior.matched} 项，
           {b.prior.conflicts} 项有分歧。请另核本项目范围与二次开发。
         </p>
+      )}
+      {b.prior?.recipe && (
+        <details className="prv-note">
+          <summary>本项目还原的验收组合 · {b.prior.recipe.count} 个项目</summary>
+          <RecipeView value={b.prior.recipe} disputed={b.prior.disputed} />
+        </details>
       )}
       <p>主键声明　{b.main.keys.join(' + ') || '未登记'}</p>
       <p>目标主键　{draft.report.allKeys.join(' + ') || '未登记'}</p>

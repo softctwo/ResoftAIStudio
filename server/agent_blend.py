@@ -55,7 +55,43 @@ def dimensions(cols, join):
     )
 
 
-def build(main, targets, profile, related, cache, options, rows):
+def amount_option(choice):
+    c = choice["column"]
+    unit = discover.unit(c["field"], c["name"])
+    return dict(
+        id=choice["id"],
+        column=c,
+        unit=unit,
+        why=choice["why"],
+        risks=choice["risks"],
+        valid=discover.family(c) in ("int", "decimal")
+        and (not unit or unit in AMOUNTS)
+        and not c["domain"]
+        and not NON_ADDITIVE.search(c["field"] + "_" + c["name"]),
+    )
+
+
+def topic_for(t, counting, groups, keys):
+    unit = "笔" if counting else discover.unit(t["field"], t["name"])
+    blocked = []
+    if not counting and NON_ADDITIVE.search(t["field"] + "_" + t["name"]):
+        blocked.append("均值、比率等不能按明细直接求和，请先澄清分子、分母和时间口径")
+    if not counting and unit and unit not in AMOUNTS:
+        blocked.append("目标金额单位冲突或不支持")
+    if not keys:
+        blocked.append("缺少目标业务主键")
+    if any(len(c) > 16 for c in groups.values()):
+        blocked.append("同路候选超过 16 列，需先澄清定义")
+    return dict(
+        id=t["id"],
+        op="计数" if counting else "求和",
+        unit=unit,
+        blocked=blocked,
+        routes=[dict(id=k, choices=groups[k][:16]) for k in groups],
+    )
+
+
+def build(main, targets, profile, related, cache, options, rows, pinned=False):
     if not any(r["role"] == "汇总" for r in related):
         return None
     lanes = []
@@ -98,40 +134,10 @@ def build(main, targets, profile, related, cache, options, rows):
             for choice in options[i]:
                 if choice["route"] != "汇总":
                     continue
-                c = choice["column"]
-                unit = discover.unit(c["field"], c["name"])
-                grouped[i].setdefault(choice["source"], []).append(
-                    dict(
-                        id=choice["id"],
-                        column=c,
-                        unit=unit,
-                        why=choice["why"],
-                        risks=choice["risks"],
-                        valid=discover.family(c) in ("int", "decimal")
-                        and (not unit or unit in AMOUNTS)
-                        and not c["domain"]
-                        and not NON_ADDITIVE.search(c["field"] + "_" + c["name"]),
-                    )
-                )
+                grouped[i].setdefault(choice["source"], []).append(amount_option(choice))
         if not grouped[i]:
             continue
-        unit = "笔" if counting else discover.unit(t["field"], t["name"])
-        blocked = []
-        if not counting and NON_ADDITIVE.search(t["field"] + "_" + t["name"]):
-            blocked.append("均值、比率等不能按明细直接求和，请先澄清分子、分母和时间口径")
-        if not counting and unit and unit not in AMOUNTS:
-            blocked.append("目标金额单位冲突或不支持")
-        if not keys:
-            blocked.append("缺少目标业务主键")
-        if any(len(c) > 16 for c in grouped[i].values()):
-            blocked.append("同路候选超过 16 列，需先澄清定义")
-        topic = dict(
-            id=t["id"],
-            op="计数" if counting else "求和",
-            unit=unit,
-            blocked=blocked,
-            routes=[dict(id=k, choices=grouped[i][k][:16]) for k in grouped[i]],
-        )
+        topic = topic_for(t, counting, grouped[i], keys)
         row = rows[i]
         if counting:
             row.update(
@@ -143,7 +149,7 @@ def build(main, targets, profile, related, cache, options, rows):
             )
         row["blend"] = len(grouped[i])
         topics.append(topic)
-    if not topics:
+    if not topics and not pinned:
         return None
     return dict(keys=keys, where=suggest_day(cache[main["id"]][0]), lanes=lanes, topics=topics)
 

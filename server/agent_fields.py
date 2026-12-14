@@ -239,7 +239,7 @@ def branch(db, targets, profile, entry, helpers, cache):
                 options[n].append(item)
                 taken += 1
         counts = agent_blend.count_evidence(profile, source, join) if mode == "汇总" else []
-        if (taken or counts) and not is_main:
+        if (taken or counts or t.get("_evidence")) and not is_main:
             related.append(
                 dict(
                     id=t["id"],
@@ -270,7 +270,9 @@ def branch(db, targets, profile, entry, helpers, cache):
         risks.append("须向源系统确认业务粒度")
     if not any(discovery.temporal(c) for c in cols):
         risks.append("未识别报告日列，核实源快照时点")
-    blend = agent_blend.build(entry, targets, profile, related, cache, options, rows)
+    blend = agent_blend.build(
+        entry, targets, profile, related, cache, options, rows, bool(any(t.get("_evidence") for t in helpers))
+    )
     return dict(
         main=entry,
         related=related,

@@ -359,6 +359,21 @@ export default function ExpertDecision(props: Args) {
                         项组成，排除 {s.assembly.excluded} 项 · {s.assembly.duplicates}
                       </p>
                     )}
+                    {s.reference && (
+                      <details className="prv-note">
+                        <summary>
+                          组合参考核对　{s.reference.matched} 项一致 · {s.reference.changed} 项调整 ·{' '}
+                          {s.reference.pending} 项待核 · {s.reference.uncovered} 项未覆盖
+                        </summary>
+                        {s.reference.fields.map((c) => (
+                          <p key={c.field}>
+                            {c.column}　{c.state}　{c.changes.join('、')}
+                            {c.disputed && ' · 历史取法有分歧'}
+                          </p>
+                        ))}
+                        <small>所选参考指纹　{s.reference.recipe}</small>
+                      </details>
+                    )}
                     <small>
                       {s.ready ? '通过场景设计检查，仍须联调' : '待补访，暂停联调'}　{s.warnings} 项提醒
                     </small>
@@ -498,6 +513,22 @@ export default function ExpertDecision(props: Args) {
                     maxLength={1200}
                   />
                 </label>
+                {b.prior?.recipe && (
+                  <small>
+                    验收参考主表条件　{b.prior.recipe.lanes[0].where || '全量'} · 请独立核实本项目边界。
+                    {b.prior.recipe.lanes[0].where && b.prior.recipe.lanes[0].where !== b.blend?.where && (
+                      <button
+                        className="link"
+                        onClick={() => {
+                          filter(b.prior!.recipe!.lanes[0].where)
+                          full(false)
+                        }}
+                      >
+                        带入参考条件
+                      </button>
+                    )}
+                  </small>
+                )}
                 {!!b.blend?.where && b.blend.where !== where && (
                   <button
                     className="link"

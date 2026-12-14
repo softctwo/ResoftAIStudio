@@ -15,6 +15,7 @@ import {
   type ReviewState,
 } from './proposals'
 import './blend-review.css'
+import { RecipeView } from './RecipeView'
 
 type Props = ExpertProps & {
   branch: Branch
@@ -254,6 +255,37 @@ export default function BlendReview({
       wait(false)
     }
   }
+  const template = branch.prior?.recipe
+  const [used, adopt] = useState(false)
+  function applyTemplate() {
+    if (!template || used || scope?.layout || !draft.current || state.applied) return
+    const next = structuredClone(plans)
+    const settings = structuredClone(configs)
+    for (const target of template.fields) {
+      const row = next[target.field]
+      if (!row || scope?.fields[target.field]) continue
+      row.enabled = true
+      row.unit = target.unit
+      for (const [id, c] of Object.entries(target.picks)) {
+        row.picks[id] = { option: c.option, direction: c.direction, unit: c.unit, skip: false, exclude: '' }
+      }
+    }
+    for (const lane of template.lanes) {
+      if (lane.role === '主表') continue
+      settings[lane.id] = {
+        where: lane.where,
+        missing: lane.missing === '按零' ? '' : lane.missing,
+        extra: lane.extra,
+        allRows: false,
+      }
+    }
+    if (!template.fields.some((v) => v.pending.length)) decide(template.duplicates)
+    plan(next)
+    setConfigs(settings)
+    check(false)
+    fail('')
+    adopt(true)
+  }
   const status = step === 0 ? issue : step === 1 ? policyError : blocked || issue || policyError
   return (
     <Overlay
@@ -313,6 +345,29 @@ export default function BlendReview({
             {branch.main.system} / {branch.main.table}　{scope?.where || '请核实主表范围'}
           </small>
         </div>
+        {template && (
+          <div className="prv-note">
+            <div className="pt-actions">
+              <b>
+                {branch.prior?.product} · {template.count} 个项目采用相同组合
+              </b>
+              {!step && !used && !scope?.layout && draft.current && !state.applied && (
+                <button className="secondary" onClick={applyTemplate}>
+                  预填验收组合
+                </button>
+              )}
+              {used && <span>已填入未评审字段 · 仍需核实</span>}
+            </div>
+            <small>缺行按零、整表取数及额外来源均需本项目自行确认。预填不会保存或替代已评审项。</small>
+            {scope?.decision === '纳入' && scope.where !== template.lanes[0].where && (
+              <strong className="mbr-alert">本项目主表条件与参考不一致，请核实差别。</strong>
+            )}
+            <details>
+              <summary>查看各路取法和缺失策略</summary>
+              <RecipeView value={template} disputed={branch.prior?.disputed} />
+            </details>
+          </div>
+        )}
         {blocked && (
           <div className="mbr-alert">
             <CircleAlert size={15} />

@@ -49,6 +49,8 @@ def match(db, project, pins, targets, main, body, cols):
             counters["edition"] += 1
             continue
         signatures = store.payload(row)["public"]
+        if signatures.get("kind"):
+            continue
         if signatures["shape"] != shape:
             counters["shape"] += 1
             continue
@@ -94,6 +96,12 @@ def preview(db, project, body):
     _, _, targets, pins = discovery.context(db, project, body)
     if body.get("token") != pins["token"]:
         raise ValueError("分析范围已变化，请重新分析")
+    if body.get("kind") == "assembly-v1":
+        from . import prior_recipes
+
+        return prior_recipes.preview(db, project, pins, targets, body)
+    if body.get("kind") or body.get("systems"):
+        raise ValueError("请核实验收参考类型")
     asset = required(body.get("asset", ""), 40)
     table = required(body.get("table", ""), 200)
     if asset not in {s["id"] for s in pins["assets"]}:
@@ -105,6 +113,12 @@ def preview(db, project, body):
 
 
 def bind(db, project, pins, targets, branch, body, cols):
+    if body.get("kind") == "assembly-v1":
+        from . import prior_recipes
+
+        return prior_recipes.bind(db, project, pins, targets, branch, body)
+    if body.get("kind") or body.get("systems"):
+        raise ValueError("请核实验收参考类型")
     data, matches = match(db, project, pins, targets, branch["main"], body, cols)
     if not matches or body.get("token") != data["token"] or body.get("confirmed") is not True:
         raise ValueError("验收参考已变化或未确认，请重新匹配并核对适用范围")
