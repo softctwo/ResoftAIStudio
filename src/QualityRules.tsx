@@ -1,3 +1,4 @@
+import { compound } from './trigger-fields'
 import { bound } from './rule-order'
 import { BoundField } from './BoundField'
 import { TriggerEditor } from './TriggerEditor'
@@ -530,8 +531,9 @@ export function RulesEditor({
                           onChange={(e) => patch(i, { arg: e.target.value })}
                         />
                       )}
-                      {r.check === 'required_when' && (
+                      {compound(r.check) && (
                         <TriggerEditor
+                          prohibited={r.check === 'blank_when'}
                           target={r.field}
                           headers={headers}
                           value={r.arg}

@@ -12,7 +12,7 @@ import {
 } from 'lucide-react'
 import { useAccess } from './Access'
 import { formatTime } from './domain'
-import { conditional } from './trigger-fields'
+import { compound, conditional } from './trigger-fields'
 import { checks, type RuleLaunch } from './quality'
 import {
   download,
@@ -311,7 +311,7 @@ function Tracking({ d, props }: { d: Detail; props: RuleProps }) {
                           }
                         >
                           未触发 {condition.inactive}{' '}
-                          {r.check === 'required_when' && <>· 例外 {condition.exempt || 0} </>}· 待核{' '}
+                          {compound(r.check) && <>· 例外 {condition.exempt || 0} </>}· 待核{' '}
                           {condition.unknown} · 未重验 {condition.holds}
                         </small>
                       ) : (

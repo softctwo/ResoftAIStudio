@@ -13,11 +13,16 @@ import json
 import re
 from collections import defaultdict
 
+from .rule_conditions import BLANK_HINT
 from .analysis_tools import _TRANSFORMS, _md, _report, _sample, _table
 
 _SIGNALS = (
     ("适用范围", r"适用|覆盖|范围|生效|施行|执行之日", "核对适用机构、起始批次和存量数据范围"),
-    ("字段约束", r"标识|字段|唯一|必填|非空|为空|代码|缺失|取值|枚举", "核实必填条件、代码表与唯一键范围"),
+    (
+        "字段约束",
+        r"标识|字段|唯一|必填|非空|为空|代码|缺失|取值|枚举|" + BLANK_HINT,
+        "核实必填和禁填条件、代码表与唯一键范围",
+    ),
     ("金额口径", r"金额|余额|小数|币种|单位|折算|汇率", "核实币种、换算单位及小数精度"),
     ("制度勾稽", r"核对|勾稽|一致|跨制度|比对", "按同一报告日和关联维度核对汇总值"),
     ("时限与交付", r"截止|日前|提交|完成|报送时间|时限", "落实交付物、负责人和复核日期"),
@@ -27,7 +32,12 @@ _DATE = re.compile(r"(?<!\d)(\d{4})\s*[-年/]\s*(\d{1,2})\s*[-月/]\s*(\d{1,2})(
 _ARTICLE = re.compile(r"第[一二三四五六七八九十百千万零〇两0-9]+条(?:之[一二三四五六七八九十0-9]+)?")
 _TOKEN = re.compile(r"[a-zA-Z_][a-zA-Z_0-9$#]*")
 _CHECKS = (
-    ("非空", r"(?<!非)必填|不得为空|不能为空|不得缺失|非空", "验证空值、空串和缺省值"),
+    (
+        "非空",
+        r"(?<![非不])必填|不得为空|不能为空|不应为空|不允许为空|不得缺失|非空",
+        "验证空值、空串和缺省值",
+    ),
+    ("禁填", BLANK_HINT, "按触发码和例外检查空串、空格、0 与占位文本，确认空值表示"),
     ("唯一", r"(?<!不)唯一|不得重复", "构造同键重复记录，核对唯一键粒度"),
     ("分转元", r"分(?:转换为|转为|转)元|以分为单位.*换算.*元", "用 1 分、100 分和负值复算单位转换"),
     ("精度", r"小数|精度|四舍五入", "核实舍入方式与边界小数"),
@@ -316,7 +326,12 @@ def _scope_checks(text, links):
             current = links
         for label, pattern, action in _CHECKS:
             if re.search(pattern, group):
-                for edge in current:
+                selected = current
+                if label == "禁填" and re.search(r"(?:当|若).+?时", group):
+                    # Never mark the antecedent as prohibited in a clause without a comma.
+                    subject = re.split(r"(?:当|若).+?时", group, maxsplit=1)[1]
+                    selected = [edge for edge in current if edge["matched"].casefold() in subject.casefold()]
+                for edge in selected:
                     if label not in edge["constraints"]:
                         edge["constraints"].append(label)
                         edge["tests"].append(action)
@@ -535,6 +550,15 @@ def run(kind, params):
             )
         elif "非空" in edge["constraints"] and field["transform"].upper() in {"NULL", "置空"}:
             mismatch = _warning("null_conflict", "发文提及非空，当前映射为置空", "确认适用条件并补充取数规则")
+        elif "禁填" in edge["constraints"] and (
+            field["required"].upper() in {"Y", "是", "必填", "1"}
+            or field["transform"].upper() in {"常量", "固定值", "当期日期", "CURRENT_DATE", "CONSTANT"}
+        ):
+            mismatch = _warning(
+                "blank_conflict",
+                "发文提及禁填，当前映射要求必填或固定赋值",
+                "核实适用场景、触发码、授权例外和接口空值表示，按同一业务键试算",
+            )
         if mismatch and not any(w["code"] == mismatch["code"] for w in field["warnings"]):
             field["warnings"].append(mismatch | {"clauseId": edge["clauseId"], "line": edge["line"]})
     warnings = (

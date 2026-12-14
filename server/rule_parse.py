@@ -7,6 +7,7 @@ import re
 import unicodedata
 from . import quality_core, mapping_engine, rule_order
 from .meeting_notes import names
+from .rule_conditions import BLANK_TEXT as BLANK
 from .standard_spec import digest
 
 TOKEN = r"\ue000(\d+)\ue001"
@@ -27,6 +28,8 @@ PREFIX = re.compile(
 )
 WHY = {
     "required": "有值检查，空串与纯空格均命中。",
+    "blank": "禁填字段只允许空串。空格、0 和 NULL 字样都算有值。",
+    "blank_when": "适用且未满足全部例外条件时只允许空串。条件列空白或首尾有空格时列为待核。",
     "unique": "按原始文本逐行核对重复值，重复组全部命中。",
     "unique_with": "组合键按字段顺序组成，不去前导零。重复组全部命中。",
     "is": "按原始文本精确匹配指定值。",
@@ -119,13 +122,13 @@ def simple_value(value):
     )
 
 
-def coded_when(value, col):
+def coded_when(value, col, ending=REQUIRED):
     """Only a complete conjunction of quoted codes with an optional explicit exception."""
     m = re.fullmatch(
         r"(?:当|若)\s*(.+?)\s*时\s*,?\s*(?:则\s*)?"
         + TOKEN
         + r"\s*"
-        + REQUIRED
+        + ending
         + r"(?:\s*,\s*(?:但\s*)?(.+?)\s*(?:的)?除外)?",
         value,
     )
@@ -158,7 +161,7 @@ def coded_when(value, col):
     exception = group(m[3]) if m[3] else ""
     if not trigger or (m[3] and not exception):
         return None
-    if not exception and "|" not in trigger and "&" not in trigger:
+    if ending == REQUIRED and not exception and "|" not in trigger and "&" not in trigger:
         return None
     return m[2], trigger + ("!" + exception if exception else "")
 
@@ -196,29 +199,56 @@ def infer(clause, fields, tokenize):
         risks.append("同名字段不唯一 · " + "、".join(ambiguous[:4]))
     if not hits:
         risks.append("缺少与当前接口一致的字段名称")
-    coded = coded_when(value, col=lambda i: fields[int(i)]["field"])
-    if re.search(r"[Ａ-Ｚａ-ｚ０-９]", original) and (coded or ("时" in v and re.search(REQUIRED, v))):
-        risks.append("原文含全角代码或字符，请核实原始取值")
-    if not coded and EXCEPT.search(v):
-        risks.append("含例外、附录或适用范围限制")
-    if re.search(r"跨表|跨制度|勾稽|多张表|合并报表|同期|上期|去年|上月|上报期", v):
-        risks.append("需跨表或跨期核对")
 
     def col(i):
         return fields[int(i)]["field"]
+
+    coded = coded_when(value, col)
+    prohibited = coded_when(value, col, BLANK)
+    if not prohibited:
+        simple = re.fullmatch(
+            CONDITION
+            + r"\s*"
+            + TOKEN
+            + r"\s*(?:=|为|等于)\s*([a-zA-Z0-9][a-zA-Z0-9_.-]{0,31})\s*时\s*,?\s*(?:则\s*)?"
+            + TOKEN
+            + r"\s*"
+            + BLANK,
+            value,
+        )
+        if simple and simple_value(simple[2]):
+            prohibited = (simple[3], col(simple[1]) + "=" + simple[2])
+    if re.search(r"[Ａ-Ｚａ-ｚ０-９]", original) and (
+        prohibited or coded or ("时" in v and re.search(REQUIRED, v))
+    ):
+        risks.append("原文含全角代码或字符，请核实原始取值")
+    if not (coded or prohibited) and EXCEPT.search(v):
+        risks.append("含例外、附录或适用范围限制")
+    if re.search(r"跨表|跨制度|勾稽|多张表|合并报表|同期|上期|去年|上月|上报期", v):
+        risks.append("需跨表或跨期核对")
 
     def add(key, kind, arg="", skip=None):
         field = col(key)
         if kind in ("money", "nonnegative", "sum"):
             risks.append("请确认金额格式、单位和整数位限制")
-        if kind in ("required_if", "required_when"):
+        if kind in ("required_if", "required_when", "blank_when"):
             risks.append("请确认触发值与接口实际码值一致")
+        if kind in ("blank", "blank_when"):
+            risks.append("请核对禁填依据与接口空值表示，仅空串通过。可不填或无需填报须另行核实")
         if kind in rule_order.OPERATIONS:
             risks.append("请核实两列币种、单位和统计口径。对照列缺失时会命中，另行确认检查列的必填要求")
         if kind == "not_after":
             risks.append("请确认两个日期字段的格式")
         if skip is None:
-            skip = kind not in ("required", "required_if", "required_when", "unique", "unique_with")
+            skip = kind not in (
+                "blank",
+                "blank_when",
+                "required",
+                "required_if",
+                "required_when",
+                "unique",
+                "unique_with",
+            )
         ident = "DQ-" + digest([clause["id"], field, kind, arg])[:9].upper()
         rule = dict(
             id=ident, field=field, check=kind, arg=arg, message=original[:180], level="阻断", skipBlank=skip
@@ -231,7 +261,11 @@ def infer(clause, fields, tokenize):
         found.append(rule)
 
     if not risks:
-        if coded:
+        if prohibited:
+            add(prohibited[0], "blank_when", prohibited[1])
+        elif m := re.fullmatch(TOKEN + BLANK, v):
+            add(m[1], "blank")
+        elif coded:
             add(coded[0], "required_when", coded[1])
             risks.append("组合条件须核实各列码表、例外适用范围与边界样例")
         elif m := re.fullmatch(

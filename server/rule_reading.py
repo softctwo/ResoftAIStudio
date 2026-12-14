@@ -33,7 +33,10 @@ def read(text, fields, options, typed=None):
     allow = set(options.values())
     facts = []
     subjects = list(dict.fromkeys(mentioned))
-    if before and required:
+    if re.search(r"#\s*" + rule_parse.BLANK + r"\s*[。;；]?\s*$", plain):
+        allow = {"blank_when" if before else "blank"}
+        facts.append(("触发且未豁免时" if before else "") + "只允许空串，0 和空格也需核对")
+    elif before and required:
         many = bool(excepted) or bool(re.search(r"或|、|且|并且", before))
         facts.append("前提有多值、多个条件或例外" if many else "前提中只有一个触发值")
         allow = {"required_when"} if many else {"required_if"}

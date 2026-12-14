@@ -31,7 +31,7 @@ const describe = (items: Term[], names?: Record<string, string>) =>
           .join(' 或 ') || '待填写'),
     )
     .join('，且 ')
-export function wording(field: string, arg: string, names?: Record<string, string>) {
+export function wording(field: string, arg: string, names?: Record<string, string>, prohibited = false) {
   const [positive, negative] = arg.split('!')
   if (arg.split('!').length > 2) return '请核对条件，最多一个例外组。'
   return (
@@ -39,13 +39,14 @@ export function wording(field: string, arg: string, names?: Record<string, strin
     describe(read(positive), names) +
     ' 时，' +
     label(field, names) +
-    ' 必填' +
+    (prohibited ? ' 禁填，空格和 0 都算有值' : ' 必填') +
     (negative ? '。以下情况除外，' + describe(read(negative), names) : '') +
     '。'
   )
 }
 
 type Props = {
+  prohibited: boolean
   target: string
   headers: string[]
   value: string
@@ -53,7 +54,7 @@ type Props = {
   change: (v: string) => void
 }
 
-function Edit({ target, headers, names, value, change, exit }: Props & { exit: () => void }) {
+function Edit({ prohibited, target, headers, names, value, change, exit }: Props & { exit: () => void }) {
   const [include, set] = useState(() => read(value.split('!')[0] || '='))
   const [exclude, omit] = useState(() => read(value.split('!').slice(1).join('!')))
   const fields = headers.filter((k) => k !== target)
@@ -84,7 +85,7 @@ function Edit({ target, headers, names, value, change, exit }: Props & { exit: (
     return (
       <section className={negative ? 'exception' : ''}>
         <div className="te-bar">
-          <b>{negative ? '符合以下全部条件时排除' : '同时满足以下条件时必填'}</b>
+          <b>{negative ? '符合以下全部条件时排除' : '同时满足以下条件时' + (prohibited ? '禁填' : '必填')}</b>
           <button
             type="button"
             className="link"
@@ -139,7 +140,7 @@ function Edit({ target, headers, names, value, change, exit }: Props & { exit: (
   }
   return (
     <Overlay
-      title={'组合条件必填 · ' + target}
+      title={(prohibited ? '条件禁填 · ' : '组合条件必填 · ') + target}
       size="te-window"
       onClose={exit}
       footer={
@@ -172,7 +173,7 @@ function Edit({ target, headers, names, value, change, exit }: Props & { exit: (
             <p className="te-error">{warning}</p>
           ) : (
             <>
-              <p>{wording(target, expr, names)}</p>
+              <p>{wording(target, expr, names, prohibited)}</p>
               <code>{expr}</code>
             </>
           )}
@@ -189,7 +190,7 @@ export function TriggerEditor(props: Props) {
     <>
       <button
         type="button"
-        title={props.value ? wording(props.target, props.value, props.names) : undefined}
+        title={props.value ? wording(props.target, props.value, props.names, props.prohibited) : undefined}
         className="link te-btn"
         onClick={() => view(true)}
       >

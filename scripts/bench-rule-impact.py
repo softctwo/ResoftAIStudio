@@ -18,12 +18,22 @@ def main():
             check=k,
             arg="" if arg == "留空" else arg,
             message=label,
-            skipBlank=k not in ("required", "required_if", "required_when", "unique", "unique_with"),
+            skipBlank=k
+            not in (
+                "blank",
+                "blank_when",
+                "required",
+                "required_if",
+                "required_when",
+                "unique",
+                "unique_with",
+            ),
         )
         for i, (k, label, arg, _) in enumerate(quality_plan.TYPES)
     ]
     headers = ["检查列", *sorted({f for r in rows for f in rule_examples.dependencies(r)})]
-    rules = quality_core.normalize(rows, headers)
+    # Each row is a distinct revision, including mutually exclusive versions.
+    rules = [quality_core.normalize([row], headers)[0] for row in rows]
     start = perf_counter()
     results = {}
     for a, b in itertools.product(rules, repeat=2):

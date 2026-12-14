@@ -10,6 +10,7 @@ from . import (
     handover,
     mapping_excel,
     quality_plan,
+    rule_conditions,
     report,
     rule_parse,
     standards,
@@ -244,7 +245,7 @@ def sheets(name, d):
                         [condition.get(k, 0) for k in ("triggered", "inactive", "exempt", "unknown", "holds")]
                         if condition
                         else [
-                            "旧版待复测" if check in ("required_if", "required_when") else "",
+                            "旧版待复测" if check in rule_conditions.CONDITIONAL else "",
                             "",
                             "",
                             "",

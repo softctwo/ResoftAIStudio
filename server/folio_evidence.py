@@ -12,6 +12,7 @@ from . import (
     meetings,
     meeting_export,
     quality_plan,
+    rule_conditions,
     rulebooks,
     standards,
 )
@@ -265,7 +266,7 @@ def rule_coverage(db, project, items):
             pin = cfg["book"]
             if s.get("conditions"):
                 triggers.extend(s["conditions"])
-            elif any(r.get("check") in ("required_if", "required_when") for r in cfg["plan"]["rules"]):
+            elif any(r.get("check") in rule_conditions.CONDITIONAL for r in cfg["plan"]["rules"]):
                 legacy += 1
             if s.get("population"):
                 populations.append(s["population"])

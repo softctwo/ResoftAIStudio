@@ -151,13 +151,28 @@ export function RulePrep({
           <h2>
             <BookOpenCheck size={17} /> 发文依据
           </h2>
-          <button
-            className="link"
-            onClick={() => analyze({ source: { kind: 'demo' }, target: { kind: 'demo' } })}
-          >
-            <FlaskConical size={14} />
-            贷款明细演练
-          </button>
+          <div className="qa-line">
+            <button
+              className="link"
+              onClick={() =>
+                analyze({
+                  source: { kind: 'demo', example: 'blank' },
+                  target: { kind: 'demo', example: 'blank' },
+                })
+              }
+              title="同一列的条件必填、禁填与授权例外，含三轮复测样本"
+            >
+              <FlaskConical size={14} />
+              禁填演练
+            </button>
+            <button
+              className="link"
+              onClick={() => analyze({ source: { kind: 'demo' }, target: { kind: 'demo' } })}
+            >
+              <FlaskConical size={14} />
+              贷款明细演练
+            </button>
+          </div>
         </header>
         <div className="mt-tabs">
           {['asset', 'paste'].map((v, i) => (

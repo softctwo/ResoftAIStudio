@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.117.0",
+  "version": "0.118.0",
   "private": true,
   "author": "张彦龙",
   "license": "AGPL-3.0-only",
@@ -108,6 +108,7 @@
     "test:reading": "python3 scripts/check-rule-assist.py --additional && python3 scripts/bench-rule-reading.py",
     "test:rule-assist": "python3 scripts/check-rule-assist.py && npm run build && node scripts/smoke-rule-assist.cjs",
     "test:rule-impact": "python3 scripts/bench-rule-impact.py && npm run build && node scripts/smoke-rule-impact.cjs",
+    "test:rule-blank": "python3 -m unittest server.test_rule_blank server.test_batch_conditions && python3 scripts/bench-rule-impact.py && npm run build && node scripts/smoke-rule-blank.cjs",
     "test:rulebook": "npm run build && node scripts/smoke-rulebook.cjs",
     "test:multisource": "npm run build && node scripts/smoke-multisource.cjs",
     "test:continuity": "python3 -m unittest server.test_brief_alignment server.test_brief_carry && python3 scripts/bench-brief-focus.py --carry && npm run build && node scripts/smoke-continuity.cjs && node scripts/smoke-brief-carry.cjs",

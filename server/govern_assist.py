@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 import json
-from . import local_model
+from . import local_model, rule_conditions
 
 CHECKS = {
     "trigger": (
@@ -16,6 +16,10 @@ CHECKS = {
     "scope": (
         "复核适用口径",
         "对照发文原文、适用报送期、机构范围和豁免条款。记录文件编号与条款位置，保留一笔边界反例。",
+    ),
+    "prohibited": (
+        "检查不适用字段为何带值",
+        "回到原条款、业务类型、例外码和报文原件。核实空格、默认 0、字符 NULL 是否由加工或手工调整带入。保留原始凭据，不直接清空来源。",
     ),
     "book": (
         "查明空值形成环节",
@@ -92,7 +96,7 @@ def suggest(db, r, cfg, rule, item, proof, model=False):
     typ = rule["check"]
     paths = []
     counts = proof["counts"]
-    if typ in ("required_if", "required_when") and counts["skipped"]:
+    if typ in rule_conditions.CONDITIONAL and counts["skipped"]:
         paths.append("trigger")
     if item["unknown"] or any(counts[k] for k in ("unknown", "missing", "skipped")):
         paths.append("keys")
@@ -102,7 +106,9 @@ def suggest(db, r, cfg, rule, item, proof, model=False):
         paths.append("regression")
     if typ in ("money", "nonnegative", "sum", "range", "number_le", "number_ge", "number_lt", "number_gt"):
         paths.append("number")
-    elif typ in ("required", "required_if", "required_when"):
+    elif typ in rule_conditions.BLANK:
+        paths.append("prohibited")
+    elif typ in rule_conditions.NEEDS:
         paths.append("book")
     elif typ in ("date", "date8", "not_after"):
         paths.append("date")

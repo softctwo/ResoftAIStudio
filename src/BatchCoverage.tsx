@@ -1,3 +1,4 @@
+import { compound } from './trigger-fields'
 import { useState, useEffect } from 'react'
 import { ListChecks, ChevronRight, ChevronLeft, Search } from 'lucide-react'
 import { Overlay, Spinner } from './common'
@@ -218,10 +219,11 @@ export function BatchCoverage({ run, project }: { run: Batch; project: string })
             </div>
             <div className="bt-condition">
               <b>
-                {item.id}　{item.field} 必填
+                {item.id}　{item.field}{' '}
+                {run.config.rules.some((r) => r.id === item.id && r.check === 'blank_when') ? '禁填' : '必填'}
               </b>
               <span>触发条件　{item.condition}</span>
-              {run.config.rules.some((r) => r.id === item.id && r.check === 'required_when') && (
+              {run.config.rules.some((r) => r.id === item.id && compound(r.check)) && (
                 <small>符合例外 {count(item.exempt || 0)} 项</small>
               )}
             </div>

@@ -36,7 +36,7 @@ class Names:
         elif op == "required_if":
             control, _, expected = arg.partition("=")
             arg = self.name(control) + "=" + expected
-        elif op == "required_when":
+        elif op in conditions.COMPOUND:
 
             def terms(items):
                 return "&".join(self.name(k) + "=" + "|".join(v) for k, v in items)

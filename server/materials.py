@@ -45,7 +45,16 @@ _BAD = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 @lru_cache(maxsize=1)
 def _example_digests():
     # Bundled practice files keep their classification when renamed or reused by another tool.
-    from . import batches, cross_demo, extracts, quality_plan, grid_example, quality_roster, wire_sample
+    from . import (
+        batches,
+        cross_demo,
+        extracts,
+        quality_plan,
+        grid_example,
+        quality_roster,
+        wire_sample,
+        rule_blank_lab,
+    )
 
     bundled = [p.read_bytes() for p in Path(__file__).with_name("samples").glob("*.csv")]
     bundled.extend(wire_sample.sample(stage) for stage in range(3))
@@ -80,6 +89,7 @@ def _example_digests():
 
     bundled.extend(grid_example.example(stage) for stage in range(3))
     bundled.extend(grid_breakdown.example(side) for side in ("left", "right"))
+    bundled.extend(rule_blank_lab.sample(stage) for stage in (1, 2, 3))
     bundled.extend(quality_plan.sample(stage) for stage in (1, 2, 3))
     bundled.extend(batches._exercise_bytes(stage) for stage in range(4))
     bundled.extend(extracts._sample(invalid)[0] for invalid in (True, False))

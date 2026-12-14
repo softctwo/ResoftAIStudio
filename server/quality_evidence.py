@@ -92,6 +92,11 @@ def records(service, row, parent, body):
 def detail(service, row, parent, body, *, show_original=False):
     with evidence(service, row, parent) as db:
 
+        def describe(rule, *snapshots):
+            for record in snapshots:
+                if record and (note := rule_conditions.explain(rule, record["values"])):
+                    record["decision"] = note
+
         def fetch(schema, run, line, key=None):
             if not run or (line is None and not key):
                 return None
@@ -139,6 +144,7 @@ def detail(service, row, parent, body, *, show_original=False):
             if not current or (state not in (rule_conditions.UNKNOWN, rule_conditions.EXEMPT) and not held):
                 raise ValueError("该行不在本轮触发值待核、历史异常未重验或例外清单中")
             previous = fetch("old", parent, None, current["identity"])
+            describe(rule, current, previous)
             return dict(current=current, previous=previous, condition=state, held=held)
         ident = body.get("hit")
         if type(ident) is not int or not 1 <= ident <= 2_000_000:
@@ -148,6 +154,8 @@ def detail(service, row, parent, body, *, show_original=False):
             raise ValueError("本轮不存在该项证据")
         previous = fetch("old", parent, hit["prior"])
         current = fetch("main", row, hit["line"], previous and previous["identity"])
+        rule = next(r for r in json.loads(row["config"])["plan"]["rules"] if r["id"] == hit["rule"])
+        describe(rule, current, previous)
         return dict(current=current, previous=previous)
 
 

@@ -16,6 +16,13 @@ from .workbench import checked
 COLUMNS = ["规则编号", "检查字段", "检查项", "参数", "级别", "跳过空值", "口径说明"]
 TYPES = [
     ("required", "必填", "留空", "空串和纯空白均不通过"),
+    ("blank", "禁填", "留空", "仅空串通过，空格、0、NULL 字样均为有值。不得跳过空值。"),
+    (
+        "blank_when",
+        "条件禁填",
+        "状态=01|02&类型=A!核销=Y",
+        "只在适用且不符合例外时要求空串。各列同时满足，同列多码任选，例外组全部满足才排除。",
+    ),
     ("unique", "唯一", "留空", "每个值只能出现一次，包含空值"),
     ("unique_with", "组合唯一", "机构号|报送日", "检查字段与参数共同组成组合键"),
     ("money", "金额", "留空", "整数最多16位，小数最多2位"),
@@ -137,7 +144,7 @@ def xlsx(rules=None):
                     ),
                     ("检查项", "请使用参数字典第一列的英文标识，参数写明“留空”的单元格不要填字。"),
                     ("级别", "阻断或提示。全部异常进入问题台账，均需核对。"),
-                    ("跳过空值", "是或否。必填、条件必填、唯一性不可跳过。跳过数量单独统计。"),
+                    ("跳过空值", "是或否。必填、禁填（含条件检查）和唯一性不可跳过。跳过数量单独统计。"),
                     ("业务键", "在执行前从明细表头中选取。复测锁定业务键和全部规则。"),
                     ("格式", "所有单元格用文本保存。不要填写公式。此模板不代表任何监管制度的完整要求。"),
                 ],
@@ -197,20 +204,32 @@ def parse_excel(encoded, headers):
 
 def demo(service, project, body):
     stage = body.get("stage", 1)
-    content = sample(stage)
-    doc = materials.store(
-        service, project, f"合成信贷明细-第{stage}轮.csv", len(content), io.BytesIO(content)
-    )
+    example = body.get("example", "")
+    if example == "blank":
+        from . import rule_blank_lab, rule_scope
+
+        content = rule_blank_lab.sample(stage)
+        spec = {"kind": "demo", "example": "blank"}
+        cases = rule_scope.build(None, project, {"source": spec, "target": spec})
+        checks = [r for item in cases["items"] for r in item["hints"]["rules"]]
+        name, key, label, scope = "合成客户分类", "记录号", "禁填与例外", "客户分类明细"
+    elif not example:
+        content = sample(stage)
+        checks = decode(DEMO_RULES)
+        name, key, label, scope = "合成信贷明细", "合同号", "贷款明细质量检查", "单日合同余额校验"
+    else:
+        raise ValueError("请选择已有合成演练")
+    doc = materials.store(service, project, f"{name}-第{stage}轮.csv", len(content), io.BytesIO(content))
     data = materials.preview(service, project, dict(id=doc["id"]))
     return dict(
         doc=doc,
         preview=data,
         plan=dict(
-            name="合成演练 · 贷款明细质量检查",
-            keys=["合同号"],
+            name="合成演练 · " + label,
+            keys=[key],
             kind="test",
-            scope="演练口径 · 单日合同余额校验",
-            rules=normalize(decode(DEMO_RULES), data["headers"]),
+            scope="演练口径 · " + scope,
+            rules=normalize(checks, data["headers"]),
         ),
     )
 

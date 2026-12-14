@@ -219,3 +219,34 @@ class BatchConditions(unittest.TestCase):
         d = self.again(c, "a011,2,01,7,分部甲\na011,40,01,9,分部甲\nb012,38,01,8,分部甲")
         self.assertEqual(self.pending(d)[0]["reason"], "需逐笔依据")
         self.assertTrue(any(c["label"] == "核对基础" and c["status"] == "block" for c in d["checks"]))
+
+
+# The same three-valued gate is used in reconciliation and quality runs.
+class BatchProhibition(unittest.TestCase):
+    setUp = base.BatchTests.setUp
+    call = base.BatchTests.call
+    upload = base.BatchTests.upload
+    source = base.BatchTests.source
+    done = base.BatchTests.done
+    config = base.BatchTests.config
+    start = base.BatchTests.start
+    items = base.BatchTests.items
+    confirm = base.BatchTests.confirm
+    first = BatchConditions.first
+    again = BatchConditions.again
+    status = BatchConditions.status
+
+    def test_blank_when_cannot_be_resolved_by_moving_outside_scope(self):
+        rule = base.rule("blank_when", "state=01|02!unit=分部乙", "days")
+        rows = "a011,42,01,7,分部甲\nb012,38,01,,分部甲\nc013,12,02,0,分部乙"
+        a = self.start(self.config(rows, rows, H, rules=[rule]))
+        self.assertEqual(a["summary"]["conditions"][0]["exempt"], 1)
+        self.assertEqual(a["summary"]["failures"], 1)
+        b = self.again(a, rows.replace("a011,42,01,7", "a011,42,00,7"))
+        self.assertEqual((b["summary"]["diff"], b["summary"]["failures"]), (0, 0))
+        self.assertEqual(self.status(b), "block")
+        self.assertEqual(
+            self.items(b, view="conditions", kind="holds", rule=rule["id"])[0]["reason"], "条件未触发"
+        )
+        c = self.again(b, rows.replace("01,7", "01,"))
+        self.assertEqual((c["summary"]["failures"], self.status(c)), (0, "ok"))

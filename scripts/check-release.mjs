@@ -25,7 +25,10 @@ function releaseNote(value) {
   const rows = value.replaceAll('\r', '').split('\n')
   const i = rows.findIndex((r) => /^## \d+\.\d+\.\d+ 版本说明$/.test(r))
   if (i < 0) return ''
-  const j = rows.findIndex((r, n) => n > i && r.startsWith('## '))
+  const j = rows.findIndex(
+    (r, n) =>
+      n > i && (r.startsWith('## ') || (r === '<details>' && rows[n + 1]?.includes('交付内容</summary>'))),
+  )
   return rows
     .slice(i + 1, j < 0 ? undefined : j)
     .join('\n')
@@ -83,11 +86,29 @@ for (const file of samples) {
     '请核实离线演练包路径 ' + file,
   )
 }
+// This README uses plain headings. Check jump links even when their sections sit below long examples.
+const targets = new Set()
+for (const match of doc.matchAll(/^#{1,6}\s+(.+)$/gm)) {
+  const base = match[1]
+    .trim()
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}_ -]/gu, '')
+    .replaceAll(' ', '-')
+  let id = base,
+    index = 1
+  while (targets.has(id)) id = base + '-' + index++
+  targets.add(id)
+}
 let count = 0,
+  anchors = 0,
   images = 0
 for (const page of ['README.md', 'manuals/README.md', 'desktop/README.md']) {
   const md = read(page)
   for (const m of md.matchAll(/(!?)\[[^\]\n]*\]\(([^)\n]+)\)/g)) {
+    if (page === 'README.md' && m[2].startsWith('#')) {
+      expect(targets.has(decodeURIComponent(m[2].slice(1))), 'README 跳转目标不存在 ' + m[2])
+      anchors++
+    }
     const path = m[2].split('#')[0]
     if (!path || /^https?:\/\//.test(path)) continue
     const dest = resolve(root, dirname(page), decodeURIComponent(path))
@@ -100,7 +121,10 @@ for (const page of ['README.md', 'manuals/README.md', 'desktop/README.md']) {
     if (resource.startsWith('docs/') && resource.endsWith('.zip')) {
       expect(samples.has(resource), '请先核实可公开范围并登记离线演练包 ' + resource)
     }
-    if (page === 'README.md' && m[1] && path.startsWith('docs/readme/')) images++
+    if (page === 'README.md' && m[1] && path.startsWith('docs/readme/')) {
+      expect(m[0].slice(2, m[0].indexOf('](')).trim().length > 0, 'README 截图缺少说明 ' + path)
+      images++
+    }
     count++
   }
 }
@@ -128,5 +152,13 @@ if (process.argv.includes('--built')) {
 }
 if (errors.length) throw new Error(errors.join('\n'))
 console.log(
-  'RegPilot ' + v + ' · ' + count + ' 个本地引用，' + images + ' 张功能截图。许可、版本和手册快照检查通过。',
+  'RegPilot ' +
+    v +
+    ' · ' +
+    count +
+    ' 个本地引用，' +
+    anchors +
+    ' 处页内跳转，' +
+    images +
+    ' 张功能截图。许可、版本和手册快照检查通过。',
 )

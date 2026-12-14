@@ -7,6 +7,7 @@ import json
 
 from . import (
     rule_model,
+    rule_blank_lab,
     mapping_excel,
     meta_lineage,
     policy_enhanced,
@@ -64,6 +65,13 @@ def text(v, size, label):
     return value
 
 
+def exercise(ref):
+    tag = ref.get("example", "")
+    if tag not in ("", "blank"):
+        raise ValueError("请选择已有合成演练")
+    return {"kind": "demo", "example": tag} if tag else {"kind": "demo"}
+
+
 def document(db, project, source):
     if not isinstance(source, dict) or source.get("kind") not in TYPES:
         raise ValueError("请选择发文来源")
@@ -85,13 +93,16 @@ def document(db, project, source):
         if kind == "demo":
             title = "贷款明细质量要求 · 合成练习"
             value = EXAMPLE
-            doc = dict(kind=kind)
+            doc = exercise(source)
+            if doc.get("example") == "blank":
+                title = "禁填与例外 · 合成练习"
+                value = rule_blank_lab.TEXT
         else:
             title = text(source.get("title"), 120, "发文标题和文号")
             value = checked(source.get("text"), 50000)
             if mapping_excel._BAD_CHARS.search(value):
                 raise ValueError("请清理原文中的无效控制字符")
-            if value == EXAMPLE:
+            if value in (EXAMPLE, rule_blank_lab.TEXT):
                 raise ValueError("合成条款请使用演练入口")
             doc = dict(kind=kind, title=title, text=value)
         parts = policy_enhanced._clauses(value)
@@ -139,9 +150,13 @@ def layout(db, project, ref):
     kind = ref.get("kind")
     rev = 0
     if kind == "demo":
-        result = dict(kind=kind)
-        label = "贷款明细 · 合成定义"
-        raw = [[name, name, typ, "Y" if i == 0 else "N"] for i, (name, typ) in enumerate(DEMO_FIELDS)]
+        result = exercise(ref)
+        blank = result.get("example") == "blank"
+        label = "客户分类 · 合成定义" if blank else "贷款明细 · 合成定义"
+        raw = [
+            [name, name, typ, "Y" if i == 0 else "N"]
+            for i, (name, typ) in enumerate(rule_blank_lab.FIELDS if blank else DEMO_FIELDS)
+        ]
     elif kind == "mapping":
         rev, book = meta_lineage.load(db, project)
         if not rev or type(ref.get("version")) is not int or ref.get("version") != rev:
@@ -219,7 +234,7 @@ def build(db, project, scope):
         raise ValueError("请先关联发文和检查对象")
     src, doc, parts = document(db, project, scope.get("source"))
     target, table = layout(db, project, scope.get("target"))
-    if (src["kind"] == "demo") != (target["kind"] == "demo"):
+    if "demo" in {src["kind"], target["kind"]} and src != target:
         raise ValueError("合成练习必须配套使用合成接口")
     start = scope.get("start", 1)
     end = scope.get("end", min(len(parts), start + MAX_PARTS - 1) if type(start) is int else 0)

@@ -138,11 +138,12 @@ export function QualityWizard({
     if (!locked && !copy && !plan.keys.length && !plan.rules.length && v.wire.keys.length <= 8)
       update({ keys: v.wire.keys })
   }
+  const exercise = published?.book.example || parent?.config.book?.example
   async function demo(stage: number) {
     wait(true)
     fail('')
     try {
-      const r = await qa<Example>(project, 'demo', { stage })
+      const r = await qa<Example>(project, 'demo', { stage, example: exercise })
       add(r.doc)
       pick(r.preview.source)
       preview(r.preview)
@@ -445,6 +446,14 @@ export function QualityWizard({
                 />
               </div>
             )}
+            {exercise === 'blank' && mode === 'table' && (
+              <p className="qa-note">
+                <FlaskConical size={15} />
+                {parent
+                  ? '第 2 轮只改变 0001 的状态和 0002 的授权标志。核实历史异常能否销项，再用第 3 轮恢复原条件复测。'
+                  : '检查机构识别码在不同客户类别下的必填和禁填要求。留意空格、0、NULL 字样与授权标志前的空格。'}
+              </p>
+            )}
             <div className="qa-bar">
               <small>
                 {mode === 'single'
@@ -466,7 +475,11 @@ export function QualityWizard({
                 <div className="qa-line">
                   {[1, 2, 3].map((stage, i) => (
                     <button key={stage} className="link" disabled={lock} onClick={() => demo(stage)}>
-                      {['最初样本', '部分修复样本', '完整修复样本'][i]}
+                      {
+                        (exercise === 'blank'
+                          ? ['最初样本', '改变触发条件', '原条件下修复']
+                          : ['最初样本', '部分修复样本', '完整修复样本'])[i]
+                      }
                     </button>
                   ))}
                 </div>

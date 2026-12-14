@@ -59,12 +59,12 @@ export type Workspace = Archive & {
 export type Source =
   | { kind: 'asset'; asset: string }
   | { kind: 'paste'; title: string; text: string }
-  | { kind: 'demo' }
+  | { kind: 'demo'; example?: 'blank' }
 export type Target =
   | { kind: 'manual'; name: string; columns: string[][] }
   | { kind: 'mapping'; id: string; version: number }
   | { kind: 'dictionary'; asset: string; table: string }
-  | { kind: 'demo' }
+  | { kind: 'demo'; example?: 'blank' }
 export type Input = { source: Source; target: Target; start?: number; end?: number }
 export type Field = { field: string; name: string; type: string; key: boolean }
 export type Clause = {
@@ -167,6 +167,7 @@ export type Proof = {
   counts: Record<string, number>
   proof: string
 }
+export type RuleConflict = { target: string; rules: string[]; cause: string; scope: string }
 export type Work = { series: string; analysis: Analysis; plan: Draft; proof?: Proof | null; revision: number }
 export type Test = {
   id: string

@@ -11,6 +11,7 @@ from . import (
     operations,
     requirements,
     rule_decisions,
+    rule_exclusions,
     rule_model,
     rule_scope,
     standard_spec,
@@ -195,6 +196,7 @@ def execution(db, project, pin):
         asset=row["asset"],
         day=day,
         demo=bool(row["demo"]),
+        **({"example": "blank"} if a["source"]["source"].get("example") == "blank" else {}),
         sourceDigest=a["document"]["digest"],
         targetDigest=a["target"]["digest"],
         effective=[row["start"], row["end"]],
@@ -263,7 +265,12 @@ def publish(db, project, body, person, a, plan, op):
         raise ValueError("合成练习与项目发文不可作为同一规则集修订")
     proof = None
     if op != "save":
-        proof = rule_decisions.preview(a, plan)
+        try:
+            proof = rule_decisions.preview(a, plan)
+        except rule_exclusions.Conflict as e:
+            if op == "preview" and body.get("traceConflicts") is True:
+                return dict(conflict=e.info)
+            raise
         if op == "preview":
             return proof
         if proof["pending"]:

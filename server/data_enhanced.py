@@ -11,7 +11,7 @@ import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass
 from decimal import Decimal
-from . import rule_conditions, rule_order
+from . import rule_conditions, rule_order, rule_exclusions
 
 MONEY = re.compile(r"-?[0-9]{1,16}(?:\.[0-9]{1,2})?")
 _NUMBER = re.compile(r"-?[0-9]{1,18}(?:\.[0-9]{1,8})?")
@@ -75,6 +75,7 @@ def _rule(rule, data):
     verify_fields([field])
     plain = {
         "required": "字段不可为空",
+        "blank": "该字段禁填，仅允许空串。空格、0 和占位符均为有值",
         "unique": "每个值只出现一次",
         "money": "整数最多 16 位，小数最多 2 位",
         "nonnegative": "金额不小于 0",
@@ -96,6 +97,8 @@ def _rule(rule, data):
             counts[keys[i]] == 1,
             f"{' + '.join(fields)} 应唯一，实际出现 {counts[keys[i]]} 次",
         )
+    if check == "blank":
+        return lambda i, r: (r[field] == "", plain[check])
     if check == "required":
         return lambda i, r: (bool(r[field].strip()), plain[check])
     if check in ("money", "nonnegative"):
@@ -123,9 +126,14 @@ def _rule(rule, data):
             return bool(start and end and start <= end), f"有效日期，不晚于 {arg} 的值 {r[arg] or '∅'}"
 
         return chronological
-    if check == "required_when":
+    if check in rule_conditions.COMPOUND:
         verify_fields(rule_conditions.dependencies(rule))
         trigger = rule_conditions.condition(rule)
+        if check == "blank_when":
+            return lambda i, r: (
+                trigger(r) != rule_conditions.APPLIES or r[field] == "",
+                f"符合 {arg} 且不属例外时禁填，仅允许空串。空格、0 和占位符均为有值",
+            )
         return lambda i, r: (
             trigger(r) != rule_conditions.APPLIES or bool(r[field].strip()),
             f"符合 {arg} 的适用范围且不属例外时必填",
@@ -193,7 +201,9 @@ def validate_rules(rules, data=()):
     """Publishers can validate syntax and arguments before the project supplies a dataset."""
     if len({r["id"].strip() for r in rules}) != len(rules):
         raise ValueError("规则编号重复")
-    return [_rule(rule, data) for rule in rules]
+    checks = [_rule(rule, data) for rule in rules]
+    rule_exclusions.check(rules)
+    return checks
 
 
 def audit(data, rules):

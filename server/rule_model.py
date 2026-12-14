@@ -4,12 +4,14 @@ import re
 import json
 import unicodedata
 
-from . import knowledge, local_model, rule_reading, rule_order
+from . import knowledge, local_model, rule_reading, rule_order, rule_conditions
 
 # These are broad, overlapping lexical clues. Only the deterministic parser
 # can propose a rule for execution. A model cannot author or edit parameters.
 SIGNALS = (
     ("非空", "required", r"必填|空|填写|应有值|须有值|必须有值|需有值|缺失|填报"),
+    ("禁填", "blank", rule_conditions.BLANK_HINT),
+    ("条件禁填", "blank_when", rule_conditions.BLANK_HINT),
     ("唯一", "unique", r"重复|唯一"),
     ("组合唯一", "unique_with", r"重复|唯一|组合|联合"),
     ("固定值", "is", r"为|等于|恒|固定|=|是|统一填报"),

@@ -1,3 +1,4 @@
+import { compound } from './trigger-fields'
 import { reference, bound } from './rule-order'
 import { TriggerEditor, wording } from './TriggerEditor'
 import { PopulationScope } from './PopulationScope'
@@ -28,6 +29,7 @@ import {
   type Clause,
   type Decision,
   type Draft,
+  type RuleConflict,
   type Work,
   type Call,
   type Propose,
@@ -116,9 +118,10 @@ function RuleForm({
           )}
         </label>
       )}
-      {r.check === 'required_when' && (
+      {compound(r.check) && (
         <div className="te-design">
           <TriggerEditor
+            prohibited={r.check === 'blank_when'}
             target={r.field}
             headers={fields.map((f) => f.field)}
             names={Object.fromEntries(fields.map((f) => [f.field, f.name]))}
@@ -126,7 +129,14 @@ function RuleForm({
             change={(arg) => update({ arg })}
           />
           {r.arg && (
-            <p>{wording(r.field, r.arg, Object.fromEntries(fields.map((f) => [f.field, f.name])))}</p>
+            <p>
+              {wording(
+                r.field,
+                r.arg,
+                Object.fromEntries(fields.map((f) => [f.field, f.name])),
+                r.check === 'blank_when',
+              )}
+            </p>
           )}
         </div>
       )}
@@ -376,6 +386,7 @@ function Citation({ c, a, ask, advice }: { c: Clause; a: Analysis; ask?: () => v
 }
 export function Design({
   work: w,
+  conflict,
   edit,
   model,
   call,
@@ -384,6 +395,7 @@ export function Design({
   select,
 }: {
   work: Work
+  conflict?: RuleConflict
   edit: Update
   model?: boolean
   call: Call
@@ -506,6 +518,44 @@ export function Design({
             </button>
           </div>
         </header>
+        {conflict && (
+          <section className="rb-conflict" role="alert">
+            <h3>
+              {conflict.target} · 禁填与{conflict.cause}冲突
+            </h3>
+            <p>条件有交集　{conflict.scope}</p>
+            <div>
+              {conflict.rules.map((rid) => {
+                const i = p.items.findIndex((v) => v.mode === '执行' && v.rules.some((r) => r.id === rid))
+                if (i < 0) return null
+                const item = a.items[i],
+                  r = p.items[i].rules.find((r) => r.id === rid)!
+                return (
+                  <button
+                    key={rid}
+                    type="button"
+                    onClick={() => {
+                      show('全部')
+                      search('')
+                      select(i)
+                    }}
+                    aria-label={'核对 ' + item.id + ' 的 ' + rid}
+                    aria-current={idx === i ? 'true' : undefined}
+                  >
+                    <b>
+                      {item.id}　{checks[r.check]?.[0] || r.check}　{rid}
+                    </b>
+                    <span>{item.text}</span>
+                    <code>
+                      当前规则　{r.arg || '全部记录'}　{r.skipBlank ? '跳过空值' : '检查空值'}
+                    </code>
+                  </button>
+                )
+              })}
+            </div>
+            <p>点选条款核对原文、码表、例外和空值策略。修改后请重新运行正反例。</p>
+          </section>
+        )}
         <div className="rb-layout">
           <div className="mt-targets">
             <div className="mt-target-controls">

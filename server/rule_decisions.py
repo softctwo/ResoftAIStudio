@@ -9,6 +9,7 @@ from . import (
     quality_population,
     requirements,
     rule_conditions,
+    rule_exclusions,
     rule_order,
     rule_examples,
     rule_effects,
@@ -113,6 +114,7 @@ def draft(a, raw):
 
 
 def conflicts(rules):
+    rule_exclusions.check(rules)
     by_field = defaultdict(list)
     domains = {}
     seen = {}
@@ -152,7 +154,7 @@ def conflicts(rules):
             simple = [
                 r
                 for r in group
-                if r["check"] not in ("is", "enum", "unique") and not rule_examples.dependencies(r)
+                if r["check"] not in ("is", "enum", "unique", "blank") and not rule_examples.dependencies(r)
             ]
             checks = validate_rules(simple, [{f: ""}])
             if checks and not any(all(test(0, {f: value})[0] for test in checks) for value in allowed):
@@ -160,7 +162,7 @@ def conflicts(rules):
 
     rule_order.consistency(rules, domains)
     for rule in rules:
-        if rule["check"] == "required_when":
+        if rule["check"] in rule_conditions.COMPOUND:
             include, exceptions = rule_conditions.compile_terms(rule)
         elif rule["check"] == "required_if":
             name, _, code = rule["arg"].partition("=")
@@ -219,7 +221,7 @@ def preview(a, d):
             rules.append(r)
             if r["check"] == "required":
                 required.add(r["field"])
-            if r["check"] == "required_when":
+            if r["check"] in rule_conditions.COMPOUND:
                 alerts.append(f"{ref} · 核对同列多码、各列同时满足和排除范围，不能将空白当作符合例外")
             trace.append(
                 dict(
@@ -251,7 +253,10 @@ def preview(a, d):
     conflicts(plan["rules"])
     guarded = {r["field"] for r in rules if r["check"] in ("enum", "is")}
     dependencies = {
-        name for r in rules if r["check"] == "required_when" for name in rule_conditions.dependencies(r)
+        name
+        for r in rules
+        if r["check"] in rule_conditions.COMPOUND
+        for name in rule_conditions.dependencies(r)
     }
     if unchecked := sorted(dependencies - guarded):
         alerts.append(

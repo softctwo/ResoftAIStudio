@@ -24,6 +24,7 @@ import {
   type Work,
   type Input,
   type Proof,
+  type RuleConflict,
   type Draft,
 } from './rulebook'
 import { RulePrep } from './RulePrep'
@@ -45,6 +46,7 @@ export default function RuleDesk(props: RuleProps) {
     [history, archive] = useState(!allow)
   const [w, set] = useState<Work>(),
     [dirty, modify] = useState(false)
+  const [block, showConflict] = useState<{ conflict: RuleConflict; plan: Draft }>()
   const [step, stage] = useState(0),
     [row, choose] = useState(0),
     [asset, pick] = useState<string>(),
@@ -160,7 +162,10 @@ export default function RuleDesk(props: RuleProps) {
     act(async () => {
       const r = await call<Work>('analyze', { input })
       if (r.plan.demo) {
-        r.plan.scope = '合成练习 · 贷款明细全量 · 月末时点'
+        r.plan.scope =
+          input.source.kind === 'demo' && input.source.example === 'blank'
+            ? '合成练习 · 单日客户分类全量 · 按记录号复测'
+            : '合成练习 · 贷款明细全量 · 月末时点'
         r.plan.start = db!.day.slice(0, 4) + '-01-01'
       }
       stale(false)
@@ -189,7 +194,16 @@ export default function RuleDesk(props: RuleProps) {
   async function preview(tests?: Draft['tests']) {
     if (!w) return
     const next = tests ? { ...w, plan: { ...w.plan, tests } } : w
-    const proof = await call<Proof>('preview', payload(next))
+    const proof = await call<Proof | { conflict: RuleConflict }>('preview', {
+      ...payload(next),
+      traceConflicts: true,
+    })
+    if ('conflict' in proof) {
+      showConflict({ conflict: proof.conflict, plan: w.plan })
+      go(1)
+      return
+    }
+    showConflict(undefined)
     set({ ...next, proof })
     if (tests) {
       modify(true)
@@ -394,6 +408,7 @@ export default function RuleDesk(props: RuleProps) {
                     <Design
                       key={project + '-' + w.series + '-' + w.analysis.stamp}
                       work={w}
+                      conflict={block?.plan === w.plan ? block.conflict : undefined}
                       edit={edit}
                       model={model}
                       act={act}

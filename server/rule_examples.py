@@ -50,6 +50,11 @@ def fixtures(r):
         add("有值", "A01")
         add("空串", "", FAIL)
         add("只有空格", "   ", FAIL)
+    elif kind == "blank":
+        add("空串", "")
+        add("只有空格", " ", FAIL)
+        add("零", "0", FAIL)
+        add("占位文本", "NULL", FAIL)
     elif kind in quality_core.UNIQUE:
         keys = ["B"] * len(refs)
         add("独立记录", "A", others=keys)
@@ -108,34 +113,44 @@ def fixtures(r):
         add("条件不成立空白", "", SKIP, [alternative({value})])
         add("触发字段为空", "", SKIP, [""])
         add("触发值首尾有空格", "A", SKIP, [" " + value + " "])
-    elif kind == "required_when":
+    elif kind in rule_conditions.COMPOUND:
         positive, negative = rule_conditions.compile_terms(r)
         baseline = [v[0] for _, v in positive]
         excluded = [v[0] for _, v in negative]
         normal = baseline + [alternative(set(v)) for _, v in negative]
-        add("适用且已填", "A", GOOD, normal)
-        add("适用但为空", "", FAIL, normal)
+        bad = "A" if kind == "blank_when" else ""
+        if kind == "blank_when":
+            add("适用且留空", "", GOOD, normal)
+            add("适用但有值", bad, FAIL, normal)
+            add("适用但有空格", " ", FAIL, normal)
+            add("适用但填零", "0", FAIL, normal)
+            add("适用但填占位文本", "NULL", FAIL, normal)
+        else:
+            add("适用且已填", "A", GOOD, normal)
+            add("适用但为空", "", FAIL, normal)
         for i, (name, options) in enumerate(positive):
 
             def with_code(code):
                 return normal[:i] + [code] + normal[i + 1 :]
 
             for extra in options[1:]:
-                add(name + " 命中 " + extra, "", FAIL, with_code(extra))
-            add(name + " 不匹配", "", SKIP, with_code(alternative(set(options))))
-            add(name + " 未填写", "", SKIP, with_code(""))
+                add(name + " 命中 " + extra, bad, FAIL, with_code(extra))
+            add(name + " 不匹配", bad, SKIP, with_code(alternative(set(options))))
+            add(name + " 未填写", bad, SKIP, with_code(""))
+            if kind == "blank_when":
+                add(name + " 码值前有空格", bad, SKIP, with_code(" " + options[0]))
         if negative:
             values = baseline + excluded
-            add("全部例外条件成立", "", SKIP, values)
+            add("全部例外条件成立", bad, SKIP, values)
             for i, (name, options) in enumerate(negative, len(positive)):
 
                 def with_exception(code):
                     return values[:i] + [code] + values[i + 1 :]
 
                 for extra in options[1:]:
-                    add(name + " 例外码 " + extra, "", SKIP, with_exception(extra))
-                add(name + " 未确认例外", "", SKIP, with_exception(""))
-                add(name + " 例外不成立", "", FAIL, with_exception(alternative(set(options))))
+                    add(name + " 例外码 " + extra, bad, SKIP, with_exception(extra))
+                add(name + " 未确认例外", bad, SKIP, with_exception(""))
+                add(name + " 例外不成立", bad, FAIL, with_exception(alternative(set(options))))
     elif kind == "length":
         n = int(arg)
         add("恰好等长", "甲" * n)

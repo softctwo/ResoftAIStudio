@@ -62,8 +62,8 @@ def normalize(raw, headers):
         if type(item.get("skipBlank", False)) is not bool:
             raise ValueError(f"规则 {obj['id']} 空值策略无效")
         obj["skipBlank"] = item.get("skipBlank") is True
-        if obj["skipBlank"] and obj["check"] in {"required", *conditions.CONDITIONAL, *UNIQUE}:
-            raise ValueError(f"规则 {obj['id']} 为必填或唯一性检查，不应跳过空值")
+        if obj["skipBlank"] and obj["check"] in {"required", "blank", *conditions.CONDITIONAL, *UNIQUE}:
+            raise ValueError(f"规则 {obj['id']} 为必填、禁填或唯一性检查，不应跳过空值")
         rules.append(obj)
     if len({r["id"].casefold() for r in rules}) != len(rules):
         raise ValueError("规则编号重复，不区分大小写")

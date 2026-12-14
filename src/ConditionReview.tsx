@@ -1,3 +1,4 @@
+import { compound } from './trigger-fields'
 import { useState } from 'react'
 import { ChevronDown, ListFilter, Search } from 'lucide-react'
 import { count } from './batch'
@@ -57,10 +58,13 @@ export function ConditionReview({ run, project }: { run: Detail; project: string
             )}
             <div>
               <b>
-                {item.id}　{item.field} 必填
+                {item.id}　{item.field}{' '}
+                {run.config.plan.rules.some((r) => r.id === item.id && r.check === 'blank_when')
+                  ? '禁填'
+                  : '必填'}
               </b>
               <p>触发条件　{item.condition}</p>
-              {run.config.plan.rules.some((r) => r.id === item.id && r.check === 'required_when') && (
+              {run.config.plan.rules.some((r) => r.id === item.id && compound(r.check)) && (
                 <small>符合例外 {count(item.exempt || 0)} 项，另核实凭据</small>
               )}
             </div>

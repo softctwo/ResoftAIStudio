@@ -72,6 +72,10 @@ function guidance(c: Clause, d: Decision) {
   if (d.mode === '人工核验') return '记录人工核实方法、责任人和凭据位置，单独跟踪结论。'
   if (d.mode === '待核实' || !d.rules.length)
     return c.hints.alerts[0] || '核对前后文与接口字段，补充依据后再确定检查方式。'
+  if (d.rules.some((r) => r.check === 'blank_when'))
+    return '核实禁填条件和例外码。用空串、空格、0、缺少触发值和例外记录验证不同结果。'
+  if (d.rules.some((r) => r.check === 'blank'))
+    return '核对原文是否明确要求留空。检查接口空值表示，区分空串、空格、0 和占位文本。'
   if (d.rules.some((r) => r.check === 'required_when' || r.check === 'required_if'))
     return '核实每个触发码和例外依据，补充应触发、不触发和缺少触发值的样例。'
   if (c.hints.rules.length > 1) return '本段包含多项义务，逐项检查目标字段、空值处理与边界。'

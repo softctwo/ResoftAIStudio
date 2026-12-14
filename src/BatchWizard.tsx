@@ -1,3 +1,4 @@
+import { compound } from './trigger-fields'
 import { useAccess } from './Access'
 import { useEffect, useRef, useState } from 'react'
 import {
@@ -82,6 +83,8 @@ const ops: Record<string, [string, string]> = {
   equal: ['字段相等', '另一列名'],
   ...boundOptions,
   not_after: ['日期不晚于', '到期日'],
+  blank: ['禁填', ''],
+  blank_when: ['条件禁填', '状态=01|02&类型=A!核销=Y'],
   required_if: ['条件必填', '类型=A'],
   required_when: ['组合条件必填', '状态=01|02&类型=A!核销=Y'],
   sum: ['分项加总', '本金|利息'],
@@ -667,7 +670,7 @@ function Rules({
                   />
                 ) : (
                   <input
-                    maxLength={r.check === 'required_when' ? 256 : 400}
+                    maxLength={compound(r.check) ? 256 : 400}
                     value={r.arg}
                     placeholder={ops[r.check]?.[1] || '无需填写'}
                     disabled={!ops[r.check]?.[1]}
@@ -675,8 +678,9 @@ function Rules({
                   />
                 )}
               </label>
-              {r.check === 'required_when' && (
+              {compound(r.check) && (
                 <TriggerEditor
+                  prohibited={r.check === 'blank_when'}
                   target={r.field}
                   headers={headers}
                   value={r.arg}

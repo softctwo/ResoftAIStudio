@@ -1,11 +1,11 @@
 import { SinglePosition } from './QualitySingle'
 import { WireLocate } from './QualityWire'
-import { triggers } from './trigger-fields'
+import { compound, triggers } from './trigger-fields'
 import { useEffect, useState } from 'react'
 import { ChevronLeft, ChevronRight, ScanSearch, Search } from 'lucide-react'
 import { Overlay, Spinner } from './common'
 import { count } from './batch'
-import { qa, type Detail, type Page, type Inspection, type Hit } from './quality'
+import { qa, type Detail, type Page, type Inspection, type Snapshot, type Hit } from './quality'
 
 function showValue(value: string) {
   return !value
@@ -13,6 +13,23 @@ function showValue(value: string) {
     : value.trim() !== value || /[\u200b-\u200f\ufeff]/.test(value)
       ? JSON.stringify(value).replace(/[\u200b-\u200f\ufeff]/g, (c) => '\\u' + c.charCodeAt(0).toString(16))
       : value
+}
+
+function Reading({ item, field, target }: { item?: Snapshot | null; field: string; target: string }) {
+  const d = item?.decision
+  if (!d) return null
+  const term = Object.hasOwn(d.terms, field) ? d.terms[field] : ''
+  if (field !== target && !term) return null
+  return (
+    <small
+      className={
+        'qa-reading' +
+        (field === target ? (d.failed === null ? ' skipped' : d.failed ? ' failed' : ' passed') : '')
+      }
+    >
+      {field === target ? d.label + ' · ' + d.target : term}
+    </small>
+  )
 }
 
 export function Inspect({
@@ -42,13 +59,12 @@ export function Inspect({
     previous = data?.previous
   const identity = current?.identity || previous?.identity || hit.identity
   const refs = triggers(rule)
-  const except =
-    rule.check === 'required_when'
-      ? rule.arg
-          .split('!')[1]
-          ?.split('&')
-          .map((v) => v.split('=')[0])
-      : undefined
+  const except = compound(rule.check)
+    ? rule.arg
+        .split('!')[1]
+        ?.split('&')
+        .map((v) => v.split('=')[0])
+    : undefined
   const fields = run.config.headers.filter(
     (k) => !only || current?.values[k] !== previous?.values[k] || k === rule.field || refs.includes(k),
   )
@@ -141,7 +157,8 @@ export function Inspect({
                       </td>
                       {run.parent && (
                         <td>
-                          {previous ? showValue(previous.values[k]) : '—'}
+                          <span>{previous ? showValue(previous.values[k]) : '—'}</span>
+                          <Reading item={previous} field={k} target={rule.field} />
                           <SinglePosition original={previous?.original} field={k} />
                         </td>
                       )}
@@ -150,7 +167,8 @@ export function Inspect({
                           current && previous && current.values[k] !== previous.values[k] ? 'qa-diff' : ''
                         }
                       >
-                        {current ? showValue(current.values[k]) : '—'}
+                        <span>{current ? showValue(current.values[k]) : '—'}</span>
+                        <Reading item={current} field={k} target={rule.field} />
                         <SinglePosition original={current?.original} field={k} />
                       </td>
                     </tr>

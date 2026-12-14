@@ -452,6 +452,26 @@ button.qa-chip:hover {
   min-width: 120px;
   white-space: pre-wrap;
 }
+.qa-scroll .qa-inspect .qa-reading {
+  display: block;
+  margin-top: 3px;
+  color: #5b6d87;
+  font-weight: 400;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.qa-scroll .qa-inspect .qa-reading.failed {
+  color: #ac301a;
+  font-weight: 600;
+}
+.qa-scroll .qa-inspect .qa-reading.skipped {
+  color: #945503;
+  font-weight: 600;
+}
+.qa-scroll .qa-inspect .qa-reading.passed {
+  color: #087657;
+  font-weight: 600;
+}
 .qa-scroll .qa-inspect td.qa-diff {
   color: #164cb5;
   background: #eef5ff;

@@ -8,7 +8,12 @@ APPLIES = "触发"
 OUT = "条件未触发"
 UNKNOWN = "触发值待核"
 EXEMPT = "符合例外"
-CONDITIONAL = {"required_if", "required_when"}
+COMPOUND = {"required_when", "blank_when"}
+NEEDS = {"required", "required_if", "required_when"}
+BLANK = {"blank", "blank_when"}
+CONDITIONAL = {"required_if", *COMPOUND}
+BLANK_TEXT = r"(?:禁填|(?:必须|须|应(?:当)?|需|务必)(?:为空(?:值)?|留空|置空)|(?:不得|禁止|不允许)(?:填报|填写|取值|有值))"
+BLANK_HINT = r"(?<![不非未无必])" + BLANK_TEXT + r"(?=\s*(?:[。！？；,，;]|$))"
 CODE = re.compile(r"[a-zA-Z0-9一-鿿_.-]{1,32}")
 
 
@@ -80,7 +85,7 @@ def compound(rule):
 
 
 def condition(rule):
-    if rule["check"] == "required_when":
+    if rule["check"] in COMPOUND:
         return compound(rule)
     if rule["check"] != "required_if":
         return None
@@ -99,6 +104,46 @@ def condition(rule):
         return OUT
 
     return state
+
+
+def explain(rule, record):
+    """Describe one permitted inspection using the exact scope and original, untrimmed values."""
+    kind = rule.get("check")
+    if kind not in BLANK | NEEDS:
+        return None
+    excluded = kind in BLANK
+    value = record[rule["field"]]
+    trigger = condition(rule)
+    state = trigger(record) if trigger else APPLIES
+    if value == "":
+        display = "空串"
+    elif not value.strip():
+        display = f"纯空白，{len(value)} 个字符"
+    elif value == "0":
+        display = "字符 0"
+    elif value.upper() == "NULL":
+        display = "占位文本 NULL"
+    elif not value.isprintable():
+        display = "含不可见字符"
+    else:
+        display = f"有值，{len(value)} 个字符"
+    terms = {}
+    if trigger:
+        if kind in COMPOUND:
+            positive, negative = compile_terms(rule)
+        else:
+            label, _, code = rule["arg"].partition("=")
+            positive, negative = [(label, (code,))], []
+        for items, exception in ((positive, False), (negative, True)):
+            for name, codes in items:
+                label = {UNKNOWN: "码值待核", OUT: "不匹配", APPLIES: "匹配"}[_all([(name, codes)], record)]
+                terms[name] = ("例外" if exception else "条件") + "码 " + " / ".join(codes) + " · " + label
+    fails = (value != "" if excluded else not value.strip()) if state == APPLIES else None
+    if state != APPLIES:
+        label = state + " · 未检查"
+    else:
+        label = ("禁填" if excluded else "必填") + (" · 命中" if fails else " · 通过")
+    return dict(scope=state, label=label, failed=fails, target=display, terms=terms)
 
 
 def legacy(plan, summary):
@@ -195,6 +240,8 @@ def barrier(plan, summary):
     if legacy(plan, summary):
         return "旧版条件规则没有触发明细，须按原口径复测"
     if summary.get("coverage", {}).get("conditional"):
+        if any(r.get("check") == "blank_when" for r in plan["rules"]):
+            return "历史异常的触发范围发生变化，尚未重验"
         return "历史异常的必填条件发生变化，尚未重验"
     if any(not s["triggered"] or s["unknown"] for s in summary.get("conditions", [])):
         return "条件规则没有触发样本或触发值待核"

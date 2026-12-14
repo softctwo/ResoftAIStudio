@@ -392,3 +392,59 @@
     padding-bottom: 6px;
   }
 }
+
+.rb-conflict {
+  margin: 15px;
+  padding: 14px;
+  border: 1px solid #f1d2a6;
+  border-radius: 10px;
+  color: #85440f;
+  background: #fff8ee;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.rb-conflict h3 {
+  font-size: 15px;
+  margin: 0 0 5px;
+}
+.rb-conflict p {
+  margin: 2px 0;
+}
+.rb-conflict div {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(290px, 100%), 1fr));
+  gap: 10px;
+  margin: 10px 0;
+}
+.rb-conflict button {
+  display: flex;
+  align-items: flex-start;
+  flex-direction: column;
+  gap: 6px;
+  background: white;
+  border-radius: 8px;
+  padding: 12px;
+  text-align: left;
+  line-height: 1.55;
+  color: #20365a;
+  font-size: 13px;
+  border: 1px solid #e4cbad;
+  white-space: normal;
+  height: auto;
+  min-width: 0;
+}
+.rb-conflict button[aria-current],
+.rb-conflict button:hover {
+  border-color: #2769ce;
+  background: #f6faff;
+}
+.rb-conflict b {
+  color: #1a53ae;
+}
+.rb-conflict code {
+  font-size: 12px;
+  color: #874400;
+  white-space: pre-wrap;
+  word-break: break-word;
+}

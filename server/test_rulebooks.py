@@ -103,15 +103,24 @@ class Parser(TestCase):
         rows = [
             dict(
                 id="R" + str(i),
-                field="主列",
+                field="须空列" if k in ("blank", "blank_when") else "主列",
                 check=k,
                 arg="" if arg == "留空" else arg,
                 message=label,
-                skipBlank=k not in ("required", "required_if", "required_when", "unique", "unique_with"),
+                skipBlank=k
+                not in (
+                    "blank",
+                    "blank_when",
+                    "required",
+                    "required_if",
+                    "required_when",
+                    "unique",
+                    "unique_with",
+                ),
             )
             for i, (k, label, arg, _) in enumerate(quality_plan.TYPES)
         ]
-        headers = ["主列", *{k for r in rows for k in rule_examples.dependencies(r)}]
+        headers = ["须空列", "主列", *{k for r in rows for k in rule_examples.dependencies(r)}]
         rules = quality_core.normalize(rows, headers)
         suite = rule_examples.suite(rules, {})
         self.assertEqual(suite["failed"], 0)

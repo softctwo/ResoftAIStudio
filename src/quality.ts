@@ -9,6 +9,7 @@ export type RuleRecord = RulePin & {
   title: string
   revision: number
   reference: string
+  example?: 'blank'
   manual: string[]
   demo: boolean
   clauses: { id: string; ref: string; article: string; line: number; text: string }[]
@@ -275,6 +276,13 @@ export type Hit = {
 }
 export type Page = { items: Hit[]; size: number; page: number; total: number }
 export type Snapshot = {
+  decision?: {
+    scope: string
+    label: string
+    failed: boolean | null
+    target: string
+    terms: Record<string, string>
+  }
   original?: SingleOriginal
   wire?: WireDetails
   line: number
@@ -301,6 +309,12 @@ export const checks: Record<string, [string, string, string]> = {
   equal: ['字段相等', '字段名', '与参数列的文本值比较'],
   ...boundChecks,
   not_after: ['日期先后', '到期日', '检查日期不得晚于参数列，均须为 YYYY-MM-DD'],
+  blank: ['禁填', '', '只允许空串。空格、0 与 NULL 字样都算有值'],
+  blank_when: [
+    '条件禁填',
+    '状态=01|02&类型=A!核销=Y',
+    '适用且未满足全部例外条件时，只允许空串。空格、0 与 NULL 字样都算有值',
+  ],
   required_if: ['条件必填', '状态=逾期', '按原码精确匹配。触发列为空或有首尾空格时必须复核'],
   required_when: [
     '组合条件必填',
@@ -312,7 +326,9 @@ export const checks: Record<string, [string, string, string]> = {
   sum: ['金额合计', '本金|利息', '核对合计金额与各分项之和'],
 }
 export const canSkip = (check: string) =>
-  !['required', 'unique', 'unique_with', 'required_if', 'required_when'].includes(check)
+  !['blank', 'blank_when', 'required', 'unique', 'unique_with', 'required_if', 'required_when'].includes(
+    check,
+  )
 export const working = (r: Pick<Run, 'state'>) => ['running', 'queued', 'stopping'].includes(r.state)
 export const qa = <T>(project: string, op: string, data: object = {}) =>
   api<T>('quality', { ...data, op, project })
