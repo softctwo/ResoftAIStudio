@@ -589,7 +589,7 @@ def select(
         if (
             not isinstance(exception, dict)
             or exception.get("field") not in columns
-            or exception.get("check") not in ("blank", "format")
+            or exception.get("check") not in ("blank", "format", "present")
             or counts
             or money
             or blank

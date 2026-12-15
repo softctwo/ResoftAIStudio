@@ -20,6 +20,9 @@ OPS = {
     "min": "最小值",
     "detail": "明细",
     "empty": "空值",
+    "filled": "非空明细",
+    "filledCount": "已填笔数",
+    "filledRate": "已填率",
     "duplicate": "重复值",
     "nullRate": "空值率",
     "badAmount": "格式异常笔数（含空值）",
@@ -29,6 +32,9 @@ OPS = {
     "distinct": "不重复值数",
 }
 RANK = {"top", "bottom"}
+PRESENCE = {"nullRate", "nullCount", "filledRate", "filledCount"}
+RATES = {"nullRate", "filledRate"}
+DETAILS = {"detail", "empty", "filled"}
 TOTALS = {"sum", "avg"}
 AMOUNT_CHECKS = TOTALS | {"badAmount"}
 MATH = TOTALS | {"max", "min"} | RANK
@@ -42,6 +48,9 @@ CMP = {
 }
 TERMS = {
     "badAmount": r"格式(?:异常|不正确|错误|检查)?(?:有?多少[笔条行]|有?几[笔条行]|[笔条行]数|数量)?",
+    "filledRate": r"已填率",
+    "filledCount": r"已填(?:有?多少[笔行条]|有?几[笔行条]|[笔行条]数|记录数|数量)",
+    "filled": r"已填",
     "nullRate": r"空值率|为空的?比例|缺失率|空值占比|空白率|未填率",
     "nullCount": r"(?:为空值?|缺失|空值|未填)(?:有?多少[笔行条]|有?几[笔行条]|[笔行条]数|记录数|数量)",
     "distinct": r"不重复值数|去重后?的?(?:笔数|数量|个数)?|有?多少种|有?几种|不同值的?数量",
@@ -148,19 +157,38 @@ def _parse(view, prompt, proof=None):
     names = view["columns"]
     proof = proof or _evidence(view, prompt)
     s = proof.tagged
+    s = re.sub(r"同(@\d+@)同(@\d+@)下(?=重复|重号)", r"按\1和\2", s)
+    s = re.sub(r"(?<=@)字段(?:里|中)?的?(?=格式)", "", s)
+    # “去重借据号数量” and “借据号去重” both count distinct values.
+    s = re.sub(r"(?:去重|不重复)的?(@\d+@)的?(?:数量|个数|笔数)", r"\1去重", s)
+    s = re.sub(
+        r"(?<=@)的?(?:已填|为空|未填)的?都有哪些",
+        lambda x: x[0].replace("都有哪些", "明细"),
+        s,
+    )
     if proof.filters:
+        s = re.sub(r"(?<=@)看(?=的@)", "", s)
         s = re.sub(r"^(?:仅查|只查|仅看|只看|仅限|限定|筛选)", "", s)
         s = s.replace("看看它的", "")
     s = re.sub(r"(未填|为空|缺失)的?是?哪几[条行笔]", r"\1明细", s)
     s = re.sub(r"按(@\d+@)排一下按\1有多少借据", r"按\1统计笔数", s)
-    s = re.sub(r"(?<=@)(?:的?按|的?再按|[、,，]\s*按)(?=@)", "和", s)
+    # Join successive dimensions, but keep “余额按机构汇总” in
+    # measure-first order. A measure name is not a grouping instruction.
+    for _ in range(3):
+        s = re.sub(
+            r"((?:按照?|根据|分)@\d+@(?:(?:和|与|、)@\d+@)*)(?:的?按|的?再按|[、,，]\s*按)(?=@)",
+            r"\1和",
+            s,
+        )
     s = re.sub(r"没有(@\d+@)的", r"\1为空的", s)
     s = re.sub(r"(?<=@)有?(?=重复|重号)", "", s)
     s = re.sub(r"(?<=重复)的?有哪些|(?<=@)有哪些", "", s)
+    if proof.filters:
+        s = re.sub(r"都有哪些(?=[?？。]?$)", "明细", s)
     s = re.sub(r"(?<=@)是?多少(?=[吗？?。]?$)", "", s)
     s = (
         re.sub(r"(?:是?多少|有多大)(?=[呢吧？?。]?$)", "", s)
-        if re.search("合计|平均|笔数|汇总", s)
+        if re.search("合计|平均|笔数|汇总|总额", s)
         else s
     )
     # “余额前两笔” ranks the amount. A projected code with a row limit
@@ -180,7 +208,7 @@ def _parse(view, prompt, proof=None):
         s,
     )
     s = re.sub(
-        r"[\s?？。！，,]|请你?|帮我|帮忙|麻烦|列给我看|把|给我|展示|显示|列出|找出|看一下|看看|查询|查看|检查|查一下|查|获取|一下|本批次|当前|这批|看下|查下|算算|单笔|贷款|借据|能不能|看一眼|吧|呢",
+        r"[\s?？。！，,]|请你?|我要知道|给出|查一查|查找|找一下|帮我|帮忙|麻烦|列给我看|把|给我|展示|显示|列出|找出|看一下|看看|查询|查看|检查|查一下|查|获取|一下|本批次|当前|这批|看下|查下|算算|单笔|贷款|借据|能不能|看一眼|吧|呢",
         "",
         s,
     )
@@ -212,11 +240,13 @@ def _parse(view, prompt, proof=None):
     s = re.sub(r"(有?多少[笔行条]|有?几[笔条行])(@\d+@)(未填|为空|缺失)", r"\2\3\1", s)
     if groups and not rank and re.fullmatch(r"@\d+@", s) and "多少" in prompt:
         s += "合计"
+    if value:
+        s = re.sub(r"^(?:合计)?有?多少笔(?=@\d+@(?:合计|总额|总计|总和)$)", "笔数和", s)
     # An explicit count paired with an amount total is already the two
     # measures in our sum result. "笔数和余额" without a total stays ambiguous.
     if value:
         m = re.escape(marker)
-        measures = rf"(?:{m}(?:合计|总计|总和)|(?:汇总|合计){m})"
+        measures = rf"(?:{m}(?:合计|总计|总额|总和)|(?:汇总|合计){m})"
         joined = r"(?:和|及|与|、|以及)"
         if re.fullmatch(rf"(?:笔数{joined}{measures}|{measures}{joined}笔数)", s):
             s = marker + "合计"
@@ -228,7 +258,8 @@ def _parse(view, prompt, proof=None):
     if (
         "detail" in ops
         and len(ops) == 2
-        and ops[0] in ("duplicate", "empty", "count", "top", "bottom", "nullCount")
+        and ops[0]
+        in ("empty", "filled", "count", "top", "bottom", "nullCount", "filledCount")
     ):
         ops.remove("detail")
     used = re.findall(r"@(\d+)@", s)
@@ -248,7 +279,7 @@ def _parse(view, prompt, proof=None):
         raise ValueError("请填写用于排名的金额列")
     if kind in MATH and not target:
         target = roles(view).get("value", "")
-    if page and kind not in ("detail", "empty", "duplicate"):
+    if page and kind not in DETAILS | {"duplicate"}:
         raise ValueError("汇总按所选批次的完整数据计算，不能只汇总前几行")
     if not (ops or page or "统计" in prompt or proof.filters or used):
         raise ValueError(HELP)
@@ -300,7 +331,13 @@ def _model(view, prompt):
             operation={
                 "type": "string",
                 "enum": [
-                    *(op for op in OPS if op not in RANK | {"badAmount"}),
+                    *(
+                        op
+                        for op in OPS
+                        if op
+                        not in RANK
+                        | {"badAmount", "filled", "filledRate", "filledCount"}
+                    ),
                     "unsupported",
                 ],
             },
@@ -460,12 +497,9 @@ def plan(profile, view, bounds, intent, *, derived=False):
         not target or role.get("value") != target or not role.get("currency")
     ):
         raise ValueError("金额统计须先指定唯一的金额和币种角色")
-    if (
-        kind in ("duplicate", "empty", "nullRate", "nullCount", "distinct")
-        and not target
-    ):
+    if kind in PRESENCE | {"duplicate", "empty", "filled", "distinct"} and not target:
         raise ValueError("请指定要检查的字段")
-    if kind in ("detail", "empty") and groups or kind == "count" and target:
+    if kind in DETAILS and groups or kind == "count" and target:
         raise ValueError("请明确是分组统计、单列检查还是查看明细")
     if kind in MATH:
         groups = list(dict.fromkeys([*groups, role["currency"]]))
@@ -477,7 +511,7 @@ def plan(profile, view, bounds, intent, *, derived=False):
     if kind == "duplicate" and not groups:
         groups = [role["org"]] + ([role["currency"]] if "currency" in role else [])
     if (
-        kind in MATH | {"duplicate", "distinct", "nullRate", "nullCount", "badAmount"}
+        kind in MATH | PRESENCE | {"duplicate", "distinct", "badAmount"}
         and target in groups
     ):
         raise ValueError("汇总或查重目标与分组列重复")
@@ -488,9 +522,7 @@ def plan(profile, view, bounds, intent, *, derived=False):
         raise ValueError("展示行数限 1 至 200 行")
     projected = (
         columns
-        if kind in RANK
-        or kind in ("detail", "empty")
-        and (kind == "empty" or not target)
+        if kind in RANK or kind in DETAILS and (kind != "detail" or not target)
         else [*groups, target, *(item["field"] for item in filters)]
     )
     projected = list(
@@ -520,6 +552,8 @@ def plan(profile, view, bounds, intent, *, derived=False):
         "count",
         "nullCount",
         "nullRate",
+        "filledCount",
+        "filledRate",
         "sum",
         "avg",
         "badAmount",
@@ -581,6 +615,22 @@ def _rate(empty, total):
     return money(rounded) + "%"
 
 
+def _presence_headers(target, kind, groups):
+    count = "已填笔数" if kind.startswith("filled") else "空值笔数"
+    head = [*groups, "总笔数", target + " " + count]
+    if kind in RATES or kind == "distinct":
+        head.append(target + " " + OPS[kind])
+    return head
+
+
+def _presence_row(kind, key, total, blanks):
+    hits = total - blanks if kind.startswith("filled") else blanks
+    result = [*key, str(total), str(hits)]
+    if kind in RATES:
+        result.append(_rate(hits, total))
+    return result
+
+
 def _rollup(rows, view, kind, target, groups):
     """Fold database groups across authorized organizations, retaining the original scale."""
     monetary = kind in TOTALS
@@ -595,9 +645,7 @@ def _rollup(rows, view, kind, target, groups):
     elif kind == "badAmount":
         head = [*groups, "总笔数", target + " 格式异常笔数"]
     elif target:
-        head = [*groups, "总笔数", target + " 空值笔数"]
-        if kind == "nullRate":
-            head.append(target + " 空值率")
+        head = _presence_headers(target, kind, groups)
     for row in rows:
         key = tuple(row[c] for c in groups)
         if monetary and any(not (row[c] or "").strip() for c in protected):
@@ -614,10 +662,10 @@ def _rollup(rows, view, kind, target, groups):
             if kind == "avg":
                 metric = (metric / total).quantize(Decimal("0.000001"))
             record.append(money(metric))
+        elif kind in PRESENCE:
+            record = _presence_row(kind, key, total, metric)
         elif target:
             record.append(str(metric))
-            if kind == "nullRate":
-                record.append(_rate(metric, total))
         out.append(record)
     out.sort(key=_sort)
     return head, out
@@ -689,10 +737,16 @@ def _exceptions(profile, view, bounds, plan):
         profile, view, bounds, plan["columns"], check, exact=plan["exact"]
     )
     if not rows:
+        if check["check"] == "present":
+            raise ValueError("本次未查到已填明细，请重新查询汇总")
         raise ValueError("本次未检出原异常，请重新查询汇总")
     baseline = [rows[0][c] for c in groups]
     total = control["count"]
     fmt = check["check"] == "format"
+    filled = check["check"] == "present"
+    if filled != control["operation"].startswith("filled"):
+        raise ValueError("原条件已失效，请重新查询")
+    label = "已填明细" if filled else "异常明细"
     for row in rows:
         value = row[field]
         ok = (
@@ -701,16 +755,16 @@ def _exceptions(profile, view, bounds, plan):
             else (value or "").strip(" \t\r\n")
         )
         if (
-            ok
+            bool(ok) != filled
             or row["#population"] != str(total)
             or baseline != [row[c] for c in groups]
         ):
-            raise ValueError("异常明细与原分组的范围或笔数不符，请重新查询汇总")
+            raise ValueError(f"{label}与原分组的范围或笔数不符，请重新查询汇总")
     observed = [*baseline, str(total), str(len(rows))]
-    if control["operation"] == "nullRate":
+    if control["operation"] in RATES:
         observed.append(_rate(len(rows), total))
     if cx.digest(observed) != control["rowDigest"]:
-        raise ValueError("异常明细与原分组的统计结果不符，请重新查询汇总")
+        raise ValueError(f"{label}与原分组的统计结果不符，请重新查询汇总")
     answer = _format(
         view,
         plan,
@@ -782,32 +836,26 @@ def _format(view, plan, records, stats):
     kind = plan["operation"]
     role = roles(view)
     out = []
-    if kind in ("detail", "empty"):
+    if kind in DETAILS:
         head = [*plan["columns"]]
         out = [
             [r[k] for k in head]
             for r in records
-            if kind != "empty" or not (r[target] or "").strip(" \t\r\n")
+            if kind == "detail"
+            or bool((r[target] or "").strip(" \t\r\n")) == (kind == "filled")
         ]
-    elif kind in ("nullRate", "nullCount", "distinct"):
-        head = [*groups, "总笔数", target + " 空值笔数"]
-        if kind != "nullCount":
-            head.append(target + " " + OPS[kind])
+    elif kind in PRESENCE | {"distinct"}:
+        head = _presence_headers(target, kind, groups)
         cells = defaultdict(list)
         for row in records:
             cells[tuple(row[c] for c in groups)].append(row[target])
         for key, values in cells.items():
             nonempty = [x for x in values if x and x.strip(" \t\r\n")]
             empty = len(values) - len(nonempty)
-            if kind == "nullCount":
-                out.append([*key, str(len(values)), str(empty)])
-                continue
-            metric = (
-                _rate(empty, len(values))
-                if kind == "nullRate"
-                else str(len(set(nonempty)))
-            )
-            out.append([*key, str(len(values)), str(empty), metric])
+            row = _presence_row(kind, key, len(values), empty)
+            if kind == "distinct":
+                row.append(str(len(set(nonempty))))
+            out.append(row)
     elif kind == "duplicate":
         head = [*groups, target, "重复笔数"]
         counts = Counter()

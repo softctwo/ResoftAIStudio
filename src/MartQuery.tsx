@@ -14,9 +14,11 @@ import {
 } from 'lucide-react'
 import MartLookup from './MartLookup'
 import MartAnswer from './MartAnswer'
+import { type PriorQuestion } from './MartFollow'
 import { formatTime } from './domain'
 import {
   queryCell,
+  queryTitle,
   layers,
   num,
   ready,
@@ -80,6 +82,8 @@ export default function MartQuery({
     { preview: QueryPreview; answer: QueryResult; index: number; split: string }[]
   >([])
   const group = trail.at(-1)
+  const [turns, setTurns] = useState<PriorQuestion[]>([])
+  const last = turns.at(-1)
   const [dimension, setDimension] = useState('')
   const decimalSummary = preview?.plan.aggregate && ['sum', 'avg'].includes(preview.plan.operation)
   const input = useRef<HTMLTextAreaElement>(null)
@@ -139,9 +143,33 @@ export default function MartQuery({
   const reset = (s: string) => {
     ask(s)
     retain([])
+    setTurns([])
     setDimension('')
     show(undefined)
     result(undefined)
+  }
+  const follow = (text: string) =>
+    act('核对追问范围', async () => {
+      if (!answer?.followKey || !preview || group) return
+      const next = await request<QueryPreview>('followPlan', {
+        followKey: answer.followKey,
+        profile: p.id,
+        question: text,
+      })
+      setTurns([...turns, { preview, answer, text }])
+      show(next)
+      result(undefined)
+      setDimension('')
+      reveal()
+    })
+  const prior = (index: number) => {
+    const previous = turns[index]
+    if (!previous) return
+    show(previous.preview)
+    result(previous.answer)
+    setTurns(turns.slice(0, index))
+    setDimension('')
+    reveal()
   }
   const insertColumn = (column: string) => {
     const box = input.current
@@ -234,6 +262,7 @@ export default function MartQuery({
         show(undefined)
         // A failed recount invalidates the branch. Return to a fresh question.
         retain([])
+        setTurns([])
         setDimension('')
         throw e
       }
@@ -361,7 +390,7 @@ export default function MartQuery({
                 </div>
                 <small>上次查询 · {group.answer.digest.slice(0, 12)}</small>
               </div>
-              <strong>{question}</strong>
+              <strong>{last ? group.preview.plan.summary : question}</strong>
               <div className="mt-group-fields">
                 {group.answer.headers.map((h, k) => (
                   <div key={h + k}>
@@ -370,6 +399,53 @@ export default function MartQuery({
                   </div>
                 ))}
               </div>
+            </section>
+          ) : last && preview?.plan.follow ? (
+            <section className="mt-thread" aria-label="追问记录">
+              <div className="mt-heading">
+                <div className="mt-line">
+                  <button type="button" className="link" onClick={() => prior(turns.length - 1)}>
+                    <ArrowLeft size={15} />
+                    返回上一问
+                  </button>
+                  {turns.length > 1 && (
+                    <button type="button" className="link" onClick={() => prior(0)}>
+                      回到首问
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="link"
+                    onClick={() => {
+                      reset('')
+                      requestAnimationFrame(() => input.current?.focus())
+                    }}
+                  >
+                    新问题
+                  </button>
+                </div>
+                <small>
+                  第 {preview.plan.follow.step} / 4 次追问 · {preview.plan.follow.action}
+                </small>
+              </div>
+              <div className="mt-thread-list">
+                <span>{question}</span>
+                {turns.map((turn, index) => (
+                  <span key={index}>
+                    <ChevronRight size={14} />
+                    {turn.text}
+                  </span>
+                ))}
+              </div>
+              <small>
+                沿用上问的视图、报告日、机构、批次和 {preview.plan.follow.inherited} 个筛选条件。
+                {answer ? '已重新取数。' : '将重新读取完整范围，结果可能与上次不同。'}
+              </small>
+              <details>
+                <summary>上一问的统计口径与结果摘要</summary>
+                <p>{preview.plan.follow.previous}</p>
+                <small>结果摘要　{last.answer.digest.slice(0, 16)}</small>
+              </details>
             </section>
           ) : (
             <>
@@ -425,11 +501,7 @@ export default function MartQuery({
               <div className="mt-heading">
                 <h3>
                   <ShieldCheck size={17} />
-                  <span>
-                    {preview.plan.filters.length
-                      ? preview.plan.summary.split(' → ').slice(1).join(' → ')
-                      : preview.plan.summary}
-                  </span>
+                  <span title={preview.plan.summary}>{queryTitle(preview.plan, v)}</span>
                 </h3>
                 <span className="mt-pill">{preview.engine}</span>
               </div>
@@ -437,7 +509,10 @@ export default function MartQuery({
                 <div className="mt-filter-chain" aria-label="筛选条件">
                   <ListFilter size={15} />
                   {preview.plan.filters.map((f, i) => (
-                    <span key={i}>
+                    <span key={i} title={f.field}>
+                      {preview.plan.follow && (
+                        <small>{i < preview.plan.follow.inherited ? '沿用' : '新增'}</small>
+                      )}
                       <b>
                         {v.titles[f.field] || f.field} {f.operator} {f.operand}
                         {f.field === role?.value ? (binding?.unit ?? v.unit) : ''}
@@ -451,11 +526,16 @@ export default function MartQuery({
                   ))}
                 </div>
               )}
+              {preview.plan.operation.startsWith('filled') && (
+                <small>已填表示字段有值。字段取值是否合规仍需按采集规范校验。</small>
+              )}
               {!answer && (
                 <div className="mt-muted">
                   {scopeLabel(preview.scope)} ·{' '}
                   {preview.plan.exception
-                    ? '在库内核对整组笔数，仅传回异常明细。'
+                    ? preview.plan.exception.check === 'present'
+                      ? '在库内核对整组笔数，仅传回已填明细。'
+                      : '在库内核对整组笔数，仅传回异常明细。'
                     : preview.plan.operation === 'badAmount'
                       ? '在库内检查十进制格式。空值、非数字、整数超过 26 位或小数超过 12 位都记为异常。'
                       : decimalSummary
@@ -464,7 +544,9 @@ export default function MartQuery({
                           ? '在数据库内汇总，核对范围和总笔数，仅传回分组结果。'
                           : '先读取范围内的必要列，在沙箱内精确计算。'}
                   最多显示 {preview.plan.limit} 行。
-                  {['empty', 'nullRate', 'nullCount'].includes(preview.plan.operation)
+                  {['empty', 'nullRate', 'nullCount', 'filled', 'filledCount', 'filledRate'].includes(
+                    preview.plan.operation,
+                  )
                     ? 'NULL、空串及仅含半角空格、制表符或换行的内容按空值统计。'
                     : ''}
                 </div>
@@ -482,6 +564,9 @@ export default function MartQuery({
                   {preview.plan.exception?.check === 'format' && '按原值说明格式问题。'}
                   {!preview.plan.control.split && preview.plan.control.operation.startsWith('null')
                     ? '仅列出空值记录。'
+                    : ''}
+                  {!preview.plan.control.split && preview.plan.control.operation.startsWith('filled')
+                    ? '仅列出已填记录。'
                     : ''}
                   <small>按当前批次复核，不保证每一笔未变动。</small>
                 </div>
@@ -513,14 +598,16 @@ export default function MartQuery({
               canTrace={canTrace}
               previewLookup={previewLookup}
               locate={locate}
+              follow={follow}
+              demo={p.demo}
             />
           ) : (
             !preview && (
               <div className="mt-help">
                 <strong>可以查什么</strong>
                 <p>
-                  查明细、重复值和空值率，或按字段汇总、求平均、排名。最多用“且”连接 4 个条件，例如“机构为{' '}
-                  {scope.orgs[0] || '001'} 且余额小于 0
+                  查明细、重复值、空值率和已填率，或按字段汇总、求平均、排名。最多用“且”连接 4
+                  个条件，例如“机构为 {scope.orgs[0] || '001'} 且余额小于 0
                   的明细”。可按产品或风险分类细分汇总。金额合计失败时，先按机构检查金额格式。
                   {canTrace && <> 使用“追查业务键 编号”核对当前联测范围内的上游、集市和报文。</>}
                 </p>
@@ -531,7 +618,7 @@ export default function MartQuery({
               </div>
             )
           )}
-          {!group && (
+          {!group && !last && (
             <details>
               <summary>已授权的 {v.columns.length} 个字段 · 点击插入列名</summary>
               <div className="mt-tags mt-code-list">

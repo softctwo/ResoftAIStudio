@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { MartFollow } from './MartFollow'
 import { Check, ChevronRight, ListTree, Rows3, Route } from 'lucide-react'
 import { queryCell, num, type Fields, type View, type QueryPreview, type QueryResult } from './mart'
 
@@ -12,6 +13,8 @@ type Props = {
   canTrace: boolean
   previewLookup: (text: string) => void
   locate: (index: number, split?: string) => void
+  follow: (text: string) => void
+  demo: boolean
 }
 export default function MartAnswer({
   preview,
@@ -23,12 +26,14 @@ export default function MartAnswer({
   canTrace,
   previewLookup,
   locate,
+  follow,
+  demo,
 }: Props) {
   const { control, exception } = preview.plan
   const [scopeColumns, expand] = useState(false)
   const canCompact =
     answer.headers.length >= 7 &&
-    ['detail', 'empty'].includes(preview.plan.operation) &&
+    ['detail', 'empty', 'filled'].includes(preview.plan.operation) &&
     answer.headers.includes(v.scope.day) &&
     answer.headers.includes(v.scope.batch)
   const visible = answer.headers.map(
@@ -51,7 +56,9 @@ export default function MartAnswer({
     )
   }
   const align = (value: string) =>
-    value.split(' ')[0] === role?.value || /笔数$|空值率$|值数$|^组内序号$/.test(value) ? 'mt-numeric' : ''
+    value.split(' ')[0] === role?.value || /笔数$|空值率$|已填率$|值数$|^组内序号$/.test(value)
+      ? 'mt-numeric'
+      : ''
 
   return (
     <div className="mt-answer">
@@ -73,6 +80,7 @@ export default function MartAnswer({
           {answer.truncated ? '（显示前 ' + num(answer.rows.length) + ' 行）' : ''}
         </span>
       </div>
+      {answer.followKey && <MartFollow preview={preview} role={role} view={v} demo={demo} submit={follow} />}
       {canCompact && (
         <div className="mt-scope-columns">
           <span>
@@ -161,7 +169,9 @@ export default function MartAnswer({
                           ? '查异常明细'
                           : preview.plan.operation.startsWith('null')
                             ? '查空值明细'
-                            : '查看明细'}
+                            : preview.plan.operation.startsWith('filled')
+                              ? '查已填明细'
+                              : '查看明细'}
                         <ChevronRight size={14} />
                       </button>
                     )}
@@ -191,7 +201,8 @@ export default function MartAnswer({
       </div>
       <small>
         {exception?.check === 'format' && '引号内为原始金额文本，换行和制表符已转义。 '}
-        结果指纹 {answer.digest.slice(0, 16)}　
+        结果指纹 {answer.digest.slice(0, 16)}
+        {(answer.truncated || answer.ignored > 0 || answer.average) && ' · '}
         {answer.truncated ? '仅显示排序后的前 ' + answer.rows.length + ' 行。' : ''}
         {answer.ignored ? '筛选或查重忽略 ' + answer.ignored + ' 笔空值。' : ''}
         {answer.average ? '平均值保留六位小数。' : ''}

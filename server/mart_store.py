@@ -59,7 +59,7 @@ def permit(db, project, who, kind, data, *, parents=()):
         # Only our internal eviction order changes. The token, lifetime,
         # owner and evidence remain fixed. The immediately selected group
         # must still exist after the (potentially slow) schema inspection.
-        recent = list(parents[-5:])  # root plus up to four grouping dimensions
+        recent = list(parents[-9:])  # root, up to four follow-ups and four splits
         now = int(time.time())  # the initial delete may have waited for a writer
         for parent in recent:
             moved = db.execute(

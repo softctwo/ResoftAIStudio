@@ -100,12 +100,13 @@ def _source(dialect, fields, value, scoped_from):
 def exceptions(dialect, fields, value, scoped_from, limit, check):
     """One query counts the population before filtering and verifies the result size after."""
     char, source = _source(dialect, fields, value, scoped_from)
-    if check == "blank":
+    if check in ("blank", "present"):
         relation, valid = source, present("rp_value", dialect)
     else:
         relation, _, valid = (
             _sqlite(source) if dialect == "sqlite" else _native(source, dialect)
         )
+    match = 0 if check == "present" else 1
     names = ", ".join(f"rp_{i}" for i in range(len(fields)))
     return (
         f"SELECT {names}, rp_{len(fields)},\n"
@@ -113,7 +114,7 @@ def exceptions(dialect, fields, value, scoped_from, limit, check):
         f"FROM (\n  SELECT {names},\n"
         f"         CAST(COUNT(*) OVER () AS {char}) AS rp_{len(fields)},\n"
         f"         CASE WHEN {valid} THEN 0 ELSE 1 END AS rp_issue\n"
-        f"  FROM {relation}\n) AS rp_audit\nWHERE rp_issue = 1\nLIMIT {limit + 1}"
+        f"  FROM {relation}\n) AS rp_audit\nWHERE rp_issue = {match}\nLIMIT {limit + 1}"
     )
 
 

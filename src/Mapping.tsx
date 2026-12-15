@@ -142,7 +142,8 @@ export function Mapping({
   const [search, setSearch] = useState('')
   const [filter, setFilter] = useState('全部字段')
   const [error, setError] = useState('')
-  const [busy, setBusy] = useState('')
+  const [busy, setBusy] = useState('读取工作簿')
+  const [pendingFiles, setPendingFiles] = useState<File[]>()
   const [dialog, setDialog] = useState('')
   const [note, setNote] = useState('')
   const [date, setDate] = useState(today())
@@ -204,11 +205,24 @@ export function Mapping({
     }
   }
   useEffect(() => {
-    void guard('读取工作簿', async () => {
-      const r = await call<Load>('load')
-      setVersions(r.versions)
-      reset(r.book || (await template(project !== 'huadong')), false)
-    })
+    let active = true
+    async function initialize() {
+      try {
+        const r = await call<Load>('load')
+        if (!active) return
+        setVersions(r.versions)
+        const current = r.book || (await template(project !== 'huadong'))
+        if (active) reset(current, false)
+      } catch (e) {
+        if (active) setError(getError(e))
+      } finally {
+        if (active) setBusy('')
+      }
+    }
+    void initialize()
+    return () => {
+      active = false
+    }
   }, [project])
   useEffect(() => {
     if (!dirty) return
@@ -263,7 +277,14 @@ export function Mapping({
     })
   }
   useEffect(() => {
-    if (!request || !book.sheets.length || busy) return
+    if (busy) return
+    // A file picker can finish while the project workbook or its blank template is still loading.
+    if (pendingFiles) {
+      setPendingFiles(undefined)
+      incoming(pendingFiles)
+      return
+    }
+    if (!request || !book.sheets.length) return
     consumed()
     if (request.files) incoming(request.files)
     else if (request.version) restore(request.version, request.location)
@@ -275,7 +296,7 @@ export function Mapping({
       linkRun(request.extractId || undefined)
       setTab('源表联调')
     }
-  }, [request, busy, book])
+  }, [request, busy, book, pendingFiles])
   const [tables, targets, scenes, mappings, sources, codes] = book.sheets
   const standard =
     book.sheets.length >= 7 &&
@@ -792,7 +813,7 @@ export function Mapping({
             type="file"
             accept=".xlsx,.csv"
             onChange={(e) => {
-              incoming(Array.from(e.target.files || []))
+              if (e.target.files?.length) setPendingFiles(Array.from(e.target.files))
               e.target.value = ''
             }}
           />

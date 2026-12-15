@@ -34,6 +34,7 @@ RIGHTS = {
     "lookupPlan": ("batch", "预览单笔跨层追查"),
     "lookup": ("batch", "执行单笔跨层追查"),
     "detailPlan": ("batch", "预览问数分组明细"),
+    "followPlan": ("batch", "预览数据库追问"),
     "preview": ("batch", "预检集市联测"),
     "save": ("batch", "保存集市联测方案"),
     "open": ("batch", ""),
@@ -265,6 +266,8 @@ def handle(service, body, person=None):
         )
     if op == "index":
         return _index(service, project, person)
+    if op == "followPlan":
+        return mart_drill.follow(service, project, who, body)
     if op == "detailPlan":
         return mart_drill.preview(service, project, who, body)
     if op == "lookup":

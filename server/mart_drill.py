@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 
-from . import dbx_connector as cx, mart_query as query, mart_store as store
+from . import dbx_connector as cx, mart_follow, mart_query as query, mart_store as store
 from .workbench import checked
 
 
@@ -54,12 +54,13 @@ def _can_partition(clauses):
 
 def _exception(plan, clauses, row):
     kind = plan["operation"]
-    if kind not in ("badAmount", "nullCount", "nullRate"):
+    if kind not in query.PRESENCE | {"badAmount"}:
         return None, None
     count = int(row[len(plan["groups"]) + 1])
     if plan["aggregate"] and _can_partition(clauses):
+        flag = "present" if kind.startswith("filled") else "blank"
         return dict(
-            field=plan["field"], check="format" if kind == "badAmount" else "blank"
+            field=plan["field"], check="format" if kind == "badAmount" else flag
         ), count
     if kind == "badAmount":
         raise ValueError("分组值不支持库内定位，请按代码重新查询")
@@ -69,7 +70,7 @@ def _exception(plan, clauses, row):
 def offer(db, project, who, profile, view, preview, answer):
     plan = preview["plan"]
     kind = plan["operation"]
-    if kind in {"detail", "empty"} | query.RANK or not answer["rows"]:
+    if kind in query.DETAILS | query.RANK or not answer["rows"]:
         return {}
     fields = _dimensions(view, plan, preview["scope"])
     rows, can_split = [], []
@@ -94,7 +95,9 @@ def offer(db, project, who, profile, view, preview, answer):
         rows.append(problem)
         can_split.append(split)
     options = dict(splitFields=fields, canSplit=can_split) if any(can_split) else {}
-    if all(rows) and not options:
+    can_open = not all(rows) or bool(options)
+    can_follow = mart_follow.available(plan)
+    if not can_open and not can_follow:
         return dict(unavailable=rows)
     # Row hashes bind the cells to their position, scope and actor. A large
     # group may be partitioned but still cannot be opened as raw records.
@@ -105,10 +108,51 @@ def offer(db, project, who, profile, view, preview, answer):
             for i, r in enumerate(answer["rows"])
         ],
     )
-    return dict(
-        detailKey=store.permit(db, project, who, "group", proof),
-        unavailable=rows,
-        **options,
+    # A single receipt covers the whole answer; only selectable cells have
+    # a row hash. A follow-up always refers to the whole original query.
+    key = store.permit(db, project, who, "group", proof)
+    if can_open:
+        options["detailKey"] = key
+    if can_follow:
+        options["followKey"] = key
+    return dict(unavailable=rows, **options)
+
+
+def _context(service, project, who, key):
+    with service.db() as db:
+        proof = store.group(db, project, who, key)
+    parent = proof["parent"]
+    parents = [*parent.pop("_parents", []), cx.digest(key)]
+    profile = cx.resolve(project, parent["profile"])
+    if cx.digest(profile) != parent["stamp"]:
+        raise ValueError("原查询的连接或授权已变更，请重新查询")
+    view = query.with_binding(cx.find(profile, parent["view"]), parent["binding"])
+    bounds = cx.scope(profile, parent["scope"])
+    return proof, parents, profile, view, bounds
+
+
+def _issue(service, project, who, profile, view, parent, parents, plan, engine):
+    if cx.digest(cx.inspect(profile, [view])) != parent["schemaDigest"]:
+        raise ValueError("视图结构发生变化，请重新查询汇总")
+    child = {**parent, "plan": plan, "engine": engine}
+    with service.db() as db:
+        token = store.permit(db, project, who, "query", child, parents=parents)
+    return dict(token=token, **child)
+
+
+def follow(service, project, who, body):
+    if set(body) - {"op", "actor", "project", "profile", "followKey", "question"}:
+        raise ValueError("追问沿用原查询范围与视图，请勿附加其他参数")
+    key = checked(body.get("followKey"), 80)
+    proof, parents, profile, view, bounds = _context(service, project, who, key)
+    parent = proof["parent"]
+    if body.get("profile", parent["profile"]) != parent["profile"]:
+        raise ValueError("原查询视图已更换，请重新查询")
+    plan = mart_follow.change(
+        profile, view, bounds, parent["plan"], body.get("question")
+    )
+    return _issue(
+        service, project, who, profile, view, parent, parents, plan, "沿用上次查询"
     )
 
 
@@ -124,19 +168,10 @@ def preview(service, project, who, body):
         or not all(v is None or isinstance(v, str) and len(v) <= 2048 for v in row)
     ):
         raise ValueError("请从查询结果中选择一组")
-    with service.db() as db:
-        proof = store.group(db, project, who, key)
+    proof, parents, profile, view, bounds = _context(service, project, who, key)
     parent = proof["parent"]
-    # Only server-issued hashes form the ancestry. Never return or accept
-    # the chain as a client field, and support permits from previous builds.
-    parents = [*parent.pop("_parents", []), cx.digest(key)]
     if i >= len(proof["rows"]) or cx.digest(row) != proof["rows"][i]:
         raise ValueError("原分组已改变或不可展开，请重新预览")
-    profile = cx.resolve(project, parent["profile"])
-    if cx.digest(profile) != parent["stamp"]:
-        raise ValueError("原查询的连接或授权已变更，请重新查询")
-    view = query.with_binding(cx.find(profile, parent["view"]), parent["binding"])
-    bounds = cx.scope(profile, parent["scope"])
     origin = parent["plan"]
     clauses, count = _selection(view, origin, row)
     split = body.get("split", "")
@@ -158,13 +193,15 @@ def preview(service, project, who, body):
             limit=200,
         )
     else:
-        empty = origin["operation"] in ("nullRate", "nullCount")
+        detail = "detail"
+        if origin["operation"] in query.PRESENCE:
+            detail = "filled" if origin["operation"].startswith("filled") else "empty"
         exception, hits = _exception(origin, clauses, row)
         if not count or hits == 0 or (hits if exception else count) > profile["limit"]:
             raise ValueError("本组无可核实的明细或超过单次读取上限，请先细分")
         intent = dict(
-            operation="empty" if empty else "detail",
-            field=origin["field"] if empty else "",
+            operation=detail,
+            field=origin["field"] if detail != "detail" else "",
             filters=clauses,
             groups=[],
             limit=100,
@@ -185,9 +222,14 @@ def preview(service, project, who, body):
         rowDigest=proof["rows"][i],
         split=split,
     )
-    if cx.digest(cx.inspect(profile, [view])) != parent["schemaDigest"]:
-        raise ValueError("视图结构发生变化，请重新查询汇总")
-    child = {**parent, "plan": plan, "engine": "分组细分" if split else "原分组定位"}
-    with service.db() as db:
-        token = store.permit(db, project, who, "query", child, parents=parents)
-    return dict(token=token, **child)
+    return _issue(
+        service,
+        project,
+        who,
+        profile,
+        view,
+        parent,
+        parents,
+        plan,
+        "分组细分" if split else "原分组定位",
+    )

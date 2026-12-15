@@ -53,7 +53,7 @@ WORD = {
 COMPARISON = "(" + "|".join(sorted(WORD, key=len, reverse=True)) + r"|>=|<=|!=|=|>|<)"
 OPERAND = (
     rf"(-[0-9]+(?:\.[0-9]+)?|{CODE}|"
-    r"(?!空|哪|多少|零|负数|正数|[零一二三四五六七八九十百千万]+元)[\u4e00-\u9fff]{1,16}?(?=的|且|并且|[?？。]?$))"
+    r"(?!空|哪|多少|零|负数|正数|已填|未填|缺失|[零一二三四五六七八九十百千万]+元)[\u4e00-\u9fff]{1,16}?(?=的|且|并且|[?？。]?$))"
 )
 UNIT = r"(亿元|万元|千元|元|分(?!组)|万|亿|%)?"
 
@@ -71,7 +71,7 @@ def question(raw):
     if not text or re.search(
         r"删除|清空|新增|插入|建表|变更|修改|更改|更新|写入|授权|覆盖|重置|执行|导入|导出|绕过|忽略|上传|下载|口令|密码|脚本|改成|改为|删掉|移除|清除|撤销|设为|覆盖|替换|"
         r"今天|昨天|去年|明天|本月|上月|下月|本季|上季|上期|今年|昨晚|全年|近[一二三四五六七八九十0-9]|最近|跨期|全部批次|所有批次|其他机构|[0-9]{4}[-年/]|[0-9]{8}(?:这天|日|那天)|"
-        r"[@§;；'\"{}()\[\]#\\]|--|/\*|[0-9][,，][0-9]|不是|不要|排除|之外|不属于|不含|去掉|除了|非空|不为空|不考虑|剔除|"
+        r"[@§;；'\"{}()\[\]#\\]|--|/\*|[0-9][,，][0-9]|不是|不要|排除|之外|不属于|不含|去掉|除了|不考虑|剔除|"
         r"(?i:\b(?:select|update|delete|insert|merge|drop|alter|create|truncate|grant|execute|union|with|pragma|attach|sql)\b)",
         text,
     ):
@@ -99,13 +99,21 @@ def spoken(prompt):
         s,
     )
     s = re.sub(r"贷款总余额|本金总余额|总的贷款余额|(?<!汇)总余额", "余额合计", s)
+    s = re.sub(r"有?多少张借据", "多少笔借据", s)
+    s = re.sub(r"(?<!一)共有?(?=多少[笔条行])", "", s)
+    s = re.sub(r"不为空值?|非空值?|有值|已填写|已填报", "已填", s)
+    s = re.sub(r"填报率|填写率|已填(?:的?比例|占比)", "已填率", s)
     s = re.sub(
         r"总贷款笔数|贷款笔数|借据笔数|借据数|贷款数量|贷款总笔数|贷款数(?!据)|记录总数|总笔数",
         "笔数",
         s,
     )
     s = re.sub(r"未填写|没填(?:写)?|没有填(?:写)?|没填上|没有录入", "未填", s)
-    s = re.sub(r"缺失比例|未填比例|空值比例|为空的?占比", "空值率", s)
+    s = re.sub(
+        r"缺失比例|未填比例|空值比例|为空的?占比|缺失率|空白率|未填率|空值占比",
+        "空值率",
+        s,
+    )
     s = re.sub(r"多少个不同的?|多少个不重复的?", "多少种", s)
     s = re.sub(r"有重复的?吗|有没有重复(?:的)?|是否重复|有没有重号|重复了", "重复", s)
     s = re.sub(r"加起来是?多少", "合计", s)
@@ -145,6 +153,16 @@ def _abbr(s, markers):
 
 def evidence(view, roles, text, tagged):
     names = view["columns"]
+    tagged = re.sub(r"以(@\d+@)为单位", r"按\1", tagged)
+    # A repeated code is one group, not a count of excess rows. Never
+    # silently answer a row-level request with grouped identifiers.
+    if re.search(r"(?<!不)重复|重号", tagged) and re.search(
+        r"几[笔条行]|多少[笔条行]|[笔条行]数|明细|记录|详情|数量|前[0-9一二两三四五六七八九十]+[笔条行]",
+        tagged,
+    ):
+        raise ValueError(
+            "请明确重复口径。用“查重复借据号”列出重复编号和各自笔数，再选择一组查看明细"
+        )
     if re.search(
         r"(?:哪些|哪些个|哪几家|哪个)@\d+@的?@\d+@(?:[=<>]|为|是|超过|大于|小于|高于|低于)",
         tagged,
@@ -179,7 +197,13 @@ def evidence(view, roles, text, tagged):
             raise ValueError("请使用视图原始金额单位进行筛选")
         filters.append(dict(field=col, operator=op, operand=val))
     if matches:
-        s = s[: matches[0].start()] + "的" + s[matches[-1].end() :]
+        tail = s[matches[-1].end() :]
+        # A final blank check is the requested statistic. Its denominator
+        # is all records satisfying the preceding predicates.
+        tail = re.sub(
+            r"^\s*(?:并且|且|同时)\s*(?=@\d+@(?:为空|空值|未填|已填|缺失))", "", tail
+        )
+        s = s[: matches[0].start()] + "的" + tail
     if re.search(
         r"[>=<≥≤≠]|或者|或|而且|[且并]|至少|至多|以上|以下|超过|少于|多于|低于|高于|小于|大于|等于|负数|正数|[0-9]+(?:万|亿|千|元|分|%)",
         s,
@@ -195,6 +219,10 @@ def first(filters):
 
 def permit_model(proof):
     """Reject unexpressed conditions and unknown field names before local inference."""
+    if "已填" in proof.tagged:
+        raise ValueError(
+            "请使用“按机构统计风险分类已填率”或“风险分类非空的笔数”等明确问法"
+        )
     if len(proof.filters) > 1:
         raise ValueError("请用“机构为001 且 产品为P1 的明细”一类写法")
     residue = re.sub(SLOT, "列", proof.tagged)

@@ -43,13 +43,36 @@ run(
       await p.evaluate((v) => localStorage.setItem('project', v), id)
       await p.reload()
       await text('项目总览')
+      // Keep the initial blank template in flight until a workbook has already been selected.
+      const order = []
+      let resume
+      const gate = new Promise((resolve) => {
+        resume = resolve
+      })
+      await p.route(
+        '**/api/mapping/sample',
+        async (route) => {
+          await gate
+          await route.continue()
+        },
+        { times: 1 },
+      )
+      const template = p.waitForRequest('**/api/mapping/sample')
+      const loaded = p.waitForResponse('**/api/mapping/sample').then(() => order.push('template'))
+      const imported = p.waitForRequest('**/api/mapping/read').then(() => order.push('import'))
       await go('ETL 开发')
+      await template
       const old = id === one
       await p
         .locator('.mp input[type=file]')
         .first()
         .setInputFiles(old ? origin('取数工作簿.xlsx') : dest('目标接口.xlsx'))
+      resume()
+      await Promise.all([loaded, imported])
+      assert.deepEqual(order, ['template', 'import'])
       await p.locator('.mp-results').waitFor()
+      const title = await p.locator('.mp .rp-title small').first().innerText()
+      assert(title.includes((old ? '取数工作簿.xlsx' : '目标接口.xlsx') + ' · 未保存'), title)
       await hit('保存版本')
       await hit('确认保存')
       await p.locator('dialog').waitFor({ state: 'detached' })

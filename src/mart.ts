@@ -182,7 +182,10 @@ export type QueryPreview = {
     limit: number
     columns: string[]
     aggregate: boolean
-    exception?: { field: string; check: 'format' | 'blank' }
+    exception?: { field: string; check: 'format' | 'blank' | 'present' }
+    field: string
+    groups: string[]
+    follow?: { step: number; action: string; previous: string; inherited: number }
     operation: string
     filters: { field: string; operator: string; operand: string }[]
     exact: [string, string][]
@@ -202,6 +205,7 @@ export type QueryResult = {
   average: boolean
   transferred?: number
   detailKey?: string
+  followKey?: string
   unavailable?: string[]
   splitFields?: string[]
   canSplit?: boolean[]
@@ -400,13 +404,24 @@ export const running = (r: Run) => ['queued', 'running', 'stopping'].includes(r.
 export const scopeLabel = (s: Scope) => [s.day, s.orgs.join(' / '), s.batch].join(' · ')
 export const num = (n: number) => n.toLocaleString('zh-CN')
 export const decimal = (value: string) =>
-  /^-?\d+(\.\d+)?$/.test(value)
-    ? value.replace(/\d+/, (s) => s.replace(/\B(?=(\d{3})+(?!\d))/g, ','))
-    : value
+  /^-?\d+(\.\d+)?$/.test(value) ? value.replace(/\d+/, (s) => s.replace(/\B(?=(\d{3})+(?!\d))/g, ',')) : value
+// Translate only known identifiers in the measure and grouping list.
+// Predicates are shown separately. Literal codes can look like column names.
+export function queryTitle(plan: QueryPreview['plan'], view: View) {
+  const label = (key: string) => {
+    const value = view.titles[key]
+    return value && Object.values(view.titles).filter((v) => v === value).length === 1 ? value : key
+  }
+  const operation = plan.summary.split(' → ').at(-1) ?? plan.summary
+  const title =
+    plan.field && operation.startsWith(plan.field + ' ')
+      ? label(plan.field) + operation.slice(plan.field.length)
+      : operation
+  const groups = plan.groups?.length ? '按' + plan.groups.map(label).join('、') + '分组 → ' : ''
+  return groups + (['sum', 'avg'].includes(plan.operation) ? '笔数和' : '') + title
+}
 export const queryCell = (header: string, value: string | null, amount?: string) =>
-  value && (header.split(' ')[0] === amount || /笔数$|值数$/.test(header))
-    ? decimal(value)
-    : display(value)
+  value && (header.split(' ')[0] === amount || /笔数$|值数$/.test(header)) ? decimal(value) : display(value)
 export const display = (v: string | null) => (v === null ? 'NULL' : v === '' ? '（空）' : v)
 export function bound(p: Profile, d: Draft) {
   return d.bindings.map((b) => ({ ...p.views.find((v) => v.id === b.id)!, binding: b }))

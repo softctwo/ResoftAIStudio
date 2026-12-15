@@ -987,7 +987,7 @@ function App() {
                   <Mapping
                     customer={() => void locateTarget({ kind: 'customer', id: '' })}
                     standards={standards}
-                    key={mappingKey}
+                    key={state.project + ':' + mappingKey}
                     actor={name}
                     caseRefresh={caseRefresh}
                     edit={edit}
