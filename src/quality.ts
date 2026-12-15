@@ -82,6 +82,8 @@ export type Request = {
   wire?: WirePick
   govern?: boolean
   matrix?: boolean
+  mart?: boolean
+  question?: string
   id?: string
   source?: Material
   published?: RuleLaunch

@@ -642,6 +642,10 @@ def action(path, body):
         return LIBRARY.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/cross":
         return CROSS.get(checked(body.get("op"), 20), ("", ""))
+    if path == "/api/mart":
+        from .mart import RIGHTS
+
+        return RIGHTS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/quality":
         return QUALITY.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/extract":
@@ -701,6 +705,7 @@ def guard(service, person, path, body):
             "/api/issues",
             "/api/customer",
             "/api/extract",
+            "/api/mart",
             "/api/quality",
             "/api/cross",
             "/api/releases",

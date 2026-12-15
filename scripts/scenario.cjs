@@ -21,6 +21,7 @@ module.exports = async function scenario(id, script, seed) {
       id === 'release',
       ['rule-assist', 'quality-moves', 'blind-mapping'].includes(id) &&
         process.env.REGPILOT_MODEL_SMOKE === '1',
+      id === 'mart-registered',
     )
     browser = await chromium.launch({
       executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || undefined,

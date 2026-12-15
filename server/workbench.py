@@ -125,6 +125,7 @@ class Workbench:
             product,
             extracts,
             quality,
+            mart_store,
             releases,
             issues,
             diagnosis,
@@ -172,6 +173,7 @@ class Workbench:
             batches.init(db)
             extracts.init(db)
             quality.init(db)
+            mart_store.init(db)
             reruns.init(db)
             install(db, assistant.SCHEMA)
             install(db, notice_pages.SCHEMA)

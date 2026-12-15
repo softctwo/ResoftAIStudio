@@ -416,6 +416,12 @@ function App() {
       bumpQuality((v) => v + 1)
       return
     }
+    if (d.payload.martId && d.kind === 'test') {
+      goto('数据测试')
+      sendQuality({ id: d.id, mart: true })
+      bumpQuality((v) => v + 1)
+      return
+    }
     if (d.payload.qualityId && (d.kind === 'test' || d.kind === 'compliance')) {
       goto(d.kind === 'test' ? '数据测试' : '合规校验')
       sendQuality({ id: d.id })
@@ -497,6 +503,16 @@ function App() {
     if (agent) return prepare({ kinds: [agent], mode: '指定智能体', values: {} }, true)
     if (!prompt.trim()) {
       return show('选择智能体')
+    }
+    const dbx = /^(?:数据库问数|问数|dbx\b)[\s:：,，]*/i
+    if (!files.length && dbx.test(prompt.trim())) {
+      const question = prompt.trim().replace(dbx, '')
+      if (question.length > 240) return message('数据库问题请限制在 240 字以内。')
+      resetPrompt()
+      goto('数据测试')
+      sendQuality({ question })
+      bumpQuality((v) => v + 1)
+      return
     }
     const current = ++planRequest.current
     setPlanning(true)

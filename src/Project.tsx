@@ -471,6 +471,7 @@ const guidance: Record<Kind, [string, string, string]> = {
 const ScopeDesk = lazy(() => import('./ScopeDesk'))
 const DossierDesk = lazy(() => import('./DossierDesk'))
 const CrossDesk = lazy(() => import('./CrossDesk'))
+const MartDesk = lazy(() => import('./MartDesk'))
 const QualityDesk = lazy(() => import('./QualityDesk'))
 const TraceDesk = lazy(() => import('./TraceDesk'))
 export function ModuleDesk({
@@ -494,6 +495,9 @@ export function ModuleDesk({
   more: (t: Task, action: string) => void
 } & Actions) {
   const ks = groups[page]
+  const [mart, showMart] = useState<'test' | 'query' | null>(
+    qualityProps?.focus?.question !== undefined ? 'query' : qualityProps?.focus?.mart ? 'test' : null,
+  )
   const [matrix, showMatrix] = useState(!!qualityProps?.focus?.matrix)
   const [period, scope] = useState<string | null>(dossierProps?.register?.split(':')[0] ?? null)
   const [tracking, track] = useState(!!traceProps || !!qualityProps || !!dossierProps)
@@ -566,9 +570,10 @@ export function ModuleDesk({
           )}
           {qualityProps && (
             <button
-              className={tracking && !matrix ? 'active' : ''}
+              className={tracking && !mart && !matrix ? 'active' : ''}
               onClick={() => {
                 track(true)
+                showMart(null)
                 showMatrix(false)
                 setKind(ks[0])
               }}
@@ -576,6 +581,21 @@ export function ModuleDesk({
               单表批量测试
             </button>
           )}
+          {qualityProps?.kind === 'test' &&
+            (['test', 'query'] as const).map((tab) => (
+              <button
+                key={tab}
+                className={tracking && mart === tab ? 'active' : ''}
+                onClick={() => {
+                  track(true)
+                  showMatrix(false)
+                  showMart(tab)
+                  setKind(ks[0])
+                }}
+              >
+                {tab === 'test' ? '集市与报送联测' : '数据库问数'}
+              </button>
+            ))}
           {qualityProps?.kind === 'compliance' && (
             <button
               className={tracking && matrix ? 'active' : ''}
@@ -628,7 +648,9 @@ export function ModuleDesk({
             />
           )
         ) : tracking && qualityProps ? (
-          matrix ? (
+          mart && qualityProps.kind === 'test' ? (
+            <MartDesk key={qualityProps.project} {...qualityProps} mode={mart} navigate={showMart} />
+          ) : matrix ? (
             <CrossDesk
               {...qualityProps}
               focus={qualityProps.focus?.matrix ? qualityProps.focus : undefined}

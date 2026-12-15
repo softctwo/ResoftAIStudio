@@ -1,3 +1,4 @@
+const { join } = require('node:path')
 const { spawn } = require('node:child_process')
 const { createInterface } = require('node:readline')
 
@@ -43,7 +44,12 @@ async function ready(child, timeout = process.platform === 'win32' ? 45000 : 200
   }
 }
 
-async function startServer(directory, releaseFixture = false, useBundledModel = false) {
+async function startServer(
+  directory,
+  releaseFixture = false,
+  useBundledModel = false,
+  martFixture = false,
+) {
   const child = spawn(
     process.platform === 'win32' ? 'python' : 'python3',
     [
@@ -61,6 +67,7 @@ async function startServer(directory, releaseFixture = false, useBundledModel = 
         RESOFT_OLLAMA_PORT: useBundledModel ? '' : '0',
         RESOFT_TOKEN: '',
         RESOFT_DEPLOY_CONFIG: '',
+        RESOFT_DBX_CONFIG: martFixture ? join(directory, 'mart-views.json') : '',
         RESOFT_LIBRARY_KEY_FILE: '',
         RESOFT_MODEL: '',
       },
