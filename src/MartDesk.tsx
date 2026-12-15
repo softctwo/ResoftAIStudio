@@ -163,11 +163,7 @@ function Registration({
         </button>
       </div>
       <small>
-        {v.engine === 'dbx'
-          ? 'dbx · ' + v.dialect
-          : v.engine === 'fixture'
-            ? '演练 · SQLite'
-            : '只读 SQLite'}
+        {v.engine === 'dbx' ? 'dbx · ' + v.dialect : v.engine === 'fixture' ? '演练 · SQLite' : '只读 SQLite'}
         　{v.schema ? v.schema + '.' : ''}
         {v.table}　日期 {v.scope.day}　机构 {v.scope.org}　批次 {v.scope.batch}
       </small>
@@ -555,6 +551,7 @@ export default function MartDesk(props: Props) {
       return write ? (
         <MartQuery
           key={p.stamp + JSON.stringify(draft.scope)}
+          project={project}
           question={question}
           ask={ask}
           view={queryView?.stamp === p.stamp ? queryView.id : undefined}
@@ -742,9 +739,7 @@ export default function MartDesk(props: Props) {
               top()
             }}
             reuse={() => {
-              if (
-                catalog.profiles.find((x) => x.id === result.draft.profile)?.stamp !== result.draft.stamp
-              ) {
+              if (catalog.profiles.find((x) => x.id === result.draft.profile)?.stamp !== result.draft.stamp) {
                 fail('授权配置已变更，请重新建立方案')
                 return
               }

@@ -59,18 +59,20 @@ def _exception(plan, clauses, row):
     count = int(row[len(plan["groups"]) + 1])
     if plan["aggregate"] and _can_partition(clauses):
         flag = "present" if kind.startswith("filled") else "blank"
-        return dict(
-            field=plan["field"], check="format" if kind == "badAmount" else flag
-        ), count
+        return (
+            dict(field=plan["field"], check="format" if kind == "badAmount" else flag),
+            count,
+        )
     if kind == "badAmount":
         raise ValueError("分组值不支持库内定位，请按代码重新查询")
     return None, count
 
 
-def offer(db, project, who, profile, view, preview, answer):
+def offer(db, project, who, profile, view, preview, answer, facts):
     plan = preview["plan"]
     kind = plan["operation"]
-    if kind in query.DETAILS | query.RANK or not answer["rows"]:
+    can_recheck = facts["eligible"]
+    if kind in query.DETAILS | query.RANK or not (answer["rows"] or can_recheck):
         return {}
     fields = _dimensions(view, plan, preview["scope"])
     rows, can_split = [], []
@@ -96,13 +98,14 @@ def offer(db, project, who, profile, view, preview, answer):
         can_split.append(split)
     options = dict(splitFields=fields, canSplit=can_split) if any(can_split) else {}
     can_open = not all(rows) or bool(options)
-    can_follow = mart_follow.available(plan)
-    if not can_open and not can_follow:
+    can_follow = bool(answer["rows"]) and mart_follow.available(plan)
+    if not can_open and not can_follow and not can_recheck:
         return dict(unavailable=rows)
     # Row hashes bind the cells to their position, scope and actor. A large
     # group may be partitioned but still cannot be opened as raw records.
     proof = dict(
-        parent=preview,
+        parent=dict(preview, previous=facts["id"]),
+        recheck=can_recheck,
         rows=[
             cx.digest(r) if not rows[i] or can_split[i] else ""
             for i, r in enumerate(answer["rows"])
@@ -115,6 +118,8 @@ def offer(db, project, who, profile, view, preview, answer):
         options["detailKey"] = key
     if can_follow:
         options["followKey"] = key
+    if can_recheck:
+        options["recheckKey"] = key
     return dict(unavailable=rows, **options)
 
 
@@ -140,12 +145,45 @@ def _issue(service, project, who, profile, view, parent, parents, plan, engine):
     return dict(token=token, **child)
 
 
+def recheck(service, project, who, body):
+    if set(body) - {"op", "actor", "project", "profile", "recheckKey", "batch"}:
+        raise ValueError("换批复查只允许更换 ETL 批次")
+    key = checked(body.get("recheckKey"), 80)
+    proof, parents, profile, view, bounds = _context(service, project, who, key)
+    parent = proof["parent"]
+    if (
+        not proof.get("recheck")
+        or body.get("profile", parent["profile"]) != parent["profile"]
+    ):
+        raise ValueError("请从当前视图的完整汇总发起换批复查")
+    batch = cx.token(body.get("batch"))
+    if batch == bounds["batch"]:
+        raise ValueError("复查批次须不同于原批次")
+    scope = cx.scope(profile, dict(bounds, batch=batch))
+    plan = dict(parent["plan"], recheck={"batch": bounds["batch"]})
+    plan.pop("follow", None)
+    plan["sql"] = query.statement(profile, view, scope, plan)
+    return _issue(
+        service,
+        project,
+        who,
+        profile,
+        view,
+        dict(parent, scope=scope),
+        parents,
+        plan,
+        "换批复查",
+    )
+
+
 def follow(service, project, who, body):
     if set(body) - {"op", "actor", "project", "profile", "followKey", "question"}:
         raise ValueError("追问沿用原查询范围与视图，请勿附加其他参数")
     key = checked(body.get("followKey"), 80)
     proof, parents, profile, view, bounds = _context(service, project, who, key)
     parent = proof["parent"]
+    if not proof["rows"]:
+        raise ValueError("原查询无结果，请新建问题")
     if body.get("profile", parent["profile"]) != parent["profile"]:
         raise ValueError("原查询视图已更换，请重新查询")
     plan = mart_follow.change(

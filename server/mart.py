@@ -10,9 +10,12 @@ from . import (
     mart_books,
     mart_compare,
     mart_export,
+    mart_evidence,
+    mart_recheck,
     mart_drill,
     mart_history,
     mart_lookup,
+    mart_pair,
     mart_plan,
     mart_query,
 )
@@ -35,6 +38,10 @@ RIGHTS = {
     "lookup": ("batch", "执行单笔跨层追查"),
     "detailPlan": ("batch", "预览问数分组明细"),
     "followPlan": ("batch", "预览数据库追问"),
+    "recheckPlan": ("batch", "预览同口径换批复查"),
+    "pairPlan": ("batch", "预览两批逐笔核对"),
+    "pair": ("batch", "复算换批差额并配对业务键"),
+    "queryBook": ("batch", "导出数据库问数内部底稿"),
     "preview": ("batch", "预检集市联测"),
     "save": ("batch", "保存集市联测方案"),
     "open": ("batch", ""),
@@ -95,6 +102,12 @@ def _query_plan(service, project, profile, who, body):
 def _query(service, project, actor, who, body):
     with service.db() as db:
         preview = store.consume(db, project, who, "query", body)
+    recheck = "recheck" in preview["plan"]
+    if recheck:
+        with service.db() as db:
+            facts = mart_evidence.verify(db, project, who, body.get("baseline"))
+        if facts["id"] != preview["previous"] or not facts["eligible"]:
+            raise ValueError("原批次结果已更换，请重新预览复查")
     profile = _live(project, preview)
     view = mart_query.with_binding(
         cx.find(profile, preview["view"]), preview["binding"]
@@ -110,8 +123,23 @@ def _query(service, project, actor, who, body):
     _live(project, preview)
     with service.db() as db:
         key = store.query_log(db, project, actor, preview, result)
-        drill = mart_drill.offer(db, project, who, profile, view, preview, result)
-    return dict(id=key, **result, **drill)
+        receipt = mart_evidence.issue(
+            db, project, who, profile, view, preview, result, key
+        )
+        answer = dict(id=key, receipt=receipt, **result)
+        if recheck:
+            answer["comparison"] = mart_recheck.compare(body["baseline"], answer)
+            answer["blocked"] = [
+                mart_pair.blocked(profile, view, plan, row)
+                for row in answer["comparison"]["rows"]
+            ]
+        else:
+            answer.update(
+                mart_drill.offer(
+                    db, project, who, profile, view, preview, result, receipt["facts"]
+                )
+            )
+    return answer
 
 
 class Stopped(Exception):
@@ -249,6 +277,8 @@ def handle(service, body, person=None):
                 (row["id"],),
             )
             return store.receipt(store.get(db, project, row["id"]))
+        if op == "queryBook":
+            return mart_evidence.export(db, project, who, body.get("chain"))
         if op == "export":
             return mart_export.export(
                 store.get(db, project, body.get("id"), True),
@@ -266,6 +296,26 @@ def handle(service, body, person=None):
         )
     if op == "index":
         return _index(service, project, person)
+    if op == "pairPlan":
+        return mart_pair.preview(service, project, who, body)
+    if op == "pair":
+        with service.db() as db:
+            preview = store.consume(db, project, who, "pairs", body)
+        profile = _live(project, preview)
+        result = mart_pair.execute(profile, preview)
+        _live(project, preview)
+        view = mart_query.with_binding(
+            cx.find(profile, preview["view"]), preview["binding"]
+        )
+        log = dict(preview, plan=dict(operation="换批逐笔解释"))
+        with service.db() as db:
+            key = store.query_log(db, project, actor, log, result)
+            receipt = mart_evidence.issue(
+                db, project, who, profile, view, preview, result, key
+            )
+        return dict(id=key, receipt=receipt, **result)
+    if op == "recheckPlan":
+        return mart_drill.recheck(service, project, who, body)
     if op == "followPlan":
         return mart_drill.follow(service, project, who, body)
     if op == "detailPlan":

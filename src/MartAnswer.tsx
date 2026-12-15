@@ -4,6 +4,7 @@ import { Check, ChevronRight, ListTree, Rows3, Route } from 'lucide-react'
 import { queryCell, num, type Fields, type View, type QueryPreview, type QueryResult } from './mart'
 
 type Props = {
+  children: React.ReactNode
   preview: QueryPreview
   answer: QueryResult
   view: View
@@ -17,6 +18,7 @@ type Props = {
   demo: boolean
 }
 export default function MartAnswer({
+  children,
   preview,
   answer,
   view: v,
@@ -80,6 +82,7 @@ export default function MartAnswer({
           {answer.truncated ? '（显示前 ' + num(answer.rows.length) + ' 行）' : ''}
         </span>
       </div>
+      {children}
       {answer.followKey && <MartFollow preview={preview} role={role} view={v} demo={demo} submit={follow} />}
       {canCompact && (
         <div className="mt-scope-columns">

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react'
 import MartLookup from './MartLookup'
 import MartAnswer from './MartAnswer'
+import MartEvidence from './MartEvidence'
 import { type PriorQuestion } from './MartFollow'
 import { formatTime } from './domain'
 import {
@@ -38,6 +39,7 @@ import {
 } from './mart'
 
 type Props = {
+  project: string
   view?: string
   select: (id: string) => void
   ai: boolean
@@ -56,6 +58,7 @@ type Props = {
   test: () => void
 }
 export default function MartQuery({
+  project,
   profile: p,
   view,
   select,
@@ -600,7 +603,18 @@ export default function MartQuery({
               locate={locate}
               follow={follow}
               demo={p.demo}
-            />
+            >
+              <MartEvidence
+                project={project}
+                view={v}
+                preview={preview}
+                current={answer}
+                prior={[...turns, ...trail].map((p) => p.answer)}
+                request={request}
+                refresh={refresh}
+                act={act}
+              />
+            </MartAnswer>
           ) : (
             !preview && (
               <div className="mt-help">

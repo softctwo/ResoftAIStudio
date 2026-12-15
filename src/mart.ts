@@ -194,6 +194,8 @@ export type QueryPreview = {
 }
 export type QueryResult = {
   id: string
+  receipt: { facts: Record<string, unknown>; tag: string }
+  recheckKey?: string
   scanned: number
   filtered: number
   ignored: number
@@ -210,6 +212,51 @@ export type QueryResult = {
   splitFields?: string[]
   canSplit?: boolean[]
 }
+export type BatchComparison = {
+  original: string
+  batch: string
+  groups: string[]
+  metrics: string[]
+  totals: Record<string, number>
+  rows: {
+    state: string
+    group: (string | null)[]
+    before: string[] | null
+    after: string[] | null
+    changes: (string | null)[]
+  }[]
+  digest: string
+  empty: boolean
+}
+export type RetestResult = QueryResult & { comparison: BatchComparison; blocked: string[] }
+export type PairPreview = {
+  token: string
+  summary: string
+  keys: string[]
+  scopes: [Scope, Scope]
+  sql: [string, string]
+  counts: [number, number]
+  columns: string[]
+}
+export type PairResult = QueryResult & {
+  contribution: {
+    keys: string[]
+    target: string
+    label: string
+    before: number
+    after: number
+    matched: number
+    change: string
+    effects: { state: string; rows: number; count: number; value: string }[]
+  }
+}
+
+export const packet = ({ receipt, headers, rows }: QueryResult) => ({ receipt, headers, rows })
+export const exportQuestions = (project: string, path: QueryResult[]) =>
+  downloadMart(
+    { op: 'queryBook', project, chain: path.map(packet) },
+    '数据库问数-' + (path.at(-1)?.id.slice(0, 10) ?? '内部核对') + '.xlsx',
+  )
 type Finding = {
   stage: string
   check: string
@@ -448,10 +495,13 @@ export function registration(project: string) {
   return downloadMart({ op: 'registration', project }, '报送系统接入清单.xlsx')
 }
 async function downloadMart(data: Record<string, unknown>, filename: string) {
+  const body = JSON.stringify(data)
+  if (data.op === 'queryBook' && new Blob([body]).size > 6_000_000)
+    throw Error('问数路径超过单次请求上限，请缩小结果范围或减少明细展示行数后重新查询。')
   const res = await fetch('/api/mart', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(data),
+    body,
   })
   if (!res.ok) {
     if (res.status === 401) requireLogin()
