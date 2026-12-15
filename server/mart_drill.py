@@ -127,6 +127,9 @@ def preview(service, project, who, body):
     with service.db() as db:
         proof = store.group(db, project, who, key)
     parent = proof["parent"]
+    # Only server-issued hashes form the ancestry. Never return or accept
+    # the chain as a client field, and support permits from previous builds.
+    parents = [*parent.pop("_parents", []), cx.digest(key)]
     if i >= len(proof["rows"]) or cx.digest(row) != proof["rows"][i]:
         raise ValueError("原分组已改变或不可展开，请重新预览")
     profile = cx.resolve(project, parent["profile"])
@@ -186,5 +189,5 @@ def preview(service, project, who, body):
         raise ValueError("视图结构发生变化，请重新查询汇总")
     child = {**parent, "plan": plan, "engine": "分组细分" if split else "原分组定位"}
     with service.db() as db:
-        token = store.permit(db, project, who, "query", child)
+        token = store.permit(db, project, who, "query", child, parents=parents)
     return dict(token=token, **child)

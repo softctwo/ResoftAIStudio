@@ -313,6 +313,74 @@ class Amounts(MartCase):
             with self.assertRaises(ValueError):
                 dbx_amount.read(parts | bad, "sqlite")
 
+    def test_group_previews_remain_available_during_wide_and_deep_review(self):
+        # More than 12 child groups, with a previously opened root and a
+        # sibling query. The bounded pool must keep the active ancestry.
+        scope = self.fill([f"{i}.01" for i in range(160)])
+        with closing(sqlite3.connect(self.db_file)) as db:
+            db.execute("""UPDATE DEMO_LOANS SET PRODUCT='P'||(cast(LOAN_NO as int)%20)
+                          WHERE BATCH_ID='MONEY'""")
+            db.commit()
+        primary = self.query("贷款余额合计", scope=scope)
+        products = self.open(primary, split="PRODUCT")
+        self.assertEqual(len(products["rows"]), 20)
+        roots = [cx.digest(item["detailKey"]) for item in (primary, products)]
+
+        def lifetime():
+            with self.service.db() as db:
+                return dict(
+                    db.execute(
+                        "SELECT token,expires FROM mart_permits WHERE token IN (?,?)",
+                        roots,
+                    )
+                )
+
+        original = lifetime()
+        self.assertEqual(len(original), 2)
+        for i in range(20):
+            plan = self.call("detailPlan", **self.choose(products, i, "RISK_CLASS"))
+            for entry in roots:
+                self.assertNotIn(entry, json.dumps(plan))
+            sub = self.call("query", token=plan["token"], confirmed=True)
+            self.assertEqual(sub["scanned"], 8)
+            if i == 0:
+                old = sub
+            with self.service.db() as db:
+                self.assertLessEqual(
+                    db.execute("SELECT COUNT(*) FROM mart_permits").fetchone()[0], 12
+                )
+        self.assertEqual(original, lifetime())
+        self.assertEqual(self.open(primary, split="PRODUCT")["rows"], products["rows"])
+        self.assertEqual(self.open(products, 1)["total"], 8)
+        with self.assertRaisesRegex(ValueError, "分组已过期"):
+            self.open(old)
+
+    def test_expired_parent_during_schema_check_cannot_start_a_new_preview(self):
+        parent = self.query()
+        original = cx.inspect
+
+        def revoke(*args, **kwargs):
+            found = original(*args, **kwargs)
+            with self.service.db() as db:
+                db.execute(
+                    "UPDATE mart_permits SET expires=0 WHERE token=?",
+                    (cx.digest(parent["detailKey"]),),
+                )
+            return found
+
+        with (
+            patch.object(cx, "inspect", side_effect=revoke),
+            self.assertRaisesRegex(ValueError, "分组已过期"),
+        ):
+            self.open(parent, split="PRODUCT")
+        with self.service.db() as db:
+            self.assertEqual(
+                db.execute(
+                    "SELECT count(*) FROM mart_permits WHERE kind='query'"
+                ).fetchone()[0],
+                0,
+            )
+
     def test_rounding_cannot_hide_nonzero_anomalies(self):
         for total, empty, expected in (
             (100_000, 0, "0.00%"),

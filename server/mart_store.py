@@ -50,10 +50,26 @@ def init(db):
     db.execute("DELETE FROM mart_permits WHERE expires<=?", (int(time.time()),))
 
 
-def permit(db, project, who, kind, data):
+def permit(db, project, who, kind, data, *, parents=()):
     nonce = secrets.token_hex(32)
     now = int(time.time())
     db.execute("DELETE FROM mart_permits WHERE expires<=?", (now,))
+    if parents:
+        # Reusing a group should make it recent in the same 12-entry pool.
+        # Only our internal eviction order changes. The token, lifetime,
+        # owner and evidence remain fixed. The immediately selected group
+        # must still exist after the (potentially slow) schema inspection.
+        recent = list(parents[-5:])  # root plus up to four grouping dimensions
+        now = int(time.time())  # the initial delete may have waited for a writer
+        for parent in recent:
+            moved = db.execute(
+                """UPDATE mart_permits SET rowid=(SELECT MAX(rowid)+1 FROM mart_permits)
+                WHERE token=? AND project=? AND who=? AND kind='group' AND expires>?""",
+                (parent, project, who, now),
+            )
+            if parent == recent[-1] and not moved.rowcount:
+                raise ValueError("原分组已过期，请重新查询汇总")
+        data = dict(data, _parents=recent)
     db.execute(
         """DELETE FROM mart_permits WHERE token IN (SELECT token FROM mart_permits
         WHERE project=? AND who=? ORDER BY rowid DESC LIMIT -1 OFFSET 11)""",
