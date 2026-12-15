@@ -79,6 +79,18 @@ def consume(db, project, who, kind, body):
     return standards.unpack(row[0])
 
 
+def group(db, project, who, key):
+    # A parent result can be used for more than one detail preview. This
+    # handle grants no data access and cannot be redeemed as a query.
+    row = db.execute(
+        """SELECT payload FROM mart_permits WHERE token=? AND project=? AND who=? AND kind='group' AND expires>?""",
+        (cx.digest(key), project, who, int(time.time())),
+    ).fetchone()
+    if not row:
+        raise ValueError("分组已过期或不属于当前项目和操作人，请重新查询")
+    return standards.unpack(row[0])
+
+
 def query_log(db, project, actor, preview, result):
     key = uuid4().hex
     db.execute(

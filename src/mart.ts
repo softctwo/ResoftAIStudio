@@ -182,6 +182,9 @@ export type QueryPreview = {
     columns: string[]
     aggregate: boolean
     operation: string
+    filters: { field: string; operator: string; operand: string }[]
+    exact: [string, string][]
+    control?: { operation: string; summary: string; rowDigest: string; count: number }
   }
 }
 export type QueryResult = {
@@ -196,6 +199,8 @@ export type QueryResult = {
   digest: string
   average: boolean
   transferred?: number
+  detailKey?: string
+  unavailable?: string[]
 }
 type Finding = {
   stage: string

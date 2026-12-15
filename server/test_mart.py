@@ -412,7 +412,11 @@ class Mart(TestCase):
             )
             with self.assertRaisesRegex(ValueError, "局部"):
                 self.query("按借据号统计笔数")
-        self.assertFalse(self.question("币种为USD的笔数")["plan"]["aggregate"])
+            by_code = self.question("币种为USD的笔数")["plan"]
+            self.assertTrue(by_code["aggregate"])
+            self.assertEqual(by_code["exact"], [["CURRENCY", "USD"]])
+            self.assertEqual(self.query("币种为USD的笔数")["rows"], [["1"]])
+        self.assertFalse(self.question("余额小于100的笔数")["plan"]["aggregate"])
         with (
             patch.object(cx, "_read", return_value=[{"#rows": "5", "#scope": "50"}]),
             self.assertRaisesRegex(ValueError, "全量"),
@@ -1061,3 +1065,118 @@ SELECT w.LOAN_ID, w.CURR, w.PRINCIPAL FROM DEMO_ONLINE w"""
         demo["scope"]["orgs"] = ["002"]
         run = self.execute(demo)
         self.assertFalse(any("001 / " in item["key"] for item in run["items"]))
+
+    @staticmethod
+    def follow(result, i=0):
+        return dict(detailKey=result["detailKey"], position=i, cells=result["rows"][i])
+
+    def test_drill_uses_only_a_confirmed_group_and_no_model(self):
+        a = team.Principal("a", "测试甲", False, {self.project: "tester"})
+        b = team.Principal("b", "测试乙", False, {self.project: "engineer"})
+        pre = self.question(person=a)
+        result = self.call("query", a, token=pre["token"], confirmed=True)
+        follow = self.follow(result)
+        with self.assertRaisesRegex(ValueError, "分组"):
+            self.call("detailPlan", b, **follow)
+        with (
+            patch("server.mart_store.time.time", return_value=time.time() + 601),
+            self.assertRaisesRegex(ValueError, "过期"),
+        ):
+            self.call("detailPlan", a, **follow)
+        with self.assertRaisesRegex(ValueError, "本人"):
+            self.call("query", a, token=result["detailKey"], confirmed=True)
+        with (
+            patch.object(
+                cx, "read", side_effect=AssertionError("preview reads no rows")
+            ),
+            patch(
+                "server.local_model._generate",
+                side_effect=AssertionError("never send rows to a model"),
+            ),
+        ):
+            for edits in (
+                dict(position=1),
+                dict(position=-1),
+                dict(position=True),
+                dict(position=999),
+                dict(cells=["002", *follow["cells"][1:]]),
+                dict(cells=[*follow["cells"][:-1], "0"]),
+            ):
+                with self.subTest(edits=edits), self.assertRaises(ValueError):
+                    self.call("detailPlan", a, **(follow | edits))
+            child = self.call("detailPlan", a, model=True, view="credit", **follow)
+        self.assertEqual(child["view"], "loans")
+        self.assertEqual(child["scope"], pre["scope"])
+        self.assertEqual(child["plan"]["control"]["count"], 3)
+        self.assertEqual(
+            child["plan"]["exact"], [["ORG_ID", "001"], ["CURRENCY", "CNY"]]
+        )
+        with self.assertRaisesRegex(ValueError, "本人"):
+            self.call("query", a, token=child["token"], confirmed=False)
+        detail = self.call("query", a, token=child["token"], confirmed=True)
+        self.assertEqual(
+            {row[3] for row in detail["rows"]}, {"000101", "000102", "000204"}
+        )
+        self.assertNotIn("detailKey", detail)
+        self.assertNotIn("000204", json.dumps(self.call("index", a)["logs"]))
+        with self.assertRaisesRegex(ValueError, "本人"):
+            self.call("query", a, token=child["token"], confirmed=True)
+
+    def test_group_controls_rechecked_before_display(self):
+        for text, view, counts in (
+            ("按机构统计风险分类空值率", "loans", [1, None]),
+            ("风险分类为空有几条", "loans", [1]),
+            ("按机构统计产品去重数量", "loans", [4, 2]),
+            ("查询重复借据号", "records", [2]),
+            ("按币种合计贷款余额", "loans", [5, 1]),
+            ("平均贷款余额", "loans", [5, 1]),
+            ("按机构和币种统计笔数", "loans", [3, 1, 2]),
+            ("统计笔数", "loans", [6]),
+            ("按机构查余额大于30000元且产品P1的笔数", "loans", [2]),
+            ("按机构和币种汇总指标值", "indicators", [1, 1, 1]),
+        ):
+            with self.subTest(text=text):
+                agg = self.query(text, view)
+                self.assertEqual(len(agg["rows"]), len(counts))
+                for i, count in enumerate(counts):
+                    if count is None:
+                        self.assertTrue(agg["unavailable"][i])
+                        with self.assertRaises(ValueError):
+                            self.call("detailPlan", **self.follow(agg, i))
+                        continue
+                    pre = self.call("detailPlan", **self.follow(agg, i))
+                    rows = self.call("query", token=pre["token"], confirmed=True)
+                    self.assertEqual(rows["total"], count)
+                    if view == "records":
+                        self.assertEqual({r[3] for r in rows["rows"]}, {"000207"})
+                    if "风险" in text:
+                        self.assertEqual(rows["rows"][0][3], "000204")
+
+    def test_drill_refuses_changed_group_and_deauthorized_endpoint(self):
+        first = self.query()
+        child = self.call("detailPlan", **self.follow(first))
+        with closing(sqlite3.connect(self.db_file)) as db:
+            db.execute("UPDATE DEMO_LOANS SET LOAN_BAL='1000' WHERE LOAN_NO='000101'")
+            db.commit()
+        with self.assertRaisesRegex(ValueError, "原分组"):
+            self.call("query", token=child["token"], confirmed=True)
+        self.assertEqual(len(self.call("index")["logs"]), 1)
+        self.profile["orgs"] = ["001"]
+        self.save_config()
+        with self.assertRaisesRegex(ValueError, "授权"):
+            self.call("detailPlan", **self.follow(first))
+
+    def test_high_volume_drill_does_not_present_partial_details(self):
+        self.profile["limit"] = 3
+        self.save_config()
+        agg = self.query("按机构统计笔数")
+        self.assertIn("超过", agg["unavailable"][0])
+        with self.assertRaises(ValueError):
+            self.call("detailPlan", **self.follow(agg))
+        second = self.call("detailPlan", **self.follow(agg, 1))
+        rows = self.call("query", token=second["token"], confirmed=True)
+        self.assertEqual(rows["total"], 2)
+        self.assertNotIn(
+            "detailKey",
+            self.query("查看前1条明细", scope=dict(self.bounds, orgs=["002"])),
+        )

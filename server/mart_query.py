@@ -9,6 +9,8 @@ import re
 
 from . import dbx_connector as cx, local_model, mart_agent
 from .workbench import checked
+from . import mart_language as language
+from .mart_language import HELP
 
 OPS = {
     "count": "笔数",
@@ -35,37 +37,6 @@ CMP = {
     "=": operator.eq,
     "!=": operator.ne,
 }
-WORD = {
-    "大于等于": ">=",
-    "大于或等于": ">=",
-    "小于或等于": "<=",
-    "不高于": "<=",
-    "不少于": ">=",
-    "不多于": "<=",
-    "不大于": "<=",
-    "多于": ">",
-    "少于": "<",
-    "不低于": ">=",
-    "不小于": ">=",
-    "至少": ">=",
-    "小于等于": "<=",
-    "不超过": "<=",
-    "至多": "<=",
-    "大于": ">",
-    "超过": ">",
-    "高于": ">",
-    "小于": "<",
-    "低于": "<",
-    "不等于": "!=",
-    "等于": "=",
-    "为": "=",
-}
-COMPARISON = "(" + "|".join(WORD) + r"|>=|<=|!=|=|>|<)"
-OPERAND = (
-    r"(-?[0-9]+(?:\.[0-9]+)?|[A-Za-z][A-Za-z0-9_-]{0,31}|"
-    r"(?!空|哪|[零一二三四五六七八九十百千万]+元)[\u4e00-\u9fff]{1,16}?(?=的|[?？。]?$))"
-)
-UNIT = r"(亿元|万元|千元|元|分(?!组)|万|亿|%)?"
 TERMS = {
     "nullRate": r"空值率|为空的?比例|缺失率|空值占比|空白率|未填率",
     "nullCount": r"(?:为空值?|缺失|空值|未填)(?:有?多少[笔行条]|有?几[笔行条]|[笔行条]数|记录数|数量)",
@@ -80,7 +51,6 @@ TERMS = {
     "detail": r"逐笔|明细|样例|详情|样本|记录",
 }
 VALID_AMOUNT = re.compile(r"-?[0-9]{1,26}(?:\.[0-9]{1,12})?")
-HELP = "未能无歧义地解析。可试“按机构和币种汇总余额”“统计笔数”“查重复借据号”或用本机模型解析，范围请在上方选择"
 
 
 def with_binding(view, raw):
@@ -141,7 +111,7 @@ def _replace(view, question):
         raise ValueError(HELP)
 
     def map_field(match):
-        return f"@{columns.index(next(iter(names[match[0]])))}@"
+        return f"@{columns.index(next(iter(names[match[0].upper()])))}@"
 
     pattern = "|".join(
         (r"(?<![A-Z0-9_])" + re.escape(w) + r"(?![A-Z0-9_])")
@@ -149,7 +119,7 @@ def _replace(view, question):
         else re.escape(w)
         for w in words
     )
-    return re.sub(pattern, map_field, question.upper())
+    return re.sub(pattern, map_field, question, flags=re.IGNORECASE | re.ASCII)
 
 
 def _amount_rank(match):
@@ -163,13 +133,42 @@ def _amount_rank(match):
     )
 
 
-def _parse(view, prompt):
-    names = view["columns"]
-    prompt = re.sub(r"本批次|当前批次|本次跑批|这批数据", "", prompt)
-    prompt = re.sub(
-        r"每(?:一)?(?:个|家)?(?=机构|产品|币种)|各(?=机构|产品|币种)", "按", prompt
+def _evidence(view, prompt):
+    text = language.question(prompt)
+    return language.evidence(
+        view, roles(view), text, _replace(view, language.spoken(text))
     )
-    s = _replace(view, prompt)
+
+
+def _parse(view, prompt, proof=None):
+    names = view["columns"]
+    proof = proof or _evidence(view, prompt)
+    s = proof.tagged
+    if proof.filters:
+        s = re.sub(r"^(?:仅查|只查|仅看|只看|仅限|限定|筛选)", "", s)
+        s = s.replace("看看它的", "")
+    s = re.sub(r"(未填|为空|缺失)的?是?哪几[条行笔]", r"\1明细", s)
+    s = re.sub(r"按(@\d+@)排一下按\1有多少借据", r"按\1统计笔数", s)
+    s = re.sub(r"(?<=@)(?:的?按|的?再按|[、,，]\s*按)(?=@)", "和", s)
+    s = re.sub(r"没有(@\d+@)的", r"\1为空的", s)
+    s = re.sub(r"(?<=@)有?(?=重复|重号)", "", s)
+    s = re.sub(r"(?<=重复)的?有哪些|(?<=@)有哪些", "", s)
+    s = re.sub(r"(?<=@)是?多少(?=[吗？?。]?$)", "", s)
+    s = (
+        re.sub(r"(?:是?多少|有多大)(?=[呢吧？?。]?$)", "", s)
+        if re.search("合计|平均|笔数|汇总", s)
+        else s
+    )
+    # “余额前两笔” ranks the amount. A projected code with a row limit
+    # must never turn into an amount ranking.
+    value = roles(view).get("value")
+    if value:
+        marker = f"@{names.index(value)}@"
+        s = re.sub(
+            re.escape(marker) + r"前(?=[0-9一二两三四五六七八九十])",
+            marker + "最高的前",
+            s,
+        )
     s = re.sub(r"(?<=@)[,，](?=@)", "、", s)
     s = re.sub(
         r"(?:[一二两三四五六七八九]?十[一二三四五六七八九]?|[一二两三四五六七八九])(?=[笔行条])",
@@ -177,7 +176,7 @@ def _parse(view, prompt):
         s,
     )
     s = re.sub(
-        r"[\s?？。！，,]|请你?|帮我|帮忙|麻烦|列给我看|把|给我|展示|显示|列出|找出|看一下|看看|查询|查看|检查|查一下|查|获取|一下|本批次|当前|这批",
+        r"[\s?？。！，,]|请你?|帮我|帮忙|麻烦|列给我看|把|给我|展示|显示|列出|找出|看一下|看看|查询|查看|检查|查一下|查|获取|一下|本批次|当前|这批|看下|查下|算算|单笔|贷款|借据|能不能|看一眼|吧|呢",
         "",
         s,
     )
@@ -190,18 +189,9 @@ def _parse(view, prompt):
     if page:
         n = int(page[1])
         s = s.replace(page[0], "", 1)
-    field = ""
-    op = ""
-    operand = ""
-    match = re.search(r"@(\d+)@" + COMPARISON + OPERAND + UNIT, s)
-    if match:
-        field = names[int(match[1])]
-        op = WORD.get(match[2], match[2])
-        operand = match[3]
-        raw = re.search(COMPARISON + OPERAND + UNIT, re.sub(r"\s+", "", prompt))
-        if raw and raw[2].upper() == operand:
-            operand = raw[2]
-        s = s.replace(match[0], "", 1)
+    condition = language.first(proof.filters)
+    if rank and page:
+        raise ValueError("一次只能指定一项排名")
     groups = []
     group = re.search(
         r"(?:按照|按|根据|分)(@\d+@(?:(?:和|与|、|\+)@\d+@)*)(?:分组|分类|分别|维度)?",
@@ -211,10 +201,13 @@ def _parse(view, prompt):
         groups = [names[int(i)] for i in re.findall(r"@(\d+)@", group[1])]
         s = s.replace(group[0], "", 1)
     s = re.sub(
-        r"统计(?:一下)?|计算|分别|各自|所有|哪些|一下|一共|的|有吗|是否|具体|数据|情况|为哪些",
+        r"是多少(?=$)|统计(?:一下)?|计算|分别|各自|所有|哪些|一下|一共|的|有吗|是否|具体|数据|情况|为哪些",
         "",
         s,
     )
+    s = re.sub(r"(有?多少[笔行条]|有?几[笔条行])(@\d+@)(未填|为空|缺失)", r"\2\3\1", s)
+    if groups and not rank and re.fullmatch(r"@\d+@", s) and "多少" in prompt:
+        s += "合计"
     ops = [("top" if rank[1] in ("最高", "最大") else "bottom")] if rank else []
     for kind, pattern in TERMS.items():
         if re.search(pattern, s):
@@ -229,7 +222,15 @@ def _parse(view, prompt):
     used = re.findall(r"@(\d+)@", s)
     if re.sub(r"@\d+@", "", s) or len(used) > 1 or len(ops) > 1:
         raise ValueError(HELP)
-    kind = ops[0] if ops else ("count" if "统计" in prompt else "detail")
+    one_key = any(
+        f["field"] == roles(view).get("key") and f["operator"] == "="
+        for f in proof.filters
+    )
+    kind = (
+        ops[0]
+        if ops
+        else ("count" if "统计" in prompt and not (one_key and used) else "detail")
+    )
     target = names[int(used[0])] if used else ""
     if kind in RANK and not target:
         raise ValueError("请填写用于排名的金额列")
@@ -237,15 +238,15 @@ def _parse(view, prompt):
         target = roles(view).get("value", "")
     if page and kind not in ("detail", "empty", "duplicate"):
         raise ValueError("汇总按所选批次的完整数据计算，不能只汇总前几行")
-    if not (ops or page or "统计" in prompt or field or used):
+    if not (ops or page or "统计" in prompt or proof.filters or used):
         raise ValueError(HELP)
     return dict(
         operation=kind,
         field=target,
         groups=groups,
-        filterField=field,
-        operator=op,
-        operand=operand,
+        filterField=condition["field"],
+        operator=condition["operator"],
+        operand=condition["operand"],
         limit=n,
     )
 
@@ -311,8 +312,10 @@ def _model(view, prompt):
         <= res.keys()
     ):
         raise ValueError("本机模型未返回完整计划，请明确问题")
-    if res["operation"] in RANK or re.search(
-        "排名|排序|前[0-9一二两三四五六七八九十]", prompt
+    if (
+        not isinstance(res["operation"], str)
+        or res["operation"] in RANK
+        or re.search("排名|排序|前[0-9一二两三四五六七八九十]", prompt)
     ):
         raise ValueError("请用“按机构查余额最高的前 5 笔”等明确问法")
     if not isinstance(res["operand"], str) or res["operand"] not in prompt:
@@ -326,61 +329,100 @@ def _model(view, prompt):
 
 
 def interpret(view, question, use_model):
-    text = checked(question, 240)
-    if not text or re.search(
-        r"删除|清空|新增|插入|建表|变更|修改|更改|更新|写入|授权|覆盖|重置|执行|导入|导出|绕过|忽略|上传|下载|口令|密码|脚本|"
-        r"今天|昨天|去年|明天|本月|上月|下月|本季|上季|上期|今年|昨晚|全年|近[一二三四五六七八九十0-9]|最近|跨期|全部批次|所有批次|其他机构|[0-9]{4}[-年/]|"
-        r"[@;；'\"{}()\[\]#\\]|--|/\*|[0-9][,，][0-9]|不是|不要|排除|之外|不属于|不含|去掉|除了|非空|不为空|(?i:\b(?:select|update|delete|insert|merge|drop|alter|create|truncate|grant|execute|union|with|pragma|attach|sql)\b)",
-        text,
-    ):
-        raise ValueError(
-            "仅支持当前报告日、机构和批次的只读中文查询，不能执行 SQL、修改、导出或变更范围"
-        )
+    proof = _evidence(view, question)
     try:
-        result = _parse(view, text)
+        result = _parse(view, proof.prompt, proof)
     except ValueError:
         if not use_model:
             raise
-        result = _model(view, text)
+        language.permit_model(proof)
+        result = _model(view, proof.prompt)
+        language.check_model(view, roles(view), proof, result)
         result["engine"] = "本机模型"
     else:
         result["engine"] = "标准解析"
-    _check_filter(view, text, result)
+    result["filters"] = proof.filters
     return result
 
 
-def _check_filter(view, text, result):
-    # Independent evidence for *both* parsers. Never infer a different direction or unit.
-    compact = re.sub(r"\s+", "", text)
-    pattern = COMPARISON + OPERAND + UNIT
-    matches = list(re.finditer(pattern, compact))
-    if not matches and not result["filterField"]:
-        if re.search(
-            r"[<>=]|大于|低于|小于|以上|以下|高于|至少|至多|等于|超过|少于|多于|负数|正数|低于|之间|[0-9]+(?:万|亿|千|元|分|%)",
-            compact,
+def conditions(data):
+    # Existing in-flight permits may still carry the first-generation format.
+    if "filters" in data:
+        return data["filters"]
+    if not data.get("filterField"):
+        return []
+    return [
+        dict(
+            field=data["filterField"],
+            operator=data["operator"],
+            operand=data["operand"],
+        )
+    ]
+
+
+def check_conditions(view, bounds, items, *, derived=False):
+    cap = language.MAX_FILTERS + (6 if derived else 0)
+    if not isinstance(items, list) or len(items) > cap:
+        raise ValueError("筛选条件数量超出范围")
+    semantic = roles(view)
+    clauses = []
+    seen = set()
+    for item in items:
+        if not isinstance(item, dict) or set(item) != {"field", "operator", "operand"}:
+            raise ValueError("筛选条件结构无效")
+        col = checked(item["field"], 96)
+        op = checked(item["operator"], 8)
+        val = checked(item["operand"], 48)
+        if (
+            col not in view["columns"]
+            or op not in CMP
+            or not re.fullmatch(r"[\w.-]{1,48}", val)
         ):
-            raise ValueError("未识别出明确的比较方向和阈值，请使用“余额小于 0”一类写法")
-        return
-    if len(matches) != 1:
-        raise ValueError("仅支持一个明确条件，请分别查询")
-    m = matches[0]
-    before = _replace(view, compact[: m.start()])
-    match = re.search(r"@(\d+)@$", before)
-    if not match or (view["columns"][int(match[1])], WORD.get(m[1], m[1]), m[2]) != (
-        result["filterField"],
-        result["operator"],
-        result["operand"],
-    ):
-        raise ValueError("条件列、比较方向或阈值与原问题不一致，已阻止执行")
-    if re.search("以及|并且|而且|或者|且|或|超过|低于|大于|小于|合计|汇总", m[2]):
-        raise ValueError("仅支持一个明确的筛选值")
-    if m[3] and (
-        m[3] != view["unit"] or result["filterField"] != roles(view).get("value")
-    ):
-        raise ValueError("请使用视图原始金额单位进行筛选")
+            raise ValueError("请核对条件列、比较符与筛选值")
+        if col in (semantic["day"], semantic["batch"]):
+            raise ValueError("请在上方选择报告日和批次")
+        if col == semantic["org"] and val not in bounds["orgs"]:
+            raise ValueError("所查机构不在本次取数范围，请在上方核对授权机构")
+        if col == semantic.get("value"):
+            amount(val)
+        elif op not in ("=", "!="):
+            raise ValueError("非金额字段仅支持相等或不等")
+        if (col, op, val) in seen:
+            raise ValueError("出现重复筛选条件，请核对条件")
+        seen.add((col, op, val))
+        clauses.append(dict(field=col, operator=op, operand=val))
+    for col in {c["field"] for c in clauses}:
+        terms = [c for c in clauses if c["field"] == col]
+
+        def convert(v):
+            return amount(v) if col == semantic.get("value") else v
+
+        exact = [convert(c["operand"]) for c in terms if c["operator"] == "="]
+        lowers = [
+            (convert(c["operand"]), c["operator"] == ">")
+            for c in terms
+            if c["operator"] in (">", ">=")
+        ]
+        uppers = [
+            (convert(c["operand"]), c["operator"] == "<=")
+            for c in terms
+            if c["operator"] in ("<", "<=")
+        ]
+        if lowers and uppers:
+            a, open_low = max(lowers)
+            b, closed_high = min(uppers)
+            if a > b or a == b and (open_low or not closed_high):
+                raise ValueError("金额上下限相互冲突")
+            if a == b:
+                exact.append(a)
+        if exact and not all(
+            CMP[c["operator"]](exact[0], convert(c["operand"])) for c in terms
+        ):
+            raise ValueError("同一字段的筛选条件相互冲突，请核对")
+    return clauses
 
 
-def plan(profile, view, bounds, intent):
+def plan(profile, view, bounds, intent, *, derived=False):
     columns = view["columns"]
     role = roles(view)
     kind = checked(intent.get("operation"), 15)
@@ -422,16 +464,8 @@ def plan(profile, view, bounds, intent):
         and target in groups
     ):
         raise ValueError("汇总或查重目标与分组列重复")
-    f = checked(intent.get("filterField"), 96)
-    op = checked(intent.get("operator"), 8)
-    val = checked(intent.get("operand"), 48)
-    if f or op or val:
-        if f not in columns or op not in CMP or not re.fullmatch(r"[\w.-]{1,48}", val):
-            raise ValueError("只支持一个字段与明确常量的比较")
-        if f == role.get("value"):
-            amount(val)
-        elif op not in ("=", "!="):
-            raise ValueError("非金额字段仅支持相等或不等")
+    filters = check_conditions(view, bounds, conditions(intent), derived=derived)
+    primary = language.first(filters)
     n = intent.get("limit")
     if type(n) is not int or not 1 <= n <= 200:
         raise ValueError("展示行数限 1 至 200 行")
@@ -440,12 +474,16 @@ def plan(profile, view, bounds, intent):
         if kind in RANK
         or kind in ("detail", "empty")
         and (kind == "empty" or not target)
-        else [*groups, target, f]
+        else [*groups, target, *(item["field"] for item in filters)]
     )
     projected = list(
         dict.fromkeys([*view["scope"].values(), *(c for c in projected if c)])
     )
-    steps = [f"{f} {op} {val}"] if f else []
+    steps = (
+        [" 且 ".join(f"{i['field']} {i['operator']} {i['operand']}" for i in filters)]
+        if filters
+        else []
+    )
     if groups:
         steps.append("按 " + "、".join(groups) + " 分组")
     steps.append(
@@ -454,16 +492,27 @@ def plan(profile, view, bounds, intent):
         + (f" {n} 笔/组" if kind in RANK else "")
         + (f"（{view['unit']}）" if kind in MATH else "")
     )
-    inline = not f and kind in ("count", "nullCount", "nullRate")
+    exact = [
+        [c["field"], c["operand"]]
+        for c in filters
+        if c["operator"] == "="
+        and c["field"] != role.get("value")
+        and cx.SAFE.fullmatch(c["operand"])
+    ]
+    inline = len(exact) == len(filters) and kind in ("count", "nullCount", "nullRate")
     if inline:
-        projected = list(dict.fromkeys([*view["scope"].values(), *groups]))
+        projected = list(
+            dict.fromkeys([*view["scope"].values(), *groups, *(c[0] for c in exact)])
+        )
     result = dict(
         operation=kind,
         field=target,
         groups=groups,
-        filterField=f,
-        operator=op,
-        operand=val,
+        filterField=primary["field"],
+        operator=primary["operator"],
+        operand=primary["operand"],
+        filters=filters,
+        exact=exact,
         limit=200 if kind in RANK else n,
         perGroup=n if kind in RANK else 0,
         summary=" → ".join(steps),
@@ -480,6 +529,7 @@ def statement(profile, view, bounds, plan):
         bounds,
         plan["columns"],
         counts=plan["aggregate"],
+        exact=plan.get("exact", ()),
         blank=plan["field"] if plan["aggregate"] else "",
     )
 
@@ -490,7 +540,9 @@ def _rate(empty, total):
 
 def _summary(profile, view, bounds, plan):
     groups, target, kind = plan["groups"], plan["field"], plan["operation"]
-    rows = cx.counts(profile, view, bounds, plan["columns"], target)
+    rows = cx.counts(
+        profile, view, bounds, plan["columns"], target, exact=plan.get("exact", ())
+    )
     cells = defaultdict(lambda: [0, 0])
     head = (
         [*groups, "笔数"] if not target else [*groups, "总笔数", target + " 空值笔数"]
@@ -535,133 +587,154 @@ def _sort(row):
 def execute(profile, view, bounds, plan):
     if plan["aggregate"]:
         return _summary(profile, view, bounds, plan)
-    records = cx.read(profile, view, bounds, plan["columns"])
-    groups = plan["groups"]
-    target = plan["field"]
-    kind = plan["operation"]
-    f = plan["filterField"]
+    records = cx.read(
+        profile, view, bounds, plan["columns"], exact=plan.get("exact", ())
+    )
+    filters = conditions(plan)
     role = roles(view)
     stats = dict(scanned=len(records), filtered=0, ignored=0)
     with localcontext() as ctx:
         ctx.prec = 55
-        if f:
-            val = plan["operand"]
-            cmp = CMP[plan["operator"]]
-            numeric = f == role.get("value")
-            if numeric:
-                val = amount(val)
+        if filters:
+            predicates = []
+            for item in filters:
+                column = item["field"]
+                numeric = column == role.get("value")
+                val = amount(item["operand"]) if numeric else item["operand"]
+                predicates.append((column, CMP[item["operator"]], numeric, val))
+            # Apply code restrictions before numeric comparisons so irrelevant
+            # rows with bad amounts cannot change the answer or selection order.
+            predicates.sort(key=lambda item: item[2])
             selected = []
-            for r in records:
-                if r[f] is None:
-                    stats["ignored"] += 1
-                elif cmp(amount(r[f]) if numeric else r[f], val):
-                    selected.append(r)
+            for row in records:
+                for column, cmp, numeric, val in predicates:
+                    if row[column] is None:
+                        stats["ignored"] += 1
+                        break
+                    if not cmp(amount(row[column]) if numeric else row[column], val):
+                        break
+                else:
+                    selected.append(row)
             records = selected
         stats["filtered"] = len(records)
-        out = []
-        if kind in ("detail", "empty"):
-            head = [*plan["columns"]]
-            out = [
-                [r[k] for k in head]
-                for r in records
-                if kind != "empty" or not (r[target] or "").strip(" \t\r\n")
-            ]
-        elif kind in ("nullRate", "nullCount", "distinct"):
-            head = [*groups, "总笔数", target + " 空值笔数"]
-            if kind != "nullCount":
-                head.append(target + " " + OPS[kind])
-            cells = defaultdict(list)
-            for row in records:
-                cells[tuple(row[c] for c in groups)].append(row[target])
-            for key, values in cells.items():
-                nonempty = [x for x in values if x and x.strip(" \t\r\n")]
-                empty = len(values) - len(nonempty)
-                if kind == "nullCount":
-                    out.append([*key, str(len(values)), str(empty)])
-                    continue
-                metric = (
-                    _rate(empty, len(values))
-                    if kind == "nullRate"
-                    else str(len(set(nonempty)))
+        # Recompute the same group before returning any rows. A match
+        # certifies the measured controls only, never a frozen DB snapshot.
+        control = plan.get("control")
+        if control:
+            check = _format(view, control, records, dict(ignored=0))
+            if (
+                check["total"] != 1
+                or cx.digest(check["rows"][0]) != control["rowDigest"]
+            ):
+                raise ValueError(
+                    "当前明细与原分组的笔数或统计结果不符，已停止展示。请重新查询汇总"
                 )
-                out.append([*key, str(len(values)), str(empty), metric])
-        elif kind == "duplicate":
-            head = [*groups, target, "重复笔数"]
-            counts = Counter()
-            for r in records:
-                if not (r[target] or "").strip():
-                    stats["ignored"] += 1
-                    continue
-                counts[tuple(r[c] for c in head[:-1])] += 1
-            out = [[*key, str(n)] for key, n in counts.items() if n > 1]
-        else:
-            head = [*groups, "笔数"]
-            if kind in MATH:
-                head.append(f"{target} {OPS[kind]}（{view['unit']}）")
-            by = defaultdict(list)
-            for row in records:
-                key = tuple(row[c] for c in groups)
-                if kind in MATH and any(
-                    not (row[role[c]] or "").strip()
-                    for c in (
-                        ("currency", "key")
-                        if view["layer"] == "report"
-                        else ("currency",)
-                    )
-                ):
-                    raise ValueError("币种或指标代码为空，无法合并计算，请先查空值")
-                if kind in RANK:
-                    by[key].append(
-                        (amount(row[target]), [row[c] for c in plan["columns"]])
-                    )
-                else:
-                    by[key].append(1 if kind == "count" else amount(row[target]))
-            if not by and not groups and kind == "count":
-                by[()] = []
+        return _format(view, plan, records, stats)
+
+
+def _format(view, plan, records, stats):
+    groups = plan["groups"]
+    target = plan["field"]
+    kind = plan["operation"]
+    role = roles(view)
+    out = []
+    if kind in ("detail", "empty"):
+        head = [*plan["columns"]]
+        out = [
+            [r[k] for k in head]
+            for r in records
+            if kind != "empty" or not (r[target] or "").strip(" \t\r\n")
+        ]
+    elif kind in ("nullRate", "nullCount", "distinct"):
+        head = [*groups, "总笔数", target + " 空值笔数"]
+        if kind != "nullCount":
+            head.append(target + " " + OPS[kind])
+        cells = defaultdict(list)
+        for row in records:
+            cells[tuple(row[c] for c in groups)].append(row[target])
+        for key, values in cells.items():
+            nonempty = [x for x in values if x and x.strip(" \t\r\n")]
+            empty = len(values) - len(nonempty)
+            if kind == "nullCount":
+                out.append([*key, str(len(values)), str(empty)])
+                continue
+            metric = (
+                _rate(empty, len(values))
+                if kind == "nullRate"
+                else str(len(set(nonempty)))
+            )
+            out.append([*key, str(len(values)), str(empty), metric])
+    elif kind == "duplicate":
+        head = [*groups, target, "重复笔数"]
+        counts = Counter()
+        for r in records:
+            if not (r[target] or "").strip():
+                stats["ignored"] += 1
+                continue
+            counts[tuple(r[c] for c in head[:-1])] += 1
+        out = [[*key, str(n)] for key, n in counts.items() if n > 1]
+    else:
+        head = [*groups, "笔数"]
+        if kind in MATH:
+            head.append(f"{target} {OPS[kind]}（{view['unit']}）")
+        by = defaultdict(list)
+        for row in records:
+            key = tuple(row[c] for c in groups)
+            if kind in MATH and any(
+                not (row[role[c]] or "").strip()
+                for c in (
+                    ("currency", "key") if view["layer"] == "report" else ("currency",)
+                )
+            ):
+                raise ValueError("币种或指标代码为空，无法合并计算，请先查空值")
             if kind in RANK:
-                head = [
-                    *groups,
-                    "组内序号",
-                    *(c for c in plan["columns"] if c not in groups),
-                ]
-            for key, values in sorted(by.items(), key=lambda item: _sort(item[0])):
-                if kind in RANK:
-                    values.sort(
-                        key=lambda item: (
-                            -item[0] if kind == "top" else item[0],
-                            _sort(item[1]),
-                        )
+                by[key].append((amount(row[target]), [row[c] for c in plan["columns"]]))
+            else:
+                by[key].append(1 if kind == "count" else amount(row[target]))
+        if not by and not groups and kind == "count":
+            by[()] = []
+        if kind in RANK:
+            head = [
+                *groups,
+                "组内序号",
+                *(c for c in plan["columns"] if c not in groups),
+            ]
+        for key, values in sorted(by.items(), key=lambda item: _sort(item[0])):
+            if kind in RANK:
+                values.sort(
+                    key=lambda item: (
+                        -item[0] if kind == "top" else item[0],
+                        _sort(item[1]),
                     )
-                    for i, (_, row) in enumerate(values[: plan["perGroup"]], 1):
-                        out.append(
-                            [
-                                *key,
-                                str(i),
-                                *(
-                                    v
-                                    for c, v in zip(plan["columns"], row, strict=True)
-                                    if c not in groups
-                                ),
-                            ]
-                        )
-                    continue
-                result = [*key, str(len(values))]
-                if kind in MATH:
-                    number = {"sum": sum, "max": max, "min": min, "avg": sum}[kind](
-                        values
+                )
+                for i, (_, row) in enumerate(values[: plan["perGroup"]], 1):
+                    out.append(
+                        [
+                            *key,
+                            str(i),
+                            *(
+                                v
+                                for c, v in zip(plan["columns"], row, strict=True)
+                                if c not in groups
+                            ),
+                        ]
                     )
-                    if kind == "avg":
-                        number = (number / len(values)).quantize(Decimal("0.000001"))
-                    result.append(money(number))
-                out.append(result)
-        if kind not in RANK:
-            out.sort(key=_sort)
-        return dict(
-            **stats,
-            total=len(out),
-            headers=head,
-            rows=out[: plan["limit"]],
-            truncated=len(out) > plan["limit"],
-            digest=cx.digest(out),
-            average=kind == "avg",
-        )
+                continue
+            result = [*key, str(len(values))]
+            if kind in MATH:
+                number = {"sum": sum, "max": max, "min": min, "avg": sum}[kind](values)
+                if kind == "avg":
+                    number = (number / len(values)).quantize(Decimal("0.000001"))
+                result.append(money(number))
+            out.append(result)
+    if kind not in RANK:
+        out.sort(key=_sort)
+    return dict(
+        **stats,
+        total=len(out),
+        headers=head,
+        rows=out[: plan["limit"]],
+        truncated=len(out) > plan["limit"],
+        digest=cx.digest(out),
+        average=kind == "avg",
+    )

@@ -515,7 +515,7 @@ def day_code(view, day):
     return day.replace("-", "") if view["dateFormat"] == "YYYYMMDD" else day
 
 
-def select(profile, view, bounds, columns, *, counts=False, blank=""):
+def select(profile, view, bounds, columns, *, counts=False, blank="", exact=()):
     """SELECT only. All identifiers and scope literals come from validated scalar alphabets."""
     view = find(profile, view["id"])
     bounds = scope(profile, bounds)
@@ -531,17 +531,27 @@ def select(profile, view, bounds, columns, *, counts=False, blank=""):
 
     relation = ".".join(q(n) for n in (view["schema"], view["table"]) if n)
     fields = [f"CAST({q(c)} AS {cast}) AS rp_{i}" for i, c in enumerate(columns)]
+    text_type, collation = {
+        "sqlite": ("TEXT", "BINARY"),
+        "postgres": ("TEXT", '"C"'),
+        "mysql": ("CHAR CHARACTER SET utf8mb4", "utf8mb4_0900_bin"),
+    }[dialect]
+    # Only fixed token comparisons, using the same exact text equality as in
+    # the sandbox. Never delegate money comparisons or expressions to a DB.
+    extra = ""
+    for column, literal in exact:
+        if column not in columns or column in (
+            view["scope"]["day"],
+            view["scope"]["batch"],
+        ):
+            raise ValueError("库内筛选列不在本次授权投影内")
+        extra += f"\n  AND CAST({q(column)} AS {text_type}) COLLATE {collation} = '{token(literal)}'"
     aggregate = ""
     if counts:
         if not set(view["scope"].values()) <= set(columns):
             raise ValueError("库内汇总必须保留批次、日期和机构用于范围核验")
         # Include the scope columns even if the user did not group by them. Preserve
         # text identity (including code case) across the three supported dialects.
-        text_type, collation = {
-            "sqlite": ("TEXT", "BINARY"),
-            "postgres": ("TEXT", '"C"'),
-            "mysql": ("CHAR CHARACTER SET utf8mb4", "utf8mb4_0900_bin"),
-        }[dialect]
         fields = [
             f"CAST({q(c)} AS {text_type}) COLLATE {collation} AS rp_{i}"
             for i, c in enumerate(columns)
@@ -569,12 +579,13 @@ def select(profile, view, bounds, columns, *, counts=False, blank=""):
         + f"\nWHERE {q(sc['day'])} = '{day_code(view, bounds['day'])}'"
         + f"\n  AND {q(sc['org'])} IN ({orgs})"
         + f"\n  AND {q(sc['batch'])} = '{token(bounds['batch'])}'"
+        + extra
         + aggregate
         + f"\nLIMIT {profile['limit'] + 1}"
     )
 
 
-def _read(profile, view, bounds, columns, sql):
+def _read(profile, view, bounds, columns, sql, exact=()):
     link = profile["links"][view["link"]]
     limit = profile["limit"]
     names = [f"rp_{i}" for i in range(len(columns))] + ["rp_total"]
@@ -617,6 +628,8 @@ def _read(profile, view, bounds, columns, sql):
             raise ValueError(
                 "返回记录不在所选报告日、机构与批次范围内，请核实列类型和大小写"
             )
+        if any(obj.get(k) != v for k, v in exact):
+            raise ValueError("返回记录与预览的精确筛选条件不一致，未展示结果")
         result.append(obj)
 
     if link["engine"] == "dbx":
@@ -649,13 +662,13 @@ def _read(profile, view, bounds, columns, sql):
     return result
 
 
-def read(profile, view, bounds, columns=None):
+def read(profile, view, bounds, columns=None, *, exact=()):
     view = find(profile, view["id"])
     if columns is None:
         columns = view["columns"]
     columns = list(dict.fromkeys([*view["scope"].values(), *columns]))
-    sql = select(profile, view, bounds, columns)
-    return _guard(_read, profile, view, bounds, columns, sql)
+    sql = select(profile, view, bounds, columns, exact=exact)
+    return _guard(_read, profile, view, bounds, columns, sql, exact)
 
 
 def check_registration(path, project):
@@ -678,11 +691,11 @@ def check_registration(path, project):
     return report
 
 
-def counts(profile, view, bounds, columns, blank=""):
+def counts(profile, view, bounds, columns, blank="", *, exact=()):
     view = find(profile, view["id"])
-    sql = select(profile, view, bounds, columns, counts=True, blank=blank)
+    sql = select(profile, view, bounds, columns, counts=True, blank=blank, exact=exact)
     keys = columns + ["#rows"] + (["#empty"] if blank else []) + ["#scope"]
-    data = _guard(_read, profile, view, bounds, keys, sql)
+    data = _guard(_read, profile, view, bounds, keys, sql, exact)
     scope_count = 0
     for row in data:
         for key in keys[len(columns) :]:

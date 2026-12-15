@@ -127,7 +127,20 @@ def measure(folder):
             or result["scanned"] != 5 * CAP
         ):
             raise RuntimeError("库内统计分组或传输量不符")
+        code = f"{CAP * 5 - 1:09d}"
+        intent = mart_query.interpret(view, f"帮忙查一下借据号 {code} 的明细", False)
+        selected = mart_query.execute(
+            profile, view, larger, mart_query.plan(profile, view, larger, intent)
+        )
+        if (
+            selected["scanned"] != 1
+            or selected["total"] != 1
+            or selected["rows"][0][3] != code
+        ):
+            raise RuntimeError("十万行精确查找丢失编号或读取了未选中的明细")
         return dict(
+            exactMatch=code,
+            detailRowsRead=selected["scanned"],
             detailPerLayer=CAP,
             totalRows=3 * CAP + 1,
             amount=entry["actual"],

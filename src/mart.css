@@ -1084,3 +1084,115 @@
   font-size: 13px;
   color: var(--mt-blue);
 }
+
+.mt-parent-result {
+  display: grid;
+  gap: 10px;
+  padding: 13px 16px;
+  border: 1px solid var(--mt-border);
+  border-radius: 10px;
+}
+.mt-group-fields,
+.mt-filter-chain,
+.mt-recount {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.mt-group-fields {
+  gap: 10px 24px;
+}
+.mt-group-fields div {
+  min-width: 80px;
+  display: grid;
+  gap: 2px;
+  overflow-wrap: anywhere;
+}
+.mt-group-fields b {
+  color: var(--mt-ink);
+  font-variant-numeric: tabular-nums;
+}
+.mt-filter-chain {
+  color: #46658d;
+}
+.mt-filter-chain span {
+  font-size: 13px;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 3px 9px;
+  background: white;
+  border: 1px solid var(--mt-border);
+  border-radius: 5px;
+  overflow-wrap: anywhere;
+}
+.mt-filter-chain b {
+  font-weight: 500;
+  color: var(--mt-ink);
+}
+.mt-recount {
+  font-size: 13px;
+  color: var(--mt-blue);
+}
+.mt-recount.checked {
+  color: var(--mt-green);
+}
+.mt-drill-cell {
+  width: 128px;
+  max-width: 230px;
+}
+.mt-drill-cell .link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  font-size: 13px;
+}
+.mt-drill-cell small {
+  white-space: normal;
+}
+.mt-code-list button {
+  border-radius: 6px;
+  background: var(--mt-soft);
+  border: 1px solid var(--mt-border);
+  color: #365372;
+  padding: 5px 9px;
+  text-align: left;
+  overflow-wrap: anywhere;
+  font-size: 13px;
+}
+.mt-code-list button:hover {
+  border-color: var(--mt-blue);
+  color: var(--mt-blue);
+}
+
+.mt-query-preview .mt-heading {
+  flex-wrap: nowrap;
+}
+.mt-query-preview h3 {
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+.mt-query-preview h3 svg,
+.mt-query-preview .mt-pill {
+  flex-shrink: 0;
+}
+.mt-query .mt-numeric {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.mt-answer th small {
+  display: block;
+  font-size: 11px;
+  line-height: 1.4;
+  font-weight: 400;
+}
+.mt-missing {
+  padding: 2px 6px;
+  background: #fff1de;
+  color: #925217;
+  border-radius: 4px;
+  font-size: 12px;
+}

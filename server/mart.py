@@ -10,6 +10,7 @@ from . import (
     mart_books,
     mart_compare,
     mart_export,
+    mart_drill,
     mart_history,
     mart_plan,
     mart_query,
@@ -29,6 +30,7 @@ RIGHTS = {
     "history": ("batch", "识别历史报送列"),
     "queryPlan": ("batch", "预览数据库查询"),
     "query": ("batch", "执行只读数据库查询"),
+    "detailPlan": ("batch", "预览问数分组明细"),
     "preview": ("batch", "预检集市联测"),
     "save": ("batch", "保存集市联测方案"),
     "open": ("batch", ""),
@@ -100,7 +102,8 @@ def _query(service, project, actor, who, body):
     _live(project, preview)
     with service.db() as db:
         key = store.query_log(db, project, actor, preview, result)
-    return dict(id=key, **result)
+        drill = mart_drill.offer(db, project, who, profile, view, preview, result)
+    return dict(id=key, **result, **drill)
 
 
 class Stopped(Exception):
@@ -255,6 +258,8 @@ def handle(service, body, person=None):
         )
     if op == "index":
         return _index(service, project, person)
+    if op == "detailPlan":
+        return mart_drill.preview(service, project, who, body)
     if op == "query":
         return _query(service, project, actor, who, body)
     if op == "run":

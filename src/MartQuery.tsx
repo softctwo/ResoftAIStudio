@@ -1,6 +1,9 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import {
+  ArrowLeft,
   ArrowRight,
+  ListFilter,
+  Rows3,
   Check,
   ChevronRight,
   Database,
@@ -67,24 +70,98 @@ export default function MartQuery({
   const [preview, show] = useState<QueryPreview>()
   const [answer, result] = useState<QueryResult>()
   const [history, log] = useState(false)
+  const [group, retain] = useState<{ preview: QueryPreview; answer: QueryResult; index: number }>()
+  const input = useRef<HTMLTextAreaElement>(null)
+  const resultArea = useRef<HTMLDivElement>(null)
+  const reveal = () =>
+    requestAnimationFrame(() => {
+      const pane = resultArea.current
+      const target = pane?.querySelector('.mt-answer') ?? pane?.querySelector('.mt-query-preview')
+      if (
+        target &&
+        (target.getBoundingClientRect().top < 70 ||
+          target.getBoundingClientRect().top > window.innerHeight - 140)
+      )
+        target.scrollIntoView({ block: 'center' })
+    })
   const v = p.views.find((x) => x.id === selected)!
   const bound = bindings.find((x) => x.id === selected)
   const binding = bound && semanticBinding(bound)
+  const role = binding?.fields ?? v.fields
+  const label = (r: string, fallback: string) => {
+    const col = role?.[r]
+    const title = v.titles[col]
+    return title && Object.values(v.titles).filter((name) => name === title).length === 1
+      ? title
+      : col || fallback
+  }
+  const heading = (value: string) => {
+    const code = value.split(' ')[0]
+    const hint = v.titles[code]
+    if (!hint || hint === code) return value
+    return (
+      <>
+        {hint}
+        {value.slice(code.length)}
+        <small>{code}</small>
+      </>
+    )
+  }
+  const align = (value: string) =>
+    value.split(' ')[0] === role?.value || /笔数$|空值率$|值数$|^组内序号$/.test(value) ? 'mt-numeric' : ''
+  const amount = label('value', v.layer === 'report' ? '指标值' : '余额')
+  const keyName = label('key', v.layer === 'report' ? '指标代码' : '借据号')
+  const classification = label('state', '风险分类')
   const examples =
     v.layer === 'report'
-      ? ['按机构和币种汇总指标值', '按指标代码统计笔数', '查重复指标代码', '查看前 20 条明细']
+      ? [`按机构和币种汇总${amount}`, `按${keyName}统计笔数`, `查重复${keyName}`, '查看前 20 条明细']
       : [
-          '按机构和币种汇总贷款余额',
-          '按机构查余额最高的前两笔',
-          '查重复借据号',
-          '按机构统计风险分类空值率',
-          '按机构统计借据号去重笔数',
+          role?.value && role?.currency ? `按机构和币种汇总${amount}` : '按机构统计笔数',
+          role?.value && role?.currency ? '按机构查余额最高的前两笔' : '本批次有多少笔',
+          ...(role?.key ? [`查重复${keyName}`] : []),
+          ...(role?.state ? [`按机构统计${classification}空值率`] : []),
+          ...(role?.key ? [`按机构统计${keyName}去重笔数`] : []),
           '查看前 20 条明细',
         ]
   const reset = (s: string) => {
     ask(s)
+    retain(undefined)
     show(undefined)
     result(undefined)
+  }
+  const insertColumn = (column: string) => {
+    const box = input.current
+    if (!box) return
+    const start = box.selectionStart
+    const value = question.slice(0, start) + column + question.slice(box.selectionEnd)
+    if (value.length > 240) return
+    reset(value)
+    requestAnimationFrame(() => {
+      box.focus()
+      box.setSelectionRange(start + column.length, start + column.length)
+    })
+  }
+  const locate = (index: number) =>
+    act('核对所选分组', async () => {
+      if (!answer?.detailKey || !preview) return
+      const child = await request<QueryPreview>('detailPlan', {
+        detailKey: answer.detailKey,
+        position: index,
+        cells: answer.rows[index],
+      })
+      retain({ preview, answer, index })
+      show(child)
+      result(undefined)
+      reveal()
+    })
+  const back = () => {
+    if (!group) return
+    show(group.preview)
+    result(group.answer)
+    retain(undefined)
+    requestAnimationFrame(() =>
+      resultArea.current?.querySelector<HTMLButtonElement>('[data-group="' + group.index + '"]')?.focus(),
+    )
   }
   const plan = () =>
     act('解析问题并核验视图', async () => {
@@ -106,11 +183,13 @@ export default function MartQuery({
       if (!preview) return
       try {
         result(await request<QueryResult>('query', { token: preview.token, confirmed: true }))
-        await refresh()
+        reveal()
       } catch (e) {
         show(undefined)
+        retain(undefined)
         throw e
       }
+      await refresh()
     })
   return (
     <div className="mt-query">
@@ -183,7 +262,7 @@ export default function MartQuery({
           </div>
         </div>
       ) : (
-        <div className="mt-query-main">
+        <div className="mt-query-main" ref={resultArea}>
           <div className="mt-heading">
             <h3>
               <Database size={17} />
@@ -205,58 +284,105 @@ export default function MartQuery({
               </button>
             </div>
           </div>
-          <div className="mt-composer">
-            <textarea
-              value={question}
-              maxLength={240}
-              rows={2}
-              placeholder="输入中文问题，例如按机构和币种汇总贷款余额"
-              aria-label="数据库问题"
-              onChange={(e) => reset(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && question && ready(scope)) plan()
-              }}
-            />
-            <div className="mt-heading">
-              {model ? (
-                <label className="mt-check">
-                  <input
-                    type="checkbox"
-                    checked={ai}
-                    onChange={(e) => {
-                      enable(e.target.checked)
-                      reset(question)
-                    }}
-                  />
-                  复杂问法使用本机模型
-                </label>
-              ) : (
-                <small>
-                  <LockKeyhole size={13} /> 本机标准解析 · 仅只读
-                </small>
-              )}
-              <button className="primary" onClick={plan} disabled={!question.trim() || !ready(scope)}>
-                <FileSearch size={16} />
-                预览查询
-              </button>
-            </div>
-          </div>
-          <div className="mt-examples">
-            {examples.map((x) => (
-              <button key={x} onClick={() => reset(x)}>
-                {x}
-              </button>
-            ))}
-          </div>
+          {group ? (
+            <section className="mt-parent-result">
+              <div className="mt-heading">
+                <button className="link" onClick={back}>
+                  <ArrowLeft size={15} />
+                  返回原汇总
+                </button>
+                <small>上次查询 · {group.answer.digest.slice(0, 12)}</small>
+              </div>
+              <strong>{question}</strong>
+              <div className="mt-group-fields">
+                {group.answer.headers.map((h, k) => (
+                  <div key={h + k}>
+                    <small>{h}</small>
+                    <b>{display(group.answer.rows[group.index][k])}</b>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ) : (
+            <>
+              <div className="mt-composer">
+                <textarea
+                  ref={input}
+                  value={question}
+                  maxLength={240}
+                  rows={2}
+                  placeholder="输入中文问题，例如按机构和币种汇总贷款余额"
+                  aria-label="数据库问题"
+                  onChange={(e) => reset(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && question && ready(scope)) plan()
+                  }}
+                />
+                <div className="mt-heading">
+                  {model ? (
+                    <label className="mt-check">
+                      <input
+                        type="checkbox"
+                        checked={ai}
+                        onChange={(e) => {
+                          enable(e.target.checked)
+                          reset(question)
+                        }}
+                      />
+                      复杂问法使用本机模型
+                    </label>
+                  ) : (
+                    <small>
+                      <LockKeyhole size={13} /> 本机标准解析 · 仅只读
+                    </small>
+                  )}
+                  <button className="primary" onClick={plan} disabled={!question.trim() || !ready(scope)}>
+                    <FileSearch size={16} />
+                    预览查询
+                  </button>
+                </div>
+              </div>
+              <div className="mt-examples">
+                {examples.map((x) => (
+                  <button key={x} onClick={() => reset(x)}>
+                    {x}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
           {!ready(scope) && <div className="mt-warning">请先选择报告日、机构和批次。</div>}
           {preview && (
             <section className="mt-query-preview">
               <div className="mt-heading">
                 <h3>
-                  <ShieldCheck size={17} /> {preview.plan.summary}
+                  <ShieldCheck size={17} />
+                  <span>
+                    {preview.plan.filters.length
+                      ? preview.plan.summary.split(' → ').slice(1).join(' → ')
+                      : preview.plan.summary}
+                  </span>
                 </h3>
                 <span className="mt-pill">{preview.engine}</span>
               </div>
+              {preview.plan.filters.length > 0 && (
+                <div className="mt-filter-chain" aria-label="筛选条件">
+                  <ListFilter size={15} />
+                  {preview.plan.filters.map((f, i) => (
+                    <span key={i}>
+                      <b>
+                        {v.titles[f.field] || f.field} {f.operator} {f.operand}
+                        {f.field === role?.value ? (binding?.unit ?? v.unit) : ''}
+                      </b>
+                      <small>
+                        {preview.plan.exact.some(([col]) => col === f.field && f.operator === '=')
+                          ? '库内精确筛选'
+                          : '沙箱核对'}
+                      </small>
+                    </span>
+                  ))}
+                </div>
+              )}
               <div className="mt-muted">
                 {scopeLabel(preview.scope)} ·{' '}
                 {preview.plan.aggregate
@@ -267,6 +393,14 @@ export default function MartQuery({
                   ? 'NULL、空串及仅含半角空格、制表符或换行的内容按空值统计。'
                   : ''}
               </div>
+              {preview.plan.control && (
+                <div className={answer ? 'mt-recount checked' : 'mt-recount'}>
+                  <ShieldCheck size={15} />
+                  {answer ? '笔数和所选统计值与原分组一致。' : '将重新读取本组数据，复算相符后才显示明细。'}
+                  {preview.plan.control.operation.startsWith('null') ? '仅列出空值记录。' : ''}
+                  <small>按当前批次复核，不保证每一笔未变动。</small>
+                </div>
+              )}
               <details open={!answer}>
                 <summary>只读 SQL · {v.table}</summary>
                 <pre>{preview.plan.sql}</pre>
@@ -287,12 +421,17 @@ export default function MartQuery({
               <div className="mt-heading">
                 <h3>
                   <Check size={16} />
-                  查询结果
+                  {group ? '明细核对' : '查询结果'}
                 </h3>
                 <span className="mt-muted">
                   {answer.transferred !== undefined
                     ? '库内统计 ' + num(answer.scanned) + ' 笔 · 传回 ' + num(answer.transferred) + ' 行'
-                    : '读取 ' + num(answer.scanned) + ' 笔 · 筛选后 ' + num(answer.filtered) + ' 笔'}{' '}
+                    : (preview?.plan.exact.length ? '库内筛选后读取 ' : '读取 ') +
+                      num(answer.scanned) +
+                      ' 笔' +
+                      (answer.filtered !== answer.scanned
+                        ? ' · 沙箱筛选后 ' + num(answer.filtered) + ' 笔'
+                        : '')}{' '}
                   · 结果 {num(answer.total)} 行
                 </span>
               </div>
@@ -301,18 +440,39 @@ export default function MartQuery({
                   <thead>
                     <tr>
                       {answer.headers.map((c, i) => (
-                        <th key={i}>{c}</th>
+                        <th key={i} className={align(c)}>
+                          {heading(c)}
+                        </th>
                       ))}
+                      {answer.unavailable && <th>逐笔核对</th>}
                     </tr>
                   </thead>
                   <tbody>
                     {answer.rows.map((r, i) => (
                       <tr key={i}>
                         {r.map((s, k) => (
-                          <td key={k} className={s === null || s === '' ? 'mt-muted' : ''}>
-                            {display(s)}
+                          <td key={k} className={align(answer.headers[k])}>
+                            {s === null || s === '' ? <span className="mt-missing">{display(s)}</span> : s}
                           </td>
                         ))}
+                        {answer.unavailable && (
+                          <td className="mt-drill-cell">
+                            {answer.unavailable[i] ? (
+                              <small>{answer.unavailable[i]}</small>
+                            ) : (
+                              <button
+                                type="button"
+                                className="link"
+                                data-group={i}
+                                onClick={() => locate(i)}
+                              >
+                                <Rows3 size={14} />
+                                {preview?.plan.operation.startsWith('null') ? '查空值明细' : '查看明细'}
+                                <ChevronRight size={14} />
+                              </button>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -331,8 +491,8 @@ export default function MartQuery({
               <div className="mt-help">
                 <strong>可以查什么</strong>
                 <p>
-                  查明细、去重笔数、重复值和空值率，按字段统计笔数、金额合计和平均值，或查余额最高和最低的几笔。支持一个明确的筛选条件，例如“余额小于
-                  0 的明细”。
+                  查明细、重复值和空值率，或按字段汇总、求平均、排名。最多用“且”连接 4 个条件，例如“机构为{' '}
+                  {scope.orgs[0] || '001'} 且余额小于 0 的明细”。可从分组结果继续追查明细。
                 </p>
                 <p>
                   金额沿用联测设置，未参加联测的视图采用配置单位。币种始终分开。请输入业务问题，请勿输入
@@ -341,16 +501,24 @@ export default function MartQuery({
               </div>
             )
           )}
-          <details>
-            <summary>已授权的 {v.columns.length} 个字段</summary>
-            <div className="mt-tags">
-              {v.columns.map((c) => (
-                <span key={c}>
-                  {v.titles[c]} <code>{c}</code>
-                </span>
-              ))}
-            </div>
-          </details>
+          {!group && (
+            <details>
+              <summary>已授权的 {v.columns.length} 个字段 · 点击插入列名</summary>
+              <div className="mt-tags mt-code-list">
+                {v.columns.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    onClick={() => insertColumn(c)}
+                    aria-label={'插入列名 ' + c}
+                    disabled={question.length + c.length > 240}
+                  >
+                    {v.titles[c]} <code>{c}</code>
+                  </button>
+                ))}
+              </div>
+            </details>
+          )}
         </div>
       )}
     </div>
