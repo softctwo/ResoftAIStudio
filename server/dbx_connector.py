@@ -401,20 +401,36 @@ def endpoints(link):
     items = []
     for row in result:
         if not isinstance(row, dict) or not all(
-            k in row for k in ("name", "type", "host", "port", "database")
+            k in row for k in ("name", "type", "host", "port")
         ):
             raise ValueError("DBX 未返回完整的连接标识")
-        if not isinstance(row["name"], str) or not isinstance(row["type"], str):
+        name, dialect, host, port = (row[k] for k in ("name", "type", "host", "port"))
+        database = row.get("database")
+        if (
+            not all(isinstance(v, str) for v in (name, dialect, host))
+            or type(port) is not int
+            or not 0 <= port <= 65535
+            or database is not None
+            and not isinstance(database, str)
+        ):
             raise ValueError("DBX 返回的连接标识无效")
-        items.append(
-            dict(
-                name=row["name"],
-                dialect=row["type"],
-                pin=digest(
-                    [row[k] for k in ("name", "type", "host", "port", "database")]
-                ),
-            )
-        )
+        # Native dbx omits an unset database. SQLite uses the absolute file
+        # in host. Never infer a network database, skip a duplicate name or
+        # give an incomplete connection a usable pin.
+        unavailable = ""
+        if dialect not in TYPES:
+            unavailable = "暂不支持此类连接"
+        elif dialect == "sqlite":
+            if not Path(host).is_absolute() or "\x00" in host:
+                unavailable = "SQLite 连接须在 dbx 中指定数据库文件的绝对路径"
+        elif not (host.strip() and port and database and database.strip()):
+            unavailable = "请在 dbx 中明确主机、端口和数据库名"
+        item = dict(name=name, dialect=dialect, pin="")
+        if unavailable:
+            item["reason"] = unavailable
+        else:
+            item["pin"] = digest([name, dialect, host, port, database])
+        items.append(item)
     return items
 
 

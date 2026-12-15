@@ -243,6 +243,8 @@ def assemble(data, project, aliases, local, *, states=(), keys=()):
             or matches[0]["dialect"] not in cx.TYPES
         ):
             raise ValueError(f"请检查 {key} 对应的 DBX 连接是否存在、同名或类型不支持")
+        if not matches[0].get("pin"):
+            raise ValueError(f"{key} · " + matches[0].get("reason","DBX 连接信息不完整"))
         links[key] = dict(engine="dbx", **ctx, **matches[0])
     config = dict(version=1, profiles=[profile], links=links)
     cx.validate(config, project)

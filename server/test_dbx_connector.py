@@ -286,6 +286,67 @@ class Connector(TestCase):
             ],
         )
 
+    def test_sqlite_cli_can_omit_database_but_file_remains_pinned(self):
+        sample = self.root / "synthetic loans.sqlite3"
+        sample.touch()
+        row = dict(name="DB_Only", type="sqlite", host=str(sample), port=0)
+        book = self.excel_change(
+            2, lambda rows: [v.__setitem__(4, "main") for v in rows[1:]]
+        )
+        with patch.object(cx, "_call", return_value=dict(connections=[row])):
+            found = cx.endpoints(self.local)
+            self.assertNotIn(str(sample), str(found))
+            expected = cx.digest(["DB_Only", "sqlite", str(sample), 0, None])
+            self.assertEqual(found[0]["pin"], expected)
+            generated = reg.assemble(book, self.project, self.alias, self.local)
+            selected = generated["links"]["reporting"]
+            self.assertEqual(selected["pin"], expected)
+            cx._pin(selected)
+        for replacement in (
+            [row | dict(host=str(self.root / "other.sqlite"))],
+            [row | dict(database="main")],
+            [row | dict(host="relative.sqlite")],
+            [row, row | dict(name="db_only", host="")],
+        ):
+            with (
+                patch.object(cx, "_call", return_value=dict(connections=replacement)),
+                self.assertRaisesRegex(ValueError, "端点"),
+            ):
+                cx._pin(selected)
+
+    def test_incomplete_or_unsupported_names_cannot_hide_a_duplicate(self):
+        pg = {k: v for k, v in self.endpoint.items() if k != "database"}
+        with (
+            patch.object(cx, "_call", return_value=dict(connections=[pg])),
+            self.assertRaisesRegex(ValueError, "数据库名"),
+        ):
+            reg.assemble(self.xls, self.project, self.alias, self.local)
+        missing = pg | dict(name="other")
+        items = [missing, self.endpoint, pg | dict(type="other", name="unsupported")]
+        with patch.object(cx, "_call", return_value=dict(connections=items)):
+            found = cx.endpoints(self.local)
+            self.assertFalse(found[0]["pin"])
+            self.assertFalse(found[2]["pin"])
+            self.assertEqual(found[1]["pin"], self.raw["links"]["reporting"]["pin"])
+            self.assertNotIn("NEVEREXPOSE", str(found))
+            self.assertEqual(
+                reg.assemble(self.xls, self.project, self.alias, self.local), self.raw
+            )
+            items.append(pg | dict(name="db_only"))
+            with self.assertRaisesRegex(ValueError, "同名"):
+                reg.assemble(self.xls, self.project, self.alias, self.local)
+        for change in (
+            dict(port=True),
+            dict(host=None),
+            dict(database=[]),
+            dict(port=-1),
+        ):
+            with (
+                patch.object(cx, "_call", return_value=dict(connections=[pg | change])),
+                self.assertRaisesRegex(ValueError, "连接标识"),
+            ):
+                cx.endpoints(self.local)
+
     def test_metadata_schema_and_endpoint_pins(self):
         good = self.schema(self.view["table"])
         for patch_schema in (
