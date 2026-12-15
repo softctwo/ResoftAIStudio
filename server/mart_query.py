@@ -114,7 +114,7 @@ def _replace(view, question):
         if view["titles"].get(c):
             names[view["titles"][c].upper()].add(c)
     for role, c in roles(view).items():
-        for alias in mart_agent.aliases(view["layer"], role):
+        for alias in mart_agent.question_aliases(view, role, c):
             names[alias.upper()].add(c)
     # Match whole physical identifiers and longest business aliases.
     words = sorted(
@@ -148,8 +148,20 @@ def _amount_rank(match):
 
 def _evidence(view, prompt):
     text = language.question(prompt)
+    field_roles = roles(view)
+    # spoken() normalizes “贷款总余额” to “余额合计”. Do not lose an
+    # explicit business qualifier on a different product's amount column.
+    amount_field = field_roles.get("value")
+    if amount_field and re.search(r"(?:贷款|本金)(?:的|总)?余额", text):
+        names = mart_agent.question_aliases(view, "value", amount_field)
+        registered = [*view["columns"], *view["titles"].values()]
+        if "贷款余额" not in names and not any(
+            ("贷款余额" in label or "本金余额" in label) and label in text
+            for label in registered
+        ):
+            raise ValueError("本视图未明确贷款余额，请先找字段并核对业务名称")
     return language.evidence(
-        view, roles(view), text, _replace(view, language.spoken(text))
+        view, field_roles, text, _replace(view, language.spoken(text))
     )
 
 

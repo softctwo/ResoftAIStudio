@@ -11,6 +11,7 @@ from . import (
     mart_compare,
     mart_export,
     mart_evidence,
+    mart_find,
     mart_recheck,
     mart_drill,
     mart_history,
@@ -28,6 +29,7 @@ RIGHTS = {
     "result": ("internal", ""),
     "breakdown": ("internal", ""),
     "inspect": ("batch", "核验只读视图"),
+    "find": ("batch", "查找已登记视图和字段"),
     "registration": ("batch", "下载报送系统接入清单"),
     "analyze": ("batch", "分析集市加工口径"),
     "book": ("batch", "核对制度列与授权字段"),
@@ -78,6 +80,8 @@ def _live(project, preview):
 
 
 def _query_plan(service, project, profile, who, body):
+    if "stamp" in body and body["stamp"] != cx.digest(profile):
+        raise ValueError("项目字典已变动，请刷新并重新核对视图和字段")
     view = mart_query.with_binding(
         cx.find(profile, body.get("view")), body.get("binding")
     )
@@ -349,6 +353,8 @@ def handle(service, body, person=None):
     if op == "book":
         with service.db() as db:
             return mart_books.propose(db, profile, body)
+    if op == "find":
+        return mart_find.find(profile, body)
     if op == "inspect":
         selected = [cx.find(profile, i) for i in cx._unique(body.get("views"), 10)]
         return dict(schema=cx.inspect(profile, selected), stamp=cx.digest(profile))

@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   ListFilter,
+  BookOpen,
   ChevronRight,
   Database,
   FileSearch,
@@ -13,6 +14,7 @@ import {
   Table2,
 } from 'lucide-react'
 import MartLookup from './MartLookup'
+import MartFind, { dictionaryIntent, type Directory, type Selection } from './MartFind'
 import MartAnswer from './MartAnswer'
 import MartEvidence from './MartEvidence'
 import { type PriorQuestion } from './MartFollow'
@@ -81,6 +83,8 @@ export default function MartQuery({
   const [answer, result] = useState<QueryResult>()
   const [lookup, trace] = useState<{ plan: LookupPlan; answer?: LookupAnswer }>()
   const [history, log] = useState(false)
+  const [directory, display] = useState<Selection>()
+  const [chosen, remember] = useState<{ directory: Selection; text: string; selected: string }>()
   const [trail, retain] = useState<
     { preview: QueryPreview; answer: QueryResult; index: number; split: string }[]
   >([])
@@ -144,6 +148,8 @@ export default function MartQuery({
           '查看前 20 条明细',
         ]
   const reset = (s: string) => {
+    display(undefined)
+    remember(undefined)
     ask(s)
     retain([])
     setTurns([])
@@ -238,23 +244,77 @@ export default function MartQuery({
       }
       await refresh()
     })
+  const search = (page = 0, view?: string, text = question) =>
+    act('查找项目登记字典', async () => {
+      const data = await request<Directory>('find', {
+        profile: p.id,
+        stamp: p.stamp,
+        question: text,
+        page,
+        view,
+        bindings: Object.fromEntries(bindings.map((b) => [b.id, semanticBinding(b)])),
+      })
+      const previous = view ? (directory?.previous ?? directory?.result) : undefined
+      reset(text)
+      display({ result: data, view, previous })
+      requestAnimationFrame(() => {
+        const element = resultArea.current?.querySelector<HTMLElement>('.mt-find')
+        if (element && element.getBoundingClientRect().top > window.innerHeight - 210)
+          element.scrollIntoView({ block: 'start' })
+      })
+    })
+  const choose = (id: string, text: string) => {
+    if (!directory) return
+    select(id)
+    reset(text)
+    remember({ directory, text: question, selected })
+    requestAnimationFrame(() => input.current?.focus())
+  }
+  const restore = () => {
+    if (!chosen) return
+    select(chosen.selected)
+    reset(chosen.text)
+    display(chosen.directory)
+  }
+  const finding = dictionaryIntent(question)
+  const sample = p.views.find((x) => x.layer === 'mart') ?? v
+  const probe = p.views.find((x) => x.layer === 'source') ?? sample
+  const field = (r: string) => {
+    const c = bindings.find((b) => b.id === sample.id)?.fields[r] || sample.fields[r]
+    return c ? sample.titles[c] || c : ''
+  }
+  const examplesByField = [field('key'), field('state')].filter(Boolean)
+  const suggestions = finding
+    ? [
+        '有哪些表',
+        field('value') ? field('value') + '在哪些表' : '金额单位是什么',
+        examplesByField.length === 2 ? '哪些表同时有' + examplesByField.join('和') : '找字段 机构',
+        probe.label + '有哪些字段',
+        probe.layer === 'source' && field('value')
+          ? '在源系统中按机构和币种汇总' + field('value')
+          : '在' + probe.label + '中按机构统计笔数',
+      ]
+    : examples
   const plan = () =>
-    /^(?:请|帮我|请帮我)?(?:追查|追踪|追溯|跨层核对)/.test(question.trim())
-      ? previewLookup(question)
-      : act('解析问题并核验视图', async () => {
-          show(undefined)
-          result(undefined)
-          show(
-            await request<QueryPreview>('queryPlan', {
-              profile: p.id,
-              scope,
-              view: v.id,
-              question,
-              binding,
-              model: ai && model,
-            }),
-          )
-        })
+    finding
+      ? search()
+      : /^(?:请|帮我|请帮我)?(?:追查|追踪|追溯|跨层核对)/.test(question.trim())
+        ? previewLookup(question)
+        : act('解析问题并核验视图', async () => {
+            show(undefined)
+            result(undefined)
+            show(
+              await request<QueryPreview>('queryPlan', {
+                profile: p.id,
+                stamp: p.stamp,
+                scope,
+                view: v.id,
+                question,
+                binding,
+                model: ai && model,
+              }),
+            )
+          })
   const run = () =>
     act('读取授权视图', async () => {
       if (!preview) return
@@ -283,6 +343,7 @@ export default function MartQuery({
         test={test}
       />
     )
+  const activeView = finding ? directory?.view : selected
   return (
     <div className="mt-query">
       <div className="mt-objects">
@@ -294,12 +355,16 @@ export default function MartQuery({
           <button
             type="button"
             key={x.id}
-            className={x.id === selected ? 'on' : ''}
-            aria-pressed={x.id === selected}
+            className={x.id === activeView ? 'on' : ''}
+            aria-pressed={x.id === activeView}
             onClick={() => {
+              log(false)
+              if (finding) {
+                search(0, x.id)
+                return
+              }
               select(x.id)
               reset(question)
-              log(false)
             }}
           >
             <Table2 size={16} />
@@ -307,7 +372,7 @@ export default function MartQuery({
               {x.label}
               <small>{x.table}</small>
             </span>
-            {x.id === selected && <ChevronRight size={16} />}
+            {x.id === activeView && <ChevronRight size={16} />}
           </button>
         ))}
         <button className="mt-query-history" onClick={() => log(!history)}>
@@ -358,18 +423,25 @@ export default function MartQuery({
           <div className="mt-heading">
             <h3>
               <Database size={17} />
-              {v.label}
-              <span className="mt-pill">{layers[v.layer]}</span>
+              {finding ? p.label : v.label}
+              <span className="mt-pill">{finding ? '项目字典' : layers[v.layer]}</span>
             </h3>
             <div className="mt-line">
-              <span className="mt-muted">
-                {v.engine === 'dbx'
-                  ? 'dbx · ' + v.dialect
-                  : v.engine === 'fixture'
-                    ? '演练 · SQLite'
-                    : 'SQLite'}{' '}
-                · {binding ? '联测口径' : '视图口径'} · {binding?.unit ?? v.unit}
-              </span>
+              {finding ? (
+                <button className="link" onClick={() => reset('')}>
+                  <ArrowLeft size={14} />
+                  返回问数
+                </button>
+              ) : (
+                <span className="mt-muted">
+                  {v.engine === 'dbx'
+                    ? 'dbx · ' + v.dialect
+                    : v.engine === 'fixture'
+                      ? '演练 · SQLite'
+                      : 'SQLite'}{' '}
+                  · {binding ? '联测口径' : '视图口径'} · {binding?.unit ?? v.unit}
+                </span>
+              )}
               <button className="link" onClick={test}>
                 配置联测
                 <ArrowRight size={14} />
@@ -452,6 +524,17 @@ export default function MartQuery({
             </section>
           ) : (
             <>
+              {chosen && !preview && (
+                <div className="mt-find-selection mt-heading">
+                  <span>
+                    已选 {v.label} · {v.table}　请核对范围与口径
+                  </span>
+                  <button className="link" onClick={restore}>
+                    <ArrowLeft size={14} />
+                    返回查找结果
+                  </button>
+                </div>
+              )}
               <div className="mt-composer">
                 <textarea
                   ref={input}
@@ -462,11 +545,22 @@ export default function MartQuery({
                   aria-label="数据库问题"
                   onChange={(e) => reset(e.target.value)}
                   onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && question && ready(scope)) plan()
+                    if (
+                      e.key === 'Enter' &&
+                      (e.ctrlKey || e.metaKey) &&
+                      !e.nativeEvent.isComposing &&
+                      question.trim() &&
+                      (finding || ready(scope))
+                    ) {
+                      e.preventDefault()
+                      plan()
+                    }
                   }}
                 />
                 <div className="mt-heading">
-                  {model ? (
+                  {finding ? (
+                    <small>可按业务名称、物理列名或指定系统查找</small>
+                  ) : model ? (
                     <label className="mt-check">
                       <input
                         type="checkbox"
@@ -483,22 +577,46 @@ export default function MartQuery({
                       <LockKeyhole size={13} /> 本机标准解析 · 仅只读
                     </small>
                   )}
-                  <button className="primary" onClick={plan} disabled={!question.trim() || !ready(scope)}>
-                    <FileSearch size={16} />
-                    预览查询
-                  </button>
+                  <div className="mt-line">
+                    {!finding && !preview && (
+                      <button className="link" onClick={() => search(0, undefined, '有哪些表')}>
+                        <BookOpen size={15} />
+                        找表找字段
+                      </button>
+                    )}
+                    <button
+                      className="primary"
+                      onClick={plan}
+                      disabled={!question.trim() || (!finding && !ready(scope))}
+                    >
+                      <FileSearch size={16} />
+                      {finding ? '查登记字典' : '预览查询'}
+                    </button>
+                  </div>
                 </div>
               </div>
               <div className="mt-examples">
-                {examples.map((x) => (
-                  <button key={x} onClick={() => reset(x)}>
+                {[...new Set(suggestions.filter((s) => s.length <= 240))].map((x) => (
+                  <button key={x} onClick={() => (finding ? search(0, undefined, x) : reset(x))}>
                     {x}
                   </button>
                 ))}
               </div>
             </>
           )}
-          {!ready(scope) && <div className="mt-warning">请先选择报告日、机构和批次。</div>}
+          {directory && (
+            <MartFind
+              selection={directory}
+              profile={p}
+              search={search}
+              pick={choose}
+              change={(text) => search(0, undefined, text)}
+              back={() => {
+                if (directory.previous) display({ result: directory.previous })
+              }}
+            />
+          )}
+          {!finding && !ready(scope) && <div className="mt-warning">请先选择报告日、机构和批次。</div>}
           {preview && (
             <section className={answer ? 'mt-query-preview mt-confirmed' : 'mt-query-preview'}>
               <div className="mt-heading">
@@ -616,7 +734,8 @@ export default function MartQuery({
               />
             </MartAnswer>
           ) : (
-            !preview && (
+            !preview &&
+            !finding && (
               <div className="mt-help">
                 <strong>可以查什么</strong>
                 <p>
@@ -632,7 +751,7 @@ export default function MartQuery({
               </div>
             )
           )}
-          {!group && !last && (
+          {!group && !last && !finding && (
             <details>
               <summary>已授权的 {v.columns.length} 个字段 · 点击插入列名</summary>
               <div className="mt-tags mt-code-list">

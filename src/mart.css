@@ -1726,3 +1726,162 @@
   font-weight: 580;
   color: var(--mt-green);
 }
+
+/* Project dictionary. Keep physical names readable even on narrow clients. */
+.mt-find {
+  display: grid;
+  gap: 11px;
+  min-width: 0;
+  padding-top: 3px;
+  scroll-margin: 90px;
+}
+.mt-find :is(p, strong, code, b),
+.mt-find-selection span {
+  overflow-wrap: anywhere;
+}
+.mt-find p {
+  margin: 0;
+}
+.mt-find .mt-heading > small {
+  flex: 1 1 240px;
+}
+.mt-find > .mt-heading:first-child > small {
+  text-align: right;
+}
+.mt-find-note,
+.mt-find-selection,
+.mt-find-empty {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 9px 13px;
+  border-radius: 7px;
+  font-size: 13px;
+  background: #edf5ff;
+  color: #174480;
+}
+.mt-find-note {
+  background: #fff6e6;
+  color: #83450e;
+}
+.mt-find-note b {
+  flex: none;
+}
+.mt-find-empty {
+  padding: 18px;
+  color: var(--mt-ink);
+  background: var(--mt-soft);
+  align-items: flex-start;
+}
+.mt-find-empty p {
+  margin: 7px 0;
+}
+.mt-find-empty svg {
+  flex-shrink: 0;
+}
+.mt-find-list {
+  border: 1px solid var(--mt-border);
+  border-radius: 9px;
+  overflow: hidden;
+  min-width: 0;
+}
+.mt-find-item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) minmax(154px, auto);
+  align-items: center;
+  gap: 13px;
+  padding: 13px 15px;
+}
+.mt-find-item + .mt-find-item {
+  border-top: 1px solid var(--mt-border);
+}
+.mt-find-item:hover,
+.mt-find-item:focus-within {
+  background: var(--mt-soft);
+}
+.mt-find-item > div {
+  min-width: 0;
+}
+.mt-find-item small,
+.mt-find-item code {
+  display: block;
+  color: var(--mt-muted);
+  font-size: 12px;
+  margin-top: 2px;
+  overflow-wrap: anywhere;
+}
+.mt-find-item .mt-find-unit {
+  margin-left: 8px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  color: var(--mt-green);
+  background: #e8f7f4;
+  font-size: 13px;
+  white-space: nowrap;
+}
+.mt-find-item .mt-find-view.link {
+  display: block;
+  max-width: 100%;
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  font-size: 14px;
+  font-weight: 600;
+}
+.mt-find-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+  max-width: 260px;
+}
+.mt-find-actions button {
+  font-size: 12px;
+  padding: 5px 8px;
+  border: 1px solid #ceddf2;
+  border-radius: 6px;
+  color: #225bb2;
+  background: #fff;
+  white-space: nowrap;
+}
+.mt-find-actions button:hover,
+.mt-find-actions button:focus-visible {
+  border-color: #286bce;
+  background: #e9f1ff;
+}
+@container mart (max-width:1160px) {
+  .mt-find-item {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) 166px;
+    gap: 9px;
+    padding: 11px;
+  }
+}
+@container mart (max-width:900px) {
+  .mt-find-item {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .mt-find-note {
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .mt-find-actions {
+    justify-content: flex-start;
+  }
+  .mt-find > .mt-heading:first-child > small {
+    text-align: left;
+  }
+}
+@container mart (max-width:530px) {
+  .mt-find-actions,
+  .mt-find-item > div:nth-child(3) {
+    grid-column: 1 / -1;
+    max-width: none;
+  }
+  .mt-find-item > div:nth-child(3) {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+}

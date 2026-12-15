@@ -149,6 +149,41 @@ def aliases(layer, role):
     return (REPORT if layer == "report" else {}).get(role, TERMS[role])
 
 
+# A binding identifies the role of a column, not the type of the business identifier.
+# Treat the declared business title as stronger evidence than a vendor's physical name.
+_KEY_FAMILIES = (
+    ({"借据号", "借据编号"}, {"loan_no", "loan_id", "bill_no", "jjh"}),
+    ({"合同编号", "合同号"}, {"contract_no", "htbh"}),
+    ({"贷款账号", "账号"}, {"account_no"}),
+)
+
+
+def question_aliases(view, role, column):
+    title = view["titles"].get(column)
+    if role == "value" and view["layer"] != "report":
+        if title and "贷款" not in title and "本金" not in title:
+            return ["金额", *(["余额"] if "余额" in title else [])]
+        if not title and column.casefold() not in {"loan_bal", "principal", "dkye"}:
+            return ["金额", "余额"]
+    if role == "state":
+        if title and title not in {"五级分类", "风险分类", "风险等级"}:
+            return ["状态"] if "状态" in title else []
+        if not title and column.casefold() == "status":
+            return ["状态"]
+    if role == "key" and view["layer"] != "report":
+        names = ["业务键", "业务编号"]
+        for family, identifiers in _KEY_FAMILIES:
+            if (title or column) in family or (
+                not title and column.casefold() in identifiers
+            ):
+                names.extend(sorted(family))
+        return names
+    # ASCII lookalikes are common across vendors. Only a registered column or
+    # title may introduce an ASCII identifier in a question. hints() still uses
+    # those spellings when proposing a role from the current view's dictionary.
+    return [name for name in aliases(view["layer"], role) if not name.isascii()]
+
+
 def hints(view):
     """Only unique exact names/descriptions propose bindings. Duplicate candidates stay open."""
     roles = ["key", "currency", "value"] if view["layer"] == "report" else list(ROLES)
