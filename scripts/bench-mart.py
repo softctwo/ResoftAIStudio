@@ -18,6 +18,7 @@ from server import (  # noqa: E402
     mart_fixture as demo,
     mart_plan,
     mart_query,
+    mart_lookup,
 )
 from server.workbench import Workbench  # noqa: E402
 
@@ -28,7 +29,7 @@ PRICE = Decimal("35.21")
 def records(view):
     day = cx.day_code(view, demo.DAY)
     for n in (CAP, CAP + 1, CAP * 5):
-        if n != CAP and view["layer"] != "mart":
+        if n == CAP + 1 and view["layer"] != "mart":
             continue
         if view["layer"] == "report":
             yield day, "001", f"N{n}", demo.METRIC, "CNY", str(n * PRICE)
@@ -138,7 +139,34 @@ def measure(folder):
             or selected["rows"][0][3] != code
         ):
             raise RuntimeError("十万行精确查找丢失编号或读取了未选中的明细")
+        request = dict(
+            stamp=raw["stamp"],
+            scope=larger,
+            options=raw["options"],
+            view="loans",
+            question=f"追查借据号 {code}",
+            bindings=[
+                {k: b[k] for k in ("id", "fields", "unit")}
+                for b in raw["bindings"]
+                if b["id"] != "indicators"
+            ],
+        )
+        trace = mart_lookup.execute(profile, mart_lookup.prepare(profile, request))
+        if (
+            trace["total"] != 3
+            or trace["issues"]
+            or any(
+                len(x["rows"]) != 1
+                or x["rows"][0]["values"][1] != code
+                or x["rows"][0]["yuan"] != str(PRICE)
+                for x in trace["evidence"]
+            )
+        ):
+            raise RuntimeError("按完整借据号进行跨层追查时丢失记录或口径不符")
         return dict(
+            traceRowsPerLayer=5 * CAP,
+            traceMatches=trace["total"],
+            traceIssues=len(trace["issues"]),
             exactMatch=code,
             detailRowsRead=selected["scanned"],
             detailPerLayer=CAP,

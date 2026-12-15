@@ -264,6 +264,8 @@ def review(masked, views, roles):
                     method=method,
                     note=note,
                     caution=caution,
+                    destination=mart["id"],
+                    refs=[dict(view=v["id"], column=col) for v, col in refs],
                     sources=[f"{v['label']} · {col}" for v, col in refs],
                 )
             )

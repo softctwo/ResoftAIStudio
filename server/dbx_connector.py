@@ -725,6 +725,11 @@ def _native(binary, state, keyfile):
 
 
 def command(args):
+    states = getattr(args, "link_state", None) or []
+    keys = getattr(args, "link_key_file", None) or []
+    if (states or keys) and not args.prepare:
+        raise ValueError("独立连接目录只适用于 --prepare")
+
     if args.check:
         if (
             not args.project
@@ -749,7 +754,12 @@ def command(args):
 
     with open(args.prepare, "rb") as src:
         config = dbx_registration.assemble(
-            src.read(4 * 1024 * 1024 + 1), args.project, args.link, link
+            src.read(4 * 1024 * 1024 + 1),
+            args.project,
+            args.link,
+            link,
+            states=states,
+            keys=keys,
         )
     raw = json.dumps(config, ensure_ascii=False, indent=2).encode()
     if len(raw) > 1024 * 1024:
@@ -782,6 +792,18 @@ def main():
     parser.add_argument("--project", help="请与项目及接入清单编号核对")
     parser.add_argument(
         "--link", action="append", help="连接代号=DBX只读连接名，多次使用可绑定多个库"
+    )
+    parser.add_argument(
+        "--link-state",
+        action="append",
+        metavar="ALIAS=DIR",
+        help="连接代号=独立数据目录绝对路径，不继承默认目录的密钥文件",
+    )
+    parser.add_argument(
+        "--link-key-file",
+        action="append",
+        metavar="ALIAS=FILE",
+        help="连接代号=独立数据目录的密钥文件绝对路径，须与 --link-state 配套",
     )
     parser.add_argument("--output", help="新配置文件，不覆盖已有文件")
     try:

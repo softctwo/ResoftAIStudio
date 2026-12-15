@@ -191,7 +191,19 @@ def application(data, project):
     )
 
 
-def assemble(data, project, aliases, local):
+def _paths(values, allowed, option):
+    result = {}
+    for pair in values:
+        key, sep, path = pair.partition("=")
+        if not sep or key not in allowed or key in result or not path.strip():
+            raise ValueError(
+                f"请核对 {option} 的连接代号和绝对路径，独立密钥只适用于已指定独立目录的连接"
+            )
+        result[key] = path
+    return result
+
+
+def assemble(data, project, aliases, local, *, states=(), keys=()):
     """No endpoint, file path, command or credential is taken from the spreadsheet."""
     profile = application(data, project)
     requested = {v["link"] for v in profile["views"]}
@@ -203,9 +215,27 @@ def assemble(data, project, aliases, local):
         approved[key] = name.strip()
     if not requested or requested != approved.keys():
         raise ValueError("请为清单中每个连接代号提供独立的 --link 绑定")
-    known = cx.endpoints(local)
+    # An override is a separate trust domain. Never inherit or try another
+    # directory's key, even when the visible connection names are identical.
+    local = cx._native(local["binary"], local["state"], local.get("keyFile"))
+    directories = _paths(states, requested, "--link-state")
+    secrets = _paths(keys, directories, "--link-key-file")
+    contexts = {
+        key: cx._native(local["binary"], path, secrets.get(key))
+        for key, path in directories.items()
+    }
+    owners = {}
+    for key in approved:
+        ctx = contexts.get(key, local)
+        if owners.setdefault(ctx["state"], ctx.get("keyFile")) != ctx.get("keyFile"):
+            raise ValueError("同一 DBX 数据目录不能指定不同的密钥文件")
+    catalogs = {}
     links = {}
     for key, name in approved.items():
+        ctx = contexts.get(key, local)
+        if ctx["state"] not in catalogs:
+            catalogs[ctx["state"]] = cx.endpoints(ctx)
+        known = catalogs[ctx["state"]]
         matches = [m for m in known if m["name"].casefold() == name.casefold()]
         if (
             len(matches) != 1
@@ -213,7 +243,7 @@ def assemble(data, project, aliases, local):
             or matches[0]["dialect"] not in cx.TYPES
         ):
             raise ValueError(f"请检查 {key} 对应的 DBX 连接是否存在、同名或类型不支持")
-        links[key] = dict(engine="dbx", **local, **matches[0])
+        links[key] = dict(engine="dbx", **ctx, **matches[0])
     config = dict(version=1, profiles=[profile], links=links)
     cx.validate(config, project)
     return config

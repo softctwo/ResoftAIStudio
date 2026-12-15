@@ -104,6 +104,7 @@ export type QueryLog = {
   profile: string
   scope: Scope
   operation: string
+  operationLabel?: string
   scanned: number
   returned: number
   proof: string
@@ -145,7 +146,7 @@ export type Analysis = {
   }[]
   diagnostics: string[]
   ideas: Record<string, { fields: Fields; candidates: Record<string, string[]> }>
-  suggestions: { view: string; column: string; role: string; reason: string }[]
+  suggestions: { view: string; column: string; role: string; reason: string; status: string }[]
   signals: { label: string; line: number; token: string }[]
   steps: string[]
   questions: string[]
@@ -213,6 +214,45 @@ type Finding = {
   delta: string
   ref: string
   advice: string
+}
+export type LookupPlan = {
+  token: string
+  profile: string
+  key: string
+  scope: Scope
+  options: Draft['options']
+  limit: number
+  roles: string[]
+  notice: string
+  bindings: {
+    id: string
+    layer: Layer
+    label: string
+    table: string
+    unit: string
+    sql: string
+    scope: Fields
+    fields: Fields
+  }[]
+}
+export type LookupAnswer = {
+  total: number
+  outcome: string
+  advice: string
+  workbook: string
+  checks: number
+  digest: string
+  issues: (Finding & { key: string })[]
+  labels: string[]
+  stages: Fields
+  evidence: {
+    id: string
+    layer: Layer
+    label: string
+    unit: string
+    digest: string
+    rows: { ref: string; changed: number[]; values: (string | null)[]; yuan: string | null }[]
+  }[]
 }
 export type Trace = {
   group: string

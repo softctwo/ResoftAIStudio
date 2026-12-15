@@ -34,7 +34,7 @@ from . import (
 )
 
 
-class Mart(TestCase):
+class MartCase(TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -130,6 +130,8 @@ class Mart(TestCase):
         pre = self.question(q, view, **kw)
         return self.call("query", token=pre["token"], confirmed=True)
 
+
+class Mart(MartCase):
     def test_scoped_aliases_never_return_credentials_or_paths(self):
         index = self.call("index")
         self.assertNotIn(str(self.root), json.dumps(index))

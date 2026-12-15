@@ -215,7 +215,10 @@ def _bindings(profile, raw, opts):
             raise ValueError(
                 f"{view['label']} · 请逐项指定参与核对的字段，不得缺少、重复或使用范围列"
             )
-        if checked(item.get("unit"), 5) not in cx.UNITS:
+        if (
+            item.get("unit") != checked(item.get("unit"), 5)
+            or item["unit"] not in cx.UNITS
+        ):
             raise ValueError(f"{view['label']} · 请指定原始金额单位")
     return views, counts, mart
 

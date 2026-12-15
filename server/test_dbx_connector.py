@@ -19,7 +19,7 @@ class Connector(TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = Path(tmp.name).resolve()
         binary = self.root / "DBX Original.exe"
         binary.touch()
         key = self.root / "key"
@@ -150,6 +150,62 @@ class Connector(TestCase):
             target.write_text('{"version":1, "version":2}', encoding="utf-8")
             with self.assertRaisesRegex(ValueError, "重复"):
                 cx.check_registration(str(target), self.project)
+
+    def test_isolated_aliases_use_only_the_explicit_state_and_key(self):
+        db = self.root / "other state"
+        db.mkdir()
+        second = self.root / "separate"
+        second.touch()
+        book = self.excel_change(2, lambda rows: rows[1].__setitem__(3, "loans"))
+        aliases = [*self.alias, "loans=DB_Only"]
+        contexts = []
+
+        def catalog(ctx):
+            contexts.append(ctx)
+            return [
+                dict(
+                    name="DB_Only",
+                    dialect="postgres",
+                    pin=("a" if ctx == self.local else "b") * 64,
+                )
+            ]
+
+        states = ["loans=" + str(db)]
+        for key in ("", str(second)):
+            contexts.clear()
+            with patch.object(cx, "endpoints", side_effect=catalog):
+                data = reg.assemble(
+                    book,
+                    self.project,
+                    aliases,
+                    self.local,
+                    states=states,
+                    keys=["loans=" + key] if key else [],
+                )
+            self.assertEqual(len(contexts), 2)
+            links = data["links"]
+            self.assertNotEqual(links["loans"]["pin"], links["reporting"]["pin"])
+            self.assertEqual(links["loans"]["state"], str(db.resolve()))
+            self.assertEqual(
+                links["loans"].get("keyFile", ""), str(second.resolve()) if key else ""
+            )
+            self.assertEqual(links["reporting"]["keyFile"], self.local["keyFile"])
+            self.assertNotEqual(links["loans"].get("keyFile"), self.local["keyFile"])
+
+        with patch.object(cx, "endpoints", side_effect=AssertionError):
+            for wrong in (
+                dict(states=states * 2),
+                dict(states=["unregistered=" + str(db)]),
+                dict(states=states, keys=["reporting=" + str(second)]),
+                dict(
+                    states=["loans=" + self.local["state"]],
+                    keys=["loans=" + str(second)],
+                ),
+                dict(keys=["loans=" + str(second)]),
+                dict(states=["loans=relative"]),
+            ):
+                with self.subTest(wrong=wrong), self.assertRaises(ValueError):
+                    reg.assemble(book, self.project, aliases, self.local, **wrong)
 
     def test_cli_process_receives_no_writes_no_connection_override_and_no_shell(self):
         cli = MagicMock()

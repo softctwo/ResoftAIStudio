@@ -564,6 +564,7 @@ export default function MartDesk(props: Props) {
           profile={p}
           scope={draft.scope}
           bindings={draft.bindings}
+          options={draft.options}
           model={!!model}
           act={act}
           request={request}

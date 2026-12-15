@@ -12,6 +12,7 @@ from . import (
     mart_export,
     mart_drill,
     mart_history,
+    mart_lookup,
     mart_plan,
     mart_query,
 )
@@ -30,6 +31,8 @@ RIGHTS = {
     "history": ("batch", "识别历史报送列"),
     "queryPlan": ("batch", "预览数据库查询"),
     "query": ("batch", "执行只读数据库查询"),
+    "lookupPlan": ("batch", "预览单笔跨层追查"),
+    "lookup": ("batch", "执行单笔跨层追查"),
     "detailPlan": ("batch", "预览问数分组明细"),
     "preview": ("batch", "预检集市联测"),
     "save": ("batch", "保存集市联测方案"),
@@ -45,6 +48,10 @@ def _index(service, project, person):
     profiles, error = cx.profiles(project)
     with service.db() as db:
         data = store.catalog(db, project)
+        for log in data["logs"]:
+            log["operationLabel"] = mart_query.OPS.get(
+                log["operation"], log["operation"]
+            )
         books = rulebooks.index(db, project, person, dict(state="已发布"))["items"]
     return dict(
         **data,
@@ -260,6 +267,21 @@ def handle(service, body, person=None):
         return _index(service, project, person)
     if op == "detailPlan":
         return mart_drill.preview(service, project, who, body)
+    if op == "lookup":
+        with service.db() as db:
+            preview = store.consume(db, project, who, "lookup", body)
+        result = mart_lookup.execute(_live(project, preview), preview)
+        _live(project, preview)
+        # The audit retains counts, scope, view IDs and digest. No literal
+        # question, key, workbook or returned row belongs in the query log.
+        log = dict(
+            preview,
+            view=" / ".join(v["id"] for v in preview["bindings"]),
+            plan=dict(operation="跨层追查"),
+        )
+        with service.db() as db:
+            key = store.query_log(db, project, actor, log, result)
+        return dict(id=key, **result)
     if op == "query":
         return _query(service, project, actor, who, body)
     if op == "run":
@@ -306,6 +328,11 @@ def handle(service, body, person=None):
             layer,
             body.get("source"),
         )
+    if op == "lookupPlan":
+        preview = mart_lookup.prepare(profile, body)
+        with service.db() as db:
+            key = store.permit(db, project, who, "lookup", preview)
+        return dict(token=key, **preview)
     if op == "queryPlan":
         return _query_plan(service, project, profile, who, body)
     return _preview(service, project, profile, who, actor, body, op == "save")

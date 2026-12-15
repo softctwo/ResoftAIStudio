@@ -383,27 +383,66 @@ function Analyzer({
           ))}
           {data.model && (
             <p>
-              本机模型提出 {data.suggestions.length} 项字段建议，当前有 {suggestions.length} 项可复核。
+              模型提出 {data.suggestions.length} 项列建议，{suggestions.length}{' '}
+              项与当前选择不同。核对依据取自字典与脱敏片段。
             </p>
+          )}
+          {data.suggestions.length > 0 && (
+            <details className="mt-model-evidence">
+              <summary>查看全部候选依据 · {data.suggestions.length} 项</summary>
+              <div className="mt-table">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>视图与角色</th>
+                      <th>候选列</th>
+                      <th>核对状态</th>
+                      <th>字典与片段依据</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.suggestions.map((s) => (
+                      <tr key={s.view + ':' + s.role}>
+                        <td>
+                          {rows.find((v) => v.id === s.view)?.label}
+                          <small>{roleNames[s.role]}</small>
+                        </td>
+                        <td>
+                          <code>{s.column}</code>
+                        </td>
+                        <td className={s.status === '与联测一致' ? '' : 'mt-bad'}>{s.status}</td>
+                        <td>{s.reason}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </details>
           )}
           {suggestions.map((s) => (
             <div className="mt-heading" key={s.view + s.role}>
               <span>
                 {rows.find((v) => v.id === s.view)?.label} · {roleNames[s.role]} → <code>{s.column}</code>
-                <small>{s.reason}</small>
+                <small>
+                  {s.status} · {s.reason}
+                </small>
               </span>
-              <button
-                className="secondary"
-                onClick={() =>
-                  edit({
-                    bindings: d.bindings.map((b) =>
-                      b.id === s.view ? { ...b, fields: { ...b.fields, [s.role]: s.column } } : b,
-                    ),
-                  })
-                }
-              >
-                采用该列
-              </button>
+              {s.status === '可复核' ? (
+                <button
+                  className="secondary"
+                  onClick={() =>
+                    edit({
+                      bindings: d.bindings.map((b) =>
+                        b.id === s.view ? { ...b, fields: { ...b.fields, [s.role]: s.column } } : b,
+                      ),
+                    })
+                  }
+                >
+                  采用该列
+                </button>
+              ) : (
+                <small>请在联测对象中人工核实</small>
+              )}
             </div>
           ))}
           <small>

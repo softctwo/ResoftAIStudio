@@ -4,6 +4,7 @@ import {
   ArrowRight,
   ListFilter,
   Rows3,
+  Route,
   Check,
   ChevronRight,
   Database,
@@ -14,6 +15,7 @@ import {
   ShieldCheck,
   Table2,
 } from 'lucide-react'
+import MartLookup from './MartLookup'
 import { formatTime } from './domain'
 import {
   display,
@@ -23,6 +25,9 @@ import {
   scopeLabel,
   semanticBinding,
   type Binding,
+  type Draft,
+  type LookupAnswer,
+  type LookupPlan,
   type Profile,
   type Scope,
   type QueryLog,
@@ -42,6 +47,7 @@ type Props = {
   profile: Profile
   scope: Scope
   bindings: Binding[]
+  options: Draft['options']
   model: boolean
   request: Request
   act: Do
@@ -59,6 +65,7 @@ export default function MartQuery({
   ask,
   scope,
   bindings,
+  options,
   model,
   request,
   act,
@@ -69,6 +76,7 @@ export default function MartQuery({
   const selected = view ?? p.views.find((v) => v.layer === 'mart')?.id ?? p.views[0].id
   const [preview, show] = useState<QueryPreview>()
   const [answer, result] = useState<QueryResult>()
+  const [lookup, trace] = useState<{ plan: LookupPlan; answer?: LookupAnswer }>()
   const [history, log] = useState(false)
   const [group, retain] = useState<{ preview: QueryPreview; answer: QueryResult; index: number }>()
   const input = useRef<HTMLTextAreaElement>(null)
@@ -112,6 +120,14 @@ export default function MartQuery({
   const amount = label('value', v.layer === 'report' ? '指标值' : '余额')
   const keyName = label('key', v.layer === 'report' ? '指标代码' : '借据号')
   const classification = label('state', '风险分类')
+  const linked = bindings.filter((b) => p.views.some((x) => x.id === b.id && x.layer !== 'report'))
+  const canTrace =
+    !!bound &&
+    v.layer !== 'report' &&
+    !!role?.key &&
+    linked.length > 1 &&
+    linked.some((b) => p.views.some((x) => x.id === b.id && x.layer === 'mart'))
+  const keyIndex = canTrace && answer ? answer.headers.indexOf(role.key) : -1
   const examples =
     v.layer === 'report'
       ? [`按机构和币种汇总${amount}`, `按${keyName}统计笔数`, `查重复${keyName}`, '查看前 20 条明细']
@@ -119,6 +135,7 @@ export default function MartQuery({
           role?.value && role?.currency ? `按机构和币种汇总${amount}` : '按机构统计笔数',
           role?.value && role?.currency ? '按机构查余额最高的前两笔' : '本批次有多少笔',
           ...(role?.key ? [`查重复${keyName}`] : []),
+          ...(canTrace && p.demo ? ['追查借据号 000204'] : []),
           ...(role?.state ? [`按机构统计${classification}空值率`] : []),
           ...(role?.key ? [`按机构统计${keyName}去重笔数`] : []),
           '查看前 20 条明细',
@@ -163,21 +180,48 @@ export default function MartQuery({
       resultArea.current?.querySelector<HTMLButtonElement>('[data-group="' + group.index + '"]')?.focus(),
     )
   }
-  const plan = () =>
-    act('解析问题并核验视图', async () => {
-      show(undefined)
-      result(undefined)
-      show(
-        await request<QueryPreview>('queryPlan', {
-          profile: p.id,
-          scope,
-          view: v.id,
-          question,
-          binding,
-          model: ai && model,
-        }),
-      )
+  const previewLookup = (text: string) =>
+    act('核对跨层取数范围', async () => {
+      const plan = await request<LookupPlan>('lookupPlan', {
+        profile: p.id,
+        stamp: p.stamp,
+        options,
+        scope,
+        view: v.id,
+        question: text,
+        bindings: linked.map(({ id, fields, unit }) => ({ id, fields, unit })),
+      })
+      trace({ plan })
     })
+  const doLookup = () =>
+    act('核对各层原值并复读确认', async () => {
+      if (!lookup) return
+      try {
+        const details = await request<LookupAnswer>('lookup', { token: lookup.plan.token, confirmed: true })
+        trace({ plan: lookup.plan, answer: details })
+      } catch (e) {
+        trace(undefined)
+        throw e
+      }
+      await refresh()
+    })
+  const plan = () =>
+    /^(?:请|帮我|请帮我)?(?:追查|追踪|追溯|跨层核对)/.test(question.trim())
+      ? previewLookup(question)
+      : act('解析问题并核验视图', async () => {
+          show(undefined)
+          result(undefined)
+          show(
+            await request<QueryPreview>('queryPlan', {
+              profile: p.id,
+              scope,
+              view: v.id,
+              question,
+              binding,
+              model: ai && model,
+            }),
+          )
+        })
   const run = () =>
     act('读取授权视图', async () => {
       if (!preview) return
@@ -191,6 +235,18 @@ export default function MartQuery({
       }
       await refresh()
     })
+  if (lookup)
+    return (
+      <MartLookup
+        {...lookup}
+        run={doLookup}
+        back={() => {
+          trace(undefined)
+          reveal()
+        }}
+        test={test}
+      />
+    )
   return (
     <div className="mt-query">
       <div className="mt-objects">
@@ -247,7 +303,7 @@ export default function MartQuery({
                     </td>
                     <td>
                       {l.profile} · {l.view}
-                      <small>{l.operation}</small>
+                      <small>{l.operationLabel || l.operation}</small>
                     </td>
                     <td>{scopeLabel(l.scope)}</td>
                     <td>
@@ -445,6 +501,7 @@ export default function MartQuery({
                         </th>
                       ))}
                       {answer.unavailable && <th>逐笔核对</th>}
+                      {keyIndex >= 0 && <th>加工链路</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -473,6 +530,22 @@ export default function MartQuery({
                             )}
                           </td>
                         )}
+                        {keyIndex >= 0 && (
+                          <td className="mt-drill-cell">
+                            {r[keyIndex] && /^[A-Za-z0-9_][A-Za-z0-9_.-]{0,47}$/.test(r[keyIndex]) ? (
+                              <button
+                                type="button"
+                                className="link"
+                                onClick={() => previewLookup('追查业务键 ' + r[keyIndex])}
+                              >
+                                <Route size={14} />
+                                跨层追查
+                              </button>
+                            ) : (
+                              <small>请核对编号</small>
+                            )}
+                          </td>
+                        )}
                       </tr>
                     ))}
                   </tbody>
@@ -493,6 +566,7 @@ export default function MartQuery({
                 <p>
                   查明细、重复值和空值率，或按字段汇总、求平均、排名。最多用“且”连接 4 个条件，例如“机构为{' '}
                   {scope.orgs[0] || '001'} 且余额小于 0 的明细”。可从分组结果继续追查明细。
+                  {canTrace && <> 使用“追查业务键 编号”核对当前联测范围内的上游、集市和报文。</>}
                 </p>
                 <p>
                   金额沿用联测设置，未参加联测的视图采用配置单位。币种始终分开。请输入业务问题，请勿输入
