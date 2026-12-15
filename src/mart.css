@@ -1139,6 +1139,30 @@
 .mt-recount.checked {
   color: var(--mt-green);
 }
+.mt-partition {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  align-items: center;
+  padding: 8px 12px;
+  background: var(--mt-soft);
+  border-radius: 8px;
+}
+.mt-partition .mt-line {
+  display: inline-grid;
+  grid-template-columns: auto auto minmax(100px, 195px);
+  align-items: center;
+  max-width: 100%;
+  color: var(--mt-ink);
+}
+.mt-partition svg {
+  color: var(--mt-blue);
+}
+.mt-desk .mt-partition select {
+  min-height: 31px;
+  padding: 4px 8px;
+  width: min(100%, 195px);
+}
 .mt-drill-cell {
   width: 128px;
   max-width: 230px;
@@ -1149,6 +1173,19 @@
   gap: 5px;
   white-space: nowrap;
   font-size: 13px;
+}
+.mt-answer .mt-split-head {
+  width: 146px;
+  min-width: 146px;
+}
+.mt-drill-cell .link[data-split] {
+  min-width: 98px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.mt-drill-cell .link[data-split] svg {
+  flex-shrink: 0;
 }
 .mt-drill-cell small {
   white-space: normal;
@@ -1188,6 +1225,34 @@
   font-size: 11px;
   line-height: 1.4;
   font-weight: 400;
+}
+.mt-scope-columns {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--mt-muted);
+  font-size: 13px;
+}
+.mt-table .mt-keep-value {
+  white-space: nowrap;
+}
+.mt-keep-value .mt-raw-money {
+  white-space: pre;
+}
+.mt-query-preview.mt-confirmed {
+  padding: 12px 15px;
+  gap: 7px;
+}
+.mt-raw-money {
+  color: var(--mt-orange);
+  background: #fff4e5;
+  border-radius: 4px;
+  padding: 3px 5px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
 }
 .mt-missing {
   padding: 2px 6px;

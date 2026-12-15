@@ -22,13 +22,16 @@ OPS = {
     "empty": "空值",
     "duplicate": "重复值",
     "nullRate": "空值率",
+    "badAmount": "格式异常笔数（含空值）",
     "nullCount": "空值笔数",
     "top": "最高",
     "bottom": "最低",
     "distinct": "不重复值数",
 }
 RANK = {"top", "bottom"}
-MATH = {"sum", "avg", "max", "min"} | RANK
+TOTALS = {"sum", "avg"}
+AMOUNT_CHECKS = TOTALS | {"badAmount"}
+MATH = TOTALS | {"max", "min"} | RANK
 CMP = {
     ">": operator.gt,
     "<": operator.lt,
@@ -38,6 +41,7 @@ CMP = {
     "!=": operator.ne,
 }
 TERMS = {
+    "badAmount": r"格式(?:异常|不正确|错误|检查)?(?:有?多少[笔条行]|有?几[笔条行]|[笔条行]数|数量)?",
     "nullRate": r"空值率|为空的?比例|缺失率|空值占比|空白率|未填率",
     "nullCount": r"(?:为空值?|缺失|空值|未填)(?:有?多少[笔行条]|有?几[笔行条]|[笔行条]数|记录数|数量)",
     "distinct": r"不重复值数|去重后?的?(?:笔数|数量|个数)?|有?多少种|有?几种|不同值的?数量",
@@ -208,6 +212,14 @@ def _parse(view, prompt, proof=None):
     s = re.sub(r"(有?多少[笔行条]|有?几[笔条行])(@\d+@)(未填|为空|缺失)", r"\2\3\1", s)
     if groups and not rank and re.fullmatch(r"@\d+@", s) and "多少" in prompt:
         s += "合计"
+    # An explicit count paired with an amount total is already the two
+    # measures in our sum result. "笔数和余额" without a total stays ambiguous.
+    if value:
+        m = re.escape(marker)
+        measures = rf"(?:{m}(?:合计|总计|总和)|(?:汇总|合计){m})"
+        joined = r"(?:和|及|与|、|以及)"
+        if re.fullmatch(rf"(?:笔数{joined}{measures}|{measures}{joined}笔数)", s):
+            s = marker + "合计"
     ops = [("top" if rank[1] in ("最高", "最大") else "bottom")] if rank else []
     for kind, pattern in TERMS.items():
         if re.search(pattern, s):
@@ -287,7 +299,10 @@ def _model(view, prompt):
         dict(
             operation={
                 "type": "string",
-                "enum": [*(op for op in OPS if op not in RANK), "unsupported"],
+                "enum": [
+                    *(op for op in OPS if op not in RANK | {"badAmount"}),
+                    "unsupported",
+                ],
             },
             field=column,
             groups={"type": "array", "items": column, "maxItems": 4},
@@ -314,7 +329,7 @@ def _model(view, prompt):
         raise ValueError("本机模型未返回完整计划，请明确问题")
     if (
         not isinstance(res["operation"], str)
-        or res["operation"] in RANK
+        or res["operation"] in RANK | {"badAmount"}
         or re.search("排名|排序|前[0-9一二两三四五六七八九十]", prompt)
     ):
         raise ValueError("请用“按机构查余额最高的前 5 笔”等明确问法")
@@ -439,6 +454,8 @@ def plan(profile, view, bounds, intent, *, derived=False):
     ):
         raise ValueError("未识别出唯一的操作或列，已停止生成预览")
     groups = list(groups)
+    if kind == "badAmount" and (not target or target != role.get("value")):
+        raise ValueError("格式检查仅适用于已绑定的余额或指标值列")
     if kind in MATH and (
         not target or role.get("value") != target or not role.get("currency")
     ):
@@ -460,7 +477,7 @@ def plan(profile, view, bounds, intent, *, derived=False):
     if kind == "duplicate" and not groups:
         groups = [role["org"]] + ([role["currency"]] if "currency" in role else [])
     if (
-        kind in MATH | {"duplicate", "distinct", "nullRate", "nullCount"}
+        kind in MATH | {"duplicate", "distinct", "nullRate", "nullCount", "badAmount"}
         and target in groups
     ):
         raise ValueError("汇总或查重目标与分组列重复")
@@ -499,7 +516,16 @@ def plan(profile, view, bounds, intent, *, derived=False):
         and c["field"] != role.get("value")
         and cx.SAFE.fullmatch(c["operand"])
     ]
-    inline = len(exact) == len(filters) and kind in ("count", "nullCount", "nullRate")
+    inline = len(exact) == len(filters) and kind in (
+        "count",
+        "nullCount",
+        "nullRate",
+        "sum",
+        "avg",
+        "badAmount",
+    )
+    if kind == "badAmount" and not inline:
+        raise ValueError("格式检查仅支持可在库内精确定位的代码等值条件")
     if inline:
         projected = list(
             dict.fromkeys([*view["scope"].values(), *groups, *(c[0] for c in exact)])
@@ -530,42 +556,99 @@ def statement(profile, view, bounds, plan):
         plan["columns"],
         counts=plan["aggregate"],
         exact=plan.get("exact", ()),
-        blank=plan["field"] if plan["aggregate"] else "",
+        blank=plan["field"]
+        if plan["aggregate"] and plan["operation"] not in AMOUNT_CHECKS
+        else "",
+        money=plan["field"]
+        if plan["aggregate"] and plan["operation"] in AMOUNT_CHECKS
+        else "",
+        audit=plan["operation"] == "badAmount",
+        exception=plan.get("exception"),
     )
 
 
 def _rate(empty, total):
-    return money((Decimal(empty) * 100 / total).quantize(Decimal("0.01"))) + "%"
+    rate = Decimal(empty) * 100 / total
+    rounded = rate.quantize(Decimal("0.01"))
+    # Keep a real endpoint distinct from a small but nonzero population.
+    if 0 < empty < total and rounded in (0, 100):
+        finer = rate.quantize(Decimal("0.000001"))
+        if finer == 0:
+            return "<0.000001%"
+        if finer == 100:
+            return ">99.999999%"
+        return money(finer).rstrip("0") + "%"
+    return money(rounded) + "%"
+
+
+def _rollup(rows, view, kind, target, groups):
+    """Fold database groups across authorized organizations, retaining the original scale."""
+    monetary = kind in TOTALS
+    cells = defaultdict(lambda: [0, 0])
+    head = [*groups, "笔数"]
+    if monetary:
+        head.append(f"{target} {OPS[kind]}（{view['unit']}）")
+        fields = roles(view)
+        protected = [fields["currency"]]
+        if view["layer"] == "report":
+            protected.append(fields["key"])
+    elif kind == "badAmount":
+        head = [*groups, "总笔数", target + " 格式异常笔数"]
+    elif target:
+        head = [*groups, "总笔数", target + " 空值笔数"]
+        if kind == "nullRate":
+            head.append(target + " 空值率")
+    for row in rows:
+        key = tuple(row[c] for c in groups)
+        if monetary and any(not (row[c] or "").strip() for c in protected):
+            raise ValueError("币种或指标代码为空，无法合并计算，请先查空值")
+        v = cells[key]
+        v[0] += row["#rows"]
+        v[1] += row["#amount"] if monetary else row.get("#empty", 0)
+    if not groups and not rows and not target:
+        cells[()] = [0, 0]
+    out = []
+    for key, (total, metric) in cells.items():
+        record = [*key, str(total)]
+        if monetary:
+            if kind == "avg":
+                metric = (metric / total).quantize(Decimal("0.000001"))
+            record.append(money(metric))
+        elif target:
+            record.append(str(metric))
+            if kind == "nullRate":
+                record.append(_rate(metric, total))
+        out.append(record)
+    out.sort(key=_sort)
+    return head, out
 
 
 def _summary(profile, view, bounds, plan):
     groups, target, kind = plan["groups"], plan["field"], plan["operation"]
     rows = cx.counts(
-        profile, view, bounds, plan["columns"], target, exact=plan.get("exact", ())
+        profile,
+        view,
+        bounds,
+        plan["columns"],
+        exact=plan.get("exact", ()),
+        blank=target if kind not in AMOUNT_CHECKS else "",
+        money=target if kind in AMOUNT_CHECKS else "",
+        audit=kind == "badAmount",
     )
-    cells = defaultdict(lambda: [0, 0])
-    head = (
-        [*groups, "笔数"] if not target else [*groups, "总笔数", target + " 空值笔数"]
-    )
-    if kind == "nullRate":
-        head.append(target + " 空值率")
-    scanned = 0
-    for row in rows:
-        v = cells[tuple(row[c] for c in groups)]
-        v[0] += row["#rows"]
-        v[1] += row.get("#empty", 0)
-        scanned += row["#rows"]
-    if not groups and not rows and not target:
-        cells[()] = [0, 0]
-    out = []
-    for key, (total, empty) in cells.items():
-        record = [*key, str(total)]
-        if target:
-            record.append(str(empty))
-        if kind == "nullRate":
-            record.append(_rate(empty, total))
-        out.append(record)
-    out.sort(key=_sort)
+    scanned = sum(row["#rows"] for row in rows)
+    with localcontext() as ctx:
+        # Up to 26 integer digits + 12 fractional digits and 16 count digits.
+        ctx.prec = 62
+        head, out = _rollup(rows, view, kind, target, groups)
+        control = plan.get("control")
+        if control:
+            # Recompute from all partial sums, never just the displayed page
+            # or the rounded subgroup averages.
+            _, parent = _rollup(rows, view, kind, target, control["groups"])
+            if len(parent) != 1 or cx.digest(parent[0]) != control["rowDigest"]:
+                raise ValueError(
+                    "细分数据与原分组的笔数或统计结果不符，已停止展示。请重新查询汇总"
+                )
     return dict(
         scanned=scanned,
         filtered=scanned,
@@ -575,7 +658,7 @@ def _summary(profile, view, bounds, plan):
         rows=out[: plan["limit"]],
         truncated=len(out) > plan["limit"],
         digest=cx.digest(out),
-        average=False,
+        average=kind == "avg",
         transferred=len(rows),
     )
 
@@ -584,7 +667,68 @@ def _sort(row):
     return tuple((v is None, str(v)) for v in row)
 
 
+def _problem(value):
+    if value is None or not value.strip():
+        return "缺少金额"
+    if value != value.strip():
+        return "首尾含空白"
+    if "," in value or "，" in value:
+        return "含分隔符"
+    if not re.fullmatch(r"-?[0-9]+(?:\.[0-9]+)?", value):
+        return "非十进制文本"
+    if len(value.lstrip("-").partition(".")[0]) > 26:
+        return "整数超过 26 位"
+    return "小数超过 12 位"
+
+
+def _exceptions(profile, view, bounds, plan):
+    """Verify the original denominator and all flagged rows in a single snapshot."""
+    control, check = plan["control"], plan["exception"]
+    groups, field = control["groups"], check["field"]
+    rows = cx.exceptions(
+        profile, view, bounds, plan["columns"], check, exact=plan["exact"]
+    )
+    if not rows:
+        raise ValueError("本次未检出原异常，请重新查询汇总")
+    baseline = [rows[0][c] for c in groups]
+    total = control["count"]
+    fmt = check["check"] == "format"
+    for row in rows:
+        value = row[field]
+        ok = (
+            VALID_AMOUNT.fullmatch(value or "")
+            if fmt
+            else (value or "").strip(" \t\r\n")
+        )
+        if (
+            ok
+            or row["#population"] != str(total)
+            or baseline != [row[c] for c in groups]
+        ):
+            raise ValueError("异常明细与原分组的范围或笔数不符，请重新查询汇总")
+    observed = [*baseline, str(total), str(len(rows))]
+    if control["operation"] == "nullRate":
+        observed.append(_rate(len(rows), total))
+    if cx.digest(observed) != control["rowDigest"]:
+        raise ValueError("异常明细与原分组的统计结果不符，请重新查询汇总")
+    answer = _format(
+        view,
+        plan,
+        rows,
+        dict(scanned=total, filtered=len(rows), ignored=0, transferred=len(rows)),
+    )
+    if fmt:
+        # The reason explains the original value and never changes it.
+        idx = answer["headers"].index(field)
+        answer["headers"].append("格式问题")
+        for item in answer["rows"]:
+            item.append(_problem(item[idx]))
+    return answer
+
+
 def execute(profile, view, bounds, plan):
+    if plan.get("exception"):
+        return _exceptions(profile, view, bounds, plan)
     if plan["aggregate"]:
         return _summary(profile, view, bounds, plan)
     records = cx.read(

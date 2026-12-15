@@ -182,10 +182,11 @@ export type QueryPreview = {
     limit: number
     columns: string[]
     aggregate: boolean
+    exception?: { field: string; check: 'format' | 'blank' }
     operation: string
     filters: { field: string; operator: string; operand: string }[]
     exact: [string, string][]
-    control?: { operation: string; summary: string; rowDigest: string; count: number }
+    control?: { operation: string; summary: string; rowDigest: string; count: number; split?: string }
   }
 }
 export type QueryResult = {
@@ -202,6 +203,8 @@ export type QueryResult = {
   transferred?: number
   detailKey?: string
   unavailable?: string[]
+  splitFields?: string[]
+  canSplit?: boolean[]
 }
 type Finding = {
   stage: string
@@ -400,6 +403,10 @@ export const decimal = (value: string) =>
   /^-?\d+(\.\d+)?$/.test(value)
     ? value.replace(/\d+/, (s) => s.replace(/\B(?=(\d{3})+(?!\d))/g, ','))
     : value
+export const queryCell = (header: string, value: string | null, amount?: string) =>
+  value && (header.split(' ')[0] === amount || /笔数$|值数$/.test(header))
+    ? decimal(value)
+    : display(value)
 export const display = (v: string | null) => (v === null ? 'NULL' : v === '' ? '（空）' : v)
 export function bound(p: Profile, d: Draft) {
   return d.bindings.map((b) => ({ ...p.views.find((v) => v.id === b.id)!, binding: b }))

@@ -128,6 +128,23 @@ def measure(folder):
             or result["scanned"] != 5 * CAP
         ):
             raise RuntimeError("库内统计分组或传输量不符")
+        summaries = {}
+        for text, required in [
+            ("按机构统计贷款笔数和余额合计", str(5 * CAP * PRICE)),
+            ("按机构统计平均贷款余额", format(PRICE, ".6f")),
+        ]:
+            operation = mart_query.interpret(view, text, False)
+            plan = mart_query.plan(profile, view, larger, operation)
+            got = mart_query.execute(profile, view, larger, plan)
+            if (
+                got["rows"] != [["001", "CNY", str(5 * CAP), required]]
+                or got["transferred"] != 1
+                or got["scanned"] != 5 * CAP
+            ):
+                raise RuntimeError("库内金额、笔数或传输行数不符")
+            summaries[plan["operation"]] = dict(
+                rows=got["rows"], transferred=got["transferred"]
+            )
         code = f"{CAP * 5 - 1:09d}"
         intent = mart_query.interpret(view, f"帮忙查一下借据号 {code} 的明细", False)
         selected = mart_query.execute(
@@ -176,6 +193,7 @@ def measure(folder):
             elapsedSeconds=seconds,
             blocked=[CAP + 1, 5 * CAP],
             counted=result["scanned"],
+            databaseTotals=summaries,
             returned=result["transferred"],
             groups=result["rows"],
         )

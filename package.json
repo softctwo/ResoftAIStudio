@@ -1,6 +1,6 @@
 {
   "name": "regpilot",
-  "version": "0.128.1",
+  "version": "0.129.0",
   "private": true,
   "author": "张彦龙",
   "license": "AGPL-3.0-only",
@@ -59,7 +59,7 @@
     "test:quality-moves": "python3 -m unittest server.test_quality_members && npm run build && node scripts/smoke-quality-moves.cjs && python3 scripts/bench-quality-members.py",
     "test:quality-sweep": "python3 -m unittest server.test_quality_sweep && npm run build && node scripts/smoke-quality-sweep.cjs && node scripts/smoke-quality-journey.cjs && python3 scripts/check-quality-sweep.py && python3 scripts/bench-quality-sweep.py",
     "test:quality-trace": "python3 -m unittest server.test_quality_trace && npm run build && node scripts/smoke-quality-trace.cjs",
-    "test:mart": "python3 -m unittest server.test_mart server.test_mart_language server.test_mart_lookup server.test_dbx_connector && npm run build && node scripts/smoke-mart.cjs && node scripts/smoke-mart-registered.cjs",
+    "test:mart": "python3 -m unittest server.test_mart server.test_mart_language server.test_mart_lookup server.test_mart_amounts server.test_dbx_connector && npm run build && node scripts/smoke-mart.cjs && node scripts/smoke-mart-registered.cjs",
     "test:quality": "npm run build && node scripts/smoke-quality.cjs",
     "test:quality-volume": "python3 scripts/bench-quality.py",
     "test:diagnosis": "npm run build && node scripts/smoke-diagnosis.cjs",

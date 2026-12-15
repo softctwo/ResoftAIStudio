@@ -20,6 +20,7 @@ import tempfile
 import threading
 import time
 
+from . import dbx_amount
 from .workbench import checked
 
 MAX_ROWS = 20_000
@@ -531,7 +532,19 @@ def day_code(view, day):
     return day.replace("-", "") if view["dateFormat"] == "YYYYMMDD" else day
 
 
-def select(profile, view, bounds, columns, *, counts=False, blank="", exact=()):
+def select(
+    profile,
+    view,
+    bounds,
+    columns,
+    *,
+    counts=False,
+    blank="",
+    exact=(),
+    money="",
+    audit=False,
+    exception=None,
+):
     """SELECT only. All identifiers and scope literals come from validated scalar alphabets."""
     view = find(profile, view["id"])
     bounds = scope(profile, bounds)
@@ -553,7 +566,8 @@ def select(profile, view, bounds, columns, *, counts=False, blank="", exact=()):
         "mysql": ("CHAR CHARACTER SET utf8mb4", "utf8mb4_0900_bin"),
     }[dialect]
     # Only fixed token comparisons, using the same exact text equality as in
-    # the sandbox. Never delegate money comparisons or expressions to a DB.
+    # the sandbox. SQL is restricted to fixed templates, including the
+    # optional exact amount accumulator. Numeric filters remain local.
     extra = ""
     for column, literal in exact:
         if column not in columns or column in (
@@ -562,6 +576,48 @@ def select(profile, view, bounds, columns, *, counts=False, blank="", exact=()):
         ):
             raise ValueError("库内筛选列不在本次授权投影内")
         extra += f"\n  AND CAST({q(column)} AS {text_type}) COLLATE {collation} = '{token(literal)}'"
+    sc = view["scope"]
+    orgs = ", ".join("'" + token(v) + "'" for v in bounds["orgs"])
+    scoped_from = (
+        f"FROM {relation}"
+        + f"\nWHERE {q(sc['day'])} = '{day_code(view, bounds['day'])}'"
+        + f"\n  AND {q(sc['org'])} IN ({orgs})"
+        + f"\n  AND {q(sc['batch'])} = '{token(bounds['batch'])}'"
+        + extra
+    )
+    if exception is not None:
+        if (
+            not isinstance(exception, dict)
+            or exception.get("field") not in columns
+            or exception.get("check") not in ("blank", "format")
+            or counts
+            or money
+            or blank
+            or not set(sc.values()) <= set(columns)
+        ):
+            raise ValueError("请核对异常行的筛选范围")
+        # A database collation may otherwise count a differently cased code
+        # in the window even though that row is not ultimately returned.
+        for role, restriction in (
+            ("day", f"= '{day_code(view, bounds['day'])}'"),
+            ("batch", f"= '{token(bounds['batch'])}'"),
+            ("org", f"IN ({orgs})"),
+        ):
+            scoped_from += f"\n  AND CAST({q(sc[role])} AS {text_type}) COLLATE {collation} {restriction}"
+        return dbx_amount.exceptions(
+            dialect,
+            fields,
+            q(exception["field"]),
+            scoped_from,
+            profile["limit"],
+            exception["check"],
+        )
+    if audit and not money:
+        raise ValueError("金额格式检查列未指定")
+    if money and (
+        money not in view["columns"] or not counts or blank or money in columns
+    ):
+        raise ValueError("请核对汇总金额列与分组列")
     aggregate = ""
     if counts:
         if not set(view["scope"].values()) <= set(columns):
@@ -572,30 +628,27 @@ def select(profile, view, bounds, columns, *, counts=False, blank="", exact=()):
             f"CAST({q(c)} AS {text_type}) COLLATE {collation} AS rp_{i}"
             for i, c in enumerate(columns)
         ]
+        if money:
+            return dbx_amount.select(
+                dialect, fields, q(money), scoped_from, profile["limit"], audit=audit
+            )
         aggregate = "\nGROUP BY " + ", ".join(str(i + 1) for i in range(len(columns)))
         fields.append(f"CAST(COUNT(*) AS {cast}) AS rp_{len(fields)}")
         if blank:
             if blank not in view["columns"]:
                 raise ValueError("空值检查列未授权")
             val = f"CAST({q(blank)} AS {cast})"
-            char = "CHR" if dialect == "postgres" else "CHAR"
-            for code in (9, 10, 13):
-                val = f"REPLACE({val}, {char}({code}), '')"
+            present = dbx_amount.present(val, dialect)
             fields.append(
-                f"CAST(SUM(CASE WHEN {q(blank)} IS NULL OR LENGTH(TRIM({val}))=0 THEN 1 ELSE 0 END) AS {cast}) AS rp_{len(fields)}"
+                f"CAST(SUM(CASE WHEN {present} THEN 0 ELSE 1 END) AS {cast}) AS rp_{len(fields)}"
             )
         fields.append(f"CAST(SUM(COUNT(*)) OVER () AS {cast}) AS rp_{len(fields)}")
     fields.append(f"CAST(COUNT(*) OVER () AS {cast}) AS rp_total")
-    sc = view["scope"]
-    orgs = ", ".join("'" + token(v) + "'" for v in bounds["orgs"])
     return (
         "SELECT "
         + ",\n       ".join(fields)
-        + f"\nFROM {relation}"
-        + f"\nWHERE {q(sc['day'])} = '{day_code(view, bounds['day'])}'"
-        + f"\n  AND {q(sc['org'])} IN ({orgs})"
-        + f"\n  AND {q(sc['batch'])} = '{token(bounds['batch'])}'"
-        + extra
+        + "\n"
+        + scoped_from
         + aggregate
         + f"\nLIMIT {profile['limit'] + 1}"
     )
@@ -707,14 +760,35 @@ def check_registration(path, project):
     return report
 
 
-def counts(profile, view, bounds, columns, blank="", *, exact=()):
+def exceptions(profile, view, bounds, columns, exception, *, exact=()):
     view = find(profile, view["id"])
-    sql = select(profile, view, bounds, columns, counts=True, blank=blank, exact=exact)
-    keys = columns + ["#rows"] + (["#empty"] if blank else []) + ["#scope"]
+    sql = select(profile, view, bounds, columns, exact=exact, exception=exception)
+    return _guard(_read, profile, view, bounds, columns + ["#population"], sql, exact)
+
+
+def counts(
+    profile, view, bounds, columns, blank="", *, exact=(), money="", audit=False
+):
+    view = find(profile, view["id"])
+    sql = select(
+        profile,
+        view,
+        bounds,
+        columns,
+        counts=True,
+        blank=blank,
+        exact=exact,
+        money=money,
+        audit=audit,
+    )
+    dialect = profile["links"][view["link"]]["dialect"]
+    stats = ["#rows"] + (["#empty"] if blank or audit else [])
+    extras = dbx_amount.measures(dialect) if money and not audit else []
+    keys = columns + stats + extras + ["#scope"]
     data = _guard(_read, profile, view, bounds, keys, sql, exact)
     scope_count = 0
     for row in data:
-        for key in keys[len(columns) :]:
+        for key in [*stats, "#scope"]:
             value = row[key]
             if (
                 not isinstance(value, str)
@@ -725,6 +799,8 @@ def counts(profile, view, bounds, columns, blank="", *, exact=()):
             row[key] = int(value)
         if not row["#rows"] or row.get("#empty", 0) > row["#rows"]:
             raise ValueError("库内分组统计异常")
+        if money and not audit:
+            row["#amount"] = dbx_amount.read(row, dialect)
         scope_count += row["#rows"]
     if any(r["#scope"] != scope_count for r in data):
         raise ValueError("分组笔数合计与全量笔数不一致，已停止分析")
