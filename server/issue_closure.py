@@ -24,10 +24,11 @@ def _submitter(db, task):
 
 
 def _fixer(history):
-    """最近一次把问题转为待复测的人。没有转过时，手工问题以登记人为准。"""
-    for i in range(len(history) - 1, -1, -1):
-        if history[i]["status"] == WAITING and (i == 0 or history[i - 1]["status"] != WAITING):
-            return history[i]["actor"]
+    """最近一次把问题转为待复测的人。没有转过时，取最近一次转为修复中的人。"""
+    for status in (WAITING, "修复中"):
+        for i in range(len(history) - 1, -1, -1):
+            if history[i]["status"] == status and (i == 0 or history[i - 1]["status"] != status):
+                return history[i]["actor"]
     return ""
 
 

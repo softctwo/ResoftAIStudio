@@ -169,6 +169,11 @@ class Controls(unittest.TestCase):
         self.assertEqual(noted["closure"]["approver"], "测试丁")
         self.assertNotIn("closure", self.edit(a, noted, status="修复中", note="再次出现"))
         self.case(d, 400, **closing)
+        # 未分派且没有送复测时，开始修复的人仍算处理人。
+        open_ticket = self.edit(
+            c, self.case(a, owner="待分派"), owner="待分派", status="修复中", note="处理中"
+        )
+        self.edit(c, open_ticket, 403, **closing)
 
     def test_task_issue_requires_clean_later_retest_or_approved_exception(self):
         _, a = self.member("实施甲", "engineer")
