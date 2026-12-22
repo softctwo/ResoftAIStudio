@@ -7,7 +7,7 @@ import sqlite3
 import time
 from contextlib import closing
 
-from . import operations
+from . import issue_closure, operations
 from .etl_runtime import dump
 from .reconciliation import required
 from .workbench import checked
@@ -175,6 +175,7 @@ def close(db, run, body):
         raise ValueError("请填写复核结论")
     if body.get("confirmed") is not True:
         raise ValueError("请确认已核对业务范围、异常项和修复依据")
+    issue_closure.independent(db, actor, [run["actor"]])
     links = linked(db, run)
     versions = body.get("versions")
     if (
@@ -193,6 +194,7 @@ def close(db, run, body):
                 "SELECT content FROM cases WHERE id=? AND project=?", (item["id"], run["project"])
             ).fetchone()[0]
         )
+        issue_closure.independent(db, actor, issue_closure.handlers(issue))
         issue.update(
             actor=actor, status="已关闭", note=f"联调第 {cfg['round']} 轮复测确认 · {note}", retest=run["id"]
         )

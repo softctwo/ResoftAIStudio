@@ -48,7 +48,16 @@ class BatchConditions(unittest.TestCase):
             t = link["ticket"]
             if t["status"] != "已关闭":
                 operations.record(
-                    self.s, t | dict(project=self.p, actor="数据核实人", note="已逐笔核实", status="已关闭")
+                    self.s,
+                    t
+                    | dict(
+                        project=self.p,
+                        actor="数据核实人",
+                        note="已逐笔核实",
+                        status="已关闭",
+                        # 触发范围未完整重验时，只有例外关闭可以关单。
+                        exception="已人工核对原始记录",
+                    ),
                 )
         return self.call("detail", id=r["id"])
 

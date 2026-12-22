@@ -8,7 +8,18 @@ import json
 import time
 
 from .bootstrap import install
-from . import batches, extracts, quality, cross_plan, team, rerun_plan, materials, handover, mapping_excel
+from . import (
+    batches,
+    extracts,
+    logbook,
+    quality,
+    cross_plan,
+    team,
+    rerun_plan,
+    materials,
+    handover,
+    mapping_excel,
+)
 from .etl_runtime import dump
 from .reconciliation import required
 from .workbench import checked
@@ -278,8 +289,9 @@ def _process(service, project, key, person):
             state, note = "failed", str(e)
         except team.Denied:
             raise
-        except Exception:
-            state, note = "failed", "此项执行异常，请查看子任务与材料"
+        except Exception as exc:
+            state = "failed"
+            note = logbook.explain(exc, "此项执行异常，请查看子任务与材料", "批量复测", key)
         caution = caution or state != "ready" or any(result[k] for k in ("risks", "gap", "caution"))
         with service.db() as db:
             db.execute(
@@ -297,6 +309,8 @@ def execute(service, project, key, person):
     try:
         _process(service, project, key, person)
     except Exception as e:
+        if not isinstance(e, (ValueError, team.Denied)):
+            logbook.failure(e, "批量复测", key)
         with service.db() as db:
             db.execute("BEGIN IMMEDIATE")
             if isinstance(e, team.Denied):

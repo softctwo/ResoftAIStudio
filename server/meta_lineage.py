@@ -358,7 +358,7 @@ def adopt(db, asset, body, data, preview):
         raise ValueError("没有需要写入的来源定义")
     actor = required(body.get("actor"), 40, "请填写经办人")
     note = f"引用客户元数据 · {asset['system']} V{asset['version']} · {actor}"
-    saved = mapping_store.save_in(db, asset["project"], data, preview["base"], note)
+    saved = mapping_store.save_in(db, asset["project"], data, preview["base"], note, author=actor)
     rev = saved["versions"][0]["version"]
     db.execute(
         "INSERT INTO customer_adoptions VALUES(?,?,?,?,?,?)",

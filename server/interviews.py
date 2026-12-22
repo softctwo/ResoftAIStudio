@@ -232,7 +232,7 @@ def _review(db, project, op, body):
         "items": [r for r in plan.rows if r["id"] in accepted],
     }
     result = mapping_store.save_in(
-        db, project, raw, latest.version, f"{title} · {len(selected)} 行 · {actor}"[:160]
+        db, project, raw, latest.version, f"{title} · {len(selected)} 行 · {actor}"[:160], author=actor
     )
     version = result["versions"][0]["version"]
     db.execute(
