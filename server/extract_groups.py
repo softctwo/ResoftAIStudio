@@ -9,7 +9,7 @@ import tempfile
 import time
 from uuid import uuid4
 
-from . import extracts, materials, standard_spec as spec, standards
+from . import extracts, logbook, materials, standard_spec as spec, standards
 from .reconciliation import required
 from .workbench import checked
 
@@ -184,10 +184,12 @@ def run(service, project, keys, plan=None, bindings=None):
             for key in keys:
                 try:
                     extracts.execute(service, project, key, shared=shared)
-                except Exception:
+                except Exception as exc:
+                    logbook.failure(exc, "多场景联调", key)
                     # An unexpected error in cleanup must not strand later siblings.
                     mark_failed(service, project, [key])
-    except Exception:
+    except Exception as exc:
+        logbook.failure(exc, "多场景联调", keys[0])
         mark_failed(service, project, keys)
 
 

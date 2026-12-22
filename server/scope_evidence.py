@@ -5,7 +5,7 @@ A claim links a specific edition. Updates invalidate review instead of rolling i
 from __future__ import annotations
 from collections import Counter, defaultdict
 import re
-from . import implementation_sources, rulebooks
+from . import book_reviews, implementation_sources, rulebooks
 from . import dossier_sources as source, interview_form, local_model, meta_lineage, requirements, trace_proof
 from .scope_plan import STAGES, keytext
 
@@ -38,6 +38,7 @@ def scenes(db, project, proof):
     ).fetchone()[0]
     dictionary = meta_lineage.editions(db, project, book)
     stamp = source.signature([book.digest, dictionary])
+    unreviewed = book_reviews.blocker(db, project, proof.version)
     for row in interview_form.overview(book):
         key = row["id"]
         notes = []
@@ -49,6 +50,8 @@ def scenes(db, project, proof):
             notes.append(str(exc))
         if book.issues:
             notes.append("工作簿存在结构问题，请先排查影响")
+        if unreviewed:
+            notes.append(unreviewed)
         if row["gaps"]:
             notes.append(f"本场景仍有 {row['gaps']} 行取数缺口")
         item = source._entry(

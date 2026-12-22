@@ -296,7 +296,7 @@ def merge(db, project, body, match, book, raw, records, src, picks, save):
     entry = uuid4().hex
     title = f"智能对源 · {src['system']} V{src['version']} · {match['table']}"[:115]
     result = mapping_store.save_in(
-        db, project, raw, book.version, f"{title} · {len(picks)} 行 · {actor}"[:160]
+        db, project, raw, book.version, f"{title} · {len(picks)} 行 · {actor}"[:160], author=actor
     )
     version = result["versions"][0]["version"]
     snapshot = dict(

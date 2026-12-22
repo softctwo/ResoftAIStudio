@@ -234,7 +234,12 @@ def transfer(db, project, data, person, body, save):
     author, actor = agent_review.identity(person, body)
     note = required(body.get("reason", ""), 100, "请填写转版说明")
     summary = "业务分析 " + data["id"][:10] + " · 评审 " + str(plan["revision"]) + " · " + note
-    mapping_store.save_in(db, project, raw, data["base"], summary)
+    expert = db.execute(
+        "SELECT actor FROM mapping_opinions WHERE proposal=? ORDER BY revision DESC LIMIT 1", (data["id"],)
+    ).fetchone()
+    mapping_store.save_in(
+        db, project, raw, data["base"], summary, author=data["actor"], reviewer=expert["actor"]
+    )
     version = data["base"] + 1
     db.execute(
         "INSERT INTO mapping_adoptions VALUES(?,?,?,?,?,?,?,?)",

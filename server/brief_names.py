@@ -136,5 +136,7 @@ def handle(db, project, row, p, body, person):
         f"核名 {row['brief'][:8]} · {preview['impact']['cells']} 列 · {identity['submittedBy']} 提交 · {by} 复核"[
             :160
         ],
+        author=identity["submittedBy"],
+        reviewer=by,
     )
     return "核名入版", new | dict(change=dict(identity=identity, note=note))

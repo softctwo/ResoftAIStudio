@@ -11,10 +11,11 @@ import signal
 import subprocess
 import sys
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import deploy, runtime, access, team
+from . import deploy, logbook, runtime, access, team
 
 DIST = runtime.ROOT / "dist"
 MAX_BODY = 6_000_000
@@ -33,10 +34,12 @@ class Handler(BaseHTTPRequestHandler):
     person = None
     cookie_header = ""
     event = None
+    status = 0
 
     def send(self, body, code=200, mime="application/json; charset=utf-8"):
         from .handover import Download
 
+        self.status = code
         if isinstance(body, Download):
             with body.stream:
                 self.send_response(code)
@@ -274,13 +277,13 @@ class Handler(BaseHTTPRequestHandler):
             if path.startswith("/api/mapping/"):
                 from .mapping_store import handle
 
-                return handle(service, path.removeprefix("/api/mapping/"), body)
+                return handle(service, path.removeprefix("/api/mapping/"), body, self.person)
             if path == "/api/convert":
                 from .office import convert
 
                 return dict(text=convert(body.get("name"), body.get("encoded")))
             if path == "/api/cases":
-                return operations.record(service, body)
+                return operations.record(service, body, self.person)
             if path == "/api/case-detail":
                 from .workbench import checked
 
@@ -353,13 +356,29 @@ class Handler(BaseHTTPRequestHandler):
                 if not isinstance(key, str) or not isinstance(project, str):
                     raise ValueError("请指定项目与任务")
                 if path == "/api/review":
-                    service.review(key, project)
+                    service.review(key, project, self.person)
                 else:
                     service.confirm(key, project, body.get("previewId"), person=self.person, details=body)
                 return dict(ok=True)
         raise ValueError("接口不存在")
 
     def handle_request(self):
+        started = time.monotonic()
+        self.status = 0
+        try:
+            self.respond()
+        finally:
+            path = self.path.split("?", 1)[0]
+            if path.startswith("/api/"):
+                logbook.access(
+                    self.command,
+                    path,
+                    self.status,
+                    time.monotonic() - started,
+                    self.person.id if self.person else "",
+                )
+
+    def respond(self):
         self.event, self.person, self.cookie_header = None, None, ""
         service = self.server.workbench
         try:
@@ -397,8 +416,9 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as exc:
             access.record(service, self.person, self.event, outcome="未通过")
             self.send({"error": str(exc)}, 400)
-        except Exception:
-            self.send({"error": "服务器执行异常，请核对参数并重试"}, 500)
+        except Exception as exc:
+            message = logbook.explain(exc, "服务器执行异常，请核对参数并重试", "HTTP 请求")
+            self.send({"error": message}, 500)
 
     do_GET = do_POST = handle_request
 
@@ -422,6 +442,7 @@ def main():
     with ThreadingHTTPServer((args.host, args.port), Handler) as server:
         server.token = token
         server.workbench = Workbench(directory)
+        journal = logbook.start(directory)
         proc = runtime.start()
 
         def stop(*_):
@@ -451,6 +472,7 @@ def main():
                 except subprocess.TimeoutExpired:
                     proc.kill()
             server.workbench.workers.shutdown(wait=True)
+            logbook.stop(journal)
 
 
 if __name__ == "__main__":

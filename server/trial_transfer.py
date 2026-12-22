@@ -255,7 +255,13 @@ def handle(service, body, person):
         key = uuid4().hex
         extracts.queue_slot(db, project, new)
         mapping_store.save_in(
-            db, project, raw, plan["base"], f"取数补访 {row['id'][:12]} R{row['current']} · " + note
+            db,
+            project,
+            raw,
+            plan["base"],
+            f"取数补访 {row['id'][:12]} R{row['current']} · " + note,
+            author=actor,
+            reviewer=d["trialApproval"]["reviewer"],
         )
         related = trial_assembly.enqueue(db, project, person, new, actor, note, plan, jobs, key)
         receipt = plan | related | dict(actor=actor, reason=note, created=int(time.time()), run=key)

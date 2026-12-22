@@ -5,7 +5,7 @@ import json
 import os
 import time
 from uuid import uuid4
-from . import deploy
+from . import deploy, issue_closure, team
 from .workbench import checked
 
 
@@ -107,6 +107,8 @@ def write_ticket(db, key, d, now, create=False, project=None, *, trial_review=No
             from . import scope_returns
 
             scope_returns.guard(db, key, scope_review)
+    if d["status"] != "已关闭":
+        d.pop("closure", None)
     log = {
         k: d[k]
         for k in ("actor", "owner", "status", "note", "priority", "due", "retest", "title", "category")
@@ -301,7 +303,7 @@ def cases(service, project):
         return [{k: r[k] for k in r.keys() if k != "content"} | json.loads(r["content"]) for r in rows]
 
 
-def record(service, body):
+def record(service, body, person=None):
     project = checked(body.get("project"), 50)
     key = checked(body.get("id", ""), 40)
     data = {
@@ -350,6 +352,9 @@ def record(service, body):
                 if not t or (k == "retest" and t["status"] not in ("done", "waiting")):
                     raise ValueError("请选择本项目已生成结果的任务")
         log = []
+        closure = None
+        if not key and data["status"] == issue_closure.CLOSED and team.enabled(db):
+            raise ValueError("请先登记问题，再由另一位成员核实关闭")
         if key:
             old = db.execute("SELECT * FROM cases WHERE id=? AND project=?", (key, project)).fetchone()
             if not old or type(body.get("version")) is not int or body["version"] != old["version"]:
@@ -373,6 +378,14 @@ def record(service, body):
             if before["task"] != data["task"] or before["evidence"] != data["evidence"]:
                 raise ValueError("原始任务证据不可修改")
             log = before["history"]
+            if data["status"] == issue_closure.CLOSED:
+                closure = (
+                    before.get("closure")
+                    if before["status"] == issue_closure.CLOSED
+                    else issue_closure.assess(
+                        db, project, key, before, data, person, body.get("exception", "")
+                    )
+                )
         log.append(
             {
                 k: data[k]
@@ -389,8 +402,11 @@ def record(service, body):
                 )
             }
             | {"time": now}
+            | ({"closure": closure} if closure else {})
         )
-        content = json.dumps(data | dict(history=log), ensure_ascii=False)
+        content = json.dumps(
+            data | ({"closure": closure} if closure else {}) | dict(history=log), ensure_ascii=False
+        )
         if key:
             db.execute(
                 "UPDATE cases SET version=version+1,updated=?,content=? WHERE id=?", (now, content, key)

@@ -11,7 +11,8 @@ import time
 from uuid import uuid4
 
 from .bootstrap import install
-from . import batch_conditions, batch_cases, batch_queries, materials, operations, reconciliation
+from . import batch_conditions, batch_cases, batch_queries, book_reviews, issue_closure, logbook
+from . import materials, operations, reconciliation
 from .reconciliation import dump, required
 from .workbench import checked
 
@@ -233,7 +234,8 @@ def _checks(run, cfg, summary, links):
         dict(
             label="问题闭环",
             status="block" if remaining else "ok",
-            note=f"共关联 {len(links)} 个问题，{remaining} 个尚未关闭",
+            note=f"共关联 {len(links)} 个问题，{remaining} 个尚未关闭"
+            + (f"，{exempt} 个为例外关闭" if (exempt := issue_closure.exceptions(links)) else ""),
         ),
     ]
 
@@ -338,6 +340,7 @@ def enqueue(db, project, body, demo=0, *, grid=None, wire=None):
                 raise ValueError("表样材料已变化，请重新预检")
     for side in reconciliation.SIDES:
         materials.require_current(db, project, cfg[side], cfg["date"])
+        book_reviews.require_material(db, project, cfg[side]["id"])
     # Values 1..3 drive built-in guided retries. 4 is a manually assembled exercise.
     if not demo and (
         (parent and prior["demo"])
@@ -429,8 +432,10 @@ def execute(service, project, key):
             message = "编码无法识别，请另存为 UTF-8"
         elif isinstance(exc, ValueError):
             message = str(exc)[:400]
-        elif isinstance(exc, (OSError, sqlite3.Error)):
-            message = "沙箱存储或数据库异常，请检查磁盘空间与目录权限"
+        else:
+            if isinstance(exc, (OSError, sqlite3.Error)):
+                message = "沙箱存储或数据库异常，请检查磁盘空间与目录权限"
+            message = logbook.explain(exc, message, "交付批次", key)
         with service.db() as db:
             db.execute(
                 "UPDATE batch_runs SET state=?,step=?,completed=? WHERE id=?",
@@ -469,6 +474,7 @@ def transition(service, project, body, op):
 
         delta_store.require_clear(db, project, family=run["family"])
         if op == "close":
+            issue_closure.independent(db, actor, [run["actor"]])
             n = batch_cases.close_verified(db, run, body, summary)
             log(db, key, actor, "确认复测", f"已核实并关闭 {n} 个问题")
             return dict(ok=True, closed=n)

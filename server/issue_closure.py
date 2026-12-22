@@ -1,0 +1,113 @@
+"""问题关闭的复测依据与人员独立性。作者：张彦龙"""
+
+from __future__ import annotations
+
+import json
+
+from . import team
+from .workbench import checked
+
+CLOSED = "已关闭"
+WAITING = "待复测"
+
+
+def independent(db, actor, names):
+    if team.enabled(db) and any(team.same_name(actor, n) for n in names if n):
+        raise team.Denied("请由未参与本次处理和复测提交的另一位成员核实关闭")
+
+
+def _submitter(db, task):
+    row = db.execute(
+        "SELECT u.name FROM team_submission s JOIN team_users u ON u.id=s.member WHERE s.task=?", (task,)
+    ).fetchone()
+    return row["name"] if row else ""
+
+
+def _fixer(history):
+    """最近一次把问题转为待复测的人。没有转过时，手工问题以登记人为准。"""
+    for i in range(len(history) - 1, -1, -1):
+        if history[i]["status"] == WAITING and (i == 0 or history[i - 1]["status"] != WAITING):
+            return history[i]["actor"]
+    return ""
+
+
+def handlers(ticket):
+    return [ticket["owner"], _fixer(ticket["history"])]
+
+
+def _latest_batch(db, key):
+    return db.execute(
+        """SELECT b.actor,b.revision,b.summary,h.amount,i.reason FROM batch_hits h
+           JOIN batch_runs b ON b.id=h.run JOIN batch_issues i ON i.ticket=h.ticket
+           WHERE h.ticket=? AND b.state='ready' ORDER BY b.revision DESC LIMIT 1""",
+        (key,),
+    ).fetchone()
+
+
+def _batch_evidence(batch):
+    if batch["amount"]:
+        return "最新批次仍检出该问题，请先复测，或由有复核权限的成员登记例外关闭"
+    for s in json.loads(batch["summary"]).get("conditions", []):
+        if batch["reason"] in ("规则 · " + s["id"], "触发范围 · " + s["id"]) and (
+            s["unknown"] or not s["triggered"] or s["holds"] > s["manual"]
+        ):
+            return "最新批次尚未完整重验该规则，请先复测，或由有复核权限的成员登记例外关闭"
+    return ""
+
+
+def _task_evidence(db, project, key, old, retest):
+    if not retest:
+        return "请关联修复后的复测任务，或由有复核权限的成员登记例外关闭"
+    rows = {
+        r["id"]: r
+        for r in db.execute(
+            "SELECT rowid AS seq,id,kind FROM tasks WHERE project=? AND id IN (?,?)",
+            (project, old["task"], retest),
+        )
+    }
+    source, current = rows.get(old["task"]), rows.get(retest)
+    if not source or not current or current["seq"] <= source["seq"]:
+        return "复测须在原任务之后执行，请重新选择"
+    if source["kind"] != current["kind"]:
+        return "复测须与原任务使用同一类检查，请重新选择"
+    repeated = db.execute(
+        """SELECT 1 FROM extract_hits WHERE run=? AND ticket=? AND amount>0
+           UNION ALL SELECT 1 FROM quality_hits WHERE run=? AND ticket=? AND amount>0
+           UNION ALL SELECT 1 FROM cases WHERE project=? AND id<>? AND json_extract(content,'$.task')=?
+             AND json_extract(content,'$.history[0].title')=?""",
+        (retest, key, retest, key, project, key, retest, old["history"][0].get("title", old["title"])),
+    ).fetchone()
+    return "所选复测仍检出同一问题，不能据此关闭" if repeated else ""
+
+
+def assess(db, project, key, old, data, person, exception):
+    """核对一次手工关闭，返回随问题留存的关闭依据。"""
+    exception = checked(exception, 1000)
+    batch = _latest_batch(db, key)
+    names = handlers(old)
+    if batch:
+        reason = _batch_evidence(batch)
+        names.append(batch["actor"])
+        basis = f"交付批次 V{batch['revision']} 复测"
+    elif old["task"]:
+        reason = _task_evidence(db, project, key, old, data["retest"])
+        basis = "关联任务复测"
+    else:
+        reason = ""
+        basis = "人工核实"
+        if not names[1]:
+            names.append(old["history"][0]["actor"])
+    if data["retest"]:
+        names.append(_submitter(db, data["retest"]))
+    independent(db, data["actor"], names)
+    if not reason:
+        return dict(kind=basis, reason="", approver=data["actor"])
+    if not exception:
+        raise ValueError(reason)
+    if person:
+        person.require(project, "accept")
+    return dict(kind="例外关闭", reason=exception, approver=data["actor"])
+
+
+def exceptions(links):
+    return sum(x["ticket"].get("closure", {}).get("kind") == "例外关闭" for x in links)

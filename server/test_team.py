@@ -433,7 +433,9 @@ class TeamTests(unittest.TestCase):
             confirmed=True,
             versions=batches.batch_cases.revisions(run["links"]),
         )
-        self.http("batches", body, owner)
+        # 批次经办人不能自行确认复测，由另一位复核人关闭。
+        self.http("batches", body, owner, 403)
+        self.http("batches", body, reviewer)
         run = batches.detail(self.s, "huadong", run["id"])
         body.update(op="review", versions=batches.batch_cases.revisions(run["links"]))
         self.http("batches", body, tester, 403)

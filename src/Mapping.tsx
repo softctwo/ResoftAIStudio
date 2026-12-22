@@ -33,6 +33,7 @@ import {
   X,
 } from 'lucide-react'
 import { api, formatTime, today, saveBlob, type State, type Job, initialJob } from './domain'
+import { MappingVersions, type Version } from './MappingVersions'
 import { Overlay, Spinner, Empty } from './common'
 import { SheetGrid } from './SheetGrid'
 import { toCSV } from './DataGrid'
@@ -47,7 +48,6 @@ const ExtractDesk = lazy(() => import('./ExtractDesk').then((m) => ({ default: m
 
 type Sheet = { name: string; rows: string[][]; headerRow?: number; merges?: string[]; hidden?: boolean }
 export type Book = { name: string; sheets: Sheet[] }
-type Version = { note: string; name: string; created: number; version: number }
 type Load = { book: Book | null; versions: Version[] }
 type Inspection = {
   scope?: import('./extract').Plan
@@ -522,7 +522,7 @@ export function Mapping({
       setHint('')
       setDialog('')
       setNote('')
-      message('工作簿已归档至 V' + r.versions[0].version)
+      message('工作簿已归档至 V' + r.versions[0].version + (access.team ? '，送测前须由另一位成员复核' : ''))
     })
   }
   function exportBook(sample = false) {
@@ -1402,22 +1402,12 @@ export function Mapping({
         )}
         {tab === '版本记录' && (
           <div className="mp-scroll">
-            {!versions.length ? (
-              <Empty>保存首个版本后可在这里回溯和恢复</Empty>
-            ) : (
-              versions.map((v) => (
-                <div className="mp-version" key={v.version}>
-                  <b>
-                    V{v.version}　{v.name}
-                  </b>
-                  <span>{v.note}</span>
-                  <small>{formatTime(v.created)}</small>
-                  <button className="link" onClick={() => restore(v.version)}>
-                    载入此版本
-                  </button>
-                </div>
-              ))
-            )}
+            <MappingVersions
+              project={state.project}
+              versions={versions}
+              restore={restore}
+              changed={setVersions}
+            />
           </div>
         )}
         {tab === '源表联调' && (

@@ -161,8 +161,10 @@ export function initialJob(templates: State['templates'], kind: Kind, values: Va
 }
 export const inputTypes = '.txt,.csv,.md,.xlsx,.docx'
 
+export type Closure = { kind: string; reason: string; approver: string }
 export type Ticket = {
   id: string
+  closure?: Closure
   externalRef?: {
     external: string
     tracker: string

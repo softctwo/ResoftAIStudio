@@ -15,7 +15,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .bootstrap import install
-from . import batches, etl_design, etl_regression, etl_runtime, materials, operations
+from . import batches, etl_design, etl_regression, etl_runtime, logbook, materials, operations
 from .etl_runtime import dump
 from .reconciliation import required
 from .workbench import checked
@@ -414,7 +414,9 @@ def execute(service, project, key, *, shared=None):
                 "已停止联调"
                 if stopped
                 else (
-                    str(exc) if isinstance(exc, ValueError) else "执行异常，请核对工作簿、源表材料和沙箱空间"
+                    str(exc)
+                    if isinstance(exc, ValueError)
+                    else logbook.explain(exc, "执行异常，请核对工作簿、源表材料和沙箱空间", "源表联调", key)
                 )
             )
             db.execute(
