@@ -1,0 +1,146 @@
+# 桌面安装包构建与启动冒烟：手工触发、版本标签，或改动打包相关文件时运行。不进入每次拉取请求的 Linux 必跑检查。
+# 作者：张彦龙
+name: Desktop packages
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+    paths:
+      - ".github/workflows/desktop-packages.yml"
+      - "desktop/**"
+      - "scripts/check-desktop-package.cjs"
+      - "scripts/windows-runtime.py"
+      - "scripts/fetch-pageindex.py"
+      - "scripts/package-server.py"
+      - "package.json"
+      - "package-lock.json"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-packages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    timeout-minutes: 90
+    runs-on: windows-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Check out the selected revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Prepare the build interpreter
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.14"
+      - name: Install pinned dependencies
+        run: npm ci --no-audit --no-fund --registry=https://registry.npmjs.org --replace-registry-host=always
+      - name: Cache and verify the offline document parser
+        run: python -X utf8 scripts/fetch-pageindex.py --target windows
+      - name: Build the unsigned Windows lite package
+        env:
+          RESOFT_INDEX_OFFLINE: "1"
+        run: npm run desktop:pack:win:lite
+      - name: Record SHA256 and archive size
+        shell: bash
+        run: |
+          python -X utf8 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          archive = Path("release/RegPilot-Windows-x64-Lite.zip")
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          marker = archive.with_suffix(".zip.sha256")
+          expected = marker.read_text(encoding="ascii").strip()
+          if expected != f"{digest}  {archive.name}":
+              raise SystemExit("Windows 安装包摘要与构建记录不一致")
+          print(f"{digest}  {archive.name}")
+          print(f"bytes {archive.stat().st_size}")
+          Path("release/SHA256SUMS-windows.txt").write_text(f"{digest}  {archive.name}\n", encoding="ascii")
+          PY
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium
+      - name: Unpack, start the bundled service and check no-model fallback
+        run: node scripts/check-desktop-package.cjs --platform windows --archive release/RegPilot-Windows-x64-Lite.zip
+      - name: Upload the Windows package and checksum
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: RegPilot-Windows-x64-Lite
+          path: |
+            release/RegPilot-Windows-x64-Lite.zip
+            release/RegPilot-Windows-x64-Lite.zip.sha256
+            release/SHA256SUMS-windows.txt
+          if-no-files-found: error
+
+  macos:
+    timeout-minutes: 90
+    runs-on: macos-latest
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Check out the selected revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Confirm the runner is Apple silicon
+        run: |
+          test "$(uname -m)" = "arm64"
+          sw_vers
+          uname -m
+      - name: Prepare Node
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Prepare Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Install pinned dependencies
+        run: npm ci --no-audit --no-fund --registry=https://registry.npmjs.org --replace-registry-host=always
+      - name: Cache and verify the offline document parser
+        run: python3 -X utf8 scripts/fetch-pageindex.py --target mac
+      - name: Build the macOS app with the existing pack script
+        env:
+          RESOFT_INDEX_OFFLINE: "1"
+          RESOFT_BUILD_PYTHON: python3
+        run: npm run desktop:pack
+      - name: Archive the app and record SHA256
+        run: |
+          mkdir -p release
+          ditto -c -k --keepParent desktop/release/RegPilot.app release/RegPilot-macOS-arm64.zip
+          python3 -X utf8 - <<'PY'
+          from pathlib import Path
+          import hashlib
+          archive = Path("release/RegPilot-macOS-arm64.zip")
+          digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+          archive.with_suffix(".zip.sha256").write_text(f"{digest}  {archive.name}\n", encoding="ascii")
+          Path("release/SHA256SUMS-macos.txt").write_text(f"{digest}  {archive.name}\n", encoding="ascii")
+          print(f"{digest}  {archive.name}")
+          print(f"bytes {archive.stat().st_size}")
+          PY
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium
+      - name: Unpack, start the packaged service and check no-model fallback
+        env:
+          RESOFT_PYTHON: python3
+        run: node scripts/check-desktop-package.cjs --platform mac --archive release/RegPilot-macOS-arm64.zip
+      - name: Upload the macOS package and checksum
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: RegPilot-macOS-arm64
+          path: |
+            release/RegPilot-macOS-arm64.zip
+            release/RegPilot-macOS-arm64.zip.sha256
+            release/SHA256SUMS-macos.txt
+          if-no-files-found: error

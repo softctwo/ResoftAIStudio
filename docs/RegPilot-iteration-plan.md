@@ -335,7 +335,7 @@ P0 聚焦安装、构建、测试和打开演练项目。Mapping 算法和新增
 | P2-3 | 改善无模型、无 OCR 环境下的说明 | **已完成。** 启动后若模型不可用，界面保持现有可运行状态。首页显示内置调度，系统设置和「模型与语音」写明原因与恢复步骤。无 OCR 时 PDF 核对页提示改用文字层或人工录入。工程文档写明哪些建议会退回内置规则 | S | `server/local_model.py`，`server/model_hub.py`，`src/ModelDesk.tsx`，`docs/models.md`，`docs/engineering.md`，`desktop/README.md` |
 | P2-4 | 把体量基准从人工命令收成可选夜间作业 | **已完成。** 已选定字典、质量和报文三条合成基准，夜间作业记录规模、耗时和失败阈值。百万行基准仍留在人工命令，不进入每次拉取请求 | M | `scripts/nightly-volume.py`，`scripts/bench-quality.py`，`scripts/bench-dictionary.py`，`scripts/bench-wire.py`，`.github/workflows/nightly-volume.yml`，`docs/nightly-volume.md` |
 | P2-5 | 统一安装入口，避免锁文件被本地 npm 改写 | **已完成。** 文档和 CI 只使用 `npm ci`；README 与工程手册写明 `npm install` 可能改写 `package-lock.json`。回归测试核对工作流和安装说明 | S | `README.md`，`docs/engineering.md`，`server/test_npm_ci.py`，`.github/workflows/check-linux.yml`，`.github/workflows/check-windows.yml` |
-| P2-6 | 为 Windows 与 macOS 打包保留手工验证记录 | 继续使用现有打包脚本；每次准备对外安装包时记录构建命令、校验和与启动结果。本次 Linux 摸底未执行打包 | S | `desktop/package-windows.cjs`，`desktop/package-mac.cjs`，`scripts/package-server.py`，`docs/windows.md` |
+| P2-6 | 为 Windows 与 macOS 打包保留手工验证记录 | **进行中。** 已增加可选工作流，在 Windows 与 macOS arm64 runner 上用现有脚本构建安装包、计算 SHA-256，并做解包启动冒烟。手工验证记录模板见 `docs/desktop-package-verify.md`。真机签名、公证和密钥链实测仍待人工，不把 runner 结果写成员工笔记本验收 | S | `desktop/package-windows.cjs`，`desktop/package-mac.cjs`，`scripts/package-server.py`，`docs/windows.md`，`docs/desktop-package-verify.md`，`.github/workflows/desktop-packages.yml` |
 
 ### 7.4 由 P1-7 单独立项的后续项
 

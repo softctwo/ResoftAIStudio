@@ -79,7 +79,7 @@ npm run test:smoke
 
 本机回环地址且未配置团队或 `RESOFT_TOKEN` 时，本机其他进程可以调用 API。启动日志会写明这一点。团队试点必须先按 [团队说明](team.md) 初始化。单机演练仍按上文命令启动。团队现场的 HTTPS 网关、凭证轮换和备份恢复验收见 [团队现场最低安全基线](team-hardening.md)，可用 `python3 -m server.team_hardening --data` 做只读核对。
 
-Linux 持续集成见 `.github/workflows/check-linux.yml`：推送到 `main` 或打开拉取请求后，自动执行安装、构建、全量测试、发布检查、界面冒烟和 PostgreSQL 原生检查。Windows 校验仍只通过手工工作流触发。字典、质量和报文的合成体量基准见 [可选夜间体量基准](nightly-volume.md)，只在定时或手工触发时运行，不进入每次拉取请求。
+Linux 持续集成见 `.github/workflows/check-linux.yml`：推送到 `main` 或打开拉取请求后，自动执行安装、构建、全量测试、发布检查、界面冒烟和 PostgreSQL 原生检查。Windows 校验仍只通过手工工作流触发。桌面安装包构建见 `.github/workflows/desktop-packages.yml`，在手工触发、`v*` 标签或改动打包相关文件时运行，不进入每次拉取请求的 Linux 必跑检查。手工验证记录模板见 [桌面安装包手工验证记录](desktop-package-verify.md)。字典、质量和报文的合成体量基准见 [可选夜间体量基准](nightly-volume.md)，只在定时或手工触发时运行，不进入每次拉取请求。
 
 ## 从源码开发
 
