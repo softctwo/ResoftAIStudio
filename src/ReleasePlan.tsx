@@ -30,7 +30,7 @@ export function ReleasePlan({
   const ssh = mode === 'ssh',
     pack = mode === 'package',
     drill = mode === 'drill',
-    rollback = !ssh && !drill && start.action === '回滚'
+    rollback = !ssh && !drill && (start.action || copy?.action) === '回滚'
   const access = useAccess()
   const [name, sign] = useState(actor)
   const [change, number] = useState('')
@@ -40,7 +40,7 @@ export function ReleasePlan({
   const [version, deploy] = useState(
     rollback
       ? pack
-        ? start.target || env.local.previous
+        ? copy?.version || (start.target !== 'package' ? start.target : '') || env.local.previous
         : env.local.previous
       : copy?.version || start.target || (ssh ? '' : '1.0.0'),
   )

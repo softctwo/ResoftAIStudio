@@ -105,12 +105,12 @@ def init(db):
     expire(db, now)
 
 
-def _generation(db, project, target):
+def _generation(db, project, target, mode):
     # Row ids are a strictly increasing target-local guard within this append-only event table.
     row = db.execute(
         """SELECT coalesce(max(e.seq),0) FROM release_events e JOIN release_jobs j ON j.id=e.job
-        WHERE j.project=? AND j.target=? AND j.mode IN ('ssh','package') AND e.state='deploying'""",
-        (project, target),
+        WHERE j.project=? AND j.target=? AND j.mode=? AND e.state='deploying'""",
+        (project, target, mode),
     ).fetchone()
     return row[0]
 
@@ -147,7 +147,7 @@ def register(db, project, key, kind, fields, raw, member, created):
     }
     plan["proof"] = release_proof.snapshot(db, project, raw.get("proof"))
     state = "checking" if mode in ("ssh", "package") else "deploying"
-    generation = _generation(db, project, target) if mode in ("ssh", "package") else 0
+    generation = _generation(db, project, target, mode) if mode in ("ssh", "package") else 0
     db.execute(
         """INSERT INTO release_jobs(id,project,mode,target,version,action,created,updated,actor,requester,state,summary,plan,generation)
         VALUES(?,?,?,?,?,?,?,?,?,?,?,'',?,?)""",
@@ -229,12 +229,16 @@ def finish(db, project, key, result, now):
     r = _get(db, project, key)
     state = r["state"]
     if state == "checking":
-        if r["generation"] != _generation(db, project, r["target"]):
+        if r["generation"] != _generation(db, project, r["target"], r["mode"]):
             raise ValueError("目标已有新的变更，请重新预检")
         ready = result.get("canConfirm") is True
         expires = now + VALID_FOR if ready else 0
         preview = {k: result[k] for k in ("summary", "rows", "previewId", "artifact") if k in result}
-        db.execute("UPDATE release_jobs SET preflight=?,expires=? WHERE id=?", (dump(preview), expires, key))
+        version = (result.get("artifact") or {}).get("version") or r["version"]
+        db.execute(
+            "UPDATE release_jobs SET preflight=?,expires=?,version=? WHERE id=?",
+            (dump(preview), expires, version, key),
+        )
         if ready:
             result["expires"] = expires
         state = "waiting" if ready else "blocked"
@@ -244,6 +248,8 @@ def finish(db, project, key, result, now):
         db.execute(
             "UPDATE release_jobs SET receipt=?,version=? WHERE id=?", (dump(receipt), receipt["version"], key)
         )
+        if r["mode"] == "package":
+            package_release.apply(db, project, receipt)
     _event(db, key, "发布智能体", state, result["summary"], now)
 
 
@@ -265,7 +271,7 @@ def approve(db, project, key, digest, person=None, details=None):
     actor = person.name if person else checked(raw.get("actor", ""), 40) or "本机用户"
     note = checked(raw.get("note", ""), 800)
     release_proof.verify(db, row)
-    if row["generation"] != _generation(db, project, row["target"]):
+    if row["generation"] != _generation(db, project, row["target"], row["mode"]):
         raise ValueError("目标已有其他变更，请重新预检")
     for other in db.execute(
         """SELECT * FROM release_jobs WHERE project=? AND mode=? AND target=? AND id!=?""",

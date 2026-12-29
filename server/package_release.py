@@ -95,15 +95,52 @@ def _digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def _text(raw):
+    if raw.startswith((b"\xff\xfe", b"\xfe\xff")):
+        try:
+            return raw.decode("utf-16")
+        except UnicodeDecodeError as exc:
+            raise ValueError("工程包文本无法解码，已拒绝登记") from exc
+    if raw.startswith(b"\xef\xbb\xbf"):
+        try:
+            return raw.decode("utf-8-sig")
+        except UnicodeDecodeError as exc:
+            raise ValueError("工程包文本无法解码，已拒绝登记") from exc
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return raw.decode("latin-1")
+
+
+def _read_member(archive, info, budget):
+    try:
+        with archive.open(info) as handle:
+            chunks = []
+            got = 0
+            while True:
+                piece = handle.read(65536)
+                if not piece:
+                    break
+                got += len(piece)
+                budget[0] -= len(piece)
+                if got > MAX_BYTES or budget[0] < 0:
+                    raise ValueError("工程包解压后超过 16 MiB，请拆分后重新登记")
+                chunks.append(piece)
+    except (zipfile.BadZipFile, RuntimeError, NotImplementedError) as exc:
+        raise ValueError("工程包无法打开，请重新导出后再登记") from exc
+    return b"".join(chunks)
+
+
 def _synthetic(data, flagged):
     if flagged:
         return 1
     try:
         archive = zipfile.ZipFile(io.BytesIO(data))
-        if "MANIFEST.json" not in archive.namelist():
+        matches = [info for info in archive.infolist() if info.filename == "MANIFEST.json"]
+        if len(matches) != 1:
             return 0
-        meta = json.loads(archive.read("MANIFEST.json"))
-    except (zipfile.BadZipFile, json.JSONDecodeError, UnicodeDecodeError, KeyError):
+        meta = json.loads(_read_member(archive, matches[0], [MAX_BYTES]))
+    except (zipfile.BadZipFile, json.JSONDecodeError, UnicodeDecodeError, KeyError, ValueError):
         return 0
     return 1 if isinstance(meta, dict) and meta.get("synthetic") is True else 0
 
@@ -117,20 +154,22 @@ def _scan(data):
         archive = zipfile.ZipFile(io.BytesIO(data))
     except zipfile.BadZipFile as exc:
         raise ValueError("工程包无法打开，请重新导出后再登记") from exc
-    names = archive.namelist()
-    if not names:
+    members = [info for info in archive.infolist() if not info.is_dir()]
+    if not members:
         raise ValueError("工程包是空的，不能登记")
-    if len(names) > 200:
+    if len(members) > 200:
         raise ValueError("工程包文件过多，请核对后再登记")
-    for name in names:
+    names = [info.filename for info in members]
+    if len(names) != len(set(names)):
+        raise ValueError("工程包包含重复文件名，已拒绝登记")
+    budget = [MAX_BYTES]
+    for info in members:
+        name = info.filename
         path = Path(name)
         if path.is_absolute() or ".." in path.parts or name.startswith("/") or "\\" in name:
             raise ValueError("工程包包含不安全路径，已拒绝登记")
-        info = archive.getinfo(name)
-        if info.file_size > MAX_BYTES:
-            raise ValueError("工程包内单个文件过大")
-        raw = archive.read(name)
-        text = raw.decode("utf-8", "ignore")
+        raw = _read_member(archive, info, budget)
+        text = _text(raw)
         if SECRET.search(text) or SECRET.search(name):
             raise ValueError("工程包中出现口令、连接串或私钥，已拒绝登记")
     return names
@@ -138,16 +177,19 @@ def _scan(data):
 
 def sample_bytes():
     data = io.BytesIO()
+    stamp = (2026, 1, 1, 0, 0, 0)
     with zipfile.ZipFile(data, "w", compression=zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr(
-            "README.md",
-            "# 合成取数工程包\n\n本包只用于发布台账演练，不含客户数据、口令或连接串。\n",
-        )
-        archive.writestr("program.txt", "SELECT 1;\n")
-        archive.writestr(
-            "MANIFEST.json",
-            json.dumps(dict(format="regpilot.package.sample.v1", synthetic=True), ensure_ascii=False),
-        )
+        for name, text in (
+            ("README.md", "# 合成取数工程包\n\n本包只用于发布台账演练，不含客户数据、口令或连接串。\n"),
+            ("program.txt", "SELECT 1;\n"),
+            (
+                "MANIFEST.json",
+                json.dumps(dict(format="regpilot.package.sample.v1", synthetic=True), ensure_ascii=False),
+            ),
+        ):
+            info = zipfile.ZipInfo(name, date_time=stamp)
+            info.compress_type = zipfile.ZIP_DEFLATED
+            archive.writestr(info, text)
     return data.getvalue()
 
 
@@ -294,7 +336,6 @@ def run(kind, payload, context):
         raise ValueError("预检摘要已变化，请重新预检")
     with service.db() as db:
         init(db)
-        db.execute("BEGIN IMMEDIATE")
         now_current, now_previous = _active(db, project)
         if (now_current, now_previous) != (current, previous):
             raise ValueError("活动版本已变化，请重新预检")
@@ -304,15 +345,12 @@ def run(kind, payload, context):
             next_current, next_previous = current, previous
         else:
             next_current, next_previous = version, current
-        db.execute(
-            """INSERT INTO package_active(project,current,previous) VALUES(?,?,?)
-            ON CONFLICT(project) DO UPDATE SET current=excluded.current, previous=excluded.previous""",
-            (project, next_current, next_previous),
-        )
     receipt = dict(
         version=next_current,
         sha256=digest,
         previous=next_previous,
+        fromCurrent=current,
+        fromPrevious=previous,
         status="registered",
         action=action,
     )
@@ -327,4 +365,17 @@ def run(kind, payload, context):
         rows + [["活动版本", "通过", next_current]],
         "package-receipt.md",
         receipt=receipt,
+    )
+
+
+def apply(db, project, receipt):
+    init(db)
+    current, previous = _active(db, project)
+    expected = (receipt.get("fromCurrent", current), receipt.get("fromPrevious", previous) or "")
+    if (current, previous) != expected:
+        raise ValueError("活动版本已变化，请重新预检")
+    db.execute(
+        """INSERT INTO package_active(project,current,previous) VALUES(?,?,?)
+        ON CONFLICT(project) DO UPDATE SET current=excluded.current, previous=excluded.previous""",
+        (project, receipt["version"], receipt.get("previous") or ""),
     )

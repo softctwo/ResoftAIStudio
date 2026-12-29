@@ -12,7 +12,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from . import access, deploy, dossier_sources, mapping_excel, package_release, releases, team, workbench
+from . import access, deploy, dossier_sources, mapping_excel, package_release, releases, report, team, workbench
 
 
 def zipped(files):
@@ -89,6 +89,7 @@ class PackageRelease(unittest.TestCase):
     def test_register_preflight_confirm_and_rollback(self):
         first = self.register("1.0.0")
         self.assertEqual(first["sha256"], hashlib.sha256(package_release.sample_bytes()).hexdigest())
+        self.assertEqual(package_release.sample_bytes(), package_release.sample_bytes())
         second = self.register(
             "1.0.1",
             zipped({"README.md": "合成作业包", "job.sql": "SELECT 1;"}),
@@ -117,7 +118,10 @@ class PackageRelease(unittest.TestCase):
         with self.s.db() as db:
             real = next(item for item in dossier_sources._closing(db, self.p) if item["title"] == "package")
         self.assertFalse(real["sample"])
-        rolled = self.confirm(self.plan("1.0.1", action="回滚"))
+        pending = self.plan("1.0.1", action="回滚")
+        self.assertEqual(pending["state"], "waiting")
+        self.assertEqual(pending["version"], "1.0.0")
+        rolled = self.confirm(pending)
         self.assertEqual(rolled["receipt"]["version"], "1.0.0")
         self.assertEqual(self.api("pkgList")["current"], "1.0.0")
         self.assertEqual(self.api("pkgList")["previous"], "1.0.1")
@@ -131,6 +135,19 @@ class PackageRelease(unittest.TestCase):
             self.register("1.0.0", zipped({"db.txt": 'password="secret"'}))
         with self.assertRaisesRegex(ValueError, "口令"):
             self.register("1.0.0", zipped({"config.json": '{"password": "synthetic-test-secret"}'}))
+        with self.assertRaisesRegex(ValueError, "口令"):
+            self.register("1.0.0", zipped({"db.ini": "password=synthetic-only".encode("utf-16")}))
+        dup = io.BytesIO()
+        with zipfile.ZipFile(dup, "w") as archive:
+            archive.writestr("db.ini", 'password="hidden"')
+            archive.writestr("db.ini", "SELECT 1;")
+        with self.assertRaisesRegex(ValueError, "重复文件名"):
+            self.register("1.0.0", dup.getvalue())
+        bomb = io.BytesIO()
+        with zipfile.ZipFile(bomb, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("big.txt", "A" * (package_release.MAX_BYTES + 1))
+        with self.assertRaisesRegex(ValueError, "解压后超过"):
+            self.register("1.0.0", bomb.getvalue())
         with self.assertRaisesRegex(ValueError, "不安全路径"):
             self.register("1.0.0", zipped({"../escape.txt": "合成"}))
         self.register("1.0.0")
@@ -156,4 +173,51 @@ class PackageRelease(unittest.TestCase):
         done = self.confirm(pre, self.reviewer)
         self.assertEqual(done["state"], "released")
         self.assertEqual(done["reviewer"], "审核乙")
+        self.ssh.assert_not_called()
+
+    def test_confirm_does_not_switch_until_receipt_is_recorded(self):
+        self.register("1.0.0")
+        pre = self.plan("1.0.0")
+        package_release.run(
+            "package",
+            dict(version="1.0.0", action="发布"),
+            dict(
+                service=self.s,
+                project_id=self.p,
+                confirmed=True,
+                preview_id=pre["preflight"]["previewId"],
+            ),
+        )
+        self.assertEqual(self.api("pkgList")["current"], "")
+        done = self.confirm(pre)
+        self.assertEqual(done["state"], "released")
+        self.assertEqual(self.api("pkgList")["current"], "1.0.0")
+        self.ssh.assert_not_called()
+
+    def test_generation_keeps_ssh_alias_package_apart(self):
+        self.register("1.0.0")
+        self.confirm(self.plan("1.0.0"))
+        with self.s.db() as db:
+            self.assertGreater(releases._generation(db, self.p, "package", "package"), 0)
+            self.assertEqual(releases._generation(db, self.p, "package", "ssh"), 0)
+        self.ssh.assert_not_called()
+
+    def test_weekly_report_restores_package_preflight_and_skips_remote_receipts(self):
+        self.register("1.0.0")
+        self.confirm(self.plan("1.0.0"))
+        timeline = releases.report_rows(self.s, self.p)
+        for event in timeline:
+            if event["state"] in ("deploying", "released"):
+                event["created"] += 86400
+        now = report.dt.datetime.now(report.CST).date()
+        ctx = dict(project="验证组", tasks=self.s.tasks(self.p), releaseEvents=timeline)
+        old = report.run("weekly", dict(start=now.isoformat(), end=now.isoformat()), ctx)
+        self.assertIn("仅完成工程包预检", old["content"])
+        self.assertIn("待确认", old["content"])
+        self.assertEqual(old["reportStats"]["releaseHealthy"], 0)
+        self.assertNotIn("已收到健康回执", old["content"])
+        day = (now + report.dt.timedelta(days=1)).isoformat()
+        new = report.run("weekly", dict(start=day, end=day), ctx)
+        self.assertEqual(new["reportStats"]["releaseHealthy"], 0)
+        self.assertIn("取数工程包", new["content"])
         self.ssh.assert_not_called()
