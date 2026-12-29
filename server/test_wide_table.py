@@ -8,7 +8,8 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from server import analysis_tools, mapping_engine, mapping_store, materials, standard_spec, volume_limits, workbench
+from server import analysis_tools, etl_design, mapping_engine, mapping_store, materials, standard_spec, volume_limits, workbench
+from server.test_extracts import example
 from server.test_mapping_engine import field
 
 
@@ -92,6 +93,22 @@ class WideTableLimits(unittest.TestCase):
         self.assertTrue(any("SQLite 执行上限" in i["message"] for i in result["issues"]))
         with self.assertRaisesRegex(ValueError, "SQLite 执行上限"):
             mapping_engine.run(rows, 1)
+
+    def test_trim_projection_exceeds_sqlite_result_limit(self):
+        rows = [field("id", "id", "直接映射", key="PK", rowNo=1)]
+        for n in range(1, 1100):
+            rows.append(field(f"c{n}", f"s{n}", "去空格", rowNo=n + 1))
+        prepared = mapping_store.prepare(rows)
+        result = mapping_engine.inspect_rows(prepared)
+        self.assertEqual(result["summary"]["errorCount"], 0, result["issues"][:3])
+        ran = mapping_engine.run(prepared, 1)
+        self.assertEqual(ran["metrics"][1]["value"], "1100")
+        _, plans = mapping_engine._compile(prepared)
+        self.assertGreater(mapping_engine.projection_width(plans[0]), volume_limits.sqlite_columns())
+        with patch.object(volume_limits, "sqlite_columns", return_value=20):
+            scene = etl_design.Workbook(example(), 1, "2026-11-30").scene("S01")
+        self.assertFalse(scene.info["ready"])
+        self.assertTrue(any("联调投影" in i["message"] for i in scene.issues))
 
     def test_mapping_rejects_over_table_cap(self):
         with patch.object(volume_limits, "table_fields", return_value=8):

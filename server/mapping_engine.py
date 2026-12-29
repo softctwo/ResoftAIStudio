@@ -301,6 +301,17 @@ def uses_default(f):
     return f.op in DEFAULTABLE and f.constant is not None
 
 
+def projection_width(plan):
+    """联调投影会同时取出目标值、行号和待核验原值，列数可能接近映射字段的两倍。"""
+    checked = sum(
+        1
+        for f in plan.fields
+        if f.op in ("DATE8", "CENTS", "DICT", "TRIM", "UPPER", "LOWER", "COALESCE") or uses_default(f)
+    )
+    sources = 1 + len(plan.joins)
+    return len(plan.fields) + sources + len(plan.joins) + checked
+
+
 def _expression(f):
     expression = _render(f)
     if uses_default(f):

@@ -337,11 +337,31 @@ class Workbook:
                     )
                 )
             col_limit = volume_limits.material_cols()
+            sqlite_limit = volume_limits.sqlite_columns()
             for r in sources:
                 if len(r["fields"]) > col_limit:
                     issues.append(
                         _issue("取数场景", n, "源字段超过材料上限", f"每个源表最多使用 {col_limit} 列")
                     )
+                if len(r["fields"]) + 1 > sqlite_limit:
+                    issues.append(
+                        _issue(
+                            "取数场景",
+                            n,
+                            f"{r['table']} 装载列数超过 SQLite 执行上限 {sqlite_limit}",
+                            "请减少联调字段或拆分场景",
+                        )
+                    )
+            width = engine.projection_width(plan)
+            if width > sqlite_limit:
+                issues.append(
+                    _issue(
+                        "取数场景",
+                        n,
+                        f"联调投影 {width} 列超过 SQLite 执行上限 {sqlite_limit}",
+                        "请减少转换字段或拆分场景",
+                    )
+                )
         elif not any(i["severity"] == "error" for i in issues):
             issues.append(
                 _issue("取数场景", n, "没有唯一的主取数表", "请至少配置一列主表字段，并检查关联关系")
