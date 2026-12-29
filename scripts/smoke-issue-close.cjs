@@ -6,8 +6,17 @@ const NOTICE =
 
 run('issue-close', async ({ p, server, hit, go, dialog, text, close, assert }) => {
   await go('问题台账')
-  await p.getByRole('button', { name: '处理', exact: true }).first().click()
+  await p
+    .locator('tbody tr')
+    .filter({ hasNot: p.getByText('已关闭', { exact: true }) })
+    .getByRole('button', { name: '处理', exact: true })
+    .first()
+    .click()
   assert.equal(await dialog.getByLabel('处理状态').locator('option').filter({ hasText: '已关闭' }).count(), 1)
+  await dialog.getByLabel('处理状态').selectOption('已关闭')
+  const reason = dialog.getByLabel('范围缩小理由（报告日、机构范围缩小时必填）')
+  await reason.scrollIntoViewIfNeeded()
+  await reason.waitFor({ state: 'visible' })
   await close()
 
   await p.locator('.project-switch').click()

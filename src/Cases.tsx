@@ -25,7 +25,7 @@ import {
   Search,
   X,
 } from 'lucide-react'
-import { api, recordCode, formatTime, today, type State, type Ticket } from './domain'
+import { api, recordCode, formatTime, today, type ScopeCompare, type State, type Ticket } from './domain'
 import { Overlay, Spinner } from './common'
 import { IssueActions, SourceHistory } from './IssueActions'
 import { CLOSE_TEAM, standaloneCloseBlocked } from './issueClose'
@@ -713,11 +713,19 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
     evidence: item.evidence || '',
   })
   const [exception, setException] = useState('')
+  const [scopeReason, setScopeReason] = useState('')
+  const [scopeCompare, setScopeCompare] = useState<ScopeCompare | undefined>(item.scopeCompare)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const closed = fields.status === '已关闭'
   const closeBlocked = standaloneCloseBlocked(access.team, state.project)
   const history = [...(item.history || [])].reverse()
+  useEffect(() => {
+    if (!item.id || !fields.retest) return
+    api<Ticket>('case-detail', { project: state.project, id: item.id, retest: fields.retest })
+      .then((detail) => setScopeCompare(detail.scopeCompare))
+      .catch(() => undefined)
+  }, [fields.retest, item.id, state.project])
   function field(key: keyof typeof fields) {
     return {
       disabled: !access.can('issue'),
@@ -745,6 +753,7 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
         version: item.version,
         ...fields,
         exception: closed ? exception : '',
+        scopeReason: closed ? scopeReason : '',
       })
       saved(ticket)
     } catch (e) {
@@ -932,6 +941,28 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
             placeholder={closed ? '记录复测依据、结论和关闭原因' : '记录原因、修复动作及后续计划'}
           />
         </label>
+        {closed && existing && item.status !== '已关闭' && scopeCompare && (
+          <p className="cs-full">
+            关闭前已比较原轮次与复测轮次：报告日 {scopeCompare.origin.day || '未限定'} →{' '}
+            {scopeCompare.retest.day || '未限定'}；机构{' '}
+            {scopeCompare.origin.orgs.join('、') || '未限定'} → {scopeCompare.retest.orgs.join('、') || '未限定'}
+            ；材料摘要 {scopeCompare.origin.sha.slice(0, 12) || '未记录'} →{' '}
+            {scopeCompare.retest.sha.slice(0, 12) || '未记录'}
+            {scopeCompare.shrink ? '。范围缩小，须填写理由。' : '。'}
+          </p>
+        )}
+        {closed && existing && item.status !== '已关闭' && (
+          <label className="cs-full">
+            范围缩小理由（报告日、机构范围缩小时必填）
+            <textarea
+              value={scopeReason}
+              onChange={(e) => setScopeReason(e.target.value)}
+              rows={2}
+              maxLength={1000}
+              placeholder="说明为何本次复测可以小于原报告日或机构范围，理由会随问题留存"
+            />
+          </label>
+        )}
         {closed && existing && item.status !== '已关闭' && access.can('accept') && (
           <label className="cs-full">
             例外关闭理由（没有合格复测依据时填写）
@@ -971,6 +1002,15 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
                   <small>
                     关闭依据 {snap.closure.kind}　核实人 {snap.closure.approver}
                     {snap.closure.reason && '　理由 ' + snap.closure.reason}
+                    {snap.closure.scope &&
+                      '　范围 ' +
+                        (snap.closure.scope.origin.day || '未限定') +
+                        '/' +
+                        (snap.closure.scope.origin.orgs.join('、') || '未限定') +
+                        ' → ' +
+                        (snap.closure.scope.retest.day || '未限定') +
+                        '/' +
+                        (snap.closure.scope.retest.orgs.join('、') || '未限定')}
                   </small>
                 )}
                 {step.retest && (

@@ -11,7 +11,7 @@ import json
 import time
 from uuid import uuid4
 
-from . import issue_closure, materials, operations, standard_spec as spec, standards, team
+from . import issue_closure, issue_scope, materials, operations, standard_spec as spec, standards, team
 from .reconciliation import required
 from .workbench import checked
 
@@ -451,12 +451,22 @@ def resolve(service, project, body, person):
             "INSERT INTO scope_signoffs VALUES(?,?,?,?,?,?,?)",
             (key, ticket, version, record["member"], now, spec.dump(record), spec.digest(record)),
         )
+        origin = case.get("task") or (info["cards"][0].get("run") if info.get("cards") else "")
+        compared = issue_scope.require(
+            db, project, origin, record["run"], body.get("scopeReason", "") or reason
+        )
         case.update(
             actor=actor,
             status="已关闭",
             category=category,
             retest=record["run"],
             note=f"{decision} · 依据 {basis} · {reason}",
+            closure=dict(
+                kind="关联任务复测",
+                reason=compared["reason"] if compared["shrink"] else "",
+                approver=actor,
+                scope=compared,
+            ),
         )
         operations.write_ticket(db, ticket, case, now, scope_review=key)
         return detail(db, project, ticket, person)

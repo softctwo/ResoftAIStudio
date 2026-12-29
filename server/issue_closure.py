@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 
-from . import team
+from . import issue_scope, team
 from .workbench import checked
 
 CLOSED = "已关闭"
@@ -92,9 +92,10 @@ def _task_evidence(db, project, key, old, retest):
     return "所选复测仍检出同一问题，不能据此关闭" if repeated else ""
 
 
-def assess(db, project, key, old, data, person, exception):
+def assess(db, project, key, old, data, person, exception, scope_reason=""):
     """核对一次手工关闭，返回随问题留存的关闭依据。"""
     exception = checked(exception, 1000)
+    scope_reason = checked(scope_reason, 1000)
     batch = _latest_batch(db, key)
     names = handlers(old)
     if batch:
@@ -112,13 +113,35 @@ def assess(db, project, key, old, data, person, exception):
     if data["retest"]:
         names.append(_submitter(db, data["retest"]))
     independent(db, data["actor"], names)
+    compared = None
+    origin = issue_scope.origin_of(db, key, old)
+    retest = data["retest"]
+    if batch:
+        latest = db.execute(
+            """SELECT b.id FROM batch_hits h JOIN batch_runs b ON b.id=h.run
+               WHERE h.ticket=? AND b.state='ready' ORDER BY b.revision DESC LIMIT 1""",
+            (key,),
+        ).fetchone()
+        retest = latest["id"] if latest else retest
+    if origin and retest:
+        compared = issue_scope.require(db, project, origin, retest, scope_reason or exception)
     if not reason:
-        return dict(kind=basis, reason="", approver=data["actor"])
+        result = dict(
+            kind=basis,
+            reason=compared["reason"] if compared and compared["shrink"] else "",
+            approver=data["actor"],
+        )
+        if compared:
+            result["scope"] = compared
+        return result
     if not exception:
         raise ValueError(reason)
     if person:
         person.require(project, "accept")
-    return dict(kind="例外关闭", reason=exception, approver=data["actor"])
+    result = dict(kind="例外关闭", reason=exception, approver=data["actor"])
+    if compared:
+        result["scope"] = compared
+    return result
 
 
 def exceptions(links):

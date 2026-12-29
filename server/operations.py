@@ -387,7 +387,14 @@ def record(service, body, person=None):
                     before.get("closure")
                     if before["status"] == issue_closure.CLOSED
                     else issue_closure.assess(
-                        db, project, key, before, data, person, body.get("exception", "")
+                        db,
+                        project,
+                        key,
+                        before,
+                        data,
+                        person,
+                        body.get("exception", ""),
+                        body.get("scopeReason", ""),
                     )
                 )
         log.append(

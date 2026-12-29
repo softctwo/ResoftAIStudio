@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import time
 
-from . import issue_closure, operations, rule_conditions
+from . import issue_closure, issue_scope, operations, rule_conditions
 from .reconciliation import required
 from .workbench import checked
 
@@ -174,11 +174,20 @@ def close(db, run, body, person=None):
             ).fetchone()[0]
         )
         issue_closure.independent(db, actor, issue_closure.handlers(d))
+        compared = issue_scope.require(
+            db, run["project"], d.get("task", ""), run["id"], body.get("scopeReason", "")
+        )
         d.update(
             actor=actor,
             status="已关闭",
             retest=run["id"],
             note=f"{kind}第 {run['revision']} 轮确认 · {note}",
+            closure=dict(
+                kind="关联任务复测",
+                reason=compared["reason"] if compared["shrink"] else "",
+                approver=actor,
+                scope=compared,
+            ),
         )
         if d["owner"] == "待分派":
             d["owner"] = actor

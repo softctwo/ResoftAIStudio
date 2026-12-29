@@ -7,7 +7,7 @@ import sqlite3
 import time
 from contextlib import closing
 
-from . import issue_closure, operations
+from . import issue_closure, issue_scope, operations
 from .etl_runtime import dump
 from .reconciliation import required
 from .workbench import checked
@@ -196,8 +196,20 @@ def close(db, run, body):
             ).fetchone()[0]
         )
         issue_closure.independent(db, actor, issue_closure.handlers(issue))
+        compared = issue_scope.require(
+            db, run["project"], issue.get("task", ""), run["id"], body.get("scopeReason", "")
+        )
         issue.update(
-            actor=actor, status="已关闭", note=f"联调第 {cfg['round']} 轮复测确认 · {note}", retest=run["id"]
+            actor=actor,
+            status="已关闭",
+            note=f"联调第 {cfg['round']} 轮复测确认 · {note}",
+            retest=run["id"],
+            closure=dict(
+                kind="关联任务复测",
+                reason=compared["reason"] if compared["shrink"] else "",
+                approver=actor,
+                scope=compared,
+            ),
         )
         if issue["owner"] == "待分派":
             issue["owner"] = actor
