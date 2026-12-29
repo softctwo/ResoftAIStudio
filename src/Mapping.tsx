@@ -1389,6 +1389,16 @@ export function Mapping({
               version={versions[0]?.version || 0}
               archive={() => setDialog('保存版本')}
               link={() => setTab('源表联调')}
+              precheck={() =>
+                void guard('进入源表联调预检', async () => {
+                  const r = await call<Load>('load')
+                  if (r.book) {
+                    setVersions(r.versions)
+                    reset(r.book, false)
+                    setTab('源表联调')
+                  }
+                })
+              }
               message={message}
               locate={(name, row) => {
                 const i = book.sheets.findIndex((s) => s.name === name)

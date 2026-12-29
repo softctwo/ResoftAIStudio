@@ -50,6 +50,14 @@ export type Entry = {
   asset: string | null
   summary: Summary
 }
+export type Todo = {
+  form: string
+  sheet: string
+  row: number
+  subject: string
+  reason: string
+  created: number
+}
 export type Index = {
   version: number
   name: string
@@ -57,6 +65,7 @@ export type Index = {
   assets: Dictionary[]
   rounds: Round[]
   changes: Entry[]
+  todos: Todo[]
 }
 export type Event = { actor: string; created: number; note: string; ended: number }
 export type Item = {
@@ -69,6 +78,23 @@ export type Item = {
   reason: string
   hint?: string
   changes: { field: string; before: string; current: string | null; after: string }[]
+}
+export type Draft = {
+  id: string
+  title: string
+  version: number
+  token: string
+  confirmed: Item[]
+  todos: { sheet: string; row: number; subject: string; reason: string }[]
+  summary: Summary | null
+  precheck: {
+    version: number
+    ready: number
+    fields: number
+    fixCount: number
+    issueCount: number
+    scenes: number
+  }
 }
 type Source = Dictionary & { skipped: Record<string, number>; digest: string }
 export type Snapshot = { items: Item[]; from: number; source?: Source | null }

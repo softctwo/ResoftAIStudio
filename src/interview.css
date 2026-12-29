@@ -25,6 +25,10 @@
   width: auto;
   max-width: min(220px, 100%);
 }
+.iv-action ul {
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
 .iv-action {
   background: #f5f8fd;
   border: 1px solid #e5edf9;

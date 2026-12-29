@@ -146,6 +146,7 @@ def _index(db, project):
         assets=assets,
         rounds=rounds,
         changes=changes,
+        todos=interview_draft.list_todos(db, project, {}),
     )
 
 
@@ -264,7 +265,7 @@ def handle(service, body, person=None):
     with service.db() as db:
         db.execute(
             "BEGIN IMMEDIATE"
-            if op in ("create", "toggle", "apply", "sourceApply", "sourceDraft")
+            if op in ("create", "toggle", "apply", "sourceApply", "sourceDraft", "draftSave")
             else "BEGIN"
         )
         operations._require_project(db, project)
@@ -299,4 +300,10 @@ def handle(service, body, person=None):
             return form.workbook(r, records)
         if op in ("preview", "impact", "apply"):
             return _review(db, project, op, body)
+        if op in interview_draft.OPS:
+            return interview_draft.handle(db, project, op, body)
         raise ValueError("未知访谈操作")
+
+
+# 草稿模块依赖本模块的批次读取，放在文件末尾避免循环导入。
+from . import interview_draft  # noqa: E402

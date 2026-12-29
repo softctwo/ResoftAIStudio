@@ -374,6 +374,9 @@ INTERVIEWS = {
     "preview": ("mapping", ""),
     "impact": ("mapping", ""),
     "apply": ("mapping", "归档访谈及字典补录"),
+    "draftPreview": ("mapping", ""),
+    "draftSave": ("mapping", "保存访谈修订草稿"),
+    "todos": ("read", ""),
     "download": ("internal", "导出项目访谈表"),
 }
 LIBRARY = {

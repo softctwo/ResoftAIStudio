@@ -188,6 +188,7 @@ class Workbench:
             install(db, customer.SCHEMA)
             install(db, collection.SCHEMA)
             install(db, interviews.SCHEMA)
+            install(db, interviews.interview_draft.SCHEMA)
             install(db, meetings.SCHEMA)
             install(db, rulebooks.SCHEMA)
             install(db, delta_store.SCHEMA)
