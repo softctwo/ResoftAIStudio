@@ -72,6 +72,7 @@ run('standards', async ({ p, hit, text, button, dialog, close, go, check, shot, 
   await fit()
   await shot('standard-align')
   await hit('确认采纳', dialog)
+  await dialog.getByText('未独立复核').waitFor()
   await text('采纳底稿', dialog)
   await fit()
   await shot('standard-adopt')

@@ -51,6 +51,7 @@ export type Adoption = {
   created: number
   modified: boolean
   counts: Stats
+  reviewNote?: string
 }
 export type Book = {
   version: number
@@ -95,6 +96,7 @@ export type Usage = {
   actor: string
   created: number
   note: string
+  reviewNote?: string
   item: Item
   plan: Plan
 }

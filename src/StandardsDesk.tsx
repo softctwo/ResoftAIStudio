@@ -395,6 +395,7 @@ export default function StandardsDesk({ entry, project, actor, dirty, close, ope
                         </span>
                         <small>
                           {r.amount} 张表 · 工作簿 V{r.version} · {r.actor}
+                          {r.reviewNote ? ' · ' + r.reviewNote : ''}
                         </small>
                         <small>{formatTime(r.created)}</small>
                       </button>
@@ -459,6 +460,7 @@ export default function StandardsDesk({ entry, project, actor, dirty, close, ope
                     )}
                   </div>
                   <div className="std-quiet">采纳依据　{usage.note}</div>
+                  {usage.reviewNote && <div className="std-quiet">复核状态　{usage.reviewNote}</div>}
                   <Alignment plan={usage.plan} />
                   <div className="std-row">
                     <small>当前工作簿 V{index.book.version}。历史采纳依据保留当时版本。</small>
