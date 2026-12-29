@@ -1,11 +1,11 @@
 import { SourceNotice } from './SourceNotice'
 import { useEffect, useRef, useState, lazy, Suspense } from 'react'
-import { isPdf } from './notice'
 import { ReadNotice } from './NoticeLink'
 import { mappingTests } from './mappingTests'
 import { queryAssistant, type Answer, type Ask, type Destination } from './assistant'
 import type { Request as QualityRequest } from './quality'
-import { Overview, ModuleDesk } from './Project'
+import { ModuleDesk } from './Project'
+import { HomeDesk } from './HomeDesk'
 import { CaseDesk, CaseForm } from './Cases'
 import { PublishForm, Library, type Publish } from './Knowledge'
 import type { BatchPreset } from './batch'
@@ -16,7 +16,6 @@ import type { Ticket, Values, Job } from './domain'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight,
-  ArrowUp,
   Bell,
   BookOpenCheck,
   Check,
@@ -25,14 +24,12 @@ import {
   CircleCheck,
   FolderClosed,
   Menu,
-  Paperclip,
   Plus,
   Search,
   Server,
   Settings,
   ShieldCheck,
   Sparkles,
-  X,
 } from 'lucide-react'
 import { extraNav, navIcons, pages } from './nav'
 import {
@@ -43,9 +40,7 @@ import {
   getTask,
   groups,
   initialJob,
-  inputTypes,
   kinds,
-  readFile,
   statuses,
   type Attach,
   type Details,
@@ -986,159 +981,39 @@ function App() {
                 </div>
               )}
               {page === '工作台' ? (
-                <Overview
-                  {...projectProps}
-                  workItem={locateTarget}
-                  inbox={() => show('通知中心')}
-                  key={project}
+                <HomeDesk
+                  project={project}
+                  state={state}
+                  goto={goto}
+                  open={open}
+                  choose={choose}
+                  flow={flow}
+                  locateTarget={locateTarget}
+                  show={show}
                   switchProject={switchProject}
                   actor={name}
-                  focus={focus?.kind === 'schedule' ? focus.id : undefined}
-                  dismiss={() => locate(undefined)}
-                  issue={(id) => locateTarget({ kind: 'case', id }).catch((e) => message(e.message))}
-                  customer={() => void locateTarget({ kind: 'customer', id: '' })}
+                  focus={focus}
+                  locate={locate}
+                  message={message}
                   edit={edit}
                   outputs={outputs.length}
-                >
-                  <section className="hero">
-                    <div className="art" />
-                    <div className="hero-inner">
-                      <h2>
-                        <Sparkles size={19} /> AI 实施助手
-                      </h2>
-                      <p>{model ? '本地模型 · ' + state.model.model : '内置调度 · 13 个智能体'}</p>
-                      <div className="prompt">
-                        {files.length > 0 && (
-                          <div className="chips">
-                            {files.map((f, i) => (
-                              <button
-                                key={i}
-                                disabled={planning || reading}
-                                onClick={() => setFiles(files.filter((_, y) => y !== i))}
-                              >
-                                {f.name}
-                                <X size={13} />
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        <textarea
-                          ref={promptRef}
-                          maxLength={1800}
-                          disabled={planning || reading}
-                          placeholder={
-                            reading
-                              ? '正在读取附件…'
-                              : planning
-                                ? '正在分析任务，编排智能体…'
-                                : '描述任务、询问项目风险，或输入 / 选择智能体…'
-                          }
-                          value={prompt}
-                          onChange={(e) => {
-                            if (e.target.value === '/') show('选择智能体')
-                            else setPrompt(e.target.value)
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
-                              e.preventDefault()
-                              void send()
-                            }
-                          }}
-                        />
-                        <div className="prompt-actions">
-                          <label
-                            className="upload"
-                            title="PDF 发文在本机核对。支持 DOCX、XLSX、CSV、TXT 和 Markdown"
-                          >
-                            <Paperclip size={18} />
-                            添加附件
-                            <input
-                              type="file"
-                              multiple
-                              disabled={planning || reading}
-                              accept={inputTypes + ',.pdf'}
-                              onChange={async (e) => {
-                                const added = Array.from(e.target.files || [])
-                                if (added.some(isPdf)) {
-                                  e.target.value = ''
-                                  if (added.length !== 1 || files.length)
-                                    return message('请单独添加一份 PDF 发文，核对后可继续补充字典和映射')
-                                  if (agent && agent !== 'policy')
-                                    return message('PDF 发文请切换到监管发文解读，或在法规与需求中导入')
-                                  readNotice({ file: added[0], fromHome: true })
-                                  return
-                                }
-                                if (
-                                  added.length &&
-                                  (agent === 'etl' ||
-                                    added.some((f) => /mapping|字段映射|映射设计/i.test(f.name))) &&
-                                  added.every((f) => /\.(xlsx|csv)$/i.test(f.name))
-                                ) {
-                                  e.target.value = ''
-                                  sendMapping({ files: added })
-                                  goto('ETL 开发')
-                                  return
-                                }
-                                if (
-                                  added.length > 0 &&
-                                  added.length <= 2 &&
-                                  added.every((f) => /\.(xlsx|csv|tsv|txt)$/i.test(f.name)) &&
-                                  (added.some((f) => f.size > (/\.xlsx$/i.test(f.name) ? 2097152 : 600000)) ||
-                                    (added.length === 2 && /交付批次|复测|历史报送核对/.test(prompt)))
-                                ) {
-                                  e.target.value = ''
-                                  sendBatch({ files: added })
-                                  goto('交付批次')
-                                  return
-                                }
-                                e.target.value = ''
-                                if (added.length + files.length > 4) return message('最多可添加 4 份材料')
-                                const turn = planRequest.current
-                                setReading(true)
-                                try {
-                                  const loaded = await Promise.all(added.map(readFile))
-                                  if (turn === planRequest.current) setFiles([...files, ...loaded])
-                                } catch (err) {
-                                  message((err as Error).message)
-                                } finally {
-                                  setReading(false)
-                                }
-                              }}
-                            />
-                          </label>
-                          <i className="sep" />
-                          <button disabled={planning || reading} onClick={() => show('选择智能体')}>
-                            <Sparkles size={19} />
-                            {agent ? agents[agent][0] : '智能调度'}
-                            <ChevronDown size={15} />
-                          </button>
-                          <button
-                            className="primary send"
-                            aria-label="发送任务"
-                            disabled={planning || reading}
-                            onClick={send}
-                          >
-                            {planning ? <Spinner /> : <ArrowUp size={23} />}
-                          </button>
-                        </div>
-                      </div>
-                      <div className="as-start">
-                        <button disabled={planning || reading} onClick={() => brief('overview')}>
-                          项目研判
-                        </button>
-                        <button disabled={planning || reading} onClick={() => brief('delivery')}>
-                          交付缺口
-                        </button>
-                        <button disabled={planning || reading} onClick={() => brief('knowledge')}>
-                          经验检索
-                        </button>
-                        <button disabled={planning || reading} onClick={() => brief('tools')}>
-                          实施工具
-                        </button>
-                      </div>
-                    </div>
-                  </section>
-                </Overview>
+                  model={model}
+                  files={files}
+                  setFiles={setFiles}
+                  planning={planning}
+                  reading={reading}
+                  setReading={setReading}
+                  prompt={prompt}
+                  setPrompt={setPrompt}
+                  promptRef={promptRef}
+                  agent={agent}
+                  send={send}
+                  brief={brief}
+                  readNotice={readNotice}
+                  sendMapping={sendMapping}
+                  sendBatch={sendBatch}
+                  planRequest={planRequest}
+                />
               ) : page === '团队与审计' ? (
                 <Team state={state} message={message} />
               ) : page === '模型与语音' ? (
