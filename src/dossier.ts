@@ -32,6 +32,7 @@ export type Item = {
   blocks: string[]
   warnings: string[]
   sample: boolean
+  drill?: boolean
   updated: number
   digest: string
 }
@@ -168,6 +169,10 @@ export const blank = (): Form => ({
 })
 export const includesSample = (project: string, items: Item[], selected: string[]) =>
   project === 'huadong' || items.some((item) => selected.includes(item.key) && item.sample)
+export const clientSelection = (project: string, items: Item[], selected: string[]) =>
+  project === 'huadong'
+    ? selected
+    : selected.filter((key) => !items.some((item) => item.key === key && item.drill))
 
 export async function download(project: string, actor: string, d: Detail, scope: Scope) {
   const response = await fetch('/api/dossiers', {

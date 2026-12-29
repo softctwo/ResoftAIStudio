@@ -14,7 +14,7 @@ import { useAccess } from './Access'
 import { formatTime } from './domain'
 import { Overlay, Spinner } from './common'
 import { FolioEditor } from './FolioEditor'
-import { resetShares } from './folio'
+import { keepVolumes, resetShares } from './folio'
 import { DossierReview, IssueRows } from './DossierReview'
 import {
   badge,
@@ -23,6 +23,7 @@ import {
   request,
   readiness,
   includesSample,
+  clientSelection,
   type DeskProps,
   type Item,
   type Suggestion,
@@ -277,7 +278,10 @@ export default function DossierDesk({
     fail('')
   }
   function change(v: Form) {
-    edit(v)
+    const delivered =
+      v.scope === 'client' ? clientSelection(project, data?.items || [], v.selected) : v.selected
+    const folio = data ? keepVolumes(data, delivered, v.folio) : v.folio
+    edit({ ...v, folio })
     suggest(undefined)
     fail('')
   }
@@ -300,6 +304,10 @@ export default function DossierDesk({
       </div>
     )
   const selected = data.items.filter((i) => form.selected.includes(i.key))
+  const delivered =
+    form.scope === 'client'
+      ? selected.filter((i) => clientSelection(project, data.items, [i.key]).length)
+      : selected
   const blocked = selected.filter((x) => x.blocks.length)
   const missed = form.selected.length - selected.length
   const outstanding = data.records.filter((r) => r.state === '待复核')
@@ -647,7 +655,12 @@ export default function DossierDesk({
               </button>
               <button
                 className="primary"
-                disabled={busy || !form.title.trim() || (form.scope === 'client' && !form.projectConfirmed)}
+                disabled={
+                  busy ||
+                  !form.title.trim() ||
+                  !delivered.length ||
+                  (form.scope === 'client' && !form.projectConfirmed)
+                }
                 onClick={check}
               >
                 {busy ? <Spinner /> : <ClipboardCheck size={15} />}预检交接
@@ -658,14 +671,20 @@ export default function DossierDesk({
           <div className="qa qa-stack">
             <div className="qa-info">
               <b>
-                {form.stage} · {selected.length} 份成果
+                {form.stage} · {delivered.length} 份成果
               </b>
               <span>
                 当前项目　{projectName}　·　
-                {includesSample(project, data.items, form.selected) ? '含合成演练样例' : '未含合成演练样例'}
+                {includesSample(
+                  project,
+                  data.items,
+                  delivered.map((i) => i.key),
+                )
+                  ? '含合成演练样例'
+                  : '未含合成演练样例'}
               </span>
               <span>
-                {blocked.length} 份需处理　{data.counts.open} 项未关闭
+                {delivered.filter((x) => x.blocks.length).length} 份需处理　{data.counts.open} 项未关闭
               </span>
             </div>
             <label>
@@ -682,7 +701,7 @@ export default function DossierDesk({
               <select
                 value={form.scope}
                 onChange={(e) =>
-                  edit({ ...form, scope: e.target.value === 'internal' ? 'internal' : 'client' })
+                  change({ ...form, scope: e.target.value === 'internal' ? 'internal' : 'client' })
                 }
               >
                 <option value="internal">内部移交 · 允许携带未完成项</option>
@@ -701,6 +720,9 @@ export default function DossierDesk({
                 onChange={(e) => edit({ ...form, note: e.target.value })}
               />
             </label>
+            {form.scope === 'client' && project !== 'huadong' && (
+              <p className="qa-note">客户交付范围默认排除演练记录。交接清单仍把演练标为非正式回执，客户范围分册省略演练章节。</p>
+            )}
             {form.scope === 'client' && (
               <label className="qa-consent">
                 <input

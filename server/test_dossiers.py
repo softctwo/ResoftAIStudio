@@ -8,7 +8,9 @@ import sys
 import unittest
 from unittest.mock import patch
 from . import report, worklist, progress_report
+from .etl_runtime import dump
 import zipfile
+import zlib
 
 from . import (
     access,
@@ -419,3 +421,94 @@ class DossierTest(unittest.TestCase):
         self.assertEqual(dossier_sources._qa_page("cross"), "合规校验")
         self.assertIn("合规校验", dossier_sources._where(["尚未复核"], "cross")[0])
         self.assertIn("数据测试", dossier_sources._where(["尚未复核"], "test")[0])
+
+    def _drill(self, project=None):
+        project = project or self.p
+        key = "drill-" + project
+        with self.s.db() as db:
+            db.execute(
+                """INSERT INTO tasks(id,project,kind,title,status,created,prompt,payload,result)
+                   VALUES(?,?,'deploy','offline','done',1,'','{}','{}')""",
+                (key, project),
+            )
+            db.execute(
+                """INSERT INTO release_jobs(id,project,mode,target,version,action,created,updated,actor,
+                   requester,state,summary,plan) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (key, project, "drill", "offline", "1.0.0", "发布", 1, 1, "陈明", "", "drilled", "", "{}"),
+            )
+        return key
+
+    def test_customer_client_scope_excludes_drill_records(self):
+        self.q.start("id,amt\nK1,111")
+        self._drill()
+        items = self.op("index")["items"]
+        drill = next(i for i in items if i.get("drill"))
+        formal = [i["key"] for i in items if i["kind"] == "test"]
+        self.assertTrue(drill["sample"])
+        self.assertTrue(any("非正式" in x or "还不是正式部署回执" in x for x in drill["blocks"]))
+        plan = self.op(
+            "prepare",
+            self.owner,
+            **self.form(selected=formal + [drill["key"]], note="演练记录不进入客户交付"),
+        )
+        self.assertEqual([i["key"] for i in plan["info"]["items"]], formal)
+        self.assertFalse(plan["info"]["sample"])
+        self.assertTrue(any("演练记录已从客户交付范围排除" in x for x in plan["info"]["warnings"]))
+        self.assertEqual(plan["errors"], [])
+        kept = self.op(
+            "prepare",
+            **self.form(scope="internal", selected=formal + [drill["key"]], note="内部保留演练记录"),
+        )
+        self.assertIn(drill["key"], [i["key"] for i in kept["info"]["items"]])
+        self.assertTrue(any("还不是正式部署回执" in x for x in kept["info"]["blocks"]))
+        with self.assertRaisesRegex(ValueError, "成果"):
+            self.op("prepare", self.owner, **self.form(selected=[drill["key"]]))
+
+    def test_legacy_snapshot_without_drill_stays_current(self):
+        self.q.start("id,amt\nK1,111")
+        self._drill()
+        items = self.op("index")["items"]
+        drill = next(i for i in items if i.get("drill"))
+        formal = [i["key"] for i in items if i["kind"] == "test"]
+        key = self.signed(
+            scope="internal",
+            selected=formal + [drill["key"]],
+            note="内部保留演练记录",
+        )
+        with self.s.db() as db:
+            row = db.execute("SELECT snapshot FROM dossier_records WHERE id=?", (key,)).fetchone()
+            info = json.loads(zlib.decompress(row[0]))
+            for item in info["items"]:
+                item.pop("drill", None)
+            digest = dossier_sources.signature(info)
+            db.execute(
+                "UPDATE dossier_records SET snapshot=?, digest=? WHERE id=?",
+                (zlib.compress(dump(info).encode(), 5), digest, key),
+            )
+        self.assertEqual(self.op("detail", id=key)["differences"], [])
+
+    def test_practice_project_client_scope_keeps_drill_records(self):
+        self._drill("huadong")
+        items = dossiers.handle(
+            self.s, dict(op="index", project="huadong", actor="项目组"), None
+        )["items"]
+        drill = next(i for i in items if i.get("drill"))
+        plan = dossiers.handle(
+            self.s,
+            dict(
+                op="prepare",
+                project="huadong",
+                actor="项目组",
+                title="演练交接",
+                stage="部署移交",
+                scope="client",
+                outward="演练项目仅供培训",
+                selected=[drill["key"]],
+                publicConfirmed=True,
+                projectConfirmed=True,
+                note="演练记录仅供内部对照",
+            ),
+            None,
+        )
+        self.assertIn(drill["key"], [i["key"] for i in plan["info"]["items"]])
+        self.assertTrue(plan["info"]["sample"])

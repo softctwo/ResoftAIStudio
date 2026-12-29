@@ -18,11 +18,20 @@ import { Overlay, Spinner } from './common'
 import { useAccess } from './Access'
 import { formatTime } from './domain'
 import { toFile } from './meeting'
-import { includesSample, request, type Listing, type Form, type Checked, type Suggestion } from './dossier'
+import {
+  includesSample,
+  clientSelection,
+  request,
+  type Listing,
+  type Form,
+  type Checked,
+  type Suggestion,
+} from './dossier'
 import {
   available,
   build,
   getOffice,
+  keepVolumes,
   resetShares,
   volume,
   type Option,
@@ -47,7 +56,11 @@ type State = Form & { folio: Profile }
 const macros = ['交接阶段', '成果数量', '未结数量', '高优先级', '编制日期', '问题总数']
 export function FolioEditor({ project, projectName, actor, model, data, initial, finish }: Props) {
   const { can } = useAccess()
-  const [form, set] = useState<State>(() => build(data, initial))
+  const [form, set] = useState<State>(() => {
+    const next = build(data, initial)
+    if (next.scope !== 'client') return next
+    return { ...next, folio: keepVolumes(data, clientSelection(project, data.items, next.selected), next.folio) }
+  })
   const [section, select] = useState('')
   const [notes, leave] = useState<Record<string, Picked>>({})
   const [blank, clean] = useState(true)
@@ -62,15 +75,23 @@ export function FolioEditor({ project, projectName, actor, model, data, initial,
   const chosen = cfg.volumes.find((x) => x.code === section)
   const shared = cfg.volumes.filter((v) => v.share).length
   const included = data.items.filter((x) => form.selected.includes(x.key))
+  const delivered =
+    form.scope === 'client'
+      ? included.filter((x) => clientSelection(project, data.items, [x.key]).length)
+      : included
   const mismatch = included.length !== form.selected.length
-  const possible = docs.filter((o) => available(o, included, data).length)
+  const possible = docs.filter((o) => available(o, delivered, data).length)
   const unavailable = cfg.volumes.some((x) => !possible.some((o) => o.code === x.code))
-  const sample = includesSample(project, data.items, form.selected)
+  const sample = includesSample(
+    project,
+    data.items,
+    delivered.map((x) => x.key),
+  )
   const ready =
     !busy &&
     !mismatch &&
     !unavailable &&
-    !!included.length &&
+    !!delivered.length &&
     !!cfg.volumes.length &&
     included.length <= 200 &&
     (form.scope !== 'client' || !!form.projectConfirmed)
@@ -178,7 +199,8 @@ export function FolioEditor({ project, projectName, actor, model, data, initial,
             '当前阶段缺少正式成果。返回候选成果列表手动选择。演练项目请勾选已闭环的联调和测试成果；本地沙箱和离线演练不能当作正式部署回执。',
           )
       }
-      const p = await ask<Recommendation>('volumePlan', { selected, model })
+      const planned = form.scope === 'client' ? clientSelection(project, data.items, selected) : selected
+      const p = await ask<Recommendation>('volumePlan', { selected: planned, model })
       const choices = p.items.filter((o) => o.amount > 0)
       const saved = { ...notes, ...Object.fromEntries(cfg.volumes.map((x) => [x.code, x])) }
       leave(saved)
@@ -240,7 +262,7 @@ export function FolioEditor({ project, projectName, actor, model, data, initial,
         <>
           <small className="fo-state">
             {busy ? <Spinner /> : null}
-            {included.length} 份依据　·　{cfg.volumes.length} 份内部　·　{shared} 份客户
+            {delivered.length} 份依据　·　{cfg.volumes.length} 份内部　·　{shared} 份客户
           </small>
           <button className="secondary" disabled={busy} onClick={dismiss}>
             取消
@@ -341,7 +363,7 @@ export function FolioEditor({ project, projectName, actor, model, data, initial,
           </div>
           {docs.map((o, i) => {
             const present = cfg.volumes.find((v) => v.code === o.code)
-            const amount = available(o, included, data).length
+            const amount = available(o, delivered, data).length
             return (
               <div
                 className={
@@ -383,7 +405,7 @@ export function FolioEditor({ project, projectName, actor, model, data, initial,
               form={form}
               change={update}
               toggle={() => toggle(doc.code)}
-              count={available(doc, included, data).length}
+              count={available(doc, delivered, data).length}
               preview={preview}
               inspect={() => check(true)}
             />
@@ -394,6 +416,7 @@ export function FolioEditor({ project, projectName, actor, model, data, initial,
               edit={edit}
               settings={settings}
               projectName={projectName}
+              project={project}
               sample={sample}
             />
           )}
@@ -409,6 +432,7 @@ function Common({
   edit,
   settings,
   projectName,
+  project,
   sample,
 }: {
   form: State
@@ -416,6 +440,7 @@ function Common({
   edit: (x: Partial<State>) => void
   settings: (x: Partial<Profile>) => void
   projectName: string
+  project: string
   sample: boolean
 }) {
   const cfg = form.folio
@@ -443,15 +468,21 @@ function Common({
           <select
             aria-label="交接用途"
             value={form.scope}
-            onChange={(e) =>
-              edit({ scope: e.target.value === 'client' ? 'client' : 'internal', folio: resetShares(cfg) })
-            }
+            onChange={(e) => {
+              const scope = e.target.value === 'client' ? 'client' : 'internal'
+              const delivered =
+                scope === 'client' ? clientSelection(project, data.items, form.selected) : form.selected
+              edit({ scope, folio: keepVolumes(data, delivered, resetShares(cfg)) })
+            }}
           >
             <option value="internal">内部移交</option>
             <option value="client">客户摘要 · 需逐册确认</option>
           </select>
         </label>
       </div>
+      {client && project !== 'huadong' && (
+        <p className="fo-intro">客户交付范围默认排除演练记录。交接清单仍把演练标为非正式回执，客户范围分册省略演练章节。</p>
+      )}
       {client && (
         <label className="fo-share">
           <input

@@ -173,7 +173,8 @@ def _prepare(db, project, body):
     available = sources.inventory(db, project, set(selected))
     if set(selected) != set(available):
         raise ValueError("有成果不在当前项目或已失效，请刷新")
-    items = [available[k] for k in selected]
+    selected_items = [available[k] for k in selected]
+    items = selected_items
     scope = body.get("scope")
     if scope not in ("client", "internal"):
         raise ValueError("请选择内部移交或客户摘要")
@@ -182,8 +183,16 @@ def _prepare(db, project, body):
     outward = checked(body.get("outward", ""), 500) if scope == "client" else ""
     if outward:
         knowledge.screen(db, outward)
+    excluded = []
+    if scope == "client" and project != "huadong":
+        excluded = [x for x in selected_items if x.get("drill")]
+        items = [x for x in selected_items if not x.get("drill")]
+        if not items:
+            raise ValueError("客户交付范围须至少保留一份演练以外的成果")
     counts, opened = sources.ledger(db, project)
     checks = _outline(stage, items, counts)
+    if excluded:
+        checks["warnings"].append("演练记录已从客户交付范围排除，交接清单仍保留非正式回执标记。")
     sample = project == "huadong" or any(x["sample"] for x in items)
     if sample and scope == "client" and project != "huadong":
         checks["blocks"].append("客户项目不能使用合成演练作为客户交付依据")
@@ -221,12 +230,24 @@ def _prepare(db, project, body):
     return info, opened, errors
 
 
+def _same_item(current, old):
+    if current is None:
+        return False
+    if "drill" not in old:
+        left, right = dict(current), dict(old)
+        left.pop("drill", None)
+        return left == right
+    return (current | dict(drill=bool(current.get("drill")))) == (
+        old | dict(drill=bool(old.get("drill")))
+    )
+
+
 def _differences(info, items, counts):
     diff = []
     if info["counts"] != counts:
         diff.append("项目问题台账")
     for old in info["items"]:
-        if items.get(old["key"]) != old:
+        if not _same_item(items.get(old["key"]), old):
             diff.append(old["title"])
     return diff
 

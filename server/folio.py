@@ -138,9 +138,13 @@ def compile_set(db, info, opened, raw):
     for v in cfg["volumes"]:
         code = v["code"]
         no, title, *_ = plan.SPECS[code]
-        rows = plan.related(info["items"], code)
-        check, tests = facts.rule_coverage(db, info["project"], rows) if code == "quality" else ("", None)
+        internal_rows = plan.related(info["items"], code)
+        client_rows = [x for x in internal_rows if not x.get("drill")]
         for client in [False, True] if v["share"] else [False]:
+            rows = client_rows if client else internal_rows
+            if client and not rows:
+                continue
+            check, tests = facts.rule_coverage(db, info["project"], rows) if code == "quality" else ("", None)
             sections = overview(info, v, rows, client)
             if check:
                 sections.insert(1, dict(heading="执行依据与覆盖边界", note=check))
