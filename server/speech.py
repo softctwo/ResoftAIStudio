@@ -89,6 +89,11 @@ def transcribe(body: dict) -> dict:
             except TimeoutError:
                 partial_reason = "转写超时，访谈仍可手工录入文字"
                 break
+            except OSError:
+                if job["cancel"].is_set():
+                    partial_reason = "转写已取消，访谈仍可手工录入文字"
+                    break
+                raise
             except ValueError as exc:
                 message = str(exc)
                 if "超时" in message or "取消" in message:
@@ -131,7 +136,7 @@ def cancel_transcribe(body: dict) -> dict:
         else:
             _CANCELLED[job_id] = time.monotonic()
     if proc is not None:
-        _kill(proc)
+        _terminate(proc)
     return {"cancelled": True, "job": job_id}
 
 
@@ -528,13 +533,18 @@ def _close_pipes(proc: subprocess.Popen) -> None:
             stream.close()
 
 
-def _kill(proc: subprocess.Popen) -> None:
+def _terminate(proc: subprocess.Popen) -> None:
     if proc.poll() is None:
         proc.kill()
+
+
+def _finish(proc: subprocess.Popen) -> None:
+    if proc.poll() is None:
+        _terminate(proc)
         try:
-            proc.wait(timeout=2)
-        except subprocess.TimeoutExpired:
-            proc.kill()
+            proc.communicate(timeout=2)
+        except (subprocess.TimeoutExpired, OSError, ValueError):
+            pass
     _close_pipes(proc)
 
 
@@ -553,26 +563,28 @@ def _run_command(cmd: list[str], timeout: float, env: dict | None = None) -> tup
     deadline = time.monotonic() + timeout
     try:
         while True:
-            if job:
-                _check_job(job)
+            if job and job["cancel"].is_set():
+                _terminate(proc)
+                raise ValueError("转写已取消，访谈仍可手工录入文字")
             remain = deadline - time.monotonic()
             if remain <= 0:
-                _kill(proc)
+                _terminate(proc)
                 raise ValueError("转写超时，访谈仍可手工录入文字")
             try:
                 stdout, stderr = proc.communicate(timeout=min(0.2, remain))
-                if job:
-                    _check_job(job)
-                return proc.returncode or 0, stdout or b"", stderr or b""
             except subprocess.TimeoutExpired:
                 continue
+            except OSError:
+                if job and job["cancel"].is_set():
+                    raise ValueError("转写已取消，访谈仍可手工录入文字") from None
+                raise
+            if job:
+                _check_job(job)
+            return proc.returncode or 0, stdout or b"", stderr or b""
     finally:
         if job:
             job["proc"] = None
-        if proc.poll() is None:
-            _kill(proc)
-        else:
-            _close_pipes(proc)
+        _finish(proc)
 
 
 def _split_wav(audio: bytes, seconds: int) -> list[bytes]:

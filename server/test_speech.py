@@ -5,6 +5,7 @@ import io
 import os
 import tempfile
 import threading
+import time
 import unittest
 import wave
 from unittest.mock import patch
@@ -348,6 +349,49 @@ class SpeechTest(unittest.TestCase):
             )
         again = speech.transcribe({"audio": base64.b64encode(wav_bytes()).decode(), "mime": "audio/wav"})
         self.assertIn("合成访谈", again["text"])
+
+    def test_cancel_during_command_keeps_finished_segments(self):
+        started = threading.Event()
+        calls = {"n": 0}
+
+        def engine(audio: bytes) -> str:
+            calls["n"] += 1
+            if calls["n"] == 1:
+                return "第一段合成口径。"
+            started.set()
+            speech._run_command(["python3", "-c", "import time; time.sleep(8)"], timeout=6)
+            return "第二段不应出现。"
+
+        results = []
+        errors = []
+
+        def worker():
+            try:
+                results.append(
+                    speech.transcribe(
+                        {
+                            "audio": base64.b64encode(wav_bytes(2.2)).decode(),
+                            "mime": "audio/wav",
+                            "job": "job-pipe-1",
+                        }
+                    )
+                )
+            except Exception as exc:
+                errors.append(exc)
+
+        with patch.dict(os.environ, {"RESOFT_ASR_SEGMENT_SECONDS": "1"}), patch.object(
+            speech, "_asr_engine", return_value=engine
+        ):
+            thread = threading.Thread(target=worker)
+            thread.start()
+            self.assertTrue(started.wait(2))
+            time.sleep(0.2)
+            model_hub.handle({"op": "cancelTranscribe", "job": "job-pipe-1"})
+            thread.join(4)
+        self.assertFalse(errors, errors)
+        self.assertEqual(results[0]["text"], "第一段合成口径。")
+        self.assertTrue(results[0]["partial"])
+        self.assertIn("手工", results[0]["notice"])
 
     def test_timeout_keeps_finished_segments(self):
         calls = {"n": 0}
