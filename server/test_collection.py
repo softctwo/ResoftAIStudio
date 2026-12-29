@@ -133,6 +133,38 @@ class CollectionTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "回传缺少"):
             self.op("preview", **self.put(task, self.result(task)))
 
+    def test_return_lists_missing_extra_headers_and_all_count_gaps(self):
+        task = self.plan()
+        rows = self.result(task)
+        rows[0] = [name for name in rows[0] if name != "data_type"] + ["extra_col"]
+        with self.assertRaises(ValueError) as raised:
+            self.op("preview", **self.put(task, rows))
+        message = str(raised.exception)
+        self.assertIn("缺少列：data_type", message)
+        self.assertIn("多余列：extra_col", message)
+        db = sqlite3.connect(":memory:")
+        self.addCleanup(db.close)
+        db.executescript(
+            """CREATE TABLE T_LEDGER(acct_no VARCHAR(24) NOT NULL,amount DECIMAL(18,2),
+                           biz_date DATE NOT NULL, PRIMARY KEY (acct_no,biz_date));
+               CREATE TABLE T_ADDR(addr_id VARCHAR(16) NOT NULL, city VARCHAR(40), PRIMARY KEY (addr_id));
+               PRAGMA query_only=ON;"""
+        )
+        task = self.plan(tables=["T_LEDGER", "T_ADDR"])
+        cur = db.execute(task["query"])
+        rows = [[v[0] for v in cur.description], *map(list, cur)]
+        count_at = rows[0].index("field_count")
+        table_at = rows[0].index("table_name")
+        for row in rows[1:]:
+            row[count_at] = str(int(row[count_at]) + 1)
+        with self.assertRaises(ValueError) as raised:
+            self.op("preview", **self.put(task, rows))
+        message = str(raised.exception)
+        self.assertIn("T_LEDGER 可见字段共", message)
+        self.assertIn("T_ADDR 可见字段共", message)
+        self.assertEqual({row[table_at] for row in rows[1:]}, {"T_LEDGER", "T_ADDR"})
+        self.assertIn("请关闭导出行数限制并重新导出", message)
+
     def test_authorization_stale_baseline_and_cancellation(self):
         a = self.plan()
         other = self.plan()
