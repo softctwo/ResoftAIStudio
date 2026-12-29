@@ -61,7 +61,18 @@ python3 -m server.dbx_onsite --accept --project PROJECTID \
   --output /srv/regpilot/dbx-accept.json
 ```
 
-已安装 dbx 且配置指向 dbx 连接时，自检会核对授权视图结构，再按同一问句做预览和确认取数。未安装 dbx 却提交 dbx 配置时，命令失败并提示退回合成路径。
+已安装 dbx 且配置指向 dbx 连接时，自检会按配置中的可执行文件判断是否可用，核对授权视图结构，再按同一问句做预览和确认取数。未安装 dbx 却提交 dbx 配置时，命令失败并提示退回合成路径。
+
+现场库的报告日、机构、批次、视图或业务键与合成样例不同时，在 `--accept` 中显式给出：
+
+```sh
+python3 -m server.dbx_onsite --accept --project PROJECTID \
+  --config /srv/regpilot/review.json \
+  --day 2026-03-31 --org 001 --batch B01 --view loans --key 000204 \
+  --output /srv/regpilot/dbx-accept.json
+```
+
+未指定时，机构取当前授权清单与合成样例机构的交集；若没有交集，则使用授权清单中的机构。单笔追查必须命中记录，否则验收不通过。
 
 界面上也可打开演练项目，进入「数据库问数」，确认当前数据源为合成演练或已授权快照后，再做找表、汇总和追查。
 

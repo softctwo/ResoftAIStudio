@@ -59,11 +59,14 @@ def _write_new(path, payload):
     return str(target)
 
 
-def locate_dbx(binary=None):
+def locate_dbx(binary=None, extra=None):
     """查找原生 dbx。找不到时返回明确原因，不抛出业务异常。"""
     candidates = []
     if binary:
         candidates.append(Path(binary))
+    for item in extra or []:
+        if item:
+            candidates.append(Path(item))
     found = shutil.which("dbx")
     if found:
         candidates.append(Path(found))
@@ -200,10 +203,42 @@ def _lookup_bindings(profile):
     ]
 
 
-def drill(service, project, profile_id):
+def _drill_plan(profile, overrides=None):
+    raw = overrides or {}
+    views = {item["id"]: item for item in profile["views"]}
+    view = raw.get("view") or (
+        "loans"
+        if "loans" in views
+        else next((item["id"] for item in profile["views"] if item["layer"] == "mart"), None)
+        or profile["views"][0]["id"]
+    )
+    if view not in views:
+        raise ValueError("验收视图不在当前授权范围内")
+    authorized = list(profile["orgs"])
+    if raw.get("orgs"):
+        orgs = list(raw["orgs"])
+    else:
+        shared = [org for org in mart_fixture.ORGS if org in authorized]
+        orgs = shared or authorized[: min(2, len(authorized))]
+    if not orgs or not set(orgs) <= set(authorized):
+        raise ValueError("验收机构超出该数据源的授权范围")
+    key = raw.get("key") or "000204"
+    return dict(
+        view=view,
+        key=key,
+        scope=dict(
+            day=raw.get("day") or mart_fixture.DAY,
+            orgs=orgs,
+            batch=raw.get("batch") or "B01",
+        ),
+    )
+
+
+def drill(service, project, profile_id, overrides=None):
     """在合成库或只读快照上完成找表、汇总预览确认和单笔追查。"""
     profile = cx.resolve(project, profile_id)
     stamp = cx.digest(profile)
+    plan = _drill_plan(profile, overrides)
     checks = []
     found = mart.handle(
         service,
@@ -222,7 +257,6 @@ def drill(service, project, profile_id):
         bool(found.get("items")),
         "已按业务名称检索已登记视图和字段",
     )
-    scope = dict(day=mart_fixture.DAY, orgs=list(mart_fixture.ORGS), batch="B01")
     preview = mart.handle(
         service,
         dict(
@@ -230,8 +264,8 @@ def drill(service, project, profile_id):
             project=project,
             actor="验收",
             profile=profile_id,
-            view="loans",
-            scope=scope,
+            view=plan["view"],
+            scope=plan["scope"],
             question="按机构和币种汇总贷款余额",
         ),
     )
@@ -256,9 +290,9 @@ def drill(service, project, profile_id):
             actor="验收",
             profile=profile_id,
             stamp=stamp,
-            view="loans",
-            scope=scope,
-            question="追查借据号 000204",
+            view=plan["view"],
+            scope=plan["scope"],
+            question="追查借据号 " + plan["key"],
             bindings=_lookup_bindings(profile),
             options=mart_plan.initial(profile)["options"],
         ),
@@ -269,7 +303,7 @@ def drill(service, project, profile_id):
     _record_check(
         checks,
         "tracePreview",
-        "000204" in trace_sql,
+        plan["key"] in trace_sql,
         "单笔追查已返回预览 SQL，尚未取数",
     )
     traced = mart.handle(
@@ -282,7 +316,12 @@ def drill(service, project, profile_id):
             confirmed=True,
         ),
     )
-    _record_check(checks, "trace", bool(traced), "确认后已完成单笔跨层追查")
+    _record_check(
+        checks,
+        "trace",
+        int(traced.get("total") or 0) > 0,
+        "确认后已完成单笔跨层追查",
+    )
     return dict(profile=profile_id, checks=checks, previewSql=sql)
 
 
@@ -306,11 +345,28 @@ def _engines(raw):
     return {item.get("engine") for item in links.values() if isinstance(item, dict)}
 
 
-def _rewrite_project(raw, project):
+def _config_binaries(raw):
+    links = raw.get("links") if isinstance(raw, dict) else None
+    if not isinstance(links, dict):
+        return []
+    return [
+        item.get("binary")
+        for item in links.values()
+        if isinstance(item, dict) and item.get("engine") == "dbx" and item.get("binary")
+    ]
+
+
+def _rewrite_project(raw, project, source=None):
     copied = json.loads(json.dumps(raw))
+    kept = []
     for item in copied.get("profiles", []):
-        if isinstance(item, dict):
-            item["project"] = project
+        if not isinstance(item, dict):
+            continue
+        if source is not None and item.get("project") != source:
+            continue
+        item["project"] = project
+        kept.append(item)
+    copied["profiles"] = kept
     return copied
 
 
@@ -326,21 +382,23 @@ def _with_config(path, action):
             os.environ["RESOFT_DBX_CONFIG"] = previous
 
 
-def _sandbox_drill(folder, raw, profile_id):
+def _sandbox_drill(folder, raw, profile_id, source, overrides=None):
     service = workbench.Workbench(Path(folder) / "sandbox", seed_examples=False)
     try:
         live = service.new_project("现场接入验收")["id"]
         cfg_path = Path(folder) / "sandbox-views.json"
         cfg_path.write_text(
-            json.dumps(_rewrite_project(raw, live), ensure_ascii=False),
+            json.dumps(_rewrite_project(raw, live, source), ensure_ascii=False),
             encoding="utf-8",
         )
-        return _with_config(cfg_path, lambda: drill(service, live, profile_id))
+        return _with_config(
+            cfg_path, lambda: drill(service, live, profile_id, overrides)
+        )
     finally:
         service.workers.shutdown()
 
 
-def accept(project, output, config=None, binary=None):
+def accept(project, output, config=None, binary=None, drill_opts=None):
     checks = []
     doctor_report = doctor(binary)
     _record_check(checks, "install", True, doctor_report["nextStep"])
@@ -351,8 +409,21 @@ def accept(project, output, config=None, binary=None):
         if config:
             raw = _read_config(config)
             engines = _engines(raw)
-            if "dbx" in engines and not doctor_report["available"]:
-                raise ValueError(doctor_report["reason"])
+            if "dbx" in engines:
+                doctor_report = locate_dbx(binary, extra=_config_binaries(raw))
+                doctor_report.update(
+                    kit="dbx-onsite",
+                    readonly=True,
+                    storesPlaintextSecrets=False,
+                    fallback="synthetic-or-sqlite-snapshot",
+                    nextStep=(
+                        "已找到 dbx，可继续登记只读连接并运行 --accept。"
+                        if doctor_report["available"]
+                        else doctor_report["reason"]
+                    ),
+                )
+                if not doctor_report["available"]:
+                    raise ValueError(doctor_report["reason"])
             profiles = cx.validate(raw, project)
             if not profiles:
                 raise ValueError("没有找到指定项目的数据源授权")
@@ -365,16 +436,20 @@ def accept(project, output, config=None, binary=None):
                     True,
                     "已核对接线配置和授权视图结构，未读取业务明细",
                 )
-                drill_report = _sandbox_drill(root, raw, profiles[0]["id"])
+                drill_report = _sandbox_drill(
+                    root, raw, profiles[0]["id"], project, drill_opts
+                )
             else:
                 mode = "sqlite-snapshot"
-                drill_report = _sandbox_drill(root, raw, profiles[0]["id"])
+                drill_report = _sandbox_drill(
+                    root, raw, profiles[0]["id"], project, drill_opts
+                )
         else:
             snapshot = root / "snapshot.sqlite3"
             with closing(sqlite3.connect(snapshot)) as db:
                 mart_fixture.populate(db)
             raw = sample_sqlite(project, snapshot)
-            drill_report = _sandbox_drill(root, raw, "bank")
+            drill_report = _sandbox_drill(root, raw, "bank", project, drill_opts)
             _record_check(
                 checks,
                 "fallback",
@@ -414,7 +489,19 @@ def command(args):
     if args.accept:
         if not args.project or not args.output:
             raise ValueError("验收须指定 --project 和 --output")
-        return accept(args.project, args.output, args.config, args.binary)
+        return accept(
+            args.project,
+            args.output,
+            args.config,
+            args.binary,
+            dict(
+                day=getattr(args, "day", None),
+                orgs=getattr(args, "org", None),
+                batch=getattr(args, "batch", None),
+                view=getattr(args, "view", None),
+                key=getattr(args, "key", None),
+            ),
+        )
     raise ValueError("请指定 --doctor、--sample 或 --accept")
 
 
@@ -430,6 +517,11 @@ def main():
     parser.add_argument("--project", help="项目编号")
     parser.add_argument("--config", help="已审核的只读配置绝对路径")
     parser.add_argument("--output", help="新验收记录，不覆盖已有文件")
+    parser.add_argument("--day", help="验收报告日，默认使用合成样例日期")
+    parser.add_argument("--org", action="append", help="验收机构，可重复；默认取授权机构")
+    parser.add_argument("--batch", help="验收批次，默认 B01")
+    parser.add_argument("--view", help="验收视图，默认 loans 或首个集市视图")
+    parser.add_argument("--key", help="追查业务键，默认 000204")
     try:
         print(json.dumps(command(parser.parse_args()), ensure_ascii=False, indent=2))
     except FileExistsError:

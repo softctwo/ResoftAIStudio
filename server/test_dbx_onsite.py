@@ -5,9 +5,11 @@
 
 from __future__ import annotations
 
+from contextlib import closing
 import json
 import os
 from pathlib import Path
+import sqlite3
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 from unittest.mock import patch
@@ -156,3 +158,80 @@ class Onsite(TestCase):
         previous = os.environ.get("RESOFT_DBX_CONFIG")
         dbx_onsite.accept("proj-01", str(self.root / "again.json"))
         self.assertEqual(os.environ.get("RESOFT_DBX_CONFIG"), previous)
+
+    def test_accept_uses_authorized_orgs_when_fixture_orgs_are_partial(self):
+        folder = self.root / "kit"
+        dbx_onsite.write_samples(folder, "proj-01")
+        cfg = folder / "sqlite-snapshot.example.json"
+        raw = json.loads(cfg.read_text(encoding="utf-8"))
+        raw["profiles"][0]["orgs"] = ["001"]
+        cfg.write_text(json.dumps(raw), encoding="utf-8")
+        record = dbx_onsite.accept(
+            "proj-01", str(self.root / "org-accept.json"), config=str(cfg)
+        )
+        self.assertEqual(record["result"], "通过")
+
+    def test_accept_keeps_only_requested_project_profiles(self):
+        folder = self.root / "kit"
+        dbx_onsite.write_samples(folder, "proj-01")
+        cfg = folder / "sqlite-snapshot.example.json"
+        raw = json.loads(cfg.read_text(encoding="utf-8"))
+        other = json.loads(json.dumps(raw["profiles"][0]))
+        other["project"] = "proj-02"
+        raw["profiles"].append(other)
+        cfg.write_text(json.dumps(raw), encoding="utf-8")
+        record = dbx_onsite.accept(
+            "proj-01", str(self.root / "multi-accept.json"), config=str(cfg)
+        )
+        self.assertEqual(record["result"], "通过")
+
+    def test_trace_fails_when_business_key_is_absent(self):
+        folder = self.root / "kit"
+        dbx_onsite.write_samples(folder, "proj-01")
+        snapshot = folder / "snapshot.sqlite3"
+        with closing(sqlite3.connect(snapshot)) as db:
+            for table, column in (
+                ("DEMO_CREDIT", "BILL_NO"),
+                ("DEMO_ONLINE", "LOAN_ID"),
+                ("DEMO_LOANS", "LOAN_NO"),
+                ("DEMO_RECORDS", "CONTRACT_NO"),
+            ):
+                db.execute(f'DELETE FROM "{table}" WHERE "{column}"=?', ("000204",))
+            db.commit()
+        with self.assertRaisesRegex(ValueError, "追查"):
+            dbx_onsite.accept(
+                "proj-01",
+                str(self.root / "miss-accept.json"),
+                config=str(folder / "sqlite-snapshot.example.json"),
+            )
+
+    def test_accept_uses_configured_dbx_binary_outside_path(self):
+        folder = self.root / "kit"
+        dbx_onsite.write_samples(folder, "proj-01")
+        cfg = folder / "dbx-readonly.example.json"
+        raw = json.loads(cfg.read_text(encoding="utf-8"))
+        binary = self.root / "dbx"
+        state = self.root / "state"
+        binary.write_text("#!/bin/sh\n", encoding="utf-8")
+        binary.chmod(0o700)
+        state.mkdir()
+        raw["links"]["reporting"]["binary"] = str(binary)
+        raw["links"]["reporting"]["state"] = str(state)
+        cfg.write_text(json.dumps(raw), encoding="utf-8")
+        drilled = dict(
+            profile="reporting",
+            checks=[dict(id="trace", ok=True, detail="确认后已完成单笔跨层追查")],
+            previewSql="SELECT 1",
+        )
+        with (
+            patch.object(dbx_onsite.shutil, "which", return_value=None),
+            patch.object(
+                dbx_onsite.cx, "check_registration", return_value=[dict(profile="reporting")]
+            ),
+            patch.object(dbx_onsite, "_sandbox_drill", return_value=drilled),
+        ):
+            record = dbx_onsite.accept(
+                "proj-01", str(self.root / "dbx-bin.json"), config=str(cfg)
+            )
+        self.assertEqual(record["mode"], "dbx")
+        self.assertTrue(record["dbxAvailable"])
