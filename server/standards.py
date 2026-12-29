@@ -217,11 +217,12 @@ def propose(db, project, person, body, save):
     source = body.get("source")
     if not isinstance(source, dict):
         raise ValueError("请选择标准来源")
+    ignored = []
     if source.get("mode") == "book":
         tables = spec.from_book(db, project, source)
         origin = "项目工作簿 V" + str(source["version"])
     elif source.get("mode") == "file":
-        tables = spec.from_file(db, source)
+        tables, ignored = spec.read_file(db, source)
         origin = "接口文件"
     else:
         raise ValueError("缺少接口定义来源")
@@ -242,11 +243,15 @@ def propose(db, project, person, body, save):
         sample=spec.is_sample(tables),
         readonly=spec.is_sample(tables),
     )
-    token = spec.digest([project, summary, old["id"] if old else ""])
+    token = spec.digest([project, summary, old["id"] if old else "", ignored])
     changes = spec.diff(unpack(old["definition"]) if old else [], tables)
     if not save:
-        return dict(token=token, item=summary, definitions=tables, difference=changes)
+        return dict(
+            token=token, item=summary, definitions=tables, difference=changes, ignoredColumns=ignored
+        )
     confirm(body, token)
+    if ignored and body.get("acceptIgnored") is not True:
+        raise ValueError("请确认额外列仅作忽略，不会写入标准")
     if changes["counts"]["移除"] and body.get("acceptRemoved") is not True:
         raise ValueError("请先核对本版不再包含的字段")
     if space == PUBLIC and body.get("authorized") is not True:

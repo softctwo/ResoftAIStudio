@@ -108,5 +108,24 @@ run('standards', async ({ p, hit, text, button, dialog, close, go, check, shot, 
   await text('样例 · 只读', dialog)
   assert.equal(await button('修订标准').count(), 0)
   assert(await button('采纳到项目').isDisabled())
+  await hit('新建标准')
+  await dialog.getByLabel('标准编号').fill('EXTRA-A')
+  await dialog.getByLabel('接口名称').fill('带备注的合成接口')
+  const extra = [
+    '目标表,表中文名,主题域,目标字段,中文名,数据类型,主键,必填,版本,备注',
+    'SYN_ACCOUNT,账户余额明细,财务,account_id,账户编号,VARCHAR(32),Y,Y,合成版,内部备注',
+    'SYN_ACCOUNT,账户余额明细,财务,as_of,报送日期,DATE,Y,Y,合成版,内部备注',
+    'SYN_ACCOUNT,账户余额明细,财务,currency,币种,VARCHAR(3),N,Y,合成版,内部备注',
+    'SYN_ACCOUNT,账户余额明细,财务,balance,账面余额,"DECIMAL(18,2)",N,Y,合成版,内部备注',
+  ].join('\r\n')
+  await dialog
+    .getByLabel('接口定义文件')
+    .setInputFiles({ name: 'extra.csv', mimeType: 'text/csv', buffer: Buffer.from(extra) })
+  await hit('预览定义')
+  await dialog.locator('.std-sign').waitFor()
+  await text('已将额外列映射为忽略：版本、备注。这些列不会写入标准。', dialog)
+  await check()
+  await hit('保存项目标准')
+  await dialog.locator('.std-controls').waitFor()
   await close()
 })

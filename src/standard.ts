@@ -79,7 +79,13 @@ export type Detail = {
   advice: Advice | null
   warning: string
 }
-export type Preview = { token: string; item: Basic; definitions: Table[]; difference: Difference }
+export type Preview = {
+  token: string
+  item: Basic
+  definitions: Table[]
+  difference: Difference
+  ignoredColumns?: string[]
+}
 export type Plan = {
   base: number
   modified: boolean
