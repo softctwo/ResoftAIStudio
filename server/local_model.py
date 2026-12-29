@@ -7,6 +7,8 @@ import json
 import os
 import re
 
+from . import local_runtime
+
 
 _KINDS = {
     "policy",
@@ -94,7 +96,11 @@ def status() -> dict:
             _, name = _model()
         return {"available": True, "model": name, "reason": ""}
     except ValueError as exc:
-        return {"available": False, "model": os.getenv("RESOFT_MODEL", _DEFAULT_MODEL), "reason": str(exc)}
+        local = local_runtime.status()
+        reason = str(exc)
+        if not local.get("available") and local.get("reason"):
+            reason = local["reason"] + "，" + reason
+        return {"available": False, "model": os.getenv("RESOFT_MODEL", _DEFAULT_MODEL), "reason": reason}
 
 
 def _generate(system: str, user: dict, fields: dict, limit: int, capability: str = "chat") -> dict:

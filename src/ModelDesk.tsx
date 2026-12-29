@@ -69,10 +69,16 @@ export default function ModelDesk({ message }: Props) {
           <Cpu size={16} /> 模型与语音
         </h2>
         <p>
-          当前对话模型：{hub.status.available ? hub.status.model : hub.status.reason}。密钥保存在
+          当前对话模型：{hub.status.available ? hub.status.model : '未就绪。' + hub.status.reason}。密钥保存在
           {keychainLabels[hub.keychain.backend] || hub.keychain.backend}
           ，配置文件不写明文。
         </p>
+        {!hub.status.available && (
+          <div className="model-warn">
+            无对话模型时，规划、复核建议和问数退回内置规则，实施工具仍可运行。恢复：执行 python3
+            scripts/fetch-models.py --all，或启动本机 Ollama / LM Studio / llama.cpp server，或在下方添加可用供应商。
+          </div>
+        )}
         {hub.disable_external && <div className="model-warn">管理员已禁用全部外部模型。外部请求会被跳过，并回退到本机模型。</div>}
         {hub.status.external && <div className="model-warn">当前默认对话模型会把文本发送到外部服务。</div>}
         <p>
@@ -80,6 +86,12 @@ export default function ModelDesk({ message }: Props) {
           {hub.speech.tts_engine_label}
           {hub.speech.edge_notice ? `。${hub.speech.edge_notice}` : '。默认离线合成，文本不离开本机。'}
         </p>
+        {(!hub.speech.asr.available || hub.speech.tts_engine === 'none') && (
+          <div className="model-warn">
+            语音识别或合成不可用时，访谈仍可手工录入文字。恢复：执行 python3 scripts/fetch-models.py --all，或用
+            --import-pack 导入已校验的离线包。
+          </div>
+        )}
         <div className="model-actions">
           <button
             className="primary"

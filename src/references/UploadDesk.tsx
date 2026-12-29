@@ -450,6 +450,9 @@ export default function UploadDesk({ c, initial, parent, close, saved }: Props) 
                   }}
                 />
                 <Hints lines={raw.pages[pos].warnings} />
+                {!window.regpilotOCR && raw.pages.some((page) => !page.text.trim()) && (
+                  <small>当前环境没有本机识别。空白页请手工补录文字，或改用打包的 Mac 客户端后再识别。</small>
+                )}
                 <label className="ref-flag">
                   <input type="checkbox" checked={accepted} onChange={(e) => accept(e.target.checked)} />
                   已对照原件核实提取页文、空白页和识别结果

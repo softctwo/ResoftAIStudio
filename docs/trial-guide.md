@@ -178,7 +178,7 @@ python3 scripts/fetch-models.py --import-pack /path/to/offline-pack
 
 1. 启动工作台后进入「模型与语音」。
 2. 查看当前对话模型、语音识别和语音合成状态。
-3. 未下载模型时，本次走查看到「当前对话模型：Ollama」「语音识别：未安装 FunASR 模型」「语音合成：语音合成不可用」「密钥保存在不可用」。
+3. 未下载模型时，本次走查看到「当前对话模型：未就绪。未安装内置 GGUF 模型，本机 Ollama、LM Studio 或 llama.cpp 服务也未就绪。」页面同时提示规划、复核建议和问数退回内置规则，并给出 `python3 scripts/fetch-models.py --all` 的恢复步骤。「语音识别：未安装 FunASR 模型」「语音合成：语音合成不可用」「密钥保存在不可用」。首页仍显示「内置调度 · 13 个智能体」。
 4. 完成 `--all` 并让服务读到同一模型目录后，本次走查看到「当前对话模型：Qwen3 0.6B Q8_0 · 本机 llama.cpp」「语音识别：FunASR 本机可用」「语音合成：离线 sherpa-onnx 中文合成」。
 
 页面会列出内置的 Qwen3 0.6B、1.7B、4B，两种 FunASR 和 Piper 中文合成。清单列出这些名称后，仍须按第 4.1 或 4.2 节安装对应权重。

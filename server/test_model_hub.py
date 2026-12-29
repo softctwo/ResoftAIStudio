@@ -188,6 +188,14 @@ class ModelHubTest(unittest.TestCase):
         self.assertEqual(captured["headers"]["Authorization"], "Bearer sk-mock")
         self.assertTrue(captured["url"].endswith("/chat/completions"))
 
+    def test_status_does_not_claim_default_ollama_when_unreachable(self):
+        with patch.object(model_hub, "_probe_local", return_value=False):
+            status = model_hub.public_status()
+        self.assertFalse(status["available"])
+        self.assertIn("未安装内置 GGUF 模型", status["reason"])
+        self.assertIn("fetch-models.py --all", status["reason"])
+        self.assertNotEqual(status["model"], "Ollama")
+
     def test_query_route_is_used_for_query_capability(self):
         model_hub.save(
             {
