@@ -12,6 +12,7 @@ import csv
 import datetime as dt
 import io
 import math
+import os
 import re
 import unicodedata
 import zipfile
@@ -25,14 +26,47 @@ _PKG = "http://schemas.openxmlformats.org/package/2006/relationships"
 _XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 _MB = 1024 * 1024
 _MAX_FILE = 16 * _MB
-_MAX_ROWS, _MAX_COLS = 25_000, 100
-_MAX_SHEETS, _MAX_CELLS, _MAX_TEXT = 200, 2_000_000, 9_000_000
-_OUTSIDE = "工作表超出可处理范围，每表至多 25000 行、100 列"
+_MAX_ROWS = 25_000
+_DEFAULT_MAX_COLS = 1024
+_ABS_MAX_COLS = 16384
+_MAX_SHEETS, _MAX_TEXT = 200, 9_000_000
+_MIN_CELLS, _MAX_CELLS = 2_000_000, 8_000_000
 _ACTIVE = "工作簿包含宏、脚本或嵌入程序，请另存为仅含数据的 XLSX"
 _BAD_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 _WARNING_LINKS = "已忽略外部链接和超链接，只保留单元格文字。"
 _WARNING_VALUES = "导出会重建标准选项，不保留原批注、图片、自定义数据验证或条件格式。"
 _WARNING_FORMULAS = "含公式。仅显示公式文本，未计算或引用外部数据。请核对后改为实际取值。"
+_WARNING_FORMULA_CACHE = "公式单元格已采用缓存值，未重新计算，请核对。"
+STREAM_WORKSHEETS = True
+# 兼容旧测试与调用方读取的默认列上限。
+_MAX_COLS = _DEFAULT_MAX_COLS
+
+
+def column_limit(value=None):
+    """解析可配置列上限，默认 1024，环境变量 REGPILOT_XLSX_MAX_COLS 可覆盖。"""
+    if value is None:
+        raw = os.environ.get("REGPILOT_XLSX_MAX_COLS", "").strip()
+        if raw:
+            if not re.fullmatch(r"[0-9]{1,5}", raw):
+                raise ValueError("列上限须为 1 至 16384 的整数")
+            value = int(raw)
+        else:
+            value = _DEFAULT_MAX_COLS
+    if type(value) is not int or not 1 <= value <= _ABS_MAX_COLS:
+        raise ValueError("列上限须为 1 至 16384 的整数")
+    return value
+
+
+def _cell_limit(max_cols):
+    return max(_MIN_CELLS, min(_MAX_ROWS * max_cols, _MAX_CELLS))
+
+
+def _outside(max_cols):
+    return f"工作表超出可处理范围，每表至多 {_MAX_ROWS} 行、{max_cols} 列"
+
+
+def _local(tag):
+    return tag.rsplit("}", 1)[-1]
 
 
 def _label(index):
@@ -53,8 +87,9 @@ def _position(ref):
     return int(match[2]), column
 
 
-def _merge_ranges(merges):
-    """Validate merges before sizing a dense matrix. Per-row column bitsets cap work."""
+def _merge_ranges(merges, max_cols=None):
+    """校验合并区。按行使用列位图，避免重叠检查退化成逐格扫描。"""
+    max_cols = column_limit(max_cols)
     if not isinstance(merges, list) or len(merges) > 25000:
         raise ValueError("工作表合并区域过多或参数无效")
     masks = {}
@@ -66,8 +101,8 @@ def _merge_ranges(merges):
         end, right = _position(last)
         if end < r or right < c or (r == end and c == right):
             raise ValueError(f"合并区域 {ref} 无效")
-        if end > _MAX_ROWS or right > _MAX_COLS:
-            raise ValueError(_OUTSIDE)
+        if end > _MAX_ROWS or right > max_cols:
+            raise ValueError(_outside(max_cols))
         mask = ((1 << (right - c + 1)) - 1) << c
         for row in range(r, end + 1):
             if masks.get(row, 0) & mask:
@@ -95,14 +130,16 @@ def _name(name, used):
 
 
 class _Limits:
-    def __init__(self):
+    def __init__(self, max_cols=None):
+        self.max_cols = column_limit(max_cols)
+        self.max_cells = _cell_limit(self.max_cols)
         self.cells = self.chars = 0
 
     def table(self, height, width):
-        if height > _MAX_ROWS or width > _MAX_COLS:
-            raise ValueError(_OUTSIDE)
+        if height > _MAX_ROWS or width > self.max_cols:
+            raise ValueError(_outside(self.max_cols))
         self.cells += height * width
-        if self.cells > _MAX_CELLS:
+        if self.cells > self.max_cells:
             raise ValueError("工作簿过大，请将工作表拆分到多个文件")
 
     def cell(self, value):
@@ -129,7 +166,7 @@ class _Tree(ET.TreeBuilder):
     def start(self, tag, attrs):
         self.depth += 1
         self.count += 1
-        if self.depth > 64 or self.count > 750000 or len(attrs) > 128:
+        if self.depth > 64 or self.count > 50_000_000 or len(attrs) > 128:
             raise ValueError("工作簿 XML 层级或节点过多，请拆分工作表")
         if tag.rsplit("}", 1)[-1].lower() in {"script", "oleobject", "control", "object"}:
             raise ValueError(_ACTIVE)
@@ -228,14 +265,93 @@ def _formats(archive):
     ]
 
 
-def _value(cell, strings, formats, epoch1904, warnings):
+class _Scan:
+    """边读边检查部件长度、空字节和 DTD，避免把整页 XML 先拼成字符串。"""
+
+    def __init__(self, raw, size):
+        self.raw = raw
+        self.size = size
+        self.seen = 0
+        self.tail = b""
+
+    def read(self, n=-1):
+        chunk = self.raw.read(n)
+        if not chunk:
+            return chunk
+        self.seen += len(chunk)
+        window = self.tail + chunk
+        if b"\0" in chunk or re.search(br"<!DOCTYPE|<!ENTITY", window, re.I):
+            raise ValueError("工作簿不允许使用 XML 实体或 DTD")
+        self.tail = window[-16:]
+        return chunk
+
+    def finish(self):
+        while self.read(65536):
+            pass
+        if self.seen != self.size:
+            raise ValueError("工作簿部件长度与目录不匹配")
+
+
+def _open_part(archive, name):
+    info = archive.getinfo(name)
+    if info.file_size > 24 * _MB:
+        raise ValueError("工作簿部件过大或压缩方式不支持")
+    return _Scan(archive.open(info), info.file_size)
+
+
+def _pull(scan):
+    """用拉取解析流式读 XML。自定义 TreeBuilder 不能配合 iterparse 事件。"""
+    pull = ET.XMLPullParser(events=("start", "end"))
+    depth = count = 0
+    eof = False
+    while not eof:
+        chunk = scan.read(65536)
+        if chunk:
+            pull.feed(chunk)
+        else:
+            pull.close()
+            eof = True
+        for event, elem in pull.read_events():
+            if event == "start":
+                depth += 1
+                count += 1
+                if depth > 64 or count > 50_000_000 or len(elem.attrib) > 128:
+                    raise ValueError("工作簿 XML 层级或节点过多，请拆分工作表")
+                if _local(elem.tag).lower() in {"script", "oleobject", "control", "object"}:
+                    raise ValueError(_ACTIVE)
+            else:
+                depth -= 1
+            yield event, elem
+    if scan.seen != scan.size:
+        raise ValueError("工作簿部件长度与目录不匹配")
+
+
+def _shared_strings(archive):
+    if "xl/sharedStrings.xml" not in archive.namelist():
+        return []
+    strings = []
+    for event, elem in _pull(_open_part(archive, "xl/sharedStrings.xml")):
+        if event == "end" and _local(elem.tag) == "si":
+            strings.append(_rich(elem))
+            elem.clear()
+    return strings
+
+
+def _value(cell, strings, formats, epoch1904, warnings, formula_cache=False):
     formula = cell.find("{*}f")
     if formula is not None:
         warnings.add(_WARNING_FORMULAS)
-        if formula.text:
+        if formula_cache:
+            ref = cell.get("r") or ""
+            if cell.find("{*}v") is None and cell.find("{*}is") is None:
+                warnings.add(f"{ref} 公式单元格缺少缓存值，已留空，请用实际取值替换。".strip())
+                return ""
+            warnings.add(_WARNING_FORMULA_CACHE)
+        elif formula.text:
             return "=" + formula.text
-        warnings.add("共享公式或数组公式缺少独立表达式，已标记对应单元格，请用实际取值替换。")
-        return "=【共享公式待确认】"
+        else:
+            warnings.add("共享公式或数组公式缺少独立表达式，已标记对应单元格，请用实际取值替换。")
+            return "=【共享公式待确认】"
     kind = cell.get("t", "n")
     if kind == "inlineStr":
         inline = cell.find("{*}is")
@@ -275,79 +391,141 @@ def _value(cell, strings, formats, epoch1904, warnings):
     return value
 
 
-def _sheet(root, strings, formats, epoch1904, warnings, limits, track_percent=False):
-    percent = {}
-    if root.find("{*}sheetData") is None:
-        raise ValueError("缺少工作表数据区域")
-    if any(
-        root.find("{*}" + node) is not None
-        for node in ("drawing", "conditionalFormatting", "dataValidations")
-    ):
-        warnings.add(_WARNING_VALUES)
-    if root.find("{*}hyperlinks") is not None:
-        warnings.add(_WARNING_LINKS)
-    rows = []
-    width = prev = 0
-    for row in root.findall("{*}sheetData/{*}row"):
-        cells = row.findall("{*}c")
-        first = cells[0].get("r") if cells else None
-        number = int(row.get("r") or (_position(first)[0] if first else prev + 1))
-        if number <= prev:
-            raise ValueError("工作表行坐标无效或重复")
-        prev = number
-        values = []
-        last = 0
-        for cell in cells:
-            ref = cell.get("r")
-            r, c = _position(ref) if ref else (number, last + 1)
-            if number != r or c <= last:
-                raise ValueError("工作表列坐标无效或重复")
-            last = c
-            value = _value(cell, strings, formats, epoch1904, warnings)
-            if value and track_percent and cell.get("t", "n") == "n":
-                style = int(cell.get("s", "0"))
-                if 0 <= style < len(formats) and "%" in formats[style]:
-                    percent[r] = percent.get(r, 0) | (1 << c)
-            if not value and (r > _MAX_ROWS or c > _MAX_COLS):
-                continue  # ignore formatting applied past the data area
-            if r > _MAX_ROWS or c > _MAX_COLS:
-                raise ValueError(_OUTSIDE)
-            values.extend([""] * (c - len(values) - 1))
-            values.append(limits.cell(value))
-        if number > _MAX_ROWS:
+def _fill_merges(rows, merges, max_cols):
+    """把合并区左上角的值回填到区域内的空单元格。"""
+    for r, c, end, right in _merge_ranges(merges, max_cols):
+        if r > len(rows) or c > len(rows[r - 1]):
             continue
-        width = max(width, len(values))
-        rows.extend([] for _ in range(number - len(rows) - 1))
-        rows.append(values)
-    merges = [m.get("ref", "") for m in root.findall("{*}mergeCells/{*}mergeCell")]
-    for _, _, end, right in _merge_ranges(merges):
+        origin = rows[r - 1][c - 1]
+        if not origin:
+            continue
+        for rr in range(r, min(end, len(rows)) + 1):
+            for cc in range(c, min(right, len(rows[rr - 1])) + 1):
+                if not rows[rr - 1][cc - 1]:
+                    rows[rr - 1][cc - 1] = origin
+
+
+def _hidden(element):
+    return element.get("hidden", "0").lower() not in ("0", "false")
+
+
+def _read_sheet(
+    archive,
+    path,
+    strings,
+    formats,
+    epoch1904,
+    warnings,
+    limits,
+    track_percent=False,
+    visible_only=False,
+    text_only=False,
+    sheet_name="",
+    fill_merges=False,
+    formula_cache=False,
+):
+    """流式读取单张工作表，处理完一行即释放该行节点。"""
+    percent = {}
+    rows = []
+    merges = []
+    colspecs = []
+    width = prev = 0
+    saw_data = False
+    freeze = ""
+    header = None
+    scan = _open_part(archive, path)
+    for event, elem in _pull(scan):
+        name = _local(elem.tag)
+        if event == "start":
+            if name in {"drawing", "conditionalFormatting", "dataValidations"}:
+                warnings.add(_WARNING_VALUES)
+            elif name == "hyperlinks":
+                warnings.add(_WARNING_LINKS)
+            elif name == "sheetData":
+                saw_data = True
+            continue
+        if name == "row":
+            if visible_only and _hidden(elem):
+                raise ValueError("反馈表包含隐藏行或列，请取消隐藏后核对并重新提交")
+            cells = [child for child in elem if _local(child.tag) == "c"]
+            first = cells[0].get("r") if cells else None
+            number = int(elem.get("r") or (_position(first)[0] if first else prev + 1))
+            if number <= prev:
+                raise ValueError("工作表行坐标无效或重复")
+            prev = number
+            values = []
+            last = 0
+            for cell in cells:
+                ref = cell.get("r")
+                r, c = _position(ref) if ref else (number, last + 1)
+                if number != r or c <= last:
+                    raise ValueError("工作表列坐标无效或重复")
+                last = c
+                if text_only:
+                    if cell.find("{*}f") is not None:
+                        raise ValueError(f"{sheet_name} {ref or ''} 含公式，请由业务人员提供独立的文本值")
+                    if cell.get("t", "n") not in ("inlineStr", "s", "str") and cell.findtext("{*}v", ""):
+                        raise ValueError(
+                            f"{sheet_name} {ref or ''} 需要文本，避免前导零、日期或长数字被 Excel 改写。请按原始内容重新录入"
+                        )
+                value = _value(cell, strings, formats, epoch1904, warnings, formula_cache)
+                if value and track_percent and cell.get("t", "n") == "n":
+                    style = int(cell.get("s", "0"))
+                    if 0 <= style < len(formats) and "%" in formats[style]:
+                        percent[r] = percent.get(r, 0) | (1 << c)
+                if not value and (r > _MAX_ROWS or c > limits.max_cols):
+                    continue
+                if r > _MAX_ROWS or c > limits.max_cols:
+                    raise ValueError(_outside(limits.max_cols))
+                values.extend([""] * (c - len(values) - 1))
+                values.append(limits.cell(value))
+            if number <= _MAX_ROWS:
+                width = max(width, len(values))
+                rows.extend([] for _ in range(number - len(rows) - 1))
+                rows.append(values)
+            elem.clear()
+        elif name == "col":
+            if visible_only and _hidden(elem):
+                raise ValueError("反馈表包含隐藏行或列，请取消隐藏后核对并重新提交")
+            colspecs.append(
+                (elem.get("width", "0"), elem.get("min", "1"), elem.get("max", "1"))
+            )
+            elem.clear()
+        elif name == "mergeCell":
+            merges.append(elem.get("ref", ""))
+            elem.clear()
+        elif name == "pane" and elem.get("state") in {"frozen", "frozenSplit"}:
+            x, y = int(float(elem.get("xSplit", "0"))), int(float(elem.get("ySplit", "0")))
+            if 0 <= x <= limits.max_cols and 0 <= y <= _MAX_ROWS and (x or y):
+                freeze = _label(x + 1) + str(y + 1)
+        elif name == "autoFilter" and elem.get("ref"):
+            header = _position(elem.get("ref").split(":")[0])[0]
+        elif name == "sheetData":
+            saw_data = True
+            elem.clear()
+    if not saw_data:
+        raise ValueError("缺少工作表数据区域")
+    for _, _, end, right in _merge_ranges(merges, limits.max_cols):
         width = max(width, right)
         rows.extend([] for _ in range(end - len(rows)))
     limits.table(len(rows), width)
     for row in rows:
         row.extend([""] * (width - len(row)))
+    if fill_merges:
+        _fill_merges(rows, merges, limits.max_cols)
     widths = [0.0] * width
-    for col in root.findall("{*}cols/{*}col"):
-        size = float(col.get("width", "0"))
+    for raw_size, raw_min, raw_max in colspecs:
+        size = float(raw_size)
         if 0 < size <= 255:
-            start = max(int(col.get("min", "1")), 1)
-            stop = min(int(col.get("max", "1")), width)
+            start = max(int(raw_min), 1)
+            stop = min(int(raw_max), width)
             for i in range(start - 1, stop):
                 widths[i] = size
-    freeze = ""
-    pane = root.find("{*}sheetViews/{*}sheetView/{*}pane")
-    if pane is not None and pane.get("state") in {"frozen", "frozenSplit"}:
-        x, y = int(float(pane.get("xSplit", "0"))), int(float(pane.get("ySplit", "0")))
-        if 0 <= x <= _MAX_COLS and 0 <= y <= _MAX_ROWS and (x or y):
-            freeze = _label(x + 1) + str(y + 1)
     result = dict(rows=rows, merges=merges, widths=widths, freeze=freeze)
     if track_percent:
         result["percent"] = percent
-    autofilter = root.find("{*}autoFilter")
-    if autofilter is not None and autofilter.get("ref"):
-        header = _position(autofilter.get("ref").split(":")[0])[0]
-        if header <= len(rows):
-            result["headerRow"] = header
+    if header is not None and header <= len(rows):
+        result["headerRow"] = header
     return result
 
 
@@ -364,24 +542,30 @@ def _decode_file(encoded, remaining):
 
 
 def read_workbook(
-    name: str, encoded: str, *, visible_only=False, track_percent=False, text_only=False
+    name: str,
+    encoded: str,
+    *,
+    visible_only=False,
+    track_percent=False,
+    text_only=False,
+    max_cols=None,
+    fill_merges=False,
+    formula_cache=False,
 ) -> dict:
-    """Read a base64 XLSX upload without extracting any members to disk."""
+    """按流式方式读取 base64 XLSX，不把工作表整页展开成 DOM。"""
     if not isinstance(name, str) or not name.lower().endswith(".xlsx"):
         raise ValueError("请选择 XLSX 文件，旧版 XLS 和含宏文件请先另存为 XLSX")
     data = _decode_file(encoded, _MAX_FILE)
     if not data.startswith(b"PK\x03\x04"):
         raise ValueError("Mapping 文件格式无效或已加密")
-    sheets, warnings, names, limits = [], set(), set(), _Limits()
+    sheets, warnings, names, limits = [], set(), set(), _Limits(max_cols)
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             links = _directory(archive, warnings)
             book = _xml(archive, "xl/workbook.xml")
             props = book.find("{*}workbookPr")
             epoch1904 = props is not None and props.get("date1904") in {"1", "true"}
-            strings = []
-            if "xl/sharedStrings.xml" in archive.namelist():
-                strings = [_rich(s) for s in _xml(archive, "xl/sharedStrings.xml").findall("{*}si")]
+            strings = _shared_strings(archive)
             formats = _formats(archive)
             entries = book.findall("{*}sheets/{*}sheet")
             if not 1 <= len(entries) <= _MAX_SHEETS:
@@ -400,22 +584,21 @@ def read_workbook(
                     raise ValueError("工作表引用重复")
                 visited.add(path)
                 key = _name(item.get("name"), names)
-                root = _xml(archive, path)
-                if visible_only:
-                    for element in [*root.findall("{*}sheetData/{*}row"), *root.findall("{*}cols/{*}col")]:
-                        if element.get("hidden", "0").lower() not in ("0", "false"):
-                            raise ValueError("反馈表包含隐藏行或列，请取消隐藏后核对并重新提交")
-                if text_only:
-                    for cell in root.iterfind("{*}sheetData/{*}row/{*}c"):
-                        if cell.find("{*}f") is not None:
-                            raise ValueError(
-                                f"{key} {cell.get('r', '')} 含公式，请由业务人员提供独立的文本值"
-                            )
-                        if cell.get("t", "n") not in ("inlineStr", "s", "str") and cell.findtext("{*}v", ""):
-                            raise ValueError(
-                                f"{key} {cell.get('r', '')} 需要文本，避免前导零、日期或长数字被 Excel 改写。请按原始内容重新录入"
-                            )
-                result = _sheet(root, strings, formats, epoch1904, warnings, limits, track_percent)
+                result = _read_sheet(
+                    archive,
+                    path,
+                    strings,
+                    formats,
+                    epoch1904,
+                    warnings,
+                    limits,
+                    track_percent,
+                    visible_only,
+                    text_only,
+                    key,
+                    fill_merges,
+                    formula_cache,
+                )
                 result.update(name=key, hidden=item.get("state", "visible") != "visible")
                 sheets.append(result)
     except (
@@ -476,7 +659,7 @@ def _sheet_view(freeze, header):
     pane = ""
     if freeze and freeze != "A1":
         row, col = _position(freeze)
-        if row > _MAX_ROWS + 1 or col > _MAX_COLS + 1:
+        if row > _MAX_ROWS + 1 or col > column_limit() + 1:
             raise ValueError("冻结窗格位置超出工作表范围")
         active = "bottomRight" if col > 1 and row > 1 else "topRight" if col > 1 else "bottomLeft"
         splits = (f' xSplit="{col - 1}"' if col > 1 else "") + (f' ySplit="{row - 1}"' if row > 1 else "")
@@ -495,7 +678,7 @@ def _worksheet(sheet, limits):
     height, width = len(rows), max((len(row) for row in rows), default=0)
     merged = {}
     refs = []
-    for r, c, end, right in _merge_ranges(sheet.get("merges", [])):
+    for r, c, end, right in _merge_ranges(sheet.get("merges", []), limits.max_cols):
         height, width = max(height, end), max(width, right)
         merged[r, c] = right
         refs.append(f'<mergeCell ref="{_label(c)}{r}:{_label(right)}{end}"/>')
@@ -504,7 +687,7 @@ def _worksheet(sheet, limits):
     if type(header) is not int or not 0 <= header <= height:
         raise ValueError("筛选表头行号超出工作表范围")
     supplied = sheet.get("widths", [])
-    if not isinstance(supplied, list) or len(supplied) > _MAX_COLS:
+    if not isinstance(supplied, list) or len(supplied) > limits.max_cols:
         raise ValueError("工作表列宽列表无效")
     widths = [13] * width
     for i, row in enumerate(rows, 1):
@@ -737,8 +920,8 @@ def read_csv_sheets(files: list[dict]) -> dict:
         try:
             for row in reader:
                 width = max(width, len(row))
-                if len(rows) >= _MAX_ROWS or width > _MAX_COLS:
-                    raise ValueError(_OUTSIDE)
+                if len(rows) >= _MAX_ROWS or width > limits.max_cols:
+                    raise ValueError(_outside(limits.max_cols))
                 for value in row:
                     limits.cell(value)
                 rows.append(row)
