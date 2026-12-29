@@ -99,15 +99,21 @@ def handle(service, body, person=None):
     if op == "inspect":
         org = decode_csv(body, "org")
         staff = decode_csv(body, "staff")
+        used_sample = not org or not staff
         if not org:
             org = check.csv_text(check.samples()["broken"])
         if not staff:
             staff = check.csv_text(check.samples()["staff"])
-        return check.inspect_resource(org, staff) | dict(label=catalog.SAMPLE_LABEL)
+        result = check.inspect_resource(org, staff) | dict(label=catalog.SAMPLE_LABEL)
+        return (result | check.drill_fields()) if used_sample else result
     if op == "reconcile":
-        current = decode_csv(body, "current") or check.csv_text(check.samples()["current"])
-        history = decode_csv(body, "history") or check.csv_text(check.samples()["history"])
-        return check.reconcile(current, history) | dict(label=catalog.SAMPLE_LABEL)
+        current = decode_csv(body, "current")
+        history = decode_csv(body, "history")
+        used_sample = not current or not history
+        current = current or check.csv_text(check.samples()["current"])
+        history = history or check.csv_text(check.samples()["history"])
+        result = check.reconcile(current, history) | dict(label=catalog.SAMPLE_LABEL)
+        return (result | check.drill_fields()) if used_sample else result
     if op == "journey":
         mapped = mapping_engine.run(check.demo_mapping_rows(), 3)
         inspected = check.inspect_resource(
@@ -122,5 +128,5 @@ def handle(service, body, person=None):
             reconcile=compared,
             path="源表联调 → 资源层规则检查 → 历史差异回查",
             label=catalog.SAMPLE_LABEL,
-        )
+        ) | check.drill_fields()
     raise ValueError("口径操作无效")

@@ -19,6 +19,7 @@ export default function RegimeDesk({ project, close }: Props) {
   const [error, setError] = useState('')
   const [findings, setFindings] = useState<Finding[]>([])
   const [summary, setSummary] = useState('')
+  const [drillMark, setDrillMark] = useState('')
   const [packText, setPackText] = useState('')
 
   const reload = () => {
@@ -68,6 +69,13 @@ export default function RegimeDesk({ project, close }: Props) {
     } finally {
       setBusy(false)
     }
+  }
+
+  function showCheckResult(result: Record<string, unknown>, text: string, nextFindings: Finding[]) {
+    const mark = result.drill ? String(result.drillMark || '') : ''
+    setDrillMark(mark)
+    setFindings(nextFindings)
+    setSummary(mark ? `${mark}。${text}` : text)
   }
 
   return (
@@ -240,8 +248,11 @@ export default function RegimeDesk({ project, close }: Props) {
                   ],
                 }).then((result) => {
                   if (!result) return
-                  setFindings((result.findings as Finding[]) || [])
-                  setSummary(`报送安排核对 ${result.checked} 张表，异常 ${result.issues} 项。`)
+                  showCheckResult(
+                    result,
+                    `报送安排核对 ${result.checked} 张表，异常 ${result.issues} 项。`,
+                    (result.findings as Finding[]) || [],
+                  )
                 })
               }
             >
@@ -253,8 +264,11 @@ export default function RegimeDesk({ project, close }: Props) {
               onClick={() =>
                 void run('inspect').then((result) => {
                   if (!result) return
-                  setFindings((result.findings as Finding[]) || [])
-                  setSummary(`资源层示例规则检出 ${result.issues} 项。`)
+                  showCheckResult(
+                    result,
+                    `资源层示例规则检出 ${result.issues} 项。`,
+                    (result.findings as Finding[]) || [],
+                  )
                 })
               }
             >
@@ -267,9 +281,10 @@ export default function RegimeDesk({ project, close }: Props) {
                   if (!result) return
                   const inspect = result.inspect as { issues: number; findings: Finding[] }
                   const reconcile = result.reconcile as { issues: number }
-                  setFindings(inspect.findings || [])
-                  setSummary(
+                  showCheckResult(
+                    result,
                     `${result.path}。规则异常 ${inspect.issues} 项，历史差异 ${reconcile.issues} 项。`,
+                    inspect.findings || [],
                   )
                 })
               }
@@ -278,6 +293,11 @@ export default function RegimeDesk({ project, close }: Props) {
               跑通合成核对路径
             </button>
           </div>
+          {drillMark && (
+            <div className="rg-banner rg-drill" role="status">
+              {drillMark}
+            </div>
+          )}
           {summary && <p>{summary}</p>}
           {!!findings.length && (
             <ul className="rg-findings">

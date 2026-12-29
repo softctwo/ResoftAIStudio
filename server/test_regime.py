@@ -115,6 +115,56 @@ class RegimeTests(unittest.TestCase):
         self.assertIn("A010001", text)
         self.assertIn("示例法人机构", text)
 
+    def test_synthetic_path_results_carry_unclosable_drill_mark(self):
+        journey = self.run_op("journey")
+        self.assertTrue(journey["drill"])
+        self.assertFalse(journey["drillClosable"])
+        self.assertIn("合成演练", journey["drillMark"])
+        self.assertIn("不能作为客户数据已核对依据", journey["drillMark"])
+        inspected = self.run_op("inspect")
+        self.assertTrue(inspected["drill"])
+        self.assertFalse(inspected["drillClosable"])
+        self.assertEqual(inspected["drillMark"], journey["drillMark"])
+        compared = self.run_op("reconcile")
+        self.assertTrue(compared["drill"])
+        self.assertFalse(compared["drillClosable"])
+        self.assertEqual(compared["drillMark"], journey["drillMark"])
+
+    def test_project_csv_inspect_is_not_marked_as_synthetic_drill(self):
+        pack = check.samples()
+        inspected = self.run_op(
+            "inspect",
+            org=check.csv_text(pack["current"]),
+            staff=check.csv_text(pack["staff"]),
+        )
+        self.assertFalse(inspected.get("drill"))
+        self.assertNotIn("drillMark", inspected)
+        compared = self.run_op(
+            "reconcile",
+            current=check.csv_text(pack["current"]),
+            history=check.csv_text(pack["history"]),
+        )
+        self.assertFalse(compared.get("drill"))
+        self.assertNotIn("drillMark", compared)
+        partial = self.run_op("inspect", org=check.csv_text(pack["current"]))
+        self.assertTrue(partial["drill"])
+        self.assertFalse(partial["drillClosable"])
+
+    def test_official_pack_does_not_clear_synthetic_drill_mark(self):
+        self.run_op(
+            "import",
+            pack=dict(
+                title="合成正式口径",
+                source="项目组确认的合成口径",
+                versionDate="2026-06-30",
+                catalog="ybt-2.0",
+            ),
+        )
+        journey = self.run_op("journey")
+        self.assertTrue(journey["drill"])
+        self.assertFalse(journey["drillClosable"])
+        self.assertIn("合成演练", journey["drillMark"])
+
     def test_index_via_handle(self):
         index = self.run_op("index")
         self.assertEqual(len(index["tables"]), 90)
