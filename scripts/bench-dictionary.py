@@ -1,5 +1,6 @@
 """Reproducible two-version metadata benchmark with synthetic source definitions."""
 
+import argparse
 import sys
 import io
 import tempfile
@@ -11,6 +12,14 @@ from server import customer, materials, workbench, worklist  # noqa: E402
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--fields", type=int, default=100000)
+    args = parser.parse_args()
+    count = args.fields
+    if count < 100 or count > 100000 or count % 100:
+        parser.error("请输入 100 到 100000 且为 100 的整数倍的字段数")
+    last = count - 1
+    probe = f"T{last // 100:04}.F{last % 100:04}"
     with tempfile.TemporaryDirectory() as td:
         s = workbench.Workbench(td)
         project = s.new_project("规模测试")["id"]
@@ -29,7 +38,7 @@ def main():
                 "table,field,type,name,nullable,pk\n"
                 + "".join(
                     f"T{i // 100:04},F{i % 100:04},{'NUMBER(18)' if version and i % 79 == 0 else 'VARCHAR(16)'},字段{i},N,N\n"
-                    for i in range(100000)
+                    for i in range(count)
                 )
             ).encode()
             start = time.monotonic()
@@ -46,13 +55,13 @@ def main():
             start = stamp("preview", start)
             saved = call("save", **opts, token=info["token"], parent=info["parent"])
             start = stamp("save", start)
-            rs = call("fields", id=saved["id"], q="T0999.F0099")
+            rs = call("fields", id=saved["id"], q=probe)
             assert rs["total"] == 1
             start = stamp("find field", start)
             first = call("fields", id=saved["id"])
-            assert first["total"] == 100000
+            assert first["total"] == count
             start = stamp("page 1", start)
-            r = worklist.handle(s, dict(project=project, op="search", q="T0999.F0099"))
+            r = worklist.handle(s, dict(project=project, op="search", q=probe))
             assert len(r["items"]) == 1
             start = stamp("search", start)
             print({k: info["summary"][k] for k in ["fields", "tables", "modified", "unchanged", "high"]})

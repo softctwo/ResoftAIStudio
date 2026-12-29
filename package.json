@@ -28,6 +28,7 @@
     "test:desk": "npm run build && node scripts/smoke-delivery-queue.cjs",
     "test:batch": "npm run build && node scripts/smoke-batch.cjs",
     "test:volume": "python3 scripts/bench-batch.py",
+    "test:nightly-volume": "python3 scripts/nightly-volume.py --profile smoke",
     "test:hub": "npm run build && node scripts/smoke-hub.cjs",
     "test:team": "npm run build && node scripts/smoke-team.cjs",
     "test:composite": "npm run build && node scripts/smoke-composite.cjs",
