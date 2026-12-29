@@ -115,6 +115,7 @@ python3 scripts/bench-brief-focus.py --bridge --tables 60
 python3 scripts/bench-brief-focus.py --tables 60 --drafts
 npm run test:diagnosis
 npm run test:issues
+python3 -m unittest server.test_issue_export
 npm run test:issue-volume
 npm run test:release
 python3 -m unittest server.test_package_release

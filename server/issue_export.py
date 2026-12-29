@@ -12,6 +12,9 @@ from . import handover, issue_source as schema, mapping_excel, operations
 from .workbench import checked
 
 MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+EXCEL_ROWS = 8000
+EXCEL_CHARS = 7_000_000
+EXCEL_CELL = 32767
 EXAMPLE = [
     [
         "SIT-001",
@@ -216,10 +219,11 @@ def _hits(db):
                             JOIN customer_cases h ON h.ticket=f.id""")
 
 
-def export(db, project, body):
-    actor = checked(body.get("actor", ""), 40)
-    if not actor or body.get("confirmed") is not True:
-        raise ValueError("台账含项目内部证据与处理记录，请填写经办人并确认导出授权")
+def _cells(row):
+    return ["" if v is None else mapping_excel._BAD_CHARS.sub(" ", str(v)) for v in row]
+
+
+def _focus(db, project, body):
     filters = body.get("filters", {})
     if not isinstance(filters, dict):
         raise ValueError("筛选条件无效")
@@ -231,7 +235,10 @@ def export(db, project, body):
         raise ValueError("当前条件没有问题记录")
     if type(body.get("expected", count)) is not int or body.get("expected", count) != count:
         raise ValueError("问题数量已变化，请刷新台账后重新导出")
-    name = db.execute("SELECT name FROM projects WHERE id=?", (project,)).fetchone()[0]
+    return count, filters
+
+
+def _sheets(db, project, count, actor, name, filters):
     criteria = {
         "q": "关键词",
         "owner": "责任人",
@@ -242,7 +249,7 @@ def export(db, project, body):
         "channel": "来源",
         "overdue": "仅逾期",
     }
-    sheets = [
+    return [
         (
             "导出范围",
             ["项目", "值"],
@@ -350,18 +357,74 @@ def export(db, project, body):
             [38, 38, 9, 17, 43, 18, 17, 19, 56, 23],
         ),
     ]
+
+
+def _measure(sheets):
+    remaining = EXCEL_CHARS
+    report = []
+    reasons = []
+    for title, _, rows, _ in sheets:
+        n = 0
+        wide = False
+        for row in rows:
+            cells = _cells(row)
+            n += 1
+            remaining -= sum(map(len, cells))
+            if any(len(c) > EXCEL_CELL for c in cells):
+                wide = True
+        overflow = n > EXCEL_ROWS or remaining < 0 or wide
+        report.append(dict(name=title, rows=n, overflow=overflow))
+        if n > EXCEL_ROWS:
+            reasons.append(f"{title} {n} 行")
+        elif wide:
+            reasons.append(f"{title} 有单元格超过 {EXCEL_CELL} 字")
+        elif remaining < 0:
+            reasons.append(f"{title} 超出 Excel 字符容量")
+    excel_ok = not reasons
+    detail = "；".join(reasons)
+    message = (
+        ""
+        if excel_ok
+        else f"Excel 每表最多 {EXCEL_ROWS} 行。当前{detail}。请下载 CSV 压缩包，或缩小筛选范围。"
+    )
+    return dict(excelLimit=EXCEL_ROWS, excelOk=excel_ok, sheets=report, reason=message)
+
+
+def preview(db, project, body):
+    count, filters = _focus(db, project, body)
+    name = db.execute("SELECT name FROM projects WHERE id=?", (project,)).fetchone()[0]
+    sheets = [
+        (title, headers, list(rows), widths)
+        for title, headers, rows, widths in _sheets(db, project, count, "预检", name, filters)
+    ]
+    return dict(count=count, **_measure(sheets))
+
+
+def export(db, project, body):
+    actor = checked(body.get("actor", ""), 40)
+    if not actor or body.get("confirmed") is not True:
+        raise ValueError("台账含项目内部证据与处理记录，请填写经办人并确认导出授权")
+    count, filters = _focus(db, project, body)
+    name = db.execute("SELECT name FROM projects WHERE id=?", (project,)).fetchone()[0]
+    sheets = [
+        (title, headers, list(rows), widths)
+        for title, headers, rows, widths in _sheets(db, project, count, actor, name, filters)
+    ]
     if body.get("format", "xlsx") == "xlsx":
+        measured = _measure(sheets)
+        if not measured["excelOk"]:
+            raise ValueError(measured["reason"])
         packed = []
-        remaining = 7_000_000
         for title, headers, rows, widths in sheets:
-            values = [headers]
-            for row in rows:
-                cells = ["" if v is None else mapping_excel._BAD_CHARS.sub(" ", str(v)) for v in row]
-                remaining -= sum(map(len, cells))
-                if len(values) > 8000 or remaining < 0 or any(len(c) > 32767 for c in cells):
-                    raise ValueError("明细或处理历史超出 Excel 单包容量，请选择 CSV 压缩包或缩小范围")
-                values.append(cells)
-            packed.append(dict(name=title, rows=values, widths=widths, headerRow=1, freeze="B2"))
+            packed.append(
+                dict(
+                    name=title,
+                    rows=[headers, *(_cells(row) for row in rows)],
+                    widths=widths,
+                    headerRow=1,
+                    freeze="B2",
+                )
+            )
         try:
             return _book(packed, "RegPilot-issues-internal.xlsx")
         except ValueError as exc:

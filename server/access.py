@@ -428,6 +428,7 @@ ISSUES = {
     "preview": ("issue", ""),
     "submit": ("issue", "导入外部问题台账"),
     "bulk": ("issue", "批量处置问题"),
+    "exportInfo": ("internal", ""),
     "export": ("internal", "导出问题台账底稿"),
 }
 CUSTOMER = {

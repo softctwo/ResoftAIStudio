@@ -102,6 +102,13 @@ export function IssueActions({ action, ...shared }: Shared & { action: Action })
   if (action.type === 'history') return <SourceHistory {...shared} item={action.item} />
   return <Confirm {...shared} action={action} />
 }
+type ExportInfo = {
+  count: number
+  excelLimit: number
+  excelOk: boolean
+  reason: string
+  sheets: { name: string; rows: number; overflow: boolean }[]
+}
 function Confirm({
   project,
   actor,
@@ -114,11 +121,33 @@ function Confirm({
   const [person, name] = useState(actor)
   const [error, fail] = useState('')
   const [format, choose] = useState('xlsx')
+  const [info, note] = useState<ExportInfo>()
   const [confirmed, check] = useState(false)
   const [fields, edit] = useState({ owner: '', priority: '', due: '', category: '', note: '' })
   const change = Object.fromEntries(Object.entries(fields).filter(([, value]) => value.trim()))
+  const overflow = action.type === 'export' && info !== undefined && !info.excelOk
   const disabled =
-    busy || !confirmed || !person.trim() || (action.type === 'bulk' && !Object.keys(change).length)
+    busy ||
+    !confirmed ||
+    !person.trim() ||
+    (action.type === 'export' && !info) ||
+    (action.type === 'bulk' && !Object.keys(change).length)
+  useEffect(() => {
+    if (action.type !== 'export') return
+    let active = true
+    ix<ExportInfo>(project, 'exportInfo', { filters: action.filters, expected: action.count })
+      .then((next) => {
+        if (!active) return
+        note(next)
+        if (!next.excelOk) choose('zip')
+      })
+      .catch((e) => {
+        if (active) fail((e as Error).message)
+      })
+    return () => {
+      active = false
+    }
+  }, [project, action])
   function props(k: keyof typeof fields) {
     return {
       value: fields[k],
@@ -190,7 +219,7 @@ function Confirm({
           </button>
           <button className="primary" disabled={disabled} onClick={submit}>
             {busy ? <Spinner /> : null}
-            {action.type === 'export' ? '下载内部台账' : '确认更新'}
+            {action.type === 'export' ? (format === 'zip' ? '下载 CSV 压缩包' : '下载内部台账') : '确认更新'}
           </button>
         </>
       }
@@ -202,9 +231,23 @@ function Confirm({
               <Files size={16} /> 将导出筛选范围内全部 <b>{action.count}</b>{' '}
               条问题，包含处理历史、外部来源、命中记录和知识研发关联。
             </div>
+            {info && (
+              <p className="ix-hint" role="status">
+                {info.sheets.map((sheet) => `${sheet.name} ${sheet.rows} 行`).join(' · ')}
+              </p>
+            )}
+            {overflow && (
+              <p className="ix-hint" role="alert">
+                {info.reason}
+              </p>
+            )}
             <label>
               文件类型
-              <select value={format} onChange={(e) => choose(e.target.value)} disabled={busy}>
+              <select
+                value={format}
+                onChange={(e) => choose(e.target.value)}
+                disabled={busy || overflow}
+              >
                 <option value="xlsx">Excel 工作簿 · 6 张工作表，每表最多 8,000 行</option>
                 <option value="zip">CSV 压缩包 · 大批量记录，含文件校验清单</option>
               </select>

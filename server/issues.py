@@ -340,8 +340,12 @@ def handle(service, body):
             return history(db, project, body)
         if op == "bulk":
             return bulk(db, project, body)
-        if op in ("template", "export"):
+        if op in ("template", "export", "exportInfo"):
             from . import issue_export
 
-            return issue_export.template() if op == "template" else issue_export.export(db, project, body)
+            if op == "template":
+                return issue_export.template()
+            if op == "exportInfo":
+                return issue_export.preview(db, project, body)
+            return issue_export.export(db, project, body)
     raise ValueError("未知台账操作")
