@@ -24,6 +24,8 @@ export default function ModelDesk({ message }: Props) {
   const [preview, setPreview] = useState('')
   const [enableReason, setEnableReason] = useState('')
   const [enableAck, setEnableAck] = useState(false)
+  const [edgeReason, setEdgeReason] = useState('')
+  const [edgeAck, setEdgeAck] = useState(false)
 
   useEffect(() => {
     if (!hub) return
@@ -136,15 +138,49 @@ export default function ModelDesk({ message }: Props) {
               一键禁用所有外部模型
             </button>
           )}
-          <label className="model-check">
-            <input
-              type="checkbox"
-              checked={hub.allow_edge_tts}
-              disabled={busy || hub.disable_external}
-              onChange={(e) => void run({ op: 'allowEdgeTts', allow: e.target.checked })}
-            />
-            允许 edge-tts（文本会发送到外部服务）
-          </label>
+          {hub.allow_edge_tts ? (
+            <button
+              disabled={busy}
+              onClick={() => void run({ op: 'allowEdgeTts', allow: false })}
+            >
+              关闭 edge-tts
+            </button>
+          ) : (
+            <div>
+              <p>允许 edge-tts 前须确认：合成文本会发送到外部服务。各项目仍须单独确认后才会外发。</p>
+              <label>
+                启用理由
+                <input
+                  value={edgeReason}
+                  maxLength={200}
+                  onChange={(e) => setEdgeReason(e.target.value)}
+                  placeholder="不少于 4 个字"
+                />
+              </label>
+              <label className="model-check">
+                <input type="checkbox" checked={edgeAck} onChange={(e) => setEdgeAck(e.target.checked)} />
+                确认允许 edge-tts 后，项目文本会发送到外部服务，并写入审计。
+              </label>
+              <button
+                className="primary"
+                disabled={busy || hub.disable_external || !edgeAck || edgeReason.trim().length < 4}
+                onClick={() =>
+                  void run({
+                    op: 'allowEdgeTts',
+                    allow: true,
+                    confirmed: true,
+                    reason: edgeReason.trim(),
+                  }).then((next) => {
+                    if (!next) return
+                    setEdgeAck(false)
+                    setEdgeReason('')
+                  })
+                }
+              >
+                允许 edge-tts
+              </button>
+            </div>
+          )}
         </div>
       </section>
 

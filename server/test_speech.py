@@ -51,6 +51,22 @@ class SpeechTest(unittest.TestCase):
         raw = base64.b64decode(result["audio"])
         self.assertTrue(raw.startswith(b"RIFF"))
 
+    def enable_edge(self, project="proj-a"):
+        cfg = model_hub.load()
+        cfg["disable_external"] = False
+        cfg["allow_edge_tts"] = True
+        cfg["routes"] = {"tts": {"primary": "edge-tts", "fallbacks": ["sherpa-tts"]}}
+        model_hub.store(cfg)
+        model_hub.handle(
+            {
+                "op": "confirmProjectEdgeTts",
+                "project": project,
+                "confirmed": True,
+                "reason": "演练项目确认外发合成",
+                "actor": "本机经办人",
+            }
+        )
+
     def test_edge_tts_requires_opt_in_and_warns(self):
         denied = speech.speak({"text": "请复核合成口径说明。", "engine": "edge-tts"})
         self.assertEqual(denied["engine"], "sherpa-tts")
@@ -60,25 +76,75 @@ class SpeechTest(unittest.TestCase):
         cfg["allow_edge_tts"] = True
         cfg["routes"] = {"tts": {"primary": "edge-tts", "fallbacks": ["sherpa-tts"]}}
         model_hub.store(cfg)
-        allowed = speech.speak({"text": "请复核合成口径说明。", "engine": "edge-tts"})
+        blocked = speech.speak({"text": "请复核合成口径说明。", "engine": "edge-tts", "project": "proj-a"})
+        self.assertEqual(blocked["engine"], "sherpa-tts")
+        self.assertTrue(blocked["fallback"])
+        self.enable_edge("proj-a")
+        allowed = speech.speak({"text": "请复核合成口径说明。", "engine": "edge-tts", "project": "proj-a"})
         self.assertEqual(allowed["engine"], "edge-tts")
         self.assertTrue(allowed["external"])
         self.assertEqual(allowed["notice"], "文本会发送到外部服务")
+        other = speech.speak({"text": "请复核合成口径说明。", "engine": "edge-tts", "project": "proj-b"})
+        self.assertEqual(other["engine"], "sherpa-tts")
+        self.assertFalse(other["external"])
+
+    def test_project_edge_tts_requires_confirm_and_writes_audit(self):
+        with self.assertRaisesRegex(ValueError, "确认"):
+            model_hub.handle({"op": "allowEdgeTts", "allow": True})
+        model_hub.handle(
+            {
+                "op": "disableExternal",
+                "disable": False,
+                "confirmed": True,
+                "reason": "演练打开外部模型",
+            }
+        )
+        with self.assertRaisesRegex(ValueError, "确认"):
+            model_hub.handle({"op": "allowEdgeTts", "allow": True})
+        model_hub.handle(
+            {
+                "op": "allowEdgeTts",
+                "allow": True,
+                "confirmed": True,
+                "reason": "演练允许在线合成",
+                "actor": "本机管理员",
+            }
+        )
+        with self.assertRaisesRegex(ValueError, "确认"):
+            model_hub.handle({"op": "confirmProjectEdgeTts", "project": "proj-a"})
+        model_hub.handle(
+            {
+                "op": "confirmProjectEdgeTts",
+                "project": "proj-a",
+                "confirmed": True,
+                "reason": "演练项目确认外发合成",
+                "actor": "本机经办人",
+            }
+        )
+        audit = (model_hub.data_dir() / "model-hub-audit.jsonl").read_text(encoding="utf-8")
+        self.assertIn("允许 edge-tts", audit)
+        self.assertIn("项目确认外部播报", audit)
+        self.assertIn("proj-a", audit)
+        self.assertNotIn("请复核合成口径说明", audit)
 
     def test_offline_falls_back_from_edge(self):
-        cfg = model_hub.load()
-        cfg["disable_external"] = False
-        cfg["allow_edge_tts"] = True
-        model_hub.store(cfg)
+        self.enable_edge("proj-a")
         with patch.object(speech, "_online", return_value=False), patch.object(
             speech, "_edge_tts", side_effect=ValueError("offline")
         ):
-            result = speech.speak({"text": "断网时使用离线引擎。", "engine": "edge-tts"})
+            result = speech.speak({"text": "断网时使用离线引擎。", "engine": "edge-tts", "project": "proj-a"})
         self.assertEqual(result["engine"], "sherpa-tts")
         self.assertTrue(result["fallback"] or not result["external"])
 
     def test_disable_external_blocks_edge(self):
-        model_hub.save({"allow_edge_tts": True, "disable_external": True})
-        result = speech.speak({"text": "管理员已禁用外部模型。", "engine": "edge-tts"})
+        model_hub.save(
+            {
+                "allow_edge_tts": True,
+                "disable_external": True,
+                "confirmed": True,
+                "reason": "演练允许在线合成",
+            }
+        )
+        result = speech.speak({"text": "管理员已禁用外部模型。", "engine": "edge-tts", "project": "proj-a"})
         self.assertEqual(result["engine"], "sherpa-tts")
         self.assertFalse(result["external"])

@@ -201,7 +201,7 @@ python3 scripts/fetch-models.py --import-pack /path/to/offline-pack
 
 本次走查：禁用和恢复都按上述原文完成。
 
-可选的 edge-tts 默认关闭。勾选「允许 edge-tts（文本会发送到外部服务）」后，合成文本会发到外部服务。试用期间保持关闭。
+可选的 edge-tts 默认关闭。管理员须确认风险并填写理由后才能允许；各项目还须单独确认，合成文本才会发到外部服务。试用期间保持关闭。
 
 ## 5. 试用注意事项
 

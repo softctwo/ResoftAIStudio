@@ -15,6 +15,7 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from . import keychain, local_runtime, model_catalog, provider_templates, runtime
+from .workbench import checked
 
 # 作者：张彦龙
 
@@ -134,17 +135,26 @@ def _probe_local(provider: dict) -> bool:
         conn.close()
 
 
-def speech_status() -> dict:
+def speech_status(project: str = "") -> dict:
     from . import speech
 
-    return speech.status()
+    return speech.status(project)
 
 
-def snapshot() -> dict:
+def project_edge_tts(cfg: dict, project: str) -> bool:
+    if not project or cfg.get("disable_external") or not cfg.get("allow_edge_tts"):
+        return False
+    rows = cfg.get("edge_tts_projects") or {}
+    return isinstance(rows, dict) and project in rows
+
+
+def snapshot(project: str = "") -> dict:
     cfg = load()
     providers = []
     for item in cfg.get("providers", []):
         providers.append(_public_provider(item))
+    speech = speech_status(project)
+    speech["project_edge_tts"] = project_edge_tts(cfg, project)
     return {
         "disable_external": bool(cfg.get("disable_external")),
         "allow_edge_tts": bool(cfg.get("allow_edge_tts")),
@@ -153,7 +163,7 @@ def snapshot() -> dict:
         "templates": provider_templates.public_templates(),
         "catalog": model_catalog.public_catalog(),
         "local": local_runtime.status(),
-        "speech": speech_status(),
+        "speech": speech,
         "keychain": keychain.available(),
         "status": public_status(),
     }
@@ -162,7 +172,8 @@ def snapshot() -> dict:
 def handle(body: dict, person=None) -> dict:
     op = body.get("op")
     if op == "status":
-        return snapshot()
+        project = body.get("project") if isinstance(body.get("project"), str) else ""
+        return snapshot(project)
     if op == "save":
         _require_admin(person)
         return save(body, person)
@@ -191,10 +202,25 @@ def handle(body: dict, person=None) -> dict:
         return snapshot()
     if op == "allowEdgeTts":
         _require_admin(person)
+        allow = bool(body.get("allow"))
+        reason = ""
+        if allow:
+            reason = _require_external_enable(body, person)
         cfg = load()
-        cfg["allow_edge_tts"] = bool(body.get("allow"))
-        store(cfg)
+        cfg["allow_edge_tts"] = allow
+        if not allow:
+            cfg["edge_tts_projects"] = {}
+        _audit_edge(person, body, allow, reason)
+        try:
+            store(cfg)
+        except Exception:
+            _audit_edge(person, body, not allow, "配置写入失败，已回退开关")
+            raise
         return snapshot()
+    if op == "confirmProjectEdgeTts":
+        return confirm_project_edge(body, person)
+    if op == "revokeProjectEdgeTts":
+        return revoke_project_edge(body, person)
     if op == "transcribe":
         from . import speech
 
@@ -232,12 +258,23 @@ def save(body: dict, person=None) -> dict:
         cfg["disable_external"] = disable
         _audit_external(person, body, disable, reason)
     if "allow_edge_tts" in body:
-        cfg["allow_edge_tts"] = bool(body.get("allow_edge_tts"))
+        allow = bool(body.get("allow_edge_tts"))
+        previous = bool(cfg.get("allow_edge_tts"))
+        reason = ""
+        if allow and not previous:
+            reason = _require_external_enable(body, person)
+        cfg["allow_edge_tts"] = allow
+        if not allow:
+            cfg["edge_tts_projects"] = {}
+        if allow != previous:
+            _audit_edge(person, body, allow, reason)
     try:
         store(cfg)
     except Exception:
         if "disable_external" in body:
             _audit_external(person, body, not bool(body.get("disable_external")), "配置写入失败，已回退开关")
+        if "allow_edge_tts" in body:
+            _audit_edge(person, body, not bool(body.get("allow_edge_tts")), "配置写入失败，已回退开关")
         raise
     return snapshot()
 
@@ -371,7 +408,13 @@ def complete(provider: dict, system: str, user: str, limit: int, timeout: float)
 def load() -> dict:
     path = config_path()
     if not path.is_file():
-        return {"providers": [], "routes": _default_routes(), "disable_external": True, "allow_edge_tts": False}
+        return {
+            "providers": [],
+            "routes": _default_routes(),
+            "disable_external": True,
+            "allow_edge_tts": False,
+            "edge_tts_projects": {},
+        }
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -382,6 +425,7 @@ def load() -> dict:
     data.setdefault("routes", _default_routes())
     data.setdefault("disable_external", True)
     data.setdefault("allow_edge_tts", False)
+    data.setdefault("edge_tts_projects", {})
     _assert_no_secret(data)
     return data
 
@@ -393,6 +437,74 @@ def _require_external_enable(body: dict, person) -> str:
     if not isinstance(reason, str) or len(reason.strip()) < 4:
         raise ValueError("打开外部模型须填写不少于 4 个字的理由")
     return reason.strip()
+
+
+def _project_id(value) -> str:
+    project = checked(value, 50)
+    if not project:
+        raise ValueError("请指定项目后再确认外部播报")
+    return project
+
+
+def confirm_project_edge(body: dict, person=None) -> dict:
+    cfg = load()
+    if cfg.get("disable_external") or not cfg.get("allow_edge_tts"):
+        raise ValueError("请先由管理员允许 edge-tts，再为本项目确认外部播报")
+    project = _project_id(body.get("project"))
+    reason = _require_external_enable(body, person)
+    actor = ""
+    if person is not None:
+        actor = getattr(person, "name", "") or ""
+    actor = actor or (body.get("actor") if isinstance(body.get("actor"), str) else "") or "本机经办人"
+    rows = cfg.get("edge_tts_projects")
+    if not isinstance(rows, dict):
+        rows = {}
+    rows[project] = {"actor": actor[:40], "reason": reason[:200], "created": int(time.time())}
+    cfg["edge_tts_projects"] = rows
+    _audit_edge(person, body | {"project": project}, True, reason, project=True)
+    store(cfg)
+    return snapshot(project)
+
+
+def revoke_project_edge(body: dict, person=None) -> dict:
+    project = _project_id(body.get("project"))
+    cfg = load()
+    rows = cfg.get("edge_tts_projects")
+    if isinstance(rows, dict):
+        rows.pop(project, None)
+        cfg["edge_tts_projects"] = rows
+    _audit_edge(person, body | {"project": project}, False, "关闭本项目外部播报", project=True)
+    store(cfg)
+    return snapshot(project)
+
+
+def _audit_edge(person, body: dict, allow: bool, reason: str = "", project: bool = False) -> None:
+    actor = ""
+    if person is not None:
+        actor = getattr(person, "name", "") or ""
+    actor = actor or (body.get("actor") if isinstance(body.get("actor"), str) else "") or "本机管理员"
+    text = reason.strip() if isinstance(reason, str) else ""
+    record = {
+        "created": int(time.time()),
+        "actor": actor[:40],
+        "action": (
+            "项目确认外部播报"
+            if project and allow
+            else "关闭项目外部播报"
+            if project
+            else "允许 edge-tts"
+            if allow
+            else "关闭 edge-tts"
+        ),
+        "reason": text[:200],
+        "allow_edge_tts": allow,
+        "project": str(body.get("project") or "")[:50],
+    }
+    path = data_dir() / "model-hub-audit.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+    os.chmod(path, 0o600)
 
 
 def _audit_external(person, body: dict, disable: bool, reason: str = "") -> None:
