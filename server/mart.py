@@ -70,6 +70,7 @@ def _index(service, project, person):
         drafts={p["id"]: mart_plan.initial(p) for p in profiles},
         books=books,
         error=error,
+        notice=cx.query_notice(project, profiles),
     )
 
 

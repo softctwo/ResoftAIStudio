@@ -27,6 +27,8 @@ import {
   modes,
   num,
   ready,
+  practiceNotice,
+  practiceOrSnapshot,
   registration,
   running,
   scopeLabel,
@@ -702,6 +704,13 @@ export default function MartDesk(props: Props) {
         </div>
       )}
       {catalog.error && <div className="mt-warning">{catalog.error}</div>}
+      {(catalog.notice || (p && practiceOrSnapshot(project, p))) && (
+        <div className="mt-warning" role="status">
+          <strong>{practiceNotice}</strong>
+          {' '}
+          <span>演练结果不能写入正式联测底稿。</span>
+        </div>
+      )}
       {catalog.profiles.every((item) => item.demo) && (
         <div className="mt-note">
           尚未配置现场只读连接，可继续使用合成演练库完成找表、汇总和单笔追查。
