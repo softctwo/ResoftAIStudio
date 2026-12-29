@@ -25,9 +25,12 @@ test('adopting a suggested source keeps the current rule or falls back to direct
 
 test('mapping entry renders the extracted field inspector with the original labels', () => {
   const mapping = readFileSync(new URL('../src/Mapping.tsx', import.meta.url), 'utf8')
+  const design = readFileSync(new URL('../src/MappingDesign.tsx', import.meta.url), 'utf8')
   const panel = readFileSync(new URL('../src/MappingInspect.tsx', import.meta.url), 'utf8')
-  assert.match(mapping, /from '\.\/MappingInspect'/)
-  assert.match(mapping, /<MappingInspect/)
+  assert.match(mapping, /from '\.\/MappingDesign'/)
+  assert.match(mapping, /<MappingDesign/)
+  assert.match(design, /from '\.\/MappingInspect'/)
+  assert.match(design, /<MappingInspect/)
   assert.doesNotMatch(mapping, /function inspectorPanel/)
   assert.match(panel, /from '\.\/mappingInspectEdits'/)
   assert.equal(existsSync(new URL('../src/mappingInspect.ts', import.meta.url)), false)
