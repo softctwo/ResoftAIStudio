@@ -218,6 +218,7 @@ export async function exportFile(
     | 'package'
     | 'download'
     | 'pgPackage'
+    | 'jobPackage'
     | 'pgReview'
     | 'groupLab'
     | 'mergeFile'

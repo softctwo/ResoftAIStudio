@@ -553,6 +553,8 @@ EXTRACTS = {
     "package": ("internal", "导出联调工程"),
     "pgPreview": ("read", ""),
     "pgPackage": ("internal", "导出 PostgreSQL 工程"),
+    "jobPreview": ("read", ""),
+    "jobPackage": ("internal", "导出目标库作业"),
     "pgList": ("read", ""),
     "pgDetail": ("read", ""),
     "pgCheck": ("batch", "预检工程回执"),

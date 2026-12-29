@@ -15,7 +15,7 @@ RegPilot 面向已有监管报送产品的实施团队，覆盖中国银行业�
 当前仓库已经是一套可本地启动的实施工作台，版本迭代密集。访谈、Mapping、SQLite 联调、质量规则、报表与报文比对、差异调查、交付文档和本地部署演练都有界面、服务端实现和自动化测试。现场提效的主要缺口集中在四件事：
 
 1. 默认分支没有推送即跑的持续集成，Windows 校验只能手工触发。
-2. 取数执行停在 SQLite 沙箱和 PostgreSQL 16+ 工程，代码中没有存储过程生成，也没有 Oracle、MySQL 的 ETL 方言。
+2. 取数执行已覆盖 SQLite 联调、PostgreSQL 16+ 工程，以及可审阅的 SQLite、PostgreSQL、Oracle 和 MySQL 作业。产品调度和客户库原生执行仍需现场验证。
 3. 一表通 2.0 与可信区 2.0 已有口径目录和合成样板，见 `docs/regime.md`。内置跨制度样例仍是 1104 与 EAST；报文和指标的正式核对包尚未单独建立。
 4. 团队模式仍缺企业单点登录、数据库静态加密和防篡改审计；本机回环模式在未配置令牌时，本机进程可以直接调用 API。
 
@@ -102,7 +102,7 @@ server/app.py  身份、项目权限、静态资源
 | SQLite 造数验证与源表联调 | ETL 开发 | 可用 | `server/mapping_engine.py`，`server/etl_runtime.py`，`server/extracts.py`，`docs/etl.md`。本次 `scripts/smoke-extract.cjs` 通过，覆盖归档版本、离线包、问题台账、换源复测 |
 | 多场景分组联调与合并追溯 | ETL 开发 | 可用 | `server/extract_groups.py`，`server/extract_merge.py`，`docs/etl-groups.md`，`docs/etl-merge.md` |
 | PostgreSQL 取数工程与回执 | ETL 开发、客户环境验证 | 半成品 | `server/etl_pgsql.py`，`server/compose_postgres.py`，`server/etl_pg_package.py`，`docs/postgres.md`，`docs/pg-receipts.md`。浏览器用例 `npm run test:postgres` 通过；原生检查因本机没有 `initdb`、`psql`、`pg_ctl` 失败 |
-| 存储过程、Oracle/MySQL 加工作业、产品调度接入 | ETL 开发、部署上线 | 缺失 | 全库检索不到存储过程生成。`docs/implementation.md` 写明：实际数据库存储过程、复杂关联、多场景合并和目标产品调度需在研发环境进一步实现与验证。`docs/etl.md` 写明复杂视图、存储过程和数据库方言需在客户研发环境核实 |
+| 存储过程、Oracle/MySQL 加工作业、产品调度接入 | ETL 开发、部署上线 | 可用 | P1-1 与 P1-2 已提供可审阅作业和存储过程文本，见 `docs/etl-jobs.md`。产品调度仍未接入。Oracle 与 MySQL 原生库执行需在客户环境复核 |
 | 单表质量、规则编制、禁填与条件复测 | 数据校验与测试 | 可用 | `server/quality.py`，`server/rule_conditions.py`，`src/RuleDesk.tsx`，`docs/quality.md`，`docs/rulebooks.md`。本次 `scripts/smoke-quality.cjs` 通过 |
 | 报表表样、报文比对、跨制度勾稽 | 数据校验与测试 | 可用 | `server/report_grids.py`，`server/wire_engine.py`，`server/wire_xml.py`，`server/wire_fixed.py`，`docs/report-grid.md`，`docs/wire.md`，`docs/cross.md`。本次 `scripts/smoke-wire.cjs` 通过。跨制度智能体文案覆盖 1104 与 EAST，见 `src/domain.ts` |
 | 数据库问数、跨层追查、换批复查 | 数据校验与测试 | 半成品 | `server/mart_query.py`，`server/mart.py`，`src/MartDesk.tsx`。本次 `scripts/smoke-mart.cjs` 通过。现场库接入依赖另行安装的 dbx CLI；本机 `which dbx` 无结果。README 写明已用合成数据验证 SQLite、PostgreSQL 17 与 MySQL 8.4，未连接客户生产库 |
@@ -121,7 +121,7 @@ server/app.py  身份、项目权限、静态资源
 | 计划阶段 | 已覆盖的工作台能力 | 仍然薄弱的地方 |
 | --- | --- | --- |
 | 法规与需求 | 发文解读、PDF 页码、要求分派与验收、字典影响 | 没有完整有效制度库；扫描识别限于打包后的 Mac 客户端 |
-| ETL 开发 | 工作簿、访谈回填、SQLite 联调、分组与合并、PostgreSQL 工程导出 | 存储过程、Oracle/MySQL 加工作业、目标产品调度未实现 |
+| ETL 开发 | 工作簿、访谈回填、SQLite 联调、分组与合并、PostgreSQL 工程导出、目标库作业 | 目标产品调度未实现；Oracle 与 MySQL 原生执行需现场复核 |
 | 数据测试 | 单表规则、范围、复测、报文送测 | 正式规则仍需项目组按有效制度签发；大批量依赖容量上限 |
 | 数据比对 | 汇总、明细、报表格、报文、历史与初始化 | 问数和跨库联测依赖现场 dbx 与授权视图 |
 | 合规校验 | 清单检查、1104 与 EAST 勾稽、跨表计划、一表通报送时效和可信区资源层规则示例 | 资源层规则目前覆盖附件 5 示例，不是全量正式规则库 |
@@ -262,8 +262,8 @@ server/app.py  身份、项目权限、静态资源
 
 缺口：
 
-- 没有存储过程生成。全库检索「存储过程」只在手册的能力边界中出现。
-- ETL 执行方言是 SQLite 与 PostgreSQL。Oracle、MySQL 出现在元数据采集，不出现在加工作业生成。
+- 受限 Mapping 规则可以导出审阅用存储过程和目标库作业，见 `docs/etl-jobs.md`。
+- 本机可执行 SQLite 作业并与联调结果按业务键核对。Oracle、MySQL 作业已生成并做语法结构检查，原生库执行需客户环境。
 - 复杂关联、书面过滤、多场景自动合并和目标产品调度，手册要求到研发环境继续实现和验证。
 - 造数验证会跳过书面过滤条件；源表联调才要求完整场景。
 
@@ -318,8 +318,8 @@ P0 聚焦安装、构建、测试和打开演练项目。Mapping 算法和新增
 
 | 编号 | 目标 | 验收标准 | 规模 | 涉及文件或模块 |
 | --- | --- | --- | --- | --- |
-| P1-1 | 在现有受限 Mapping 计划上增加可审阅的存储过程或目标库作业导出 | 对已归档且联调就绪的场景，能预览并下载与当前工作簿版本绑定的作业文本；无法编译的规则继续阻断并回到工作簿行号；合成样例可在目标库执行并与 SQLite 联调结果按业务键核对。首期方言建议先做项目里已经出现的 PostgreSQL，再单独立项 Oracle | L | `server/mapping_engine.py`，`server/etl_pgsql.py`，`server/etl_pg_package.py`，`server/extracts.py`，`src/ExtractDesk.tsx`，`docs/etl.md`，`docs/postgres.md` |
-| P1-2 | 把 Oracle、MySQL 从字典采集延伸到取数工程 | 同一份已确认 Mapping 可导出对应方言的只读核对工程；标识符、日期、空值和金额转换有单测；不支持的规则明确列出，不生成任意 SQL | L | `server/collection_sql.py`（已有方言表），新增或扩展 ETL 渲染模块，`docs/etl.md` |
+| P1-1 | 在现有受限 Mapping 计划上增加可审阅的存储过程或目标库作业导出 | **已完成。** 已归档且联调就绪的场景可预览并下载与工作簿版本绑定的作业和存储过程文本；注释标明 Mapping 行号和口径来源；无法编译的规则继续阻断并回到行号。SQLite 合成样例可执行并与联调结果按业务键核对。团队模式下未复核版本可以预览，不能下载 | L | `server/etl_jobs.py`，`server/etl_dialect.py`，`src/JobDesk.tsx`，`docs/etl-jobs.md`，`server/test_etl_jobs.py` |
+| P1-2 | 把 Oracle、MySQL 从字典采集延伸到取数工程 | **已完成。** 同一份已确认 Mapping 可导出 Oracle 19c 和 MySQL 8 的只读核对作业；标识符、日期、空值和金额转换有单测；不支持的规则明确列出，不生成任意 SQL。原生库执行需在客户环境复核 | L | `server/etl_dialect.py`，`server/etl_jobs.py`，`docs/etl-jobs.md` |
 | P1-3 | 把 dbx 问数从“可选且需另装”做成现场可验收的接入包 | 提供安装检查、配置样例、授权视图登记和失败原因；在 SQLite 只读快照上，不安装 dbx 也能完成 README 中的找表、汇总和单笔追查演练；安装 dbx 后，同一问句可对合成库返回预览 SQL 并在确认后取数 | M | `server/dbx_connector.py`，`server/dbx_registration.py`，`server/mart_*.py`，`src/MartDesk.tsx`，`src/MartSetup.tsx`，`README.md` 接入说明 |
 | P1-4 | 为一表通、统一监管数据集市建立可导入的接口与核对样板 | **已完成。** 已提供一表通 2.0 与可信区 2.0 口径目录、可导入标准接口、Mapping/访谈模板、报送频度与时效核对、资源层规则示例、合成样例，以及“源表联调 → 测试 → 差异回查”路径。界面标明内置跨制度样例仍是 1104 与 EAST。未纳入客户原件、真实字典和全量正式规则库 | L | `docs/regime.md`，`server/regime*.py`，`server/regime_data/`，`src/RegimeDesk.tsx`，`server/test_regime.py` |
 | P1-5 | 让部署能力覆盖报送产品的上线物，范围从演示 JAR 扩展到取数工程或作业包 | 在现有预检、确认、回执模型上，增加对“已生成取数工程或作业包”的版本登记、摘要核对和回退记录；仍不在工作台保存客户库口令。真实主机验证作为单独的受控试点，不在开发默认路径里自动连接 | L | `server/deploy.py`，`server/release_tools.py`，`docs/deployment.md`，`src/ReleaseDesk.tsx` |
@@ -341,7 +341,7 @@ P0 聚焦安装、构建、测试和打开演练项目。Mapping 算法和新增
 
 1. 先做 P0-1、P0-2、P0-4、P0-5，让主干每次变更都重复本次已经跑通的安装、构建、单测、启动和主路径冒烟。
 2. 同时准备一台带 PostgreSQL 16+ 的验证机，完成 P0-3，确认客户侧工程能在真实数据库工具链上执行。
-3. 现场若近期就要从 Mapping 进入开发，优先 P1-6 和 P1-1。存储过程若银行规范强制要求，P1-1 应排在新的界面功能之前。
+3. P1-1 与 P1-2 已提供可审阅作业。现场若要把访谈结论稳定送进 Mapping，下一步看 P1-6。
 4. 现场若近期要连项目库查数，优先 P1-3，并单独准备 dbx 与只读视图，不把数据库口令写入仓库。
 5. P1-4 已提供一表通与可信区合成接口样板。后续若要扩展，再单独做报文和指标核对。
 6. 安全加固 P1-7 与功能迭代分开评审。单点登录和库加密会改变部署模型，需要负责人确认后再动。

@@ -30,6 +30,7 @@ import { extract, exportFile, type Design, type Plan, type DeskProps, type RunDe
 import ExtractGroups, { LoanPractice } from './ExtractGroups'
 import PgReceipts from './PgReceipts'
 import PostgresDesk from './PostgresDesk'
+import JobDesk from './JobDesk'
 import { Condition, ExtractSource } from './ExtractSource'
 import { ExtractResult, RunHistory } from './ExtractResult'
 import './extract.css'
@@ -296,9 +297,10 @@ type InspectorProps = Pick<DeskProps, 'design' | 'locate'> & {
   review: boolean
   bind: () => void
   postgres: () => void
+  jobs: () => void
   filter: () => void
 }
-function Inspector({ plan: p, current, review, bind, postgres, filter, locate, design }: InspectorProps) {
+function Inspector({ plan: p, current, review, bind, postgres, jobs, filter, locate, design }: InspectorProps) {
   const access = useAccess()
   const [view, show] = useState(p.ready && !review ? 'source' : 'issues')
   const issues = p.actions
@@ -339,6 +341,12 @@ function Inspector({ plan: p, current, review, bind, postgres, filter, locate, d
           <button className="pg-open" onClick={postgres}>
             <CodeXml size={14} />
             PostgreSQL 工程
+          </button>
+        )}
+        {p.ready && (
+          <button className="pg-open" onClick={jobs}>
+            <CodeXml size={14} />
+            目标库作业
           </button>
         )}
       </div>
@@ -832,6 +840,7 @@ export function ExtractDesk(props: DeskProps) {
                         show('bind')
                       }}
                       postgres={() => show('postgres')}
+                      jobs={() => show('jobs')}
                       filter={() => show('filter')}
                       locate={props.locate}
                       design={props.design}
@@ -872,6 +881,24 @@ export function ExtractDesk(props: DeskProps) {
               void refresh().catch(() => message('请刷新任务列表'))
             },
           }}
+        />
+      )}
+      {modal === 'jobs' && book && plan && (
+        <JobDesk
+          actor={actor}
+          locate={
+            current
+              ? (rowNo) => {
+                  show('')
+                  props.locate({ sheet: '字段映射', rowNo, severity: '', message: '', suggestion: '' })
+                }
+              : undefined
+          }
+          project={project}
+          book={book}
+          date={date}
+          plan={plan}
+          close={() => show('')}
         />
       )}
       {modal === 'postgres' && book && plan && (
