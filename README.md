@@ -1,8 +1,19 @@
 # RegPilot · 监管报送实施工作台
 
-**RegPilot 0.132.0** 帮助已有监管报送产品的团队完成现场实施。把业务原话落实到 IT-Mapping，把发文落实到可测试的规则，再从跑批后的集市逐笔追查新旧报送差异。已有产品继续负责正式报送。
+**RegPilot 0.133.0** 帮助已有监管报送产品的团队完成现场实施。把业务原话落实到 IT-Mapping，把发文落实到可测试的规则，再从跑批后的集市逐笔追查新旧报送差异。已有产品继续负责正式报送。
 
 [快速启动](#第一次使用) · [交付价值](#交付价值) · [系统架构](#系统架构) · [核心功能实拍](#核心功能实拍) · [五册产品资料](manuals/README.md) · [验收表](manuals/01-acceptance.xlsx) · [许可](#版权与许可)
+
+## 0.133.0 版本说明
+
+- **笔记本上就能用本地小模型。** 工作台可安装 Qwen3 0.6B、1.7B 和 4B，经 llama.cpp 在 CPU 运行。口径解读、访谈辅助和问数默认留在本机。权重不进源码仓库，用清单校验后下载或离线导入。
+- **访谈录音可在本机转写和播报。** 默认识别引擎是 FunASR，默认合成引擎是离线中文 TTS。可选 edge-tts 必须单独打开，界面提示“文本会发送到外部服务”；断网或失败时退回离线引擎。
+- **可以配置外部模型和订阅套餐。** 「模型与语音」页用统一模板添加 OpenAI 兼容接口、主流原生接口、国内厂商和本机 Ollama、LM Studio、llama.cpp。可按对话、口径解读、问数、识别和合成分别选择默认模型，失败后切换备选。API Key 进入系统密钥链。管理员可以一键禁用全部外部模型。
+- **边界。** 外部厂商和 Coding Plan 端点按官方文档做成模板，未使用真实密钥实测。部分套餐官方限定编程工具，工作台接入可能不符合条款。1.7B 与 4B 本次未做 CPU 实测。持续集成不下载大模型。
+- [模型、语音与供应商](docs/models.md) · [模型页实拍](#配置本机模型与外部供应商)
+
+<details>
+<summary>0.132.0 至 0.107.0 交付内容</summary>
 
 ## 0.132.0 版本说明
 
@@ -11,9 +22,6 @@
 - **降低误取风险。** 物理名以当前视图为准。合同号、借据号与账号分别识别。已登记的存款余额、冻结状态不会因金额或状态角色而自动当成贷款余额、风险分类。查找到预览之间如发现登记配置已变动，需刷新核对。
 - **边界。** 检索范围是当前数据源已授权的配置，使用本地检索语法。检索不扫描数据库，也不能证明视图或批次最新。跨源候选按视图分别预览、分别取数。正式核对需配置联测与处理规则。dbx 仍需单独安装，三种数据库的验证数据均为合成样例。
 - [找表找字段实拍](#从业务名称找到视图和物理字段) · [接入项目数据库](#接入项目数据库) · [换批复查](#同口径换批复查) · [多路联测与历史比对](#从加工逻辑到历史比对)
-
-<details>
-<summary>0.131.0 至 0.107.0 交付内容</summary>
 
 ## 0.131.0 版本说明
 
@@ -266,7 +274,7 @@ flowchart TB
     Delivery["资产 · 文档 · 交接部署"]
     Lookup["字典 · 制度 · 产品手册"]
     Evidence[("SQLite 与工作区文件")]
-    L["可选本机模型 · Ollama"]
+    L["本机小模型 · llama.cpp / Ollama"]
     H --> Plan --> Map --> Test --> Delivery
     H --> Lookup
     Plan -.-> L
@@ -324,6 +332,7 @@ flowchart TB
 | 排查两轮零异常中的明细变动 | [核对业务键和字段组成](#两轮零异常时核对借据) | [找出抵消借据](docs/readme/qa-sweep-proof.png) · [核实换源](docs/readme/qa-moves-switch.png) |
 | 定位报表或报文差异 | [核对基准与独立底数](#数据测试与差异归因) | [试算取法](#用独立凭据试算多路取数) · [分别复测加工和历史](#分开验证加工改动和历史更正) |
 | 移交、部署和归档 | [按现场工作查手册](#按现场工作查手册) | [交付底稿](docs/readme/folio-review.png) · [部署演练](docs/readme/release-drill.png) |
+| 在笔记本上使用本地小模型和语音 | [配置本机模型与外部供应商](#配置本机模型与外部供应商) | [模型与语音页](docs/readme/models.png) · [外部供应商标识](docs/readme/models-provider.png) |
 
 ### 数据库问数与集市联测
 
@@ -1135,11 +1144,19 @@ python3 -m scripts.mapping_lab /path/to/mapping.xlsx --dictionary /path/to/dicti
 
 </details>
 
+### 配置本机模型与外部供应商
+
+在隔离环境的合成项目中打开「模型与语音」。页面列出内置 CPU 小模型、FunASR 和离线中文合成，并标明默认文本不离开本机。添加外部供应商时，界面提示该模型会把文本发送到外部服务。
+
+![模型与语音页列出内置小模型、FunASR、离线合成，并提供一键禁用外部模型](docs/readme/models.png)
+
+![选择 DeepSeek 模板后预填官方地址，并提示文本会发送到外部服务](docs/readme/models-provider.png)
+
 [空白项目上手](docs/intake.md) · [分环节操作与截图](docs/workflows.md) · [团队版](docs/team.md) · [桌面版](desktop/README.md) · [开发与验证](docs/engineering.md)
 
 ## 第一次使用
 
-**从公开源码试用**　需要 Node.js 22.13+、npm、Python 3.10+ 和支持 JSON 函数的 SQLite。在项目根目录运行以下命令，然后访问[本机工作台](http://127.0.0.1:8765/)。首次运行使用合成演练数据。安装请使用 `npm ci`。启动后可用 `/api/health` 和演练项目 `huadong` 核对。接手后的最小验证步骤见[接手后最小必跑集合](docs/engineering.md#接手后最小必跑集合)。本地模型可按需安装，详见[开发环境](docs/engineering.md#从源码开发)。
+**从公开源码试用**　需要 Node.js 22.13+、npm、Python 3.10+ 和支持 JSON 函数的 SQLite。在项目根目录运行以下命令，然后访问[本机工作台](http://127.0.0.1:8765/)。首次运行使用合成演练数据。安装请使用 `npm ci`。启动后可用 `/api/health` 和演练项目 `huadong` 核对。接手后的最小验证步骤见[接手后最小必跑集合](docs/engineering.md#接手后最小必跑集合)。本地模型可按需安装，详见[开发环境](docs/engineering.md#从源码开发)和[模型、语音与供应商](docs/models.md)。
 
 ```sh
 npm ci
@@ -1199,7 +1216,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 | --- | --- | --- |
 | 客户端 | React、Electron | 项目切换、自然语言指令、材料导入、计划确认、任务查看、复核、成果导出、部署确认 |
 | 沙箱调度 | server/app.py、workbench.py、planner.py | HTTP API、任务注册与编排、参数校验、项目数据与状态、处理失败和服务中断 |
-| 本机模型 | server/runtime.py、local_model.py | 通过回环地址调用 Ollama，协助选择工具、复核样本、调查方式和验收方式 |
+| 本机模型 | server/runtime.py、local_model.py、model_hub.py、speech.py | 默认在本机运行 4B 及以下小模型、FunASR 和离线 TTS；也可按模板接入外部或本机兼容接口 |
 | 数据工具 | server/office.py、analysis_tools.py | 只读提取文档内容、发文主题定位、元数据分析、生成和执行 SQL、规则检查、报表与明细比对、差异归因 |
 | 交付及运维 | server/report.py、deploy.py | Word 与 Markdown、静态应用版本切换、受控 SSH 发布、健康检查与失败回退 |
 

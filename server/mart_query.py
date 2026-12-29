@@ -361,6 +361,7 @@ def _model(view, prompt):
             limit={"type": "integer", "minimum": 1, "maximum": 200},
         ),
         320,
+        "query",
     )
     if (
         not isinstance(res, dict)

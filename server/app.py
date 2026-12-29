@@ -84,7 +84,8 @@ class Handler(BaseHTTPRequestHandler):
             "Content-Security-Policy",
             "default-src 'self'; frame-ancestors 'none'; frame-src 'self' blob:; "
             f"script-src 'self' '{deploy.PREVIEW_HASH}'; "
-            "font-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; base-uri 'none'",
+            "font-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+            "media-src 'self' blob:; object-src 'none'; base-uri 'none'",
         )
         self.end_headers()
         self.wfile.write(body)
@@ -224,6 +225,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/standards",
                     "/api/regime",
                     "/api/releases",
+                    "/api/models",
                 }
                 else MAX_BODY
             )
@@ -362,6 +364,10 @@ class Handler(BaseHTTPRequestHandler):
                 from . import interviews
 
                 return interviews.handle(service, body, self.person)
+            if path == "/api/models":
+                from . import model_hub
+
+                return model_hub.handle(body, self.person)
             if path == "/api/library":
                 from . import library_exchange
 

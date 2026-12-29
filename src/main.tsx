@@ -42,6 +42,7 @@ import {
   Server,
   Settings,
   ShieldCheck,
+  Cpu,
   Sparkles,
   UsersRound,
   X,
@@ -78,6 +79,7 @@ const LedgerDesk = lazy(() => import('./LedgerDesk'))
 const DeltaDesk = lazy(() => import('./DeltaDesk'))
 const RuleDesk = lazy(() => import('./RuleDesk'))
 const MeetingDesk = lazy(() => import('./MeetingDesk'))
+const ModelDesk = lazy(() => import('./ModelDesk'))
 const StandardsDesk = lazy(() => import('./StandardsDesk'))
 const RegimeDesk = lazy(() => import('./RegimeDesk'))
 const VaultDesk = lazy(() => import('./VaultDesk'))
@@ -110,7 +112,7 @@ const pages = [
   '产品需求池',
 ]
 navIcons.push(CircleAlert, LibraryBig, ListTodo, GitCompareArrows)
-navIcons.push(UsersRound, MessagesSquare, ListChecks, FileSearch2, BookOpenCheck)
+navIcons.push(UsersRound, MessagesSquare, ListChecks, FileSearch2, BookOpenCheck, Cpu)
 const includes = (q: string, ...fields: string[]) =>
   fields.join(' ').toLowerCase().includes(q.trim().toLowerCase())
 function App() {
@@ -801,6 +803,7 @@ function App() {
             {nav('交付经验库', 11)}
             {nav('产品需求池', 12)}
             {nav('团队与审计', 14)}
+            {nav('模型与语音', 19)}
           </nav>
           <div className="bottom-nav">
             <button
@@ -1173,6 +1176,8 @@ function App() {
                 </Overview>
               ) : page === '团队与审计' ? (
                 <Team state={state} message={message} />
+              ) : page === '模型与语音' ? (
+                <ModelDesk message={message} />
               ) : page === '交付批次' ? (
                 <Batches
                   testWire={(run) => {

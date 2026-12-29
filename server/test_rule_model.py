@@ -26,7 +26,7 @@ class Checks(unittest.TestCase):
             v = self.op("advise", self.maker, **d, ref="P002")
             self.assertTrue(v["match"])
             self.assertEqual(v["columns"], 1)
-            _, data, fields, _ = ask.call_args.args
+            _, data, fields, *_ = ask.call_args.args
             self.assertEqual(data["候选字段"], {"币种": "币种"})
             self.assertIn("枚举", fields["规则类型"]["enum"])
             self.assertIn("未知", fields["校验字段"]["enum"])
