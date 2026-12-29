@@ -1,0 +1,27 @@
+{
+  "format": "resoft-cross-pack",
+  "formatVersion": 1,
+  "id": "g01-example",
+  "title": "示例 · G01 勾稽包格式",
+  "regime": "G01",
+  "kind": "example",
+  "source": "合成示例。未逐条核对公开发布的 G01 填报说明原文，故不收录正式条文",
+  "sourceDate": "2026-12-29",
+  "packVersion": "1.0.0",
+  "disclaimer": "本包不是 G01 正式勾稽口径。规则全部标注为示例，只演示 G01 主题下的勾稽包格式。正式关系须由项目组按现行有效文件确认后另行导入。",
+  "name": "示例 G01 资产负债对照",
+  "date": "2026-09-30",
+  "scope": "合成口径。两张示例表按机构、币种核对资产与负债权益合计，不引用未核实的监管公式。",
+  "extra": "",
+  "sources": [
+    {"id": "GA", "name": "示例 G01 资产", "theme": "G01", "date": "报告日", "org": "机构", "currency": "币种"},
+    {"id": "GB", "name": "示例 G01 负债权益", "theme": "G01", "date": "报告日", "org": "机构", "currency": "币种"}
+  ],
+  "metrics": [
+    {"id": "GA1", "name": "资产合计", "source": "GA", "op": "单值", "field": "资产合计", "unit": "万元", "where": "", "values": ""},
+    {"id": "GB1", "name": "负债权益合计", "source": "GB", "op": "单值", "field": "负债权益合计", "unit": "万元", "where": "", "values": ""}
+  ],
+  "rules": [
+    {"id": "GX01", "message": "示例资产合计与负债权益合计一致", "left": "GA1", "operator": "=", "right": "GB1", "tolerance": "0", "level": "阻断", "ref": "示例约定 GX01，不代表 G01 监管口径"}
+  ]
+}

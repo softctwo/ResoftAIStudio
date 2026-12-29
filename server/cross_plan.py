@@ -16,6 +16,11 @@ ALIAS = re.compile(r"[A-Za-z][A-Za-z0-9_]{0,23}")
 OPERATORS = ("=", "<=", ">=")
 MEASURES = ("求和", "单值", "计数")
 UNITS_ALL = {**UNITS, "笔": Decimal(1)}
+# 一份计划默认可登记不少于 20 张来源表；指标和关系随表数放宽。
+MAX_SOURCES = 24
+MAX_METRICS = 96
+MAX_RULES = 96
+MIN_SOURCES = 2
 
 
 def _code(value):
@@ -62,7 +67,7 @@ def normalize(plan):
         raise ValueError("扩展维度不能与固定维度同名")
     keys = ["机构", "币种"] + ([extra] if extra else [])
     sources = {}
-    for raw in _list(plan.get("sources"), 2, 6, "来源表"):
+    for raw in _list(plan.get("sources"), MIN_SOURCES, MAX_SOURCES, "来源表"):
         key = _code(raw.get("id"))
         if key in sources:
             raise ValueError("来源表代号重复 " + key)
@@ -73,7 +78,7 @@ def normalize(plan):
             raise ValueError(key + " 的日期、机构、币种和扩展维度不可重复选列")
         sources[key] = dict(id=key, name=required(raw.get("name"), 64, "请填写制度与报表名称"), **cols)
     metrics = {}
-    for raw in _list(plan.get("metrics"), 2, 48, "指标"):
+    for raw in _list(plan.get("metrics"), 2, MAX_METRICS, "指标"):
         key = _code(raw.get("id"))
         source = _code(raw.get("source"))
         if key in metrics or source not in sources:
@@ -114,7 +119,7 @@ def normalize(plan):
         raise ValueError("每张来源表都需要定义使用中的指标")
     rules = {}
     used = set()
-    for raw in _list(plan.get("rules"), 1, 48, "关系"):
+    for raw in _list(plan.get("rules"), 1, MAX_RULES, "关系"):
         key = _code(raw.get("id"))
         op = raw.get("operator")
         level = raw.get("level")

@@ -27,7 +27,7 @@
 | GET /api/tasks?project=huadong、GET /api/task?project=huadong&id=任务ID | 读取项目任务列表、单项输入和输出证据 |
 | POST /api/releases | 发布台账、离线演练、证据选取、退回、撤回、现场核实与导出 |
 | POST /api/library | 受控知识包、内容核对、离线接收、共享复核衔接与交换记录 |
-| POST /api/cross | 多表勾稽、计划导入、分组核算、来源贡献和复测 |
+| POST /api/cross | 多表勾稽、计划与勾稽包导入、分组核算、来源贡献和复测 |
 | POST /api/quality | 单表规则建议、预检执行、逐笔核验、复测和内部底稿 |
 | POST /api/review、POST /api/confirm | 记录业务复核，或单独提交 SSH 发布确认 |
 | GET /api/preview?project=huadong | 核验并预览活动的本地演示版本 |

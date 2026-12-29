@@ -1,0 +1,572 @@
+{
+  "format": "resoft-cross-pack",
+  "formatVersion": 1,
+  "id": "example-wide",
+  "title": "示例 · 二十张来源表",
+  "regime": "示例",
+  "kind": "example",
+  "source": "合成示例，不代表任何公开发布的监管文件口径",
+  "sourceDate": "2026-12-29",
+  "packVersion": "1.0.0",
+  "disclaimer": "本包用二十张合成表示例演示放宽后的来源表上限。规则全部标注为示例，演练通过不能代替客户口径验收。",
+  "name": "示例二十表余额串联",
+  "date": "2026-09-30",
+  "scope": "合成口径。二十张表示例按同一报告日、机构和币种核对余额。",
+  "extra": "",
+  "sources": [
+    {
+      "id": "T01",
+      "name": "示例表 01",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T02",
+      "name": "示例表 02",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T03",
+      "name": "示例表 03",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T04",
+      "name": "示例表 04",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T05",
+      "name": "示例表 05",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T06",
+      "name": "示例表 06",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T07",
+      "name": "示例表 07",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T08",
+      "name": "示例表 08",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T09",
+      "name": "示例表 09",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T10",
+      "name": "示例表 10",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T11",
+      "name": "示例表 11",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T12",
+      "name": "示例表 12",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T13",
+      "name": "示例表 13",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T14",
+      "name": "示例表 14",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T15",
+      "name": "示例表 15",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T16",
+      "name": "示例表 16",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T17",
+      "name": "示例表 17",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T18",
+      "name": "示例表 18",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T19",
+      "name": "示例表 19",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    },
+    {
+      "id": "T20",
+      "name": "示例表 20",
+      "theme": "宽表演练",
+      "date": "报告日",
+      "org": "机构",
+      "currency": "币种"
+    }
+  ],
+  "metrics": [
+    {
+      "id": "M01",
+      "name": "余额01",
+      "source": "T01",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M02",
+      "name": "余额02",
+      "source": "T02",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M03",
+      "name": "余额03",
+      "source": "T03",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M04",
+      "name": "余额04",
+      "source": "T04",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M05",
+      "name": "余额05",
+      "source": "T05",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M06",
+      "name": "余额06",
+      "source": "T06",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M07",
+      "name": "余额07",
+      "source": "T07",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M08",
+      "name": "余额08",
+      "source": "T08",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M09",
+      "name": "余额09",
+      "source": "T09",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M10",
+      "name": "余额10",
+      "source": "T10",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M11",
+      "name": "余额11",
+      "source": "T11",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M12",
+      "name": "余额12",
+      "source": "T12",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M13",
+      "name": "余额13",
+      "source": "T13",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M14",
+      "name": "余额14",
+      "source": "T14",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M15",
+      "name": "余额15",
+      "source": "T15",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M16",
+      "name": "余额16",
+      "source": "T16",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M17",
+      "name": "余额17",
+      "source": "T17",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M18",
+      "name": "余额18",
+      "source": "T18",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M19",
+      "name": "余额19",
+      "source": "T19",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    },
+    {
+      "id": "M20",
+      "name": "余额20",
+      "source": "T20",
+      "op": "单值",
+      "field": "余额",
+      "unit": "元",
+      "where": "",
+      "values": ""
+    }
+  ],
+  "rules": [
+    {
+      "id": "X01",
+      "message": "示例表 01 与示例表 02 余额一致",
+      "left": "M01",
+      "operator": "=",
+      "right": "M02",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X01，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X02",
+      "message": "示例表 02 与示例表 03 余额一致",
+      "left": "M02",
+      "operator": "=",
+      "right": "M03",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X02，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X03",
+      "message": "示例表 03 与示例表 04 余额一致",
+      "left": "M03",
+      "operator": "=",
+      "right": "M04",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X03，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X04",
+      "message": "示例表 04 与示例表 05 余额一致",
+      "left": "M04",
+      "operator": "=",
+      "right": "M05",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X04，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X05",
+      "message": "示例表 05 与示例表 06 余额一致",
+      "left": "M05",
+      "operator": "=",
+      "right": "M06",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X05，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X06",
+      "message": "示例表 06 与示例表 07 余额一致",
+      "left": "M06",
+      "operator": "=",
+      "right": "M07",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X06，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X07",
+      "message": "示例表 07 与示例表 08 余额一致",
+      "left": "M07",
+      "operator": "=",
+      "right": "M08",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X07，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X08",
+      "message": "示例表 08 与示例表 09 余额一致",
+      "left": "M08",
+      "operator": "=",
+      "right": "M09",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X08，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X09",
+      "message": "示例表 09 与示例表 10 余额一致",
+      "left": "M09",
+      "operator": "=",
+      "right": "M10",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X09，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X10",
+      "message": "示例表 10 与示例表 11 余额一致",
+      "left": "M10",
+      "operator": "=",
+      "right": "M11",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X10，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X11",
+      "message": "示例表 11 与示例表 12 余额一致",
+      "left": "M11",
+      "operator": "=",
+      "right": "M12",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X11，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X12",
+      "message": "示例表 12 与示例表 13 余额一致",
+      "left": "M12",
+      "operator": "=",
+      "right": "M13",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X12，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X13",
+      "message": "示例表 13 与示例表 14 余额一致",
+      "left": "M13",
+      "operator": "=",
+      "right": "M14",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X13，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X14",
+      "message": "示例表 14 与示例表 15 余额一致",
+      "left": "M14",
+      "operator": "=",
+      "right": "M15",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X14，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X15",
+      "message": "示例表 15 与示例表 16 余额一致",
+      "left": "M15",
+      "operator": "=",
+      "right": "M16",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X15，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X16",
+      "message": "示例表 16 与示例表 17 余额一致",
+      "left": "M16",
+      "operator": "=",
+      "right": "M17",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X16，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X17",
+      "message": "示例表 17 与示例表 18 余额一致",
+      "left": "M17",
+      "operator": "=",
+      "right": "M18",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X17，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X18",
+      "message": "示例表 18 与示例表 19 余额一致",
+      "left": "M18",
+      "operator": "=",
+      "right": "M19",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X18，仅演示二十张来源表，不代表监管口径"
+    },
+    {
+      "id": "X19",
+      "message": "示例表 19 与示例表 20 余额一致",
+      "left": "M19",
+      "operator": "=",
+      "right": "M20",
+      "tolerance": "0",
+      "level": "阻断",
+      "ref": "示例约定 X19，仅演示二十张来源表，不代表监管口径"
+    }
+  ]
+}

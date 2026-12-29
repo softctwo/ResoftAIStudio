@@ -1,6 +1,6 @@
 import { Plus, Trash2 } from 'lucide-react'
 import { today } from './domain'
-import type { CrossPlan, Metric, Relation, CrossSource, CrossConfig } from './cross'
+import { CROSS_MAX_METRICS, CROSS_MAX_RULES, type CrossPlan, type Metric, type Relation, type CrossSource, type CrossConfig } from './cross'
 import type { Sample } from './batch'
 
 export const emptySource = (id: string): CrossSource => ({ id, name: '', date: '', org: '', currency: '' })
@@ -145,11 +145,11 @@ export function PlanEditor({
       <div>
         <div className="qa-bar">
           <h3>
-            指标与取值范围 <small>{metrics.length} / 48</small>
+            指标与取值范围 <small>{metrics.length} / {CROSS_MAX_METRICS}</small>
           </h3>
           <button
             className="link"
-            disabled={metrics.length >= 48}
+            disabled={metrics.length >= CROSS_MAX_METRICS}
             onClick={() => update({ metrics: [...metrics, measure(sources[0].id, nextID(metrics, 'M'))] })}
           >
             <Plus size={14} />
@@ -270,11 +270,11 @@ export function PlanEditor({
       <div>
         <div className="qa-bar">
           <h3>
-            勾稽关系 <small>{rules.length} / 48</small>
+            勾稽关系 <small>{rules.length} / {CROSS_MAX_RULES}</small>
           </h3>
           <button
             className="link"
-            disabled={rules.length >= 48}
+            disabled={rules.length >= CROSS_MAX_RULES}
             onClick={() => update({ rules: [...rules, relation(nextID(rules, 'X', 2))] })}
           >
             <Plus size={14} />

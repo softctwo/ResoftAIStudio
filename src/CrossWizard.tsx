@@ -14,7 +14,16 @@ import { Overlay, Spinner } from './common'
 import { MaterialSide } from './BatchWizard'
 import { batchApi, sourceFor, blankSource, type Material, type Sample, type Source } from './batch'
 import { blankPlan, emptySource, measure, PlanEditor, ReadPlan } from './CrossPlan'
-import { cross, type CrossPlan, type CrossConfig, type CrossRun } from './cross'
+import {
+  CROSS_MAX_METRICS,
+  CROSS_MAX_SOURCES,
+  cross,
+  type CrossPackCompiled,
+  type CrossPackInfo,
+  type CrossPlan,
+  type CrossConfig,
+  type CrossRun,
+} from './cross'
 import type { WizardProps } from './TestShell'
 
 type Review = { config: CrossConfig; digest: string }
@@ -50,6 +59,9 @@ export function CrossWizard({ project, actor, start, close, done }: WizardProps<
   const [error, fail] = useState('')
   const [person, name] = useState(actor)
   const picker = useRef<HTMLInputElement>(null)
+  const packPicker = useRef<HTMLInputElement>(null)
+  const [packs, setPacks] = useState<CrossPackInfo[]>([])
+  const [compiled, setCompiled] = useState<CrossPackCompiled>()
   const top = useRef<HTMLDivElement>(null)
   const launched = useRef(false)
   const demoMode = (parent?.demo && plan.sources.map((s) => s.id).join(',') === 'A,B,C') || start.example
@@ -66,6 +78,13 @@ export function CrossWizard({ project, actor, start, close, done }: WizardProps<
   }
   useEffect(() => {
     let live = true
+    cross<{ items: CrossPackInfo[] }>(project, 'packs')
+      .then((r) => {
+        if (live) setPacks(r.items)
+      })
+      .catch((e) => {
+        if (live) fail(e.message)
+      })
     batchApi<{ items: Material[] }>(project, 'materials')
       .then((r) => {
         if (live) list((old) => [...old, ...r.items.filter((m) => !old.some((x) => x.id === m.id))])
@@ -125,16 +144,54 @@ export function CrossWizard({ project, actor, start, close, done }: WizardProps<
       wait(false)
     }
   }
+  function nextSourceId() {
+    const used = new Set(plan.sources.map((s) => s.id))
+    for (const id of 'ABCDEFGHIJKLMNOPQRSTUVWX') if (!used.has(id)) return id
+    for (let n = 1; n <= CROSS_MAX_SOURCES; n++) {
+      const id = 'T' + String(n).padStart(2, '0')
+      if (!used.has(id)) return id
+    }
+    return ''
+  }
   function addSource() {
-    const id = 'ABCDEF'.split('').find((k) => !plan.sources.some((s) => s.id === k))
+    const id = nextSourceId()
     if (!id) return
     let n = 1
     while (plan.metrics.some((m) => m.id === id + n)) n++
     update({
       sources: [...plan.sources, emptySource(id)],
-      metrics: plan.metrics.length < 48 ? [...plan.metrics, measure(id, id + n)] : plan.metrics,
+      metrics: plan.metrics.length < CROSS_MAX_METRICS ? [...plan.metrics, measure(id, id + n)] : plan.metrics,
     })
     select(plan.sources.length)
+  }
+  function applyPack(data: CrossPackCompiled) {
+    setCompiled(data)
+    if (!data.plans[0]) throw Error('勾稽包没有可执行计划')
+    offer(data.plans[0])
+  }
+  async function loadPack(id: string) {
+    wait(true)
+    fail('')
+    try {
+      applyPack(await cross<CrossPackCompiled>(project, 'pack', { id }))
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  async function importPack(file?: File) {
+    if (!file) return
+    wait(true)
+    fail('')
+    try {
+      if (!/\.json$/i.test(file.name) || file.size > 512 * 1024) throw Error('请使用 512 KB 以内的勾稽包 JSON')
+      applyPack(await cross<CrossPackCompiled>(project, 'importPack', { text: await file.text() }))
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
   }
   function removeSource() {
     const id = plan.sources[current].id
@@ -278,15 +335,19 @@ export function CrossWizard({ project, actor, start, close, done }: WizardProps<
             ) : (
               !parent && (
                 <div className="qa-bar">
-                  <small>导入已有口径或从两张表开始，最多 6 张。可选同一工作簿的不同工作表。</small>
+                  <small>
+                    导入已有口径或勾稽包，或从两张表开始，最多 {CROSS_MAX_SOURCES} 张。勾稽包须带来源和版本日期。
+                  </small>
                   <input
                     ref={picker}
                     type="file"
                     hidden
                     aria-label="选择勾稽计划文件"
-                    accept=".xlsx"
+                    accept=".xlsx,.json"
                     onChange={(e) => {
-                      void importFile(e.target.files?.[0])
+                      const file = e.target.files?.[0]
+                      if (file && /\.json$/i.test(file.name)) void importPack(file)
+                      else void importFile(file)
                       e.target.value = ''
                     }}
                   />
@@ -294,8 +355,35 @@ export function CrossWizard({ project, actor, start, close, done }: WizardProps<
                     <FileSpreadsheet size={15} />
                     导入勾稽计划
                   </button>
+                  <input
+                    ref={packPicker}
+                    type="file"
+                    hidden
+                    aria-label="选择勾稽包文件"
+                    accept=".json"
+                    onChange={(e) => {
+                      void importPack(e.target.files?.[0])
+                      e.target.value = ''
+                    }}
+                  />
+                  <button className="secondary" disabled={lock} onClick={() => packPicker.current?.click()}>
+                    导入勾稽包
+                  </button>
                 </div>
               )
+            )}
+            {!parent && !demoMode && packs.length > 0 && !incoming && (
+              <div className="qa-note qa-stack">
+                <b>内置勾稽包</b>
+                <p>内置包只含标明出处的规则。当前内置规则均为示例，不代表监管口径。</p>
+                <div className="qa-line">
+                  {packs.map((item) => (
+                    <button className="secondary" key={item.id} disabled={lock} onClick={() => void loadPack(item.id)}>
+                      {item.title}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
             {incoming ? (
               <div className="qa-note qa-stack">
@@ -304,6 +392,17 @@ export function CrossWizard({ project, actor, start, close, done }: WizardProps<
                   {incoming.metrics.length} 个指标 / {incoming.rules.length} 条关系
                 </b>
                 <p>此操作会替换当前未提交的计划并清空选表，请重新绑定项目文件。</p>
+                {compiled && (
+                  <p>
+                    {compiled.pack.title} · {compiled.pack.source} · 版本日期 {compiled.pack.sourceDate} · 包版本{' '}
+                    {compiled.pack.packVersion}
+                    {compiled.plans.length > 1 ? ` · 已按主题拆成 ${compiled.plans.length} 份计划，当前载入第一份` : ''}
+                    {compiled.uncovered.length
+                      ? ` · 未覆盖 ${compiled.uncovered.map((x) => x.id || x.name).join('、')}`
+                      : ''}
+                  </p>
+                )}
+                {compiled?.pack.disclaimer && <p>{compiled.pack.disclaimer}</p>}
                 <div className="qa-line">
                   <button className="secondary" onClick={() => offer(undefined)}>
                     保留当前
@@ -378,7 +477,7 @@ export function CrossWizard({ project, actor, start, close, done }: WizardProps<
                         </button>
                       )
                     })}
-                    {!parent && !demoMode && plan.sources.length < 6 && (
+                    {!parent && !demoMode && plan.sources.length < CROSS_MAX_SOURCES && (
                       <button className="link" disabled={lock} onClick={addSource}>
                         <Plus size={14} />
                         添加来源表

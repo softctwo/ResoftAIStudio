@@ -1,0 +1,27 @@
+{
+  "format": "resoft-cross-pack",
+  "formatVersion": 1,
+  "id": "ybt-example",
+  "title": "示例 · 一表通勾稽包格式",
+  "regime": "一表通",
+  "kind": "example",
+  "source": "合成示例。未逐条核对公开发布的一表通校验规则原文，故不收录正式条文",
+  "sourceDate": "2026-12-29",
+  "packVersion": "1.0.0",
+  "disclaimer": "本包不是一表通正式勾稽口径。规则全部标注为示例，只演示一表通主题下的勾稽包格式。正式关系须由项目组按现行有效文件确认后另行导入。",
+  "name": "示例一表通余额对照",
+  "date": "2026-09-30",
+  "scope": "合成口径。两张示例表按机构、币种核对余额，不引用未核实的监管公式。",
+  "extra": "",
+  "sources": [
+    {"id": "YA", "name": "示例一表通汇总", "theme": "一表通", "date": "采集日期", "org": "机构", "currency": "币种"},
+    {"id": "YB", "name": "示例一表通明细", "theme": "一表通", "date": "采集日期", "org": "机构", "currency": "币种"}
+  ],
+  "metrics": [
+    {"id": "YA1", "name": "汇总余额", "source": "YA", "op": "单值", "field": "余额", "unit": "元", "where": "", "values": ""},
+    {"id": "YB1", "name": "明细余额合计", "source": "YB", "op": "求和", "field": "余额", "unit": "元", "where": "", "values": ""}
+  ],
+  "rules": [
+    {"id": "YX01", "message": "示例汇总与明细余额一致", "left": "YA1", "operator": "=", "right": "YB1", "tolerance": "0", "level": "阻断", "ref": "示例约定 YX01，不代表一表通监管口径"}
+  ]
+}
