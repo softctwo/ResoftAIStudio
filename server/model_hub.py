@@ -8,6 +8,7 @@ import os
 import re
 import ssl
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -23,6 +24,7 @@ CAPABILITIES = ("chat", "interpret", "query", "asr", "tts")
 CONFIG_NAME = "model-hub.json"
 _MAX_BYTES = 1024 * 1024
 _ID = re.compile(r"[A-Za-z0-9._-]{1,40}")
+_CONFIG_LOCK = threading.RLock()
 
 
 def data_dir() -> Path:
@@ -173,6 +175,8 @@ def handle(body: dict, person=None) -> dict:
     op = body.get("op")
     if op == "status":
         project = body.get("project") if isinstance(body.get("project"), str) else ""
+        if project:
+            _require_project_right(person, project, "read")
         return snapshot(project)
     if op == "save":
         _require_admin(person)
@@ -191,14 +195,18 @@ def handle(body: dict, person=None) -> dict:
         reason = ""
         if not disable:
             reason = _require_external_enable(body, person)
-        cfg = load()
-        cfg["disable_external"] = disable
-        _audit_external(person, body, disable, reason)
-        try:
-            store(cfg)
-        except Exception:
-            _audit_external(person, body, not disable, "配置写入失败，已回退开关")
-            raise
+        with _CONFIG_LOCK:
+            cfg = load()
+            previous = bool(cfg.get("disable_external"))
+            cfg["disable_external"] = disable
+            try:
+                store(cfg)
+            except Exception:
+                if disable != previous:
+                    _audit_external(person, body, previous, "配置写入失败，已保持原开关")
+                raise
+            if disable != previous:
+                _audit_external(person, body, disable, reason)
         return snapshot()
     if op == "allowEdgeTts":
         _require_admin(person)
@@ -206,16 +214,20 @@ def handle(body: dict, person=None) -> dict:
         reason = ""
         if allow:
             reason = _require_external_enable(body, person)
-        cfg = load()
-        cfg["allow_edge_tts"] = allow
-        if not allow:
-            cfg["edge_tts_projects"] = {}
-        _audit_edge(person, body, allow, reason)
-        try:
-            store(cfg)
-        except Exception:
-            _audit_edge(person, body, not allow, "配置写入失败，已回退开关")
-            raise
+        with _CONFIG_LOCK:
+            cfg = load()
+            previous = bool(cfg.get("allow_edge_tts"))
+            cfg["allow_edge_tts"] = allow
+            if not allow:
+                cfg["edge_tts_projects"] = {}
+            try:
+                store(cfg)
+            except Exception:
+                if allow != previous:
+                    _audit_edge(person, body, previous, "配置写入失败，已保持原开关")
+                raise
+            if allow != previous:
+                _audit_edge(person, body, allow, reason)
         return snapshot()
     if op == "confirmProjectEdgeTts":
         return confirm_project_edge(body, person)
@@ -228,55 +240,67 @@ def handle(body: dict, person=None) -> dict:
     if op == "speak":
         from . import speech
 
+        project = body.get("project") if isinstance(body.get("project"), str) else ""
+        if project:
+            _require_project_right(person, project, "read")
         return speech.speak(body)
     raise ValueError("未知的模型操作")
 
 
 def save(body: dict, person=None) -> dict:
-    cfg = load()
-    providers = body.get("providers")
-    if providers is not None:
-        if not isinstance(providers, list) or len(providers) > 32:
-            raise ValueError("供应商数量超出限制")
-        previous = {item.get("id"): item for item in cfg.get("providers", []) if isinstance(item, dict)}
-        cleaned = []
-        for item in providers:
-            row = _clean_provider(item)
-            old = previous.get(row["id"])
-            if old and "has_secret" not in item:
-                row["has_secret"] = bool(old.get("has_secret"))
-            cleaned.append(row)
-        cfg["providers"] = cleaned
-    routes = body.get("routes")
-    if routes is not None:
-        cfg["routes"] = _clean_routes(routes)
-    if "disable_external" in body:
-        disable = bool(body.get("disable_external"))
-        reason = ""
-        if not disable:
-            reason = _require_external_enable(body, person)
-        cfg["disable_external"] = disable
-        _audit_external(person, body, disable, reason)
-    if "allow_edge_tts" in body:
-        allow = bool(body.get("allow_edge_tts"))
-        previous = bool(cfg.get("allow_edge_tts"))
-        reason = ""
-        if allow and not previous:
-            reason = _require_external_enable(body, person)
-        cfg["allow_edge_tts"] = allow
-        if not allow:
-            cfg["edge_tts_projects"] = {}
-        if allow != previous:
-            _audit_edge(person, body, allow, reason)
-    try:
-        store(cfg)
-    except Exception:
+    with _CONFIG_LOCK:
+        cfg = load()
+        providers = body.get("providers")
+        if providers is not None:
+            if not isinstance(providers, list) or len(providers) > 32:
+                raise ValueError("供应商数量超出限制")
+            previous_providers = {item.get("id"): item for item in cfg.get("providers", []) if isinstance(item, dict)}
+            cleaned = []
+            for item in providers:
+                row = _clean_provider(item)
+                old = previous_providers.get(row["id"])
+                if old and "has_secret" not in item:
+                    row["has_secret"] = bool(old.get("has_secret"))
+                cleaned.append(row)
+            cfg["providers"] = cleaned
+        routes = body.get("routes")
+        if routes is not None:
+            cfg["routes"] = _clean_routes(routes)
+        disable_changed = False
+        disable = bool(cfg.get("disable_external"))
+        disable_reason = ""
+        previous_disable = disable
         if "disable_external" in body:
-            _audit_external(person, body, not bool(body.get("disable_external")), "配置写入失败，已回退开关")
+            disable = bool(body.get("disable_external"))
+            if not disable:
+                disable_reason = _require_external_enable(body, person)
+            cfg["disable_external"] = disable
+            disable_changed = disable != previous_disable
+        edge_changed = False
+        allow = bool(cfg.get("allow_edge_tts"))
+        previous_allow = allow
+        edge_reason = ""
         if "allow_edge_tts" in body:
-            _audit_edge(person, body, not bool(body.get("allow_edge_tts")), "配置写入失败，已回退开关")
-        raise
-    return snapshot()
+            allow = bool(body.get("allow_edge_tts"))
+            if allow and not previous_allow:
+                edge_reason = _require_external_enable(body, person)
+            cfg["allow_edge_tts"] = allow
+            if not allow:
+                cfg["edge_tts_projects"] = {}
+            edge_changed = allow != previous_allow
+        try:
+            store(cfg)
+        except Exception:
+            if disable_changed:
+                _audit_external(person, body, previous_disable, "配置写入失败，已保持原开关")
+            if edge_changed:
+                _audit_edge(person, body, previous_allow, "配置写入失败，已保持原开关")
+            raise
+        if disable_changed:
+            _audit_external(person, body, disable, disable_reason)
+        if edge_changed:
+            _audit_edge(person, body, allow, edge_reason)
+        return snapshot()
 
 
 def save_secret(body: dict) -> dict:
@@ -284,22 +308,24 @@ def save_secret(body: dict) -> dict:
     secret = body.get("secret")
     if not isinstance(secret, str):
         raise ValueError("请提供密钥")
-    cfg = load()
-    provider = _provider(cfg, provider_id)
-    keychain.put(provider_id, secret.strip())
-    provider["has_secret"] = True
-    store(cfg)
-    return snapshot()
+    with _CONFIG_LOCK:
+        cfg = load()
+        provider = _provider(cfg, provider_id)
+        keychain.put(provider_id, secret.strip())
+        provider["has_secret"] = True
+        store(cfg)
+        return snapshot()
 
 
 def forget_secret(body: dict) -> dict:
     provider_id = _ident(body.get("id"), "供应商")
-    cfg = load()
-    provider = _provider(cfg, provider_id)
-    keychain.delete(provider_id)
-    provider["has_secret"] = False
-    store(cfg)
-    return snapshot()
+    with _CONFIG_LOCK:
+        cfg = load()
+        provider = _provider(cfg, provider_id)
+        keychain.delete(provider_id)
+        provider["has_secret"] = False
+        store(cfg)
+        return snapshot()
 
 
 def test_connection(body: dict) -> dict:
@@ -446,36 +472,59 @@ def _project_id(value) -> str:
     return project
 
 
+def _require_project_right(person, project: str, right: str) -> None:
+    if person is None or getattr(person, "admin", False):
+        return
+    require = getattr(person, "require", None)
+    if not callable(require):
+        raise ValueError("没有该项目的操作权限，请联系团队管理员")
+    require(project, right)
+
+
 def confirm_project_edge(body: dict, person=None) -> dict:
-    cfg = load()
-    if cfg.get("disable_external") or not cfg.get("allow_edge_tts"):
-        raise ValueError("请先由管理员允许 edge-tts，再为本项目确认外部播报")
     project = _project_id(body.get("project"))
+    _require_project_right(person, project, "analysis")
     reason = _require_external_enable(body, person)
     actor = ""
     if person is not None:
         actor = getattr(person, "name", "") or ""
     actor = actor or (body.get("actor") if isinstance(body.get("actor"), str) else "") or "本机经办人"
-    rows = cfg.get("edge_tts_projects")
-    if not isinstance(rows, dict):
-        rows = {}
-    rows[project] = {"actor": actor[:40], "reason": reason[:200], "created": int(time.time())}
-    cfg["edge_tts_projects"] = rows
-    _audit_edge(person, body | {"project": project}, True, reason, project=True)
-    store(cfg)
-    return snapshot(project)
+    with _CONFIG_LOCK:
+        cfg = load()
+        if cfg.get("disable_external") or not cfg.get("allow_edge_tts"):
+            raise ValueError("请先由管理员允许 edge-tts，再为本项目确认外部播报")
+        previous = project_edge_tts(cfg, project)
+        rows = cfg.get("edge_tts_projects")
+        if not isinstance(rows, dict):
+            rows = {}
+        rows[project] = {"actor": actor[:40], "reason": reason[:200], "created": int(time.time())}
+        cfg["edge_tts_projects"] = rows
+        try:
+            store(cfg)
+        except Exception:
+            _audit_edge(person, body | {"project": project}, previous, "配置写入失败，项目确认未生效", project=True)
+            raise
+        _audit_edge(person, body | {"project": project}, True, reason, project=True)
+        return snapshot(project)
 
 
 def revoke_project_edge(body: dict, person=None) -> dict:
     project = _project_id(body.get("project"))
-    cfg = load()
-    rows = cfg.get("edge_tts_projects")
-    if isinstance(rows, dict):
-        rows.pop(project, None)
-        cfg["edge_tts_projects"] = rows
-    _audit_edge(person, body | {"project": project}, False, "关闭本项目外部播报", project=True)
-    store(cfg)
-    return snapshot(project)
+    _require_project_right(person, project, "analysis")
+    with _CONFIG_LOCK:
+        cfg = load()
+        previous = project_edge_tts(cfg, project)
+        rows = cfg.get("edge_tts_projects")
+        if isinstance(rows, dict):
+            rows.pop(project, None)
+            cfg["edge_tts_projects"] = rows
+        try:
+            store(cfg)
+        except Exception:
+            _audit_edge(person, body | {"project": project}, previous, "配置写入失败，项目关闭未生效", project=True)
+            raise
+        _audit_edge(person, body | {"project": project}, False, "关闭本项目外部播报", project=True)
+        return snapshot(project)
 
 
 def _audit_edge(person, body: dict, allow: bool, reason: str = "", project: bool = False) -> None:

@@ -1,13 +1,15 @@
 import { useEffect, useState } from 'react'
 import { api } from './domain'
+import { type Hub } from './model'
 
 type Props = {
   project: string
   message: (text: string) => void
   onText?: (text: string) => void
+  active?: boolean
 }
 
-export function SpeechBar({ project, message, onText }: Props) {
+export function SpeechBar({ project, message, onText, active = true }: Props) {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('录音只在本机转写。默认使用离线语音合成，文本不会发送到外部服务。')
   const [engine, setEngine] = useState('')
@@ -18,34 +20,28 @@ export function SpeechBar({ project, message, onText }: Props) {
   const [edgeReason, setEdgeReason] = useState('')
   const [edgeAck, setEdgeAck] = useState(false)
 
+  const applyHub = (hub: Hub) => {
+    const missing = []
+    if (!hub.speech.asr.available) missing.push(hub.speech.asr.reason || '语音识别不可用')
+    if (hub.speech.tts_engine === 'none') missing.push(hub.speech.tts_engine_label || '语音合成不可用')
+    setSpeechHint(
+      missing.length
+        ? missing.join('。') + '。访谈仍可手工录入文字。恢复：执行 python3 scripts/fetch-models.py --all。'
+        : '',
+    )
+    setAllowEdge(Boolean(hub.allow_edge_tts && !hub.disable_external))
+    setProjectEdge(Boolean(hub.speech.project_edge_tts))
+  }
+
   const loadSpeech = () =>
-    api<{
-      disable_external: boolean
-      allow_edge_tts: boolean
-      speech: {
-        asr: { available: boolean; reason: string }
-        tts_engine: string
-        tts_engine_label: string
-        project_edge_tts?: boolean
-      }
-    }>('models', { op: 'status', project })
-      .then((hub) => {
-        const missing = []
-        if (!hub.speech.asr.available) missing.push(hub.speech.asr.reason || '语音识别不可用')
-        if (hub.speech.tts_engine === 'none') missing.push(hub.speech.tts_engine_label || '语音合成不可用')
-        setSpeechHint(
-          missing.length
-            ? missing.join('。') + '。访谈仍可手工录入文字。恢复：执行 python3 scripts/fetch-models.py --all。'
-            : '',
-        )
-        setAllowEdge(Boolean(hub.allow_edge_tts && !hub.disable_external))
-        setProjectEdge(Boolean(hub.speech.project_edge_tts))
-      })
+    api<Hub>('models', { op: 'status', project })
+      .then(applyHub)
       .catch(() => setSpeechHint(''))
 
   useEffect(() => {
+    if (!active) return
     void loadSpeech()
-  }, [project])
+  }, [project, active])
 
   const send = async (body: Record<string, unknown>) => {
     setBusy(true)
@@ -85,13 +81,14 @@ export function SpeechBar({ project, message, onText }: Props) {
               className="primary"
               disabled={busy || !edgeAck || edgeReason.trim().length < 4}
               onClick={() =>
-                void api('models', {
+                void api<Hub>('models', {
                   op: 'confirmProjectEdgeTts',
                   project,
                   confirmed: true,
                   reason: edgeReason.trim(),
                 })
-                  .then(() => {
+                  .then((hub) => {
+                    applyHub(hub)
                     setEdgeAck(false)
                     setEdgeReason('')
                     message('已确认本项目外部播报')
@@ -110,8 +107,9 @@ export function SpeechBar({ project, message, onText }: Props) {
             <button
               disabled={busy}
               onClick={() =>
-                void api('models', { op: 'revokeProjectEdgeTts', project })
-                  .then(() => {
+                void api<Hub>('models', { op: 'revokeProjectEdgeTts', project })
+                  .then((hub) => {
+                    applyHub(hub)
                     message('已关闭本项目外部播报')
                     return loadSpeech()
                   })

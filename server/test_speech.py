@@ -4,11 +4,13 @@ import base64
 import io
 import os
 import tempfile
+import threading
 import unittest
 import wave
 from unittest.mock import patch
 
 from server import model_hub, speech
+from server.team import Denied, Principal
 
 
 def wav_bytes() -> bytes:
@@ -136,15 +138,119 @@ class SpeechTest(unittest.TestCase):
         self.assertEqual(result["engine"], "sherpa-tts")
         self.assertTrue(result["fallback"] or not result["external"])
 
+    def test_edge_network_error_falls_back(self):
+        self.enable_edge("proj-a")
+        with patch.object(speech, "_edge_tts", side_effect=OSError("network")):
+            result = speech.speak({"text": "外网失败时回退离线引擎。", "engine": "edge-tts", "project": "proj-a"})
+        self.assertEqual(result["engine"], "sherpa-tts")
+        self.assertTrue(result["fallback"])
+        self.assertFalse(result["external"])
+
     def test_disable_external_blocks_edge(self):
-        model_hub.save(
-            {
-                "allow_edge_tts": True,
-                "disable_external": True,
-                "confirmed": True,
-                "reason": "演练允许在线合成",
-            }
-        )
-        result = speech.speak({"text": "管理员已禁用外部模型。", "engine": "edge-tts", "project": "proj-a"})
+        self.enable_edge("proj-a")
+        model_hub.handle({"op": "disableExternal", "disable": True})
+        with patch.object(speech, "_edge_tts") as edge:
+            result = speech.speak({"text": "管理员已禁用外部模型。", "engine": "edge-tts", "project": "proj-a"})
         self.assertEqual(result["engine"], "sherpa-tts")
         self.assertFalse(result["external"])
+        edge.assert_not_called()
+
+    def test_project_consent_requires_target_project_right(self):
+        self.enable_edge("proj-a")
+        member = Principal("m-a", "成员甲", False, {"proj-a": "engineer"})
+        reader = Principal("m-r", "只读乙", False, {"proj-a": "reader"})
+        with self.assertRaises(Denied):
+            model_hub.handle(
+                {
+                    "op": "confirmProjectEdgeTts",
+                    "project": "proj-b",
+                    "confirmed": True,
+                    "reason": "越权确认其他项目",
+                },
+                member,
+            )
+        with self.assertRaises(Denied):
+            model_hub.handle({"op": "revokeProjectEdgeTts", "project": "proj-b"}, member)
+        with self.assertRaises(Denied):
+            model_hub.handle(
+                {
+                    "op": "confirmProjectEdgeTts",
+                    "project": "proj-a",
+                    "confirmed": True,
+                    "reason": "只读成员不能确认外发",
+                },
+                reader,
+            )
+        snap = model_hub.handle(
+            {
+                "op": "confirmProjectEdgeTts",
+                "project": "proj-a",
+                "confirmed": True,
+                "reason": "本项目成员确认外发",
+            },
+            member,
+        )
+        self.assertTrue(snap["speech"]["project_edge_tts"])
+        self.assertNotIn("proj-b", model_hub.load().get("edge_tts_projects") or {})
+
+    def test_failed_project_write_keeps_audit_aligned(self):
+        self.enable_edge("proj-a")
+        with patch.object(model_hub, "store", side_effect=OSError("disk")):
+            with self.assertRaises(OSError):
+                model_hub.handle({"op": "revokeProjectEdgeTts", "project": "proj-a"})
+        self.assertTrue(model_hub.project_edge_tts(model_hub.load(), "proj-a"))
+        audit = (model_hub.data_dir() / "model-hub-audit.jsonl").read_text(encoding="utf-8")
+        last = audit.strip().splitlines()[-1]
+        self.assertIn("项目关闭未生效", last)
+        self.assertIn('"allow_edge_tts": true', last)
+
+    def test_concurrent_revoke_is_not_restored(self):
+        self.enable_edge("proj-a")
+        self.enable_edge("proj-b")
+        gate = threading.Event()
+        release = threading.Event()
+        real_load = model_hub.load
+        hits = {"n": 0}
+
+        def hooked():
+            cfg = real_load()
+            hits["n"] += 1
+            if hits["n"] == 1:
+                gate.set()
+                release.wait(3)
+            return cfg
+
+        errors = []
+
+        def confirm_a():
+            try:
+                model_hub.handle(
+                    {
+                        "op": "confirmProjectEdgeTts",
+                        "project": "proj-a",
+                        "confirmed": True,
+                        "reason": "并发确认本项目外发",
+                    }
+                )
+            except Exception as exc:
+                errors.append(exc)
+
+        def revoke_b():
+            try:
+                model_hub.handle({"op": "revokeProjectEdgeTts", "project": "proj-b"})
+            except Exception as exc:
+                errors.append(exc)
+
+        with patch.object(model_hub, "load", side_effect=hooked):
+            worker = threading.Thread(target=confirm_a)
+            worker.start()
+            self.assertTrue(gate.wait(2))
+            closer = threading.Thread(target=revoke_b)
+            closer.start()
+            release.set()
+            worker.join(3)
+            closer.join(3)
+        self.assertFalse(errors)
+        rows = real_load().get("edge_tts_projects") or {}
+        self.assertIn("proj-a", rows)
+        self.assertNotIn("proj-b", rows)

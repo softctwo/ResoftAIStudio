@@ -85,7 +85,7 @@ def speak(body: dict) -> dict:
             try:
                 wav = _edge_tts(text)
                 return _speech_result(wav, "edge-tts", external=True, fallback=False)
-            except ValueError:
+            except Exception:
                 engine = "sherpa-tts"
                 fallback = True
     if engine != "sherpa-tts" or not _tts_ready()["available"]:
