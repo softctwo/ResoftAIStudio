@@ -3,9 +3,11 @@
 import csv
 import io
 import json
+import os
 import sqlite3
 import unittest
 from contextlib import closing
+from unittest.mock import patch
 
 from server.analysis_tools import run as analyze
 from server.mapping_engine import inspect_rows, run
@@ -67,7 +69,15 @@ class MappingEngineTests(unittest.TestCase):
         ]
         preview = inspect_rows(items)
         self.assertEqual(
-            preview["summary"], dict(rowCount=9, targetCount=1, sourceCount=2, errorCount=0, warningCount=0)
+            preview["summary"],
+            dict(
+                rowCount=9,
+                targetCount=1,
+                sourceCount=2,
+                errorCount=0,
+                warningCount=0,
+                conditionalAudit=[],
+            ),
         )
         self.assertIn('LEFT JOIN "ods.address"', preview["sql"])
         self.assertIn('TRIM(j1."home_addr")', preview["sql"])
@@ -175,9 +185,10 @@ class MappingEngineTests(unittest.TestCase):
                 run(rows, 2)
 
     def test_bounded_and_warning_inputs(self):
-        conditional = inspect_rows([field(required="C")])
-        self.assertEqual(conditional["summary"]["warningCount"], 1)
-        self.assertIn("required_if", conditional["issues"][0]["suggestion"])
+        with patch.dict(os.environ, {"REGPILOT_CONDITIONAL_REQUIRED": "block"}):
+            conditional = inspect_rows([field(required="C")])
+        self.assertEqual(conditional["summary"]["errorCount"], 1)
+        self.assertIn("触发字段", conditional["issues"][0]["suggestion"])
         for count in (0, -1, 501, 1.2, True, "1", None):
             with self.subTest(count=count), self.assertRaises(ValueError):
                 run([field()], count)

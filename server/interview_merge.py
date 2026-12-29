@@ -104,7 +104,10 @@ class Plan:
             new = list(now.values)
             try:
                 for i, v in remaining.items():
-                    form.validate_value(spec.editable[i], v)
+                    rule = ""
+                    if now.sheet == 3 and spec.editable[i] == "默认值":
+                        rule = remaining.get(4, now.values[4] if len(now.values) > 4 else "")
+                    form.validate_value(spec.editable[i], v, rule=rule)
                     new[i] = v
                 if now.sheet == 3:
                     key = _valid_mapping(now, new, remaining, latest, base)

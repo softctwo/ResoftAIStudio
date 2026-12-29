@@ -155,7 +155,8 @@ def dependencies(plan, fields):
         if f.origin:
             add(f.origin.casefold(), f.source)
         if f.fallback:
-            add(f.related.casefold(), f.fallback)
+            table = f.origin if f.op == "CONCAT" else f.related
+            add(table.casefold(), f.fallback)
     for child, (key, other) in plan.joins.items():
         for a, b in engine.key_pairs(key, other):
             add(plan.base, a)

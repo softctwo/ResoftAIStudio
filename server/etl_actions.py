@@ -24,7 +24,7 @@ def checklist(problems, indexes, target_row, target_exists, scene_row):
             role = "产品设计"
             if mapping:
                 sheet, line = "目标字段", mapping["target"]
-            if reason == "条件必填尚未验证":
+            if reason == "条件必填尚未验证" or reason.startswith("条件必填"):
                 role = "业务分析"
             elif reason.startswith("缺少字段映射 ·"):
                 reason = "补录未映射的目标字段"

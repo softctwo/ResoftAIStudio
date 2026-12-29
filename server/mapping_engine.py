@@ -7,6 +7,7 @@ an independent Python implementation checks each computed value and target type.
 import csv
 import datetime
 import io
+import os
 import re
 import sqlite3
 from collections import Counter
@@ -46,6 +47,8 @@ _RULES = {
         "YYYYMMDD→YYYY-MM-DD",
     ),
     "NULL": ("置空", "空值", "取空值", "空"),
+    "SUBSTR": ("截取", "截取子串", "取子串", "SUBSTRING"),
+    "CONCAT": ("拼接", "连接", "字符串拼接"),
 }
 _ALIASES = {name: op for op, names in _RULES.items() for name in (op, *names)}
 _TYPES = {
@@ -124,6 +127,120 @@ def _safe_literal(literal):
     )
 
 
+def conditional_gate(value=None):
+    """条件必填门禁：默认阻断，可用 REGPILOT_CONDITIONAL_REQUIRED=warn 改为仅告警。"""
+    if value is None:
+        raw = os.environ.get("REGPILOT_CONDITIONAL_REQUIRED", "").strip().lower()
+        value = raw or "block"
+    if value not in ("block", "warn"):
+        raise ValueError("条件必填门禁须为 block 或 warn")
+    return value
+
+
+_TRIGGER = re.compile(
+    r"^([A-Za-z_\u4e00-\u9fff][A-Za-z0-9_$#\u4e00-\u9fff]{0,63})\s*=\s*(.+)$"
+)
+_CONDITIONAL_MARK = re.compile(r"条件必填(?:触发|豁免)?[:：]")
+_EXEMPT_MARK = re.compile(r"条件必填豁免[:：]\s*(.*)$")
+_TRIGGER_MARK = re.compile(r"条件必填(?:触发)?[:：]\s*(.+)$")
+_SPAN = re.compile(r"^([1-9]\d{0,2})\s*[,，]\s*([1-9]\d{0,2})$")
+_SUBSTR_CALL = re.compile(
+    rf"(?:SUBSTR|SUBSTRING|截取)\s*\(\s*((?:{_IDENT.pattern}\.){{0,2}}{_IDENT.pattern})\s*,\s*([1-9]\d{{0,2}})\s*,\s*([1-9]\d{{0,2}})\s*\)",
+    re.I,
+)
+_CONCAT_CALL = re.compile(
+    rf"(?:CONCAT|拼接)\s*\(\s*({_IDENT.pattern})\s*,\s*(?:'((?:[^']|'')*)'|({_IDENT.pattern}))\s*\)"
+    rf"|({_IDENT.pattern})\s*\|\|\s*(?:'((?:[^']|'')*)'|({_IDENT.pattern}))",
+    re.I,
+)
+
+
+def _safe_suffix(literal):
+    return (
+        isinstance(literal, str)
+        and 1 <= len(literal) <= 128
+        and literal.isprintable()
+        and not re.match(r"[=+@]", literal.lstrip())
+    )
+
+
+def parse_span(text):
+    match = _SPAN.fullmatch((text or "").strip())
+    if not match:
+        return None
+    start, length = int(match[1]), int(match[2])
+    if start > 256 or length > 256:
+        return None
+    return start, length
+
+
+def parse_substr(raw, column="", table="", matches=None):
+    text = (raw or "").strip()
+    if span := parse_span(text):
+        return f"{span[0]},{span[1]}"
+    match = _SUBSTR_CALL.fullmatch(text)
+    if not match:
+        return None
+    ref, start, length = match[1], match[2], match[3]
+    if matches is not None:
+        if not matches(ref):
+            return None
+    elif column:
+        allowed = {column.casefold()}
+        if table:
+            allowed.add(f"{table}.{column}".casefold())
+            last = table.split(".")[-1]
+            if last:
+                allowed.add(f"{last}.{column}".casefold())
+        if ref.casefold() not in allowed:
+            return None
+    return f"{int(start)},{int(length)}"
+
+
+def parse_concat(raw, column=""):
+    text = (raw or "").strip()
+    match = _CONCAT_CALL.fullmatch(text)
+    if not match:
+        return None
+    left = match[1] or match[4]
+    literal = match[2] if match[1] else match[5]
+    other = match[3] if match[1] else match[6]
+    if column and left.casefold() != column.casefold():
+        return None
+    if literal is not None:
+        value = literal.replace("''", "'")
+        return ("lit", value) if _safe_suffix(value) else None
+    if other and _IDENT.fullmatch(other) and other.casefold() != (column or "").casefold():
+        return ("field", other)
+    return None
+
+
+def _reason_text(value):
+    text = (value or "").strip()
+    if not text or len(text) > 160 or not text.isprintable() or re.match(r"[=+@]", text):
+        return ""
+    return text
+
+
+def _remark_clause(remark, pattern):
+    marked = pattern.search(remark or "")
+    if not marked:
+        return ""
+    rest = marked[1]
+    nxt = _CONDITIONAL_MARK.search(rest)
+    if nxt:
+        rest = rest[: nxt.start()]
+    return rest.strip(" \t；;，,")
+
+
+def _trigger_text(value):
+    text = (value or "").strip()
+    match = _TRIGGER.fullmatch(text)
+    if not match or not _safe_literal(match[2].strip()):
+        return ""
+    return match[1] + "=" + match[2].strip()
+
+
 def _rule(raw, column, table, default, expression):
     if raw in ("当期日期", "报送日期", "批次日期"):
         return "PERIOD", default
@@ -137,7 +254,21 @@ def _rule(raw, column, table, default, expression):
         return "COPY", None
     compact = re.sub(r"\s+", "", raw.upper())
     if compact in _ALIASES:
-        return _ALIASES[compact], (default or None) if _ALIASES[compact] == "DICT" else None
+        op = _ALIASES[compact]
+        if op == "DICT":
+            return op, default or None
+        if op == "SUBSTR":
+            return op, parse_substr(default) or parse_substr(expression, column, table)
+        if op == "CONCAT":
+            parsed = parse_concat(expression, column) if expression else None
+            if parsed and parsed[0] == "lit":
+                return op, parsed[1]
+            return op, default or None
+        return op, None
+    if span := parse_substr(raw, column, table):
+        return "SUBSTR", span
+    if parsed := parse_concat(raw, column):
+        return "CONCAT", parsed[1] if parsed[0] == "lit" else None
     if column:
         for ref in (column.upper(), f"{table}.{column}".upper()):
             if compact == ref:
@@ -209,6 +340,12 @@ def _render(f):
         return f"substr({col},1,4) || '-' || substr({col},5,2) || '-' || substr({col},7,2)"
     if f.op in ("TRIM", "UPPER", "LOWER"):
         return f"{f.op}({col})"
+    if f.op == "SUBSTR":
+        start, length = f.constant.split(",")
+        return f"substr({col},{int(start)},{int(length)})"
+    if f.op == "CONCAT":
+        other = f'{f.alias}."{f.fallback}"' if f.fallback else _quote(f.constant)
+        return f"CASE WHEN {col} IS NULL THEN NULL ELSE {col} || {other} END"
     raise ValueError("未识别的转换规则")
 
 
@@ -308,6 +445,8 @@ def _compile(rows):
         raise ValueError("Mapping 需包含 1 到 10000 行字段映射")
     issues, fields = [], []
     groups, sources, targets = {}, {}, set()
+    audits = []
+    gate = conditional_gate()
     for index, raw in enumerate(rows, 1):
         if not isinstance(raw, dict):
             raise ValueError(f"第 {index} 条映射不是字段对象")
@@ -315,6 +454,10 @@ def _compile(rows):
         def val(name):
             v = raw.get(name)
             return "" if v is None else str(v).strip()
+
+        def raw_text(name):
+            v = raw.get(name)
+            return "" if v is None else str(v)
 
         sheet = val("sheet") or "Mapping"
         number = raw.get("rowNo", index)
@@ -336,12 +479,46 @@ def _compile(rows):
         def flag(name):
             x = val(name).upper()
             if name == "required" and x in ("C", "条件必填"):
-                issue(
-                    name,
-                    "条件必填尚未验证",
-                    "请在监管测试中配置 required_if 规则，指定触发字段和值",
-                    "warning",
-                )
+                trigger = _trigger_text(val("conditionalWhen"))
+                remark = val("remark")
+                if not trigger:
+                    trigger = _trigger_text(_remark_clause(remark, _TRIGGER_MARK))
+                reason = _reason_text(val("conditionalReason"))
+                if not reason:
+                    reason = _reason_text(_remark_clause(remark, _EXEMPT_MARK))
+                if trigger:
+                    issue(
+                        name,
+                        "条件必填已登记触发条件 " + trigger,
+                        "请在监管测试中配置 required_if 规则，并按触发样本复核空值",
+                        "warning",
+                    )
+                    audits.append(
+                        dict(sheet=sheet, rowNo=number, field=target or val("targetField"), action="登记触发", reason=trigger)
+                    )
+                elif reason:
+                    issue(
+                        name,
+                        "条件必填已豁免：" + reason,
+                        "豁免只放开本次就绪门禁，须保留理由并在监管测试中补齐触发条件",
+                        "warning",
+                    )
+                    audits.append(
+                        dict(sheet=sheet, rowNo=number, field=target or val("targetField"), action="豁免", reason=reason)
+                    )
+                elif gate == "warn":
+                    issue(
+                        name,
+                        "条件必填尚未验证",
+                        "请在监管测试中配置 required_if 规则，指定触发字段和值",
+                        "warning",
+                    )
+                else:
+                    issue(
+                        name,
+                        "条件必填尚未配置触发条件",
+                        "请填写触发字段和值，例如 conditionalWhen=status=01；确需先联调时填写豁免理由",
+                    )
                 return False
             if x in (
                 "1",
@@ -467,7 +644,7 @@ def _compile(rows):
                 issue(
                     "expression" if val("rule") == "表达式" else "rule",
                     "规则超出沙箱可执行范围",
-                    "改用直取、去首尾空格、转大写、转小写、分转元、DATE8、字典转换、优先级、常量或置空，复杂逻辑请先在视图实现",
+                    "改用直取、去首尾空格、转大写、转小写、分转元、DATE8、截取、拼接、字典转换、优先级、常量或置空，复杂逻辑请先在视图实现",
                 )
         elif not val("rule"):
             issue("rule", "未填写转换规则，暂按直取处理", "确认无需转换后填入 COPY", "warning")
@@ -497,8 +674,28 @@ def _compile(rows):
                     "当前规则不会使用默认值",
                     "请清空多余的默认值，或将多级取值放在已核实的源视图",
                 )
-            elif op == "CONST" and literal != default:
-                issue("defaultValue", "常量与默认值不一致", "请只保留已核实的常量值")
+        if op == "SUBSTR" and not parse_span(literal or ""):
+            issue("defaultValue", "截取缺少起点和长度", "请填写如 1,4 的起点和长度，起点从 1 开始")
+        concat_field = ""
+        if op == "CONCAT":
+            parsed = parse_concat(val("rule"), val("sourceField")) or parse_concat(
+                val("expression"), val("sourceField")
+            )
+            suffix = raw_text("defaultValue")
+            if val("relatedField"):
+                concat_field = val("relatedField")
+            elif parsed and parsed[0] == "field":
+                concat_field = parsed[1]
+            elif parsed and parsed[0] == "lit":
+                literal = parsed[1]
+            elif suffix and _safe_suffix(suffix):
+                literal = suffix
+            else:
+                issue("rule", "拼接缺少后缀或同表字段", "请在默认值填写后缀，或在关联字段填写同一源表的第二段字段")
+            if any(val(k) for k in ("relatedTable", "joinKey", "relatedKey")):
+                issue("relatedTable", "拼接只使用同一源表字段", "请清空关联表和关联键，把第二段字段填在关联字段")
+        elif val("defaultValue") and op == "CONST" and literal != val("defaultValue"):
+            issue("defaultValue", "常量与默认值不一致", "请只保留已核实的常量值")
         if op == "NULL" and (required or key):
             issue("rule", "非空字段不能置空", "请指定非空常量或源字段")
         if target and table:
@@ -511,7 +708,12 @@ def _compile(rows):
             origin = identifier("sourceTable", "源表", True)
             source = identifier("sourceField", "源字段")
             source_type = dtype("sourceType", _Type("int" if op == "CENTS" else "text"))
-            if op == "COALESCE" or any(
+            if concat_field:
+                fallback = identifier("relatedField", "拼接字段") if val("relatedField") else concat_field
+                if fallback and not _IDENT.fullmatch(fallback):
+                    issue("relatedField", "拼接字段不是有效标识符", "请填写同一源表的单个物理字段名")
+                    fallback = ""
+            elif op == "COALESCE" or any(
                 val(k) for k in ("relatedTable", "relatedField", "joinKey", "relatedKey")
             ):
                 related = identifier("relatedTable", "关联表", True)
@@ -549,8 +751,10 @@ def _compile(rows):
             or (source_type.family == "decimal" and source_type.scale in (None, 0))
         ):
             issue("sourceType", "分转元需要整数分值", "源类型请使用 INTEGER 或 DECIMAL(p,0)")
-        if op in ("TRIM", "UPPER", "LOWER") and source_type.family != "text":
+        if op in ("TRIM", "UPPER", "LOWER", "SUBSTR", "CONCAT") and source_type.family != "text":
             issue("sourceType", "字符串转换要求字符型源字段", "核对源类型，或在视图中转成字符型")
+        if op in ("SUBSTR", "CONCAT") and target_type.family != "text":
+            issue("targetType", "截取和拼接要求字符型目标字段", "请将目标类型改为 VARCHAR 或 CHAR")
         if op == "DATE8" and source_type.family not in ("text", "int", "decimal"):
             issue("sourceType", "DATE8 需要八位年月日", "请使用存放 YYYYMMDD 的字符或整数源字段")
         if op == "CENTS" and (
@@ -620,6 +824,7 @@ def _compile(rows):
         warningCount=len(issues) - errors,
     )
     sql = "" if errors else "\n\n".join(plan.sql for plan in plans)
+    summary["conditionalAudit"] = audits
     return {"issues": issues, "summary": summary, "fields": fields, "sql": sql}, plans
 
 
@@ -703,6 +908,8 @@ def _fixtures(plan, count):
             columns[column] = (f, False)
         if f.op == "COALESCE":
             specs[f.related.casefold()].setdefault(f.fallback.casefold(), (f, True))
+        if f.op == "CONCAT" and f.fallback:
+            columns.setdefault(f.fallback.casefold(), (f, True))
     for child, (left, right) in plan.joins.items():
         for a, b in key_pairs(left, right):
             specs[plan.base].setdefault(a, (None, False))
@@ -761,6 +968,14 @@ def _expected(f, row):
         return str(value).upper()
     if f.op == "LOWER":
         return str(value).lower()
+    if f.op == "SUBSTR":
+        start, length = (int(part) for part in f.constant.split(","))
+        return str(value)[start - 1 : start - 1 + length]
+    if f.op == "CONCAT":
+        if f.fallback:
+            other = row[f.origin.casefold()].get(f.fallback.casefold())
+            return None if other is None else str(value) + str(other)
+        return str(value) + f.constant
     raise ValueError("未识别的转换规则")
 
 
