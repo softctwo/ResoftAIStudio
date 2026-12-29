@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import re
@@ -46,9 +47,9 @@ def ready() -> bool:
 def public_status() -> dict:
     cfg = load()
     local = local_runtime.status()
-    chat = route_target("chat")
+    chat = _status_chat(cfg)
     available = bool(chat)
-    reason = "" if available else (local.get("reason") or "尚未安装内置模型，也未配置可用供应商")
+    reason = "" if available else _unavailable_reason(local)
     model = chat["label"] if chat else local.get("model") or "未配置"
     return {
         "available": available,
@@ -60,6 +61,76 @@ def public_status() -> dict:
         "speech": speech_status(),
         "local": local,
     }
+
+
+def _unavailable_reason(local: dict) -> str:
+    parts = []
+    if not local.get("available"):
+        parts.append(local.get("reason") or "未安装内置 GGUF 模型")
+    parts.append("本机 Ollama、LM Studio 或 llama.cpp 服务也未就绪")
+    return "，".join(parts) + "。可执行 python3 scripts/fetch-models.py --all，或启动本机模型服务，或添加可用供应商"
+
+
+def _status_chat(cfg: dict) -> dict | None:
+    """只报告当前真正可用的对话模型，不把未启动的默认路由当成已就绪。"""
+    routes = cfg.get("routes") or _default_routes()
+    item = routes.get("chat") or {}
+    ids = [item.get("primary"), *(item.get("fallbacks") or [])]
+    seen = set()
+    for provider_id in ids:
+        if not provider_id or provider_id in seen:
+            continue
+        seen.add(provider_id)
+        ready = _status_provider(cfg, provider_id)
+        if ready:
+            return ready
+    # 与 route_chain() 一致：只有路由链为空时才回退到内置模型。
+    if not any(ids) and local_runtime.status().get("available"):
+        return _status_provider(cfg, "builtin-llama")
+    return None
+
+
+def _status_provider(cfg: dict, provider_id: str) -> dict | None:
+    if provider_id == "builtin-llama":
+        model = local_runtime.installed_llm()
+        runtime = local_runtime.status()
+        if not model or not runtime.get("available"):
+            return None
+        return {
+            "id": "builtin-llama",
+            "label": model["name"] + " · 本机 llama.cpp",
+            "external": False,
+        }
+    try:
+        provider = _resolve_provider(cfg, provider_id)
+    except ValueError:
+        return None
+    if provider.get("external") and cfg.get("disable_external"):
+        return None
+    if provider.get("local") and not provider.get("external") and not _probe_local(provider):
+        return None
+    return provider
+
+
+def _probe_local(provider: dict) -> bool:
+    parsed = urlparse((provider.get("base_url") or "").rstrip("/"))
+    host = parsed.hostname or ""
+    if parsed.scheme != "http" or host not in {"127.0.0.1", "localhost", "::1"}:
+        return False
+    port = parsed.port or 80
+    path = (parsed.path or "").rstrip("/") + "/models"
+    conn_host = "127.0.0.1" if host == "localhost" else host
+    conn = http.client.HTTPConnection(conn_host, port, timeout=1.5)
+    try:
+        conn.request("GET", path)
+        resp = conn.getresponse()
+        ok = resp.status == 200
+        resp.read(1024)
+        return ok
+    except (OSError, http.client.HTTPException, TimeoutError):
+        return False
+    finally:
+        conn.close()
 
 
 def speech_status() -> dict:
