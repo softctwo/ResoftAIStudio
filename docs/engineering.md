@@ -64,7 +64,9 @@ curl -sS "http://127.0.0.1:8765/api/state?project=huadong"
 
 `/api/health` 应返回 `{"ok": true}`。演练项目 `huadong` 应能返回合成演练数据。首页和 `/references.html` 应返回 200。
 
-无 Ollama、无 dbx、无 PostgreSQL 时，仍可完成：源码安装、前端构建、`npm test`、启动本机工作台、打开演练项目，以及不依赖外部数据库的界面路径。本机模型不可用时，工具主路径继续可用。问数界面的合成路径不需要 dbx。现场接入包可用 `npm run test:dbx-onsite` 复查；没有 dbx 时该命令会确认工具提示退回合成路径，并在只读 SQLite 快照上完成找表、汇总和单笔追查。步骤见 [dbx 现场接入包](dbx-onsite.md)。PostgreSQL 工程界面可用 `npm run test:postgres` 复查；库内原生执行需要先准备 PostgreSQL 16+。
+无 Ollama、无 dbx、无 PostgreSQL 时，仍可完成：源码安装、前端构建、`npm test`、启动本机工作台、打开演练项目，以及不依赖外部数据库的界面路径。本机模型不可用时，工具主路径继续可用。问数界面的合成路径不需要 dbx。
+
+无对话模型时，下列建议退回内置规则，工具结果仍保留：任务规划改用内置意图识别；任务复核保留工具输出并提示本地模型暂不可用；诊断、交叉校验、批次、范围、助手排序、来源建议、问数解读和知识库选库按规则或匹配结果排列。首页显示「内置调度 · 13 个智能体」。系统设置和「模型与语音」写明不可用原因与恢复步骤。无 FunASR 或离线合成时，访谈仍可手工录入。浏览器、Linux 和远程模式没有本机 OCR，PDF 只读文字层，空白页需人工录入。完整对照见 [模型、语音与供应商](models.md)。现场接入包可用 `npm run test:dbx-onsite` 复查；没有 dbx 时该命令会确认工具提示退回合成路径，并在只读 SQLite 快照上完成找表、汇总和单笔追查。步骤见 [dbx 现场接入包](dbx-onsite.md)。PostgreSQL 工程界面可用 `npm run test:postgres` 复查；库内原生执行需要先准备 PostgreSQL 16+。
 
 界面主路径的默认可跑集合：
 

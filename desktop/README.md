@@ -19,7 +19,7 @@ macOS 默认把工作台数据保存在 `~/Library/Application Support/RegPilot/
 
 本机模式下，显示名称、上次选择的项目和本地模型开关会保存到客户端目录的 `local-preferences.json`，下次启动时恢复。远程工作台和沙箱预览页面都无权访问这个设置文件。
 
-若打包时项目已安装锁定版本的 Qwen3 0.6B，构建脚本会校验模型文件并附带许可。首次打开应用时将该模型复制到 `~/Library/Application Support/RegPilot/models/`，模型服务在这个独立目录中运行，签名应用包保持只读。运行本地推理还需要安装 Ollama。没有内置模型时仍可使用实施工具，也可以通过 `RESOFT_MODEL` 和 `RESOFT_OLLAMA_PORT` 指定已运行的本机 Ollama 实例和已安装的模型。连接团队沙箱时客户端不启动模型服务。
+若打包时项目已安装锁定版本的 Qwen3 0.6B，构建脚本会校验模型文件并附带许可。首次打开应用时将该模型复制到 `~/Library/Application Support/RegPilot/models/`，模型服务在这个独立目录中运行，签名应用包保持只读。也可执行 `python3 scripts/fetch-models.py --all` 安装内置小模型、FunASR 和离线合成，或通过 `RESOFT_MODEL` 和 `RESOFT_OLLAMA_PORT` 指定已运行的本机 Ollama 实例和已安装的模型。没有可用对话模型时仍可使用实施工具：规划走内置意图识别，复核保留工具结果，建议退回内置规则。首页显示「内置调度」，「模型与语音」写明未就绪原因和恢复步骤。没有 FunASR 或离线合成时，访谈仍可手工录入。连接团队沙箱时客户端不启动模型服务。
 
 ## 并排查证资料
 
@@ -31,7 +31,7 @@ macOS 默认把工作台数据保存在 `~/Library/Application Support/RegPilot/
 
 ## 扫描件
 
-打包时需要带 Swift 编译器的 Xcode Command Line Tools。打包后的本地 Mac 客户端使用系统 Vision 执行中英文识别。可在「法规与需求 → 导入 PDF 发文」逐页比对，识别后请复核数字、条号和单位。原文件与页面图像不发送给服务端。远程模式下不开放本机识别接口，可读取文字层或人工录入。见[原件与页码手册](../docs/pdf.md)。
+打包时需要带 Swift 编译器的 Xcode Command Line Tools。打包后的本地 Mac 客户端使用系统 Vision 执行中英文识别。可在「法规与需求 → 导入 PDF 发文」逐页比对，识别后请复核数字、条号和单位。原文件与页面图像不发送给服务端。浏览器、Linux、Windows 和远程模式不开放本机识别接口，核对页会提示当前环境没有本机识别，可读取文字层或人工录入。见[原件与页码手册](../docs/pdf.md)。
 
 ## 连接团队沙箱
 

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { api } from './domain'
 
 type Props = {
@@ -12,6 +12,24 @@ export function SpeechBar({ project, message, onText }: Props) {
   const [note, setNote] = useState('录音只在本机转写。默认使用离线语音合成，文本不会发送到外部服务。')
   const [engine, setEngine] = useState('')
   const [transcript, setTranscript] = useState('')
+  const [speechHint, setSpeechHint] = useState('')
+
+  useEffect(() => {
+    void api<{
+      speech: { asr: { available: boolean; reason: string }; tts_engine: string; tts_engine_label: string }
+    }>('models', { op: 'status' })
+      .then((hub) => {
+        const missing = []
+        if (!hub.speech.asr.available) missing.push(hub.speech.asr.reason || '语音识别不可用')
+        if (hub.speech.tts_engine === 'none') missing.push(hub.speech.tts_engine_label || '语音合成不可用')
+        setSpeechHint(
+          missing.length
+            ? missing.join('。') + '。访谈仍可手工录入文字。恢复：执行 python3 scripts/fetch-models.py --all。'
+            : '',
+        )
+      })
+      .catch(() => setSpeechHint(''))
+  }, [])
 
   const send = async (body: Record<string, unknown>) => {
     setBusy(true)
@@ -29,6 +47,7 @@ export function SpeechBar({ project, message, onText }: Props) {
       <section>
         <h2>访谈录音与播报</h2>
         <p>{note}</p>
+        {speechHint && <div className="model-warn">{speechHint}</div>}
         {engine === 'edge-tts' && <div className="model-warn">文本会发送到外部服务</div>}
         {transcript && (
           <label>
