@@ -521,10 +521,14 @@ export function QualityWizard({
           ) : (
             <>
               <PopulationScope
+                project={project}
                 value={plan.population}
                 fields={sample.headers.map((field) => ({ field }))}
                 update={(population) => update({ population })}
               />
+              <p className="qa-note">
+                尚未绑定制度规则包。当前计划使用通用字段规则。演练通过不能写入正式验收结论。
+              </p>
               <RulesEditor project={project} sample={sample} plan={plan} update={update} />
             </>
           ))}

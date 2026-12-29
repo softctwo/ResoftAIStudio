@@ -22,6 +22,7 @@ from . import (
     quality_cases,
     quality_evidence,
     quality_population as population,
+    quality_scope,
     scope_returns,
 )
 from .analysis_tools import _md, _report
@@ -544,6 +545,10 @@ def handle(service, body, person=None, *, matrix=False):
             return scope_returns.detail(db, project, body.get("id"), person, body.get("revision"))
         if op == "choices":
             return quality_plan.choices(db, project, body)
+        if not matrix and op == "scopeHeads":
+            return quality_scope.headers(service, project, body)
+        if not matrix and op == "scopeCodes":
+            return quality_scope.codes(service, project, body)
         if op == "rosterSample" and not matrix:
             from . import quality_roster, standards
 

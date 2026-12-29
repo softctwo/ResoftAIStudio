@@ -393,3 +393,12 @@ class Quality(unittest.TestCase):
         self.assertEqual(self.call("rows", id=run["id"], q="0019")["total"], 1)
         with self.assertRaises(ValueError):
             self.call("inspect", id=run["id"], hit=31)
+
+    def test_amount_precision_and_range_keep_separate_digit_limits(self):
+        text = "id,amt\n1,1234567890123456.12\n2,12345678901234567\n3,1.234\n"
+        money = self.start(text, config(rule("money")))
+        self.assertEqual(money["issues"], 2)
+        precise = self.start(text, config(rule("decimal", arg="20|3")))
+        self.assertEqual(precise["issues"], 0)
+        bounded = self.start(text, config(rule("range", arg="0|99999999999999999")))
+        self.assertEqual(bounded["issues"], 0)

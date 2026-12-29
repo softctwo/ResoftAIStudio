@@ -495,11 +495,11 @@ QUALITY = {
     "govReview": ("accept", "核验分组整改"),
     **{
         name: ("read", "")
-        for name in ("runs", "detail", "rows", "inspect", "choices", "template", "rosterSample")
+        for name in ("runs", "detail", "rows", "inspect", "choices", "template", "rosterSample", "scopeHeads")
     },
     **{
         name: ("batch", "")
-        for name in ("check", "suggest", "import", "wireChoices", "wirePreview", "singlePreview")
+        for name in ("check", "suggest", "import", "wireChoices", "wirePreview", "singlePreview", "scopeCodes")
     },
     "twinDraft": ("batch", "生成对侧报文测试计划"),
     "twinChoices": ("read", ""),
