@@ -73,6 +73,9 @@ class MappingImportTests(unittest.TestCase):
         self.assertEqual(sheet["rows"][0], ["贷款明细"] * 4)
         self.assertEqual(sheet["rows"][1], ["目标信息", "目标信息", "来源信息", "来源信息"])
         self.assertEqual(sheet["merges"], ["A1:D1", "A2:B2", "C2:D2"])
+        sheet["rows"][0][0] = "新标题"
+        mapping_excel._fill_merges(sheet["rows"], sheet["merges"], 1024)
+        self.assertEqual(sheet["rows"][0], ["新标题"] * 4)
 
     def test_formula_uses_cached_value_and_warns_when_cache_is_missing(self):
         encoded = workbook(
@@ -90,6 +93,14 @@ class MappingImportTests(unittest.TestCase):
         self.assertIn("D1", joined)
         self.assertNotIn("=2+2", str(book["sheets"][0]["rows"]))
         self.assertNotIn("=VLOOKUP", str(book["sheets"][0]["rows"]))
+        empty = read_workbook(
+            "empty-cache.xlsx",
+            workbook('<row r="1"><c r="A1"><f>2+2</f><v/></c><c r="B1" t="str"><f>""</f><v/></c></row>'),
+            formula_cache=True,
+        )
+        self.assertEqual(empty["sheets"][0]["rows"][0], ["", ""])
+        self.assertIn("A1", "".join(empty["warnings"]))
+        self.assertNotIn("B1 公式单元格缺少缓存值", "".join(empty["warnings"]))
 
     def test_header_scan_depth_is_configurable_and_multirow_names_are_combined(self):
         rows = [["说明", "", "", ""]] * 30

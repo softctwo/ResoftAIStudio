@@ -166,6 +166,17 @@ function Sheet({ sheet, change, headerRow, focusRow }: Props) {
       }
       next[r] = row
     }
+    for (const list of merges.values()) {
+      for (const merge of list) {
+        const origin = next[merge.r]?.[merge.c] || ''
+        for (let r = merge.r; r <= merge.end; r++) {
+          const row = (next[r] || []).slice()
+          while (row.length <= merge.right) row.push('')
+          for (let c = merge.c; c <= merge.right; c++) row[c] = origin
+          next[r] = row
+        }
+      }
+    }
     setNotice('')
     change(next)
     return true

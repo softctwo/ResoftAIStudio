@@ -343,7 +343,10 @@ def _value(cell, strings, formats, epoch1904, warnings, formula_cache=False):
         warnings.add(_WARNING_FORMULAS)
         if formula_cache:
             ref = cell.get("r") or ""
-            if cell.find("{*}v") is None and cell.find("{*}is") is None:
+            cached = cell.find("{*}v")
+            inline = cell.find("{*}is")
+            text_cache = cell.get("t", "n") in {"str", "inlineStr"}
+            if inline is None and (cached is None or (not (cached.text or "") and not text_cache)):
                 warnings.add(f"{ref} 公式单元格缺少缓存值，已留空，请用实际取值替换。".strip())
                 return ""
             warnings.add(_WARNING_FORMULA_CACHE)
@@ -397,11 +400,9 @@ def _fill_merges(rows, merges, max_cols):
         if r > len(rows) or c > len(rows[r - 1]):
             continue
         origin = rows[r - 1][c - 1]
-        if not origin:
-            continue
         for rr in range(r, min(end, len(rows)) + 1):
             for cc in range(c, min(right, len(rows[rr - 1])) + 1):
-                if not rows[rr - 1][cc - 1]:
+                if (rr, cc) != (r, c):
                     rows[rr - 1][cc - 1] = origin
 
 
