@@ -567,6 +567,7 @@ export function WorkPages({
             page === '项目交付'
               ? {
                   project,
+                  projectName: state.projects.find((item) => item.id === project)?.name || project,
                   actor: name,
                   model,
                   goto,

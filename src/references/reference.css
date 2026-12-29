@@ -1425,6 +1425,9 @@ button.ref-node:hover {
   margin: 19px 0;
   color: #7b4122;
 }
+.ref-pick p {
+  color: #5b6d86;
+}
 
 .ref-account {
   font-size: 12px;

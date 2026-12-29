@@ -10,11 +10,11 @@
 
 | 请求 | 用途 |
 | --- | --- |
-| GET /api/health、GET /api/state?project=huadong | 探测服务，读取项目、任务、模型状态和输入模板 |
+| GET /api/health、GET /api/state?project=huadong | 探测服务，读取指定项目的任务、模型状态和输入模板。未传项目时只返回可选项目列表，不进入练习项目 |
 | POST /api/schedule | 实施计划、实际活动、跨项目概览与计划簿导出 |
 | POST /api/dossiers、POST /api/interviews | 项目交接、范围预检、回执登记、Excel 访谈及字典回填 |
 | POST /api/session、POST /api/team、POST /api/worklist | 团队登录、成员授权、操作记录与项目待办。工作台用 desk 查本项目待办和最新草稿，支持 q 检索 |
-| GET /api/reference-context | 专业知识库独立入口的项目、当前身份和模型可用性。指定无权访问的项目时拒绝进入 |
+| GET /api/reference-context | 专业知识库独立入口的项目、当前身份和模型可用性。未传项目时只返回可选项目；指定无权访问的项目时拒绝进入 |
 | POST /api/references | [独立专业知识库](references.md)原件、核阅与版本、字典浏览、主题 Wiki、Agentic RAG 和导出 |
 | POST /api/knowledge、POST /api/collaboration | 版本引用、共享复核、研发排期、回访与导出 |
 | POST /api/projects、POST /api/convert | 新建项目，将 Office 材料转为文本 |

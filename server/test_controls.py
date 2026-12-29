@@ -144,7 +144,10 @@ class Controls(unittest.TestCase):
         return self.case(token, code, **({k: ticket[k] for k in keys} | fields))
 
     def check_task(self, token):
-        payload = {t["key"]: t["value"] for t in self.http("state", token=token)["templates"]["compliance"]}
+        payload = {
+            t["key"]: t["value"]
+            for t in self.http("state?project=" + P, token=token)["templates"]["compliance"]
+        }
         jobs = [dict(kind="compliance", payload=payload)]
         key = self.post("run", token, title="检查", prompt="", jobs=jobs)["ids"][0]
         await_job(lambda: dict(state=self.s.task(key, P)["status"]), ("running",))

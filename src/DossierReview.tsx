@@ -297,6 +297,7 @@ export function DossierReview({ project, actor, labels, current, close, reload, 
           token: current.checked.token,
           confirmed: agree,
           publicConfirmed: publicAck,
+          projectConfirmed: current.form.projectConfirmed,
         })
         reload(r.id)
       } else {

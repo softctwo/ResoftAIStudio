@@ -4,6 +4,7 @@ const { mkdtempSync, readFileSync, rmSync } = require('node:fs')
 const { join } = require('node:path')
 const { tmpdir } = require('node:os')
 const { startServer, stopServer } = require('./browser-harness.cjs')
+const { enterWorkbench } = require('./enter-workbench.cjs')
 run('exchange', async ({ p, go, hit, dialog, server, assert, shot, text, close, fit }) => {
   const data = mkdtempSync(join(tmpdir(), 'regpilot-site-b-'))
   const dest = await startServer(data)
@@ -35,6 +36,7 @@ run('exchange', async ({ p, go, hit, dialog, server, assert, shot, text, close, 
     await publish(rule)
     async function download(two) {
       await p.goto(server.url)
+      await enterWorkbench(p, '华东银行监管报送项目')
       await go('交付经验库')
       await hit('离线交换')
       await hit('导出知识包', dialog)
@@ -57,6 +59,7 @@ run('exchange', async ({ p, go, hit, dialog, server, assert, shot, text, close, 
     }
     async function inspect(blob) {
       await p.goto(dest.url)
+      await enterWorkbench(p, '华东银行监管报送项目')
       await go('交付经验库')
       await hit('离线交换')
       await dialog.getByLabel('选择知识包文件').setInputFiles(blob)

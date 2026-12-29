@@ -4,6 +4,7 @@ const { mkdtempSync, rmSync } = require('node:fs')
 const { join } = require('node:path')
 const { tmpdir } = require('node:os')
 const { startServer, stopServer } = require('./browser-harness.cjs')
+const { enterWorkbench } = require('./enter-workbench.cjs')
 const assert = require('node:assert/strict')
 
 module.exports = async function scenario(id, script, seed) {
@@ -64,6 +65,7 @@ module.exports = async function scenario(id, script, seed) {
       await p.setViewportSize(old)
     }
     await p.goto(server.url)
+    await enterWorkbench(p, '华东银行监管报送项目')
     await text('项目总览')
     await script({ p, server, dir, button, hit, text, dialog, close, go, check, shot, fit, assert })
     assert.deepEqual(errors, [])

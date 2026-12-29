@@ -22,6 +22,7 @@ import {
   label,
   request,
   readiness,
+  includesSample,
   type DeskProps,
   type Item,
   type Suggestion,
@@ -219,7 +220,16 @@ function Picking({ data, form, change, visit, can }: GridProps) {
 }
 
 type Layer = { detail: Detail } | { checked: Checked; form: Form }
-export default function DossierDesk({ project, actor, model, focus, message, visit, goto }: DeskProps) {
+export default function DossierDesk({
+  project,
+  projectName,
+  actor,
+  model,
+  focus,
+  message,
+  visit,
+  goto,
+}: DeskProps) {
   const access = useAccess()
   const [data, set] = useState<Listing>()
   const [tab, show] = useState(0)
@@ -324,6 +334,7 @@ export default function DossierDesk({ project, actor, model, focus, message, vis
       folio: resetShares(d.info.folio?.config),
       title: d.info.title,
       selected,
+      projectConfirmed: false,
       note: d.info.note,
       outward: d.info.outward,
     })
@@ -612,6 +623,7 @@ export default function DossierDesk({ project, actor, model, focus, message, vis
       {books && (
         <FolioEditor
           project={project}
+          projectName={projectName}
           actor={actor}
           model={model}
           data={data}
@@ -633,7 +645,11 @@ export default function DossierDesk({ project, actor, model, focus, message, vis
               <button className="secondary" disabled={busy} onClick={() => configure(false)}>
                 返回选取
               </button>
-              <button className="primary" disabled={busy || !form.title.trim()} onClick={check}>
+              <button
+                className="primary"
+                disabled={busy || !form.title.trim() || (form.scope === 'client' && !form.projectConfirmed)}
+                onClick={check}
+              >
                 {busy ? <Spinner /> : <ClipboardCheck size={15} />}预检交接
               </button>
             </>
@@ -644,6 +660,10 @@ export default function DossierDesk({ project, actor, model, focus, message, vis
               <b>
                 {form.stage} · {selected.length} 份成果
               </b>
+              <span>
+                当前项目　{projectName}　·　
+                {includesSample(project, data.items, form.selected) ? '含合成演练样例' : '未含合成演练样例'}
+              </span>
               <span>
                 {blocked.length} 份需处理　{data.counts.open} 项未关闭
               </span>
@@ -681,6 +701,17 @@ export default function DossierDesk({ project, actor, model, focus, message, vis
                 onChange={(e) => edit({ ...form, note: e.target.value })}
               />
             </label>
+            {form.scope === 'client' && (
+              <label className="qa-consent">
+                <input
+                  aria-label="确认客户分册所属项目"
+                  type="checkbox"
+                  checked={!!form.projectConfirmed}
+                  onChange={(e) => edit({ ...form, projectConfirmed: e.target.checked })}
+                />
+                已确认本次客户分册所属项目为「{projectName}」
+              </label>
+            )}
             {form.scope === 'client' && (
               <label>
                 客户可见说明

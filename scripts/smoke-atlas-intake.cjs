@@ -13,6 +13,8 @@ run('atlas-intake', async ({ p, server, text, dialog, button, hit, close, fit, s
     }
   })
   await p.goto(new URL('/references.html', server.url).href)
+  const { enterLibrary } = require('./enter-workbench.cjs')
+  await enterLibrary(p, '华东银行监管报送项目')
   const original = p.getByLabel('选择知识原件')
   const pdf = { name: '合成批文.pdf', mimeType: 'application/pdf', buffer: notice(pages) }
   const title = p.getByLabel('发文文号或版本')

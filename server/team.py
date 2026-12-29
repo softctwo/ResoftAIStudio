@@ -131,6 +131,19 @@ class Principal:
             permissions=sorted(self.rights(project)),
         )
 
+    def catalog(self):
+        """未选定项目时只返回登录身份，不附带任何项目权限。"""
+        return dict(
+            team=True,
+            admin=self.admin,
+            member=self.id,
+            name=self.name,
+            role="admin" if self.admin else "",
+            label="团队管理员" if self.admin else "待选择项目",
+            browser=bool(self.session),
+            permissions=[],
+        )
+
 
 def enabled(db):
     return bool(db.execute("SELECT 1 FROM team_settings WHERE key='team' AND value='1'").fetchone())

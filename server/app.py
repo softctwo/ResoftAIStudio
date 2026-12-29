@@ -138,17 +138,23 @@ class Handler(BaseHTTPRequestHandler):
 
         service = self.server.workbench
         if self.command == "GET":
-            project = query.get("project", ["huadong"])[0]
+            asked = query.get("project", [])
+            project = asked[0] if len(asked) == 1 else ""
             if path == "/api/health":
                 return dict(ok=True)
             if self.person and path not in ("/api/state", "/api/reference-context"):
                 if path not in access.READS:
                     raise team.Denied("该接口未配置授权")
+                if len(asked) != 1 or not project:
+                    raise ValueError("请指定实施项目")
                 self.person.require(project, "read")
             if path == "/api/preview":
-                if len(query.get("project", [])) != 1 or project not in {p["id"] for p in service.projects()}:
+                if len(asked) != 1 or project not in {p["id"] for p in service.projects()}:
                     raise ValueError("请指定有效的实施项目")
                 return deploy.preview(service.root / project)
+            if path in ("/api/catalog", "/api/inventory", "/api/cases", "/api/task", "/api/tasks"):
+                if len(asked) != 1 or not project:
+                    raise ValueError("请指定实施项目")
             if path == "/api/catalog":
                 from . import catalog
 
@@ -166,11 +172,32 @@ class Handler(BaseHTTPRequestHandler):
                 if (
                     path == "/api/reference-context"
                     and "project" in query
-                    and (len(query["project"]) != 1 or project not in {p["id"] for p in projects})
+                    and (len(asked) != 1 or project not in {p["id"] for p in projects})
                 ):
                     raise team.Denied("此知识库项目不可用，请选择有权访问的项目")
-                if project not in {p["id"] for p in projects}:
+                if "project" in query and (len(asked) != 1 or not project):
+                    raise ValueError("请指定实施项目")
+                if project and project not in {p["id"] for p in projects}:
                     project = projects[0]["id"]
+                if not project:
+                    session = self.person.catalog() if self.person else dict(team=False)
+                    context = dict(
+                        project="",
+                        projects=projects,
+                        session=session,
+                        model=local_model.status(),
+                    )
+                    if path == "/api/reference-context":
+                        return context | dict(model=dict(available=bool(context["model"]["available"])))
+                    return dict(
+                        **context,
+                        tasks=[],
+                        cases=[],
+                        caseStats=dict(total=0, closed=0, high=0, product=0),
+                        batchStats=dict(total=0, running=0, signed=0),
+                        templates=templates(""),
+                        volume=volume_limits.snapshot(),
+                    )
                 context = dict(
                     project=project,
                     projects=projects,

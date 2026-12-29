@@ -50,7 +50,12 @@ app.once('browser-window-created', (_, window) => {
       assert.ok(result.title)
       assert.ok(result.state.projects.length > 0)
       assert.deepEqual(result.plan.kinds, ['compare', 'cause'])
-      assert.equal(await contents.executeJavaScript("document.body.innerText.includes('工作台')"), true)
+      assert.equal(
+        await contents.executeJavaScript(
+          "document.body.innerText.includes('工作台') || document.body.innerText.includes('选择实施项目')",
+        ),
+        true,
+      )
       const save = path.join(scratch, 'regpilot.md')
       const done = new Promise((resolve) => {
         contents.session.once('will-download', (_event, item) => {

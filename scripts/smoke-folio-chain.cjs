@@ -28,6 +28,7 @@ run('folio-chain', async ({ p, server, hit, dialog, text, go, close, check, asse
         title: '合成试用交接',
         note: '演练遗留事项由实施组跟进',
         outward: scope === 'client' ? '已核对报送范围和统计区间。' : '',
+        projectConfirmed: scope === 'client',
       },
     })
     const body = await res.json()
@@ -155,6 +156,7 @@ run('folio-chain', async ({ p, server, hit, dialog, text, go, close, check, asse
   await dialog.getByLabel('交接主题（内部）').fill('合成试用测试交付')
   await dialog.getByLabel('内部交接说明').fill('演练遗留的中优先级问题由实施组跟进。')
   await dialog.getByLabel('交接用途').selectOption('client')
+  await dialog.getByLabel('确认客户分册所属项目').check()
   await dialog.getByLabel('客户可见项目简称').fill('信贷报送验证')
   await dialog.getByLabel('客户可见说明').fill('已核对报送范围和统计区间。')
   await hit('编辑报送数据测试与回归报告', dialog)

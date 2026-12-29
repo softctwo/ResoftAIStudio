@@ -89,6 +89,20 @@ function Library() {
         加载专业知识库
       </div>
     )
+  if (!data.project)
+    return (
+      <main className="ref-start ref-pick">
+        <h1>选择知识库项目</h1>
+        <p>请先选择要查阅的项目。未选择时不会进入练习项目。</p>
+        <div>
+          {data.projects.map((item) => (
+            <button key={item.id} className="secondary" onClick={() => move(item.id)}>
+              {item.name}
+            </button>
+          ))}
+        </div>
+      </main>
+    )
   const current = data.projects.find((p) => p.id === data.project)!
   const person = data.session.team ? data.session.name! : localStorage.getItem('displayName') || '陈明'
   const enabled = data.model.available && localStorage.getItem('model') !== 'off'

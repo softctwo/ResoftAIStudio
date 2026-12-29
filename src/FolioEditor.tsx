@@ -18,7 +18,7 @@ import { Overlay, Spinner } from './common'
 import { useAccess } from './Access'
 import { formatTime } from './domain'
 import { toFile } from './meeting'
-import { request, type Listing, type Form, type Checked, type Suggestion } from './dossier'
+import { includesSample, request, type Listing, type Form, type Checked, type Suggestion } from './dossier'
 import {
   available,
   build,
@@ -36,6 +36,7 @@ import './folio.css'
 
 type Props = {
   project: string
+  projectName: string
   actor: string
   model: boolean
   data: Listing
@@ -44,7 +45,7 @@ type Props = {
 }
 type State = Form & { folio: Profile }
 const macros = ['交接阶段', '成果数量', '未结数量', '高优先级', '编制日期', '问题总数']
-export function FolioEditor({ project, actor, model, data, initial, finish }: Props) {
+export function FolioEditor({ project, projectName, actor, model, data, initial, finish }: Props) {
   const { can } = useAccess()
   const [form, set] = useState<State>(() => build(data, initial))
   const [section, select] = useState('')
@@ -64,8 +65,15 @@ export function FolioEditor({ project, actor, model, data, initial, finish }: Pr
   const mismatch = included.length !== form.selected.length
   const possible = docs.filter((o) => available(o, included, data).length)
   const unavailable = cfg.volumes.some((x) => !possible.some((o) => o.code === x.code))
+  const sample = includesSample(project, data.items, form.selected)
   const ready =
-    !busy && !mismatch && !unavailable && !!included.length && !!cfg.volumes.length && included.length <= 200
+    !busy &&
+    !mismatch &&
+    !unavailable &&
+    !!included.length &&
+    !!cfg.volumes.length &&
+    included.length <= 200 &&
+    (form.scope !== 'client' || !!form.projectConfirmed)
   const ask = <T,>(op: string, args: object = {}) => request<T>(project, op, { actor, ...args })
   useEffect(() => {
     let live = true
@@ -142,7 +150,7 @@ export function FolioEditor({ project, actor, model, data, initial, finish }: Pr
     const selected = x.selected.filter((key) => data.items.some((i) => i.key === key))
     const missing = x.selected.length - selected.length
     if (!blank && !window.confirm('载入已保存的草稿会覆盖当前编排。')) return
-    edit({ ...x, selected })
+    edit({ ...x, selected, projectConfirmed: false })
     leave({})
     select('')
     clean(!missing)
@@ -380,7 +388,14 @@ export function FolioEditor({ project, actor, model, data, initial, finish }: Pr
               inspect={() => check(true)}
             />
           ) : (
-            <Common form={form} data={data} edit={edit} settings={settings} />
+            <Common
+              form={form}
+              data={data}
+              edit={edit}
+              settings={settings}
+              projectName={projectName}
+              sample={sample}
+            />
           )}
         </div>
       </fieldset>
@@ -393,11 +408,15 @@ function Common({
   data,
   edit,
   settings,
+  projectName,
+  sample,
 }: {
   form: State
   data: Listing
   edit: (x: Partial<State>) => void
   settings: (x: Partial<Profile>) => void
+  projectName: string
+  sample: boolean
 }) {
   const cfg = form.folio
   const client = form.scope === 'client'
@@ -407,6 +426,9 @@ function Common({
         <h3>交接范围与版式</h3>
         <small>设置一次，应用于全部分册</small>
       </div>
+      <p className="fo-intro">
+        当前项目　{projectName}　·　{sample ? '含合成演练样例' : '未含合成演练样例'}
+      </p>
       <div className="fo-two">
         <label>
           交接阶段
@@ -430,6 +452,17 @@ function Common({
           </select>
         </label>
       </div>
+      {client && (
+        <label className="fo-share">
+          <input
+            aria-label="确认客户分册所属项目"
+            type="checkbox"
+            checked={!!form.projectConfirmed}
+            onChange={(e) => edit({ projectConfirmed: e.target.checked })}
+          />
+          已确认本次客户分册所属项目为「{projectName}」
+        </label>
+      )}
       <label>
         交接主题（内部）
         <input value={form.title} maxLength={100} onChange={(e) => edit({ title: e.target.value })} />
@@ -622,7 +655,11 @@ function DocumentPanel({
             ))}
           </div>
           <div className="fo-bar">
-            <button className="secondary" disabled={!count || !form.title.trim()} onClick={inspect}>
+            <button
+              className="secondary"
+              disabled={!count || !form.title.trim() || (form.scope === 'client' && !form.projectConfirmed)}
+              onClick={inspect}
+            >
               <BookOpen size={15} />
               预览本册
             </button>

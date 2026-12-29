@@ -6,6 +6,7 @@ const { join } = require('node:path')
 const { tmpdir } = require('node:os')
 const assert = require('node:assert/strict')
 const { startServer, stopServer } = require('./browser-harness.cjs')
+const { enterWorkbench } = require('./enter-workbench.cjs')
 
 async function run() {
   const directory = mkdtempSync(join(tmpdir(), 'regpilot-team-'))
@@ -50,6 +51,7 @@ async function run() {
       await text('登录团队工作台')
       await p.locator('input[type=password]').fill(token)
       await hit('登录')
+      await enterWorkbench(p)
       await text('项目总览')
       assert(!(await p.evaluate(() => JSON.stringify(localStorage).includes('rp_'))))
       return { p, btn, go, hit, shot, text, dialog, ack, done }
@@ -194,6 +196,8 @@ async function run() {
     const library = await b.p.context().newPage()
     library.setDefaultTimeout(8000)
     await library.goto(new URL('/references.html', service.url).href)
+    const { enterLibrary } = require('./enter-workbench.cjs')
+    await enterLibrary(library)
     await library.getByLabel('知识库项目').waitFor()
     await b.hit('退出登录')
     await b.text('登录团队工作台')
@@ -201,6 +205,7 @@ async function run() {
     assert.equal(await library.locator('.ref-root').count(), 0)
     await library.locator('input[type=password]').fill(personal)
     await library.getByRole('button', { name: '登录', exact: true }).click()
+    await enterLibrary(library)
     await library.getByLabel('知识库项目').waitFor()
     await b.text('项目总览')
     await library.getByRole('button', { name: '退出团队登录' }).click()

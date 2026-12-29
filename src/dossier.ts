@@ -66,7 +66,13 @@ export type Listing = {
   open: Issue[]
   records: Row[]
 }
-export type Form = Header & { folio?: Profile; selected: string[]; note: string; outward: string }
+export type Form = Header & {
+  folio?: Profile
+  selected: string[]
+  note: string
+  outward: string
+  projectConfirmed?: boolean
+}
 export type Suggestion = {
   mode: string
   selected: string[]
@@ -127,6 +133,7 @@ export type Detail = {
 }
 export type DeskProps = {
   project: string
+  projectName: string
   actor: string
   model: boolean
   goto: (p: string) => void
@@ -157,7 +164,10 @@ export const blank = (): Form => ({
   note: '',
   outward: '',
   parent: '',
+  projectConfirmed: false,
 })
+export const includesSample = (project: string, items: Item[], selected: string[]) =>
+  project === 'huadong' || items.some((item) => selected.includes(item.key) && item.sample)
 
 export async function download(project: string, actor: string, d: Detail, scope: Scope) {
   const response = await fetch('/api/dossiers', {

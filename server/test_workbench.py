@@ -90,7 +90,15 @@ class WorkbenchHTTPTests(unittest.TestCase):
     def test_api_routes_and_payload_validation(self):
         self.assertIn(b"RegPilot", self.call("/"))
         self.assertTrue(self.call("/api/health")["ok"])
-        state = self.call("/api/state")
+        catalog = self.call("/api/state")
+        self.assertEqual(catalog["project"], "")
+        self.assertEqual(catalog["tasks"], [])
+        self.assertEqual(set(catalog["templates"]), set(workbench.NAMES))
+        compare = {field["key"]: field["value"] for field in catalog["templates"]["compare"]}
+        self.assertEqual(compare.get("data", ""), "")
+        self.assertEqual(compare.get("history", ""), "")
+        state = self.call("/api/state?project=huadong")
+        self.assertEqual(state["project"], "huadong")
         self.assertEqual(set(state["templates"]), set(workbench.NAMES))
         self.assertGreaterEqual(state["volume"]["materialRows"], 10_000_000)
         self.assertGreaterEqual(state["volume"]["materialBytes"], 1024 * 1024 * 1024)
@@ -110,6 +118,10 @@ class WorkbenchHTTPTests(unittest.TestCase):
         self.call("/api/state", Origin="http://" + host)
         self.call("/api/state", expected=403, Origin="https://other.invalid")
         self.call("/api/tasks", expected=403, Host="other.invalid")
+        self.call("/api/tasks", expected=400)
+        self.call("/api/cases", expected=400)
+        self.call("/api/catalog", expected=400)
+        self.call("/api/inventory", expected=400)
         self.server.token = "local-fixture-token-for-http-tests"
         self.call("/api/health", expected=403)
         self.call("/api/projects", {"name": "禁止创建"}, 403, Authorization="Bearer invalid")

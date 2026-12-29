@@ -20,5 +20,7 @@ run('licence', async ({ p, hit, fit, close, dialog, text, assert, server, shot }
   }
   await check()
   await p.goto(server.url + '/references.html')
+  const { enterLibrary } = require('./enter-workbench.cjs')
+  await enterLibrary(p, '华东银行监管报送项目')
   await check()
 })

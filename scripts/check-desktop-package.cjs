@@ -218,6 +218,8 @@ async function checkUi(url) {
     const page = await browser.newPage({ viewport: { width: 1440, height: 950 } })
     page.setDefaultTimeout(15000)
     await page.goto(url)
+    const { enterWorkbench } = require('./enter-workbench.cjs')
+    await enterWorkbench(page, '华东银行监管报送项目')
     await page.getByText('内置调度 · 13 个智能体', { exact: true }).first().waitFor({ state: 'visible' })
     await page.locator('aside button[title="模型与语音"]').click()
     await page.getByText('当前对话模型：未就绪。', { exact: false }).first().waitFor({ state: 'visible' })

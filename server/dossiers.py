@@ -187,6 +187,8 @@ def _prepare(db, project, body):
     sample = project == "huadong" or any(x["sample"] for x in items)
     if sample and scope == "client" and project != "huadong":
         checks["blocks"].append("客户项目不能使用合成演练作为客户交付依据")
+    if scope == "client" and body.get("projectConfirmed") is not True:
+        raise ValueError("请确认本次客户分册所属项目")
     parent = checked(body.get("parent", ""), 40)
     if parent:
         _row(db, project, parent)
@@ -284,6 +286,8 @@ def _save(db, project, person, body, info, opened):
     actor = _actor(body)
     if body.get("confirmed") is not True:
         raise ValueError("请核实交接范围及授权")
+    if info["scope"] == "client" and body.get("projectConfirmed") is not True:
+        raise ValueError("请确认本次客户分册所属项目")
     if info["scope"] == "client" and body.get("publicConfirmed") is not True:
         raise ValueError("请复核客户可见内容")
     if len(opened) > 20000:
