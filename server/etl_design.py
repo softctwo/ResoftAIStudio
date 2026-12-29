@@ -294,6 +294,7 @@ class Workbook:
         sources = []
         plan = None
         where = sql = ""
+        checked_rows = None
         if len(rows) > 512:
             issues.append(_issue("取数场景", n, "映射行超过 512 条", "请核对重复映射并拆分场景"))
         if combined and not any(i["severity"] == "error" for i in issues):
@@ -359,6 +360,7 @@ class Workbook:
             errors=count,
             warnings=len(issues) - count,
             reason=next((i["message"] for i in issues if i["severity"] == "error"), ""),
+            conditionalAudit=list((checked_rows or {}).get("summary", {}).get("conditionalAudit") or []),
         )
         materialized = bool(fields) and s[1] in self.table_lines
         actions = etl_actions.checklist(issues, indexes, self.table_lines.get(s[1]), materialized, n)

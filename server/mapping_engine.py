@@ -140,11 +140,12 @@ def conditional_gate(value=None):
 _TRIGGER = re.compile(
     r"^([A-Za-z_\u4e00-\u9fff][A-Za-z0-9_$#\u4e00-\u9fff]{0,63})\s*=\s*(.+)$"
 )
+_CONDITIONAL_MARK = re.compile(r"条件必填(?:触发|豁免)?[:：]")
 _EXEMPT_MARK = re.compile(r"条件必填豁免[:：]\s*(.*)$")
 _TRIGGER_MARK = re.compile(r"条件必填(?:触发)?[:：]\s*(.+)$")
 _SPAN = re.compile(r"^([1-9]\d{0,2})\s*[,，]\s*([1-9]\d{0,2})$")
 _SUBSTR_CALL = re.compile(
-    rf"(?:SUBSTR|SUBSTRING|截取)\s*\(\s*((?:{_IDENT.pattern})\.?{_IDENT.pattern}|{_IDENT.pattern})\s*,\s*([1-9]\d{{0,2}})\s*,\s*([1-9]\d{{0,2}})\s*\)",
+    rf"(?:SUBSTR|SUBSTRING|截取)\s*\(\s*((?:{_IDENT.pattern}\.){{0,2}}{_IDENT.pattern})\s*,\s*([1-9]\d{{0,2}})\s*,\s*([1-9]\d{{0,2}})\s*\)",
     re.I,
 )
 _CONCAT_CALL = re.compile(
@@ -173,7 +174,7 @@ def parse_span(text):
     return start, length
 
 
-def parse_substr(raw, column="", table=""):
+def parse_substr(raw, column="", table="", matches=None):
     text = (raw or "").strip()
     if span := parse_span(text):
         return f"{span[0]},{span[1]}"
@@ -181,12 +182,18 @@ def parse_substr(raw, column="", table=""):
     if not match:
         return None
     ref, start, length = match[1], match[2], match[3]
-    name = ref.split(".")[-1]
-    allowed = {column.casefold()} if column else set()
-    if table and column:
-        allowed.add(f"{table}.{column}".casefold())
-    if allowed and ref.casefold() not in allowed and name.casefold() not in allowed:
-        return None
+    if matches is not None:
+        if not matches(ref):
+            return None
+    elif column:
+        allowed = {column.casefold()}
+        if table:
+            allowed.add(f"{table}.{column}".casefold())
+            last = table.split(".")[-1]
+            if last:
+                allowed.add(f"{last}.{column}".casefold())
+        if ref.casefold() not in allowed:
+            return None
     return f"{int(start)},{int(length)}"
 
 
@@ -213,6 +220,17 @@ def _reason_text(value):
     if not text or len(text) > 160 or not text.isprintable() or re.match(r"[=+@]", text):
         return ""
     return text
+
+
+def _remark_clause(remark, pattern):
+    marked = pattern.search(remark or "")
+    if not marked:
+        return ""
+    rest = marked[1]
+    nxt = _CONDITIONAL_MARK.search(rest)
+    if nxt:
+        rest = rest[: nxt.start()]
+    return rest.strip(" \t；;，,")
 
 
 def _trigger_text(value):
@@ -437,6 +455,10 @@ def _compile(rows):
             v = raw.get(name)
             return "" if v is None else str(v).strip()
 
+        def raw_text(name):
+            v = raw.get(name)
+            return "" if v is None else str(v)
+
         sheet = val("sheet") or "Mapping"
         number = raw.get("rowNo", index)
         if type(number) is not int or number < 1:
@@ -459,11 +481,11 @@ def _compile(rows):
             if name == "required" and x in ("C", "条件必填"):
                 trigger = _trigger_text(val("conditionalWhen"))
                 remark = val("remark")
-                if not trigger and (marked := _TRIGGER_MARK.search(remark)):
-                    trigger = _trigger_text(marked[1])
+                if not trigger:
+                    trigger = _trigger_text(_remark_clause(remark, _TRIGGER_MARK))
                 reason = _reason_text(val("conditionalReason"))
-                if not reason and (marked := _EXEMPT_MARK.search(remark)):
-                    reason = _reason_text(marked[1])
+                if not reason:
+                    reason = _reason_text(_remark_clause(remark, _EXEMPT_MARK))
                 if trigger:
                     issue(
                         name,
@@ -659,12 +681,15 @@ def _compile(rows):
             parsed = parse_concat(val("rule"), val("sourceField")) or parse_concat(
                 val("expression"), val("sourceField")
             )
+            suffix = raw_text("defaultValue")
             if val("relatedField"):
                 concat_field = val("relatedField")
             elif parsed and parsed[0] == "field":
                 concat_field = parsed[1]
-            elif literal and _safe_suffix(literal):
-                pass
+            elif parsed and parsed[0] == "lit":
+                literal = parsed[1]
+            elif suffix and _safe_suffix(suffix):
+                literal = suffix
             else:
                 issue("rule", "拼接缺少后缀或同表字段", "请在默认值填写后缀，或在关联字段填写同一源表的第二段字段")
             if any(val(k) for k in ("relatedTable", "joinKey", "relatedKey")):

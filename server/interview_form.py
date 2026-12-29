@@ -336,7 +336,7 @@ def parse(row, records, encoded):
     return updates
 
 
-def validate_value(label, value):
+def validate_value(label, value, rule=""):
     if not value:
         return
     if label in ("目标表", "源表", "关联表"):
@@ -367,7 +367,9 @@ def validate_value(label, value):
         required_text = value.strip()
         if len(required_text) > 64 or not required_text.isprintable():
             raise ValueError(label + "限 64 个可打印字符")
-    elif label == "默认值" and not engine._safe_literal(value):
-        raise ValueError("默认值格式不支持，请核实")
+    elif label == "默认值":
+        allowed = engine._safe_suffix(value) if rule in ("拼接", "CONCAT") else engine._safe_literal(value)
+        if not allowed:
+            raise ValueError("默认值格式不支持，请核实")
     elif len(value) > 3000:
         raise ValueError(label + "限 3000 字")

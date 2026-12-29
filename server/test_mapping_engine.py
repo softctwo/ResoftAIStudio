@@ -3,9 +3,11 @@
 import csv
 import io
 import json
+import os
 import sqlite3
 import unittest
 from contextlib import closing
+from unittest.mock import patch
 
 from server.analysis_tools import run as analyze
 from server.mapping_engine import inspect_rows, run
@@ -183,7 +185,8 @@ class MappingEngineTests(unittest.TestCase):
                 run(rows, 2)
 
     def test_bounded_and_warning_inputs(self):
-        conditional = inspect_rows([field(required="C")])
+        with patch.dict(os.environ, {"REGPILOT_CONDITIONAL_REQUIRED": "block"}):
+            conditional = inspect_rows([field(required="C")])
         self.assertEqual(conditional["summary"]["errorCount"], 1)
         self.assertIn("触发字段", conditional["issues"][0]["suggestion"])
         for count in (0, -1, 501, 1.2, True, "1", None):

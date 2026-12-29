@@ -130,7 +130,9 @@ def _normalize(row, aliases):
     elif function := _SIMPLE.fullmatch(raw):
         if matches(function[2]):
             row["rule"] = function[1].upper()
-    elif span := parse_substr(raw, row.get("sourceField", ""), row.get("sourceTable", "")):
+    elif span := parse_substr(
+        raw, row.get("sourceField", ""), row.get("sourceTable", ""), matches=matches
+    ):
         row.update(rule="截取", defaultValue=span)
     elif parsed := parse_concat(raw, row.get("sourceField", "")):
         if parsed[0] == "lit":

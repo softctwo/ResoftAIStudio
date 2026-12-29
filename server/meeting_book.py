@@ -141,7 +141,7 @@ def new_values(ctx, field, pick, insight, catalogue, output, code_rows, edge):
     rule = pick["rule"]
     if not rule or rule not in form.OPS or rule == "优先级" and not ctx.related:
         raise ValueError("请选择支持的加工方式。复杂关联请保留为追问，后续在工作簿完善")
-    form.validate_value("默认值", pick["value"])
+    form.validate_value("默认值", pick["value"], rule=rule)
     if pick.get("backup") and rule != "优先级":
         raise ValueError("只有优先级规则可使用备用字段")
     if not pick["refs"]:
@@ -158,6 +158,8 @@ def new_values(ctx, field, pick, insight, catalogue, output, code_rows, edge):
         "转小写",
         "日期转换",
         "分转元",
+        "截取",
+        "拼接",
     ):
         raise ValueError("此加工逻辑不能设置默认值")
     if rule == "置空" and (field["required"] == "Y" or field["key"] == "Y"):

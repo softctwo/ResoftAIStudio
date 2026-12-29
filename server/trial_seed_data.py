@@ -79,7 +79,8 @@ class Inputs:
                 if f.key:
                     self.keys.add(addr)
             if f.fallback:
-                self.maps[slot(f.related, f.fallback)].append(f)
+                table = f.origin if f.op == "CONCAT" else f.related
+                self.maps[slot(table, f.fallback)].append(f)
         self.bound.update(self.keys)
         for key, terms in self.terms.items():
             addr = (self.main, key)
