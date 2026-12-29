@@ -1,0 +1,31 @@
+{
+  "format": "resoft-cross-pack",
+  "formatVersion": 1,
+  "id": "example-format",
+  "title": "示例 · 勾稽包格式",
+  "regime": "示例",
+  "kind": "example",
+  "source": "合成示例，不代表任何公开发布的监管文件口径",
+  "sourceDate": "2026-12-29",
+  "packVersion": "1.0.0",
+  "disclaimer": "本包规则全部标注为示例，只演示勾稽包的来源、版本日期、导入和执行。演练通过不能代替客户口径验收。",
+  "name": "示例贷款余额三表",
+  "date": "2026-09-30",
+  "scope": "合成口径。按同一报告日、机构和币种核对分项和贷款明细，均折算为元。",
+  "extra": "",
+  "sources": [
+    {"id": "A", "name": "示例制度甲 · 贷款汇总", "theme": "贷款", "date": "报告日", "org": "报送机构", "currency": "币种"},
+    {"id": "B", "name": "示例制度乙 · 逐笔余额", "theme": "贷款", "date": "业务日", "org": "机构号", "currency": "原币"},
+    {"id": "C", "name": "示例制度丙 · 余额分项", "theme": "贷款", "date": "账期", "org": "机构", "currency": "币别"}
+  ],
+  "metrics": [
+    {"id": "A1", "name": "汇总余额", "source": "A", "op": "单值", "field": "贷款余额", "unit": "元", "where": "", "values": ""},
+    {"id": "B1", "name": "逐笔余额合计", "source": "B", "op": "求和", "field": "余额分", "unit": "分", "where": "", "values": ""},
+    {"id": "C1", "name": "本金", "source": "C", "op": "单值", "field": "本金万元", "unit": "万元", "where": "", "values": ""},
+    {"id": "C2", "name": "应计利息", "source": "C", "op": "单值", "field": "利息万元", "unit": "万元", "where": "", "values": ""}
+  ],
+  "rules": [
+    {"id": "X01", "message": "汇总余额与逐笔合计一致", "left": "A1", "operator": "=", "right": "B1", "tolerance": "0", "level": "阻断", "ref": "示例约定 X01，仅供格式演示"},
+    {"id": "X02", "message": "汇总余额等于本金加利息", "left": "A1", "operator": "=", "right": "C1 + C2", "tolerance": "0", "level": "阻断", "ref": "示例约定 X02，仅供格式演示"}
+  ]
+}

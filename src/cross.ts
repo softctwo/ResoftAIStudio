@@ -43,6 +43,25 @@ export type CrossPlan = {
   metrics: Metric[]
   rules: Relation[]
 }
+export const CROSS_MAX_SOURCES = 24
+export const CROSS_MAX_METRICS = 96
+export const CROSS_MAX_RULES = 96
+export type CrossPackInfo = {
+  id: string
+  title: string
+  regime: string
+  kind: string
+  source: string
+  sourceDate: string
+  packVersion: string
+  disclaimer: string
+}
+export type CrossPackCompiled = {
+  pack: CrossPackInfo
+  plans: CrossPlan[]
+  uncovered: { id: string; name: string; reason: string }[]
+  limits: { sources: number; metrics: number; rules: number }
+}
 export type CrossConfig = {
   name: string
   demo: boolean

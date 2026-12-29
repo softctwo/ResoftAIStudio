@@ -1,0 +1,27 @@
+{
+  "format": "resoft-cross-pack",
+  "formatVersion": 1,
+  "id": "report1104-example",
+  "title": "示例 · 1104 勾稽包格式",
+  "regime": "1104",
+  "kind": "example",
+  "source": "合成示例。未逐条核对公开发布的 1104 填报说明原文，故不收录正式条文",
+  "sourceDate": "2026-12-29",
+  "packVersion": "1.0.0",
+  "disclaimer": "本包不是 1104 正式勾稽口径。规则全部标注为示例，只演示 1104 主题下的勾稽包格式。正式关系须由项目组按现行有效文件确认后另行导入。",
+  "name": "示例 1104 余额对照",
+  "date": "2026-09-30",
+  "scope": "合成口径。两张示例表按机构、币种核对余额，不引用未核实的监管公式。",
+  "extra": "",
+  "sources": [
+    {"id": "RA", "name": "示例 1104 汇总", "theme": "1104", "date": "报告日", "org": "机构", "currency": "币种"},
+    {"id": "RB", "name": "示例 1104 明细", "theme": "1104", "date": "报告日", "org": "机构", "currency": "币种"}
+  ],
+  "metrics": [
+    {"id": "RA1", "name": "汇总余额", "source": "RA", "op": "单值", "field": "余额", "unit": "万元", "where": "", "values": ""},
+    {"id": "RB1", "name": "明细余额合计", "source": "RB", "op": "求和", "field": "余额", "unit": "万元", "where": "", "values": ""}
+  ],
+  "rules": [
+    {"id": "RX01", "message": "示例汇总与明细余额一致", "left": "RA1", "operator": "=", "right": "RB1", "tolerance": "0", "level": "阻断", "ref": "示例约定 RX01，不代表 1104 监管口径"}
+  ]
+}

@@ -8,6 +8,7 @@ from . import (
     cross_core,
     cross_demo,
     cross_exchange,
+    cross_pack,
     cross_plan,
     local_model,
     operations,
@@ -175,6 +176,19 @@ def handle(service, body, person=None):
         return cross_exchange.workbook(cfg["plan"])
     if op == "import":
         return dict(plan=cross_exchange.parse(checked(body.get("encoded"), 4 * 1024 * 1024)))
+    if op == "packs":
+        return cross_pack.catalog()
+    if op == "pack":
+        return cross_pack.load(body.get("id"))
+    if op == "importPack":
+        return cross_pack.import_text(body.get("text", ""))
+    if op == "packCheck":
+        compiled = (
+            cross_pack.load(body.get("id"))
+            if body.get("id")
+            else cross_pack.import_text(body.get("text", ""))
+        )
+        return cross_pack.prepare_all(service, project, compiled, body.get("bindings"))
     if op == "demo":
         return cross_demo.materialize(service, project, body.get("stage"))
     if op in ("check", "submit"):

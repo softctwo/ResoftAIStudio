@@ -39,6 +39,7 @@ with TemporaryDirectory(dir=release) as temp:
     with zipfile.ZipFile(staged, "w", compression=zipfile.ZIP_DEFLATED) as out:
         for pattern in (
             "server/*.py",
+            "server/cross_packs/*.json",
             "server/samples/*.csv",
             "server/samples/*.md",
             "server/samples/*.txt",

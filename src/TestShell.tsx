@@ -372,7 +372,7 @@ export function TestShell<R extends TestRun>({
               <h3>01　{matrix ? '对齐口径' : '绑定明细'}</h3>
               <p>
                 {matrix
-                  ? '选择 2 至 6 张表，绑定同一报告日和共同的分组维度。'
+                  ? '选择 2 至 24 张表，或导入带来源和版本日期的勾稽包。超限时按主题分包。'
                   : `选择项目材料、上传文件或复用 ETL 结果。单次最多 ${TEXT_MAX_ROWS.toLocaleString('zh-CN')} 行，可按环境变量调整。`}
               </p>
             </div>

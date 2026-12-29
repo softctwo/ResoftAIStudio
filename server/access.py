@@ -514,8 +514,8 @@ QUALITY = {
     "download": ("internal", "导出单表测试底稿"),
 }
 CROSS = {
-    **{name: ("read", "") for name in ("runs", "detail", "rows", "inspect", "analyze", "template")},
-    **{name: ("batch", "") for name in ("check", "import")},
+    **{name: ("read", "") for name in ("runs", "detail", "rows", "inspect", "analyze", "template", "packs", "pack")},
+    **{name: ("batch", "") for name in ("check", "import", "importPack", "packCheck")},
     "demo": ("batch", "装入跨表演练"),
     "submit": ("batch", "提交跨表勾稽"),
     "stop": ("batch", "停止跨表勾稽"),
