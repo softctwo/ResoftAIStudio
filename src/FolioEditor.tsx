@@ -18,7 +18,15 @@ import { Overlay, Spinner } from './common'
 import { useAccess } from './Access'
 import { formatTime } from './domain'
 import { toFile } from './meeting'
-import { includesSample, request, type Listing, type Form, type Checked, type Suggestion } from './dossier'
+import {
+  includesSample,
+  clientSelection,
+  request,
+  type Listing,
+  type Form,
+  type Checked,
+  type Suggestion,
+} from './dossier'
 import {
   available,
   build,
@@ -62,15 +70,23 @@ export function FolioEditor({ project, projectName, actor, model, data, initial,
   const chosen = cfg.volumes.find((x) => x.code === section)
   const shared = cfg.volumes.filter((v) => v.share).length
   const included = data.items.filter((x) => form.selected.includes(x.key))
+  const delivered =
+    form.scope === 'client'
+      ? included.filter((x) => clientSelection(project, data.items, [x.key]).length)
+      : included
   const mismatch = included.length !== form.selected.length
   const possible = docs.filter((o) => available(o, included, data).length)
   const unavailable = cfg.volumes.some((x) => !possible.some((o) => o.code === x.code))
-  const sample = includesSample(project, data.items, form.selected)
+  const sample = includesSample(
+    project,
+    data.items,
+    delivered.map((x) => x.key),
+  )
   const ready =
     !busy &&
     !mismatch &&
     !unavailable &&
-    !!included.length &&
+    !!delivered.length &&
     !!cfg.volumes.length &&
     included.length <= 200 &&
     (form.scope !== 'client' || !!form.projectConfirmed)
@@ -394,6 +410,7 @@ export function FolioEditor({ project, projectName, actor, model, data, initial,
               edit={edit}
               settings={settings}
               projectName={projectName}
+              project={project}
               sample={sample}
             />
           )}
@@ -409,6 +426,7 @@ function Common({
   edit,
   settings,
   projectName,
+  project,
   sample,
 }: {
   form: State
@@ -416,6 +434,7 @@ function Common({
   edit: (x: Partial<State>) => void
   settings: (x: Partial<Profile>) => void
   projectName: string
+  project: string
   sample: boolean
 }) {
   const cfg = form.folio
@@ -443,15 +462,19 @@ function Common({
           <select
             aria-label="交接用途"
             value={form.scope}
-            onChange={(e) =>
-              edit({ scope: e.target.value === 'client' ? 'client' : 'internal', folio: resetShares(cfg) })
-            }
+            onChange={(e) => {
+              const scope = e.target.value === 'client' ? 'client' : 'internal'
+              edit({ scope, folio: resetShares(cfg) })
+            }}
           >
             <option value="internal">内部移交</option>
             <option value="client">客户摘要 · 需逐册确认</option>
           </select>
         </label>
       </div>
+      {client && project !== 'huadong' && (
+        <p className="fo-intro">客户交付范围默认排除演练记录。交接清单仍把演练标为非正式回执，客户分册省略演练章节。</p>
+      )}
       {client && (
         <label className="fo-share">
           <input

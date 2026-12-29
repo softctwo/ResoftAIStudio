@@ -118,7 +118,21 @@ def signature(data):
     ).hexdigest()
 
 
-def _entry(kind, series, key, title, version, summary, stamp, *, raw, blocks=(), warnings=(), sample=False):
+def _entry(
+    kind,
+    series,
+    key,
+    title,
+    version,
+    summary,
+    stamp,
+    *,
+    raw,
+    blocks=(),
+    warnings=(),
+    sample=False,
+    drill=False,
+):
     return dict(
         kind=kind,
         key=kind + ":" + str(series),
@@ -130,6 +144,7 @@ def _entry(kind, series, key, title, version, summary, stamp, *, raw, blocks=(),
         blocks=list(blocks),
         warnings=list(warnings),
         sample=bool(sample),
+        drill=bool(drill),
         digest=signature(raw),
     )
 
@@ -444,6 +459,7 @@ def _closing(db, project):
             raw=dict(r),
             blocks=blocks,
             sample=_package_sample(db, project, r),
+            drill=r["mode"] == "drill",
         )
     db.create_function("report_fingerprint", 1, lambda s: hashlib.sha256(s.encode()).hexdigest())
     for r in db.execute(

@@ -43,7 +43,7 @@ def overview(info, v, rows, client):
     return sections
 
 
-def details(db, info, opened, code, rows):
+def details(db, info, opened, code, rows, items=None):
     if code == "issue":
         counts = Counter((r["category"], r["priority"]) for r in opened)
         categories = sorted(set(r["category"] for r in opened))
@@ -75,7 +75,7 @@ def details(db, info, opened, code, rows):
         return
     if code == "summary":
         yield facts.table("交付范围", ["工作项", "份数"], coverage(rows), [70, 30])
-    indices = {x["key"]: i + 1 for i, x in enumerate(info["items"])}
+    indices = {x["key"]: i + 1 for i, x in enumerate(info["items"] if items is None else items)}
 
     def entries():
         for i in rows:
@@ -129,23 +129,28 @@ def details(db, info, opened, code, rows):
         yield facts.table("遗留事项与例外", ["索引", "级别", "核实事项"], risks, [12, 16, 72])
 
 
-def compile_set(db, info, opened, raw):
+def compile_set(db, info, opened, raw, source=None):
     cfg = plan.profile(raw)
-    plan.check_scope(db, info, cfg)
+    source = info["items"] if source is None else source
+    plan.check_scope(db, info, cfg, source)
     name = db.execute("SELECT name FROM projects WHERE id=?", (info["project"],)).fetchone()[0]
     result = dict(config=cfg, internal=[], client=[])
     # No page headers, identifiers, excerpts or action text are inherited from internal documents.
     for v in cfg["volumes"]:
         code = v["code"]
         no, title, *_ = plan.SPECS[code]
-        rows = plan.related(info["items"], code)
-        check, tests = facts.rule_coverage(db, info["project"], rows) if code == "quality" else ("", None)
+        internal_rows = plan.related(source, code)
+        client_rows = [x for x in plan.related(info["items"], code) if not x.get("drill")]
         for client in [False, True] if v["share"] else [False]:
+            rows = client_rows if client else internal_rows
+            if client and not rows:
+                continue
+            check, tests = facts.rule_coverage(db, info["project"], rows) if code == "quality" else ("", None)
             sections = overview(info, v, rows, client)
             if check:
                 sections.insert(1, dict(heading="执行依据与覆盖边界", note=check))
             if not client:
-                sections.extend(details(db, info, opened, code, rows))
+                sections.extend(details(db, info, opened, code, rows, source))
                 if tests:
                     sections.append(tests)
                 if code == "test":

@@ -114,6 +114,38 @@ class Bundle(unittest.TestCase):
             self.packet(key)["交付文档/05_报送数据测试与回归报告.docx"],
         )
 
+    def test_client_folio_omits_drill_release_chapter(self):
+        self.q.start("id,amt\nK1,111")
+        with self.s.db() as db:
+            db.execute(
+                """INSERT INTO tasks(id,project,kind,title,status,created,prompt,payload,result)
+                   VALUES('drill-folio',?,'deploy','offline','done',1,'','{}','{}')""",
+                (self.p,),
+            )
+            db.execute(
+                """INSERT INTO release_jobs(id,project,mode,target,version,action,created,updated,actor,
+                   requester,state,summary,plan) VALUES('drill-folio',?,'drill','offline','1.0.0','发布',1,1,'陈明','','drilled','','{}')""",
+                (self.p,),
+            )
+        items = self.op("index")["items"]
+        drill = next(i for i in items if i.get("drill"))
+        formal = [i["key"] for i in items if i["kind"] == "test"]
+        cfg = books("summary", "test", "release", share=True)
+        plan = self.op(
+            "prepare",
+            self.owner,
+            **self.form(selected=formal + [drill["key"]], folio=cfg, note="演练记录不进入客户交付"),
+        )
+        self.assertEqual(plan["errors"], [])
+        self.assertEqual(
+            [v["code"] for v in plan["info"]["folio"]["client"]],
+            ["summary", "test"],
+        )
+        self.assertIn("release", [v["code"] for v in plan["info"]["folio"]["internal"]])
+        public = json.dumps(plan["public"], ensure_ascii=False)
+        self.assertNotIn("offline", public)
+        self.assertNotIn("演练", public)
+
     def test_client_projection_cannot_be_supplied_by_caller_or_reused_after_changes(self):
         self.q.start("id,amt\nK1,111")
         cfg = books("test", share=True)
