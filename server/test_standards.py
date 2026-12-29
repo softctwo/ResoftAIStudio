@@ -19,8 +19,15 @@ from . import (
 )
 
 
+def project_sample():
+    data = copy.deepcopy(spec.SAMPLE)
+    data[0]["table"] = "SYN_ACCOUNT"
+    data[1]["table"] = "SYN_BRANCH"
+    return data
+
+
 def upload(data=None):
-    book = spec.workbook(data or spec.SAMPLE)
+    book = spec.workbook(project_sample() if data is None else data)
     return dict(mode="file", name="标准接口.xlsx", encoded=base64.b64encode(book).decode())
 
 
@@ -201,7 +208,7 @@ class StandardsTests(unittest.TestCase):
         self.assertEqual(p["counts"]["mappings"], 6)
         self.assertFalse(p["impact"]["after"])
         with self.assertRaisesRegex(ValueError, "预检"):
-            self.run_op("apply", self.b, **(args | dict(tables=["RPT_ACCOUNT"])))
+            self.run_op("apply", self.b, **(args | dict(tables=["SYN_ACCOUNT"])))
         result = self.run_op("apply", self.b, **args)
         self.assertEqual(result["version"], 1)
         with self.assertRaisesRegex(ValueError, "已有更新"):
@@ -251,7 +258,7 @@ class StandardsTests(unittest.TestCase):
         _, stale = self.preview(key)
         with self.assertRaisesRegex(ValueError, "一致"):
             self.publish(parent=key)
-        data = copy.deepcopy(spec.SAMPLE)
+        data = project_sample()
         data[0]["fields"].pop()
         data[0]["fields"][2][1] = "币种代码"
         body = self.proposal(parent=key, source=upload(data))
@@ -346,7 +353,7 @@ class StandardsTests(unittest.TestCase):
         key = self.publish()
         _, args = self.preview(key)
         self.run_op("apply", self.b, **args)
-        data = copy.deepcopy(spec.SAMPLE)
+        data = project_sample()
         data[1]["fields"].reverse()
         new = self.publish(source=upload(data), parent=key)
         current = self.run_op("detail", self.b, id=new)
@@ -386,7 +393,7 @@ class StandardsTests(unittest.TestCase):
         self.assertEqual(weekly["reportStats"]["standardFields"], 6)
         self.assertEqual(weekly["reportStats"]["standardPending"], 6)
         self.assertNotIn(req["note"], weekly["content"])
-        self.assertNotIn("RPT_BRANCH", weekly["content"])
+        self.assertNotIn("SYN_BRANCH", weekly["content"])
 
     def test_team_adoption_after_independent_review_is_not_marked_unreviewed(self):
         self.s.team_enabled = True
@@ -412,6 +419,45 @@ class StandardsTests(unittest.TestCase):
         result = self.run_op("apply", self.b, owner, **args)
         data = self.run_op("usage", self.b, owner, id=result["id"])
         self.assertFalse(data.get("reviewNote"))
+
+    def test_sample_standard_is_readonly_and_adopt_requires_renamed_tables(self):
+        key = self.publish(source=upload(spec.SAMPLE), code="SAMPLE-CN")
+        detail = self.run_op("detail", id=key)
+        self.assertTrue(detail["item"]["sample"])
+        self.assertTrue(detail["item"]["readonly"])
+        listed = self.run_op("index")["items"][0]
+        self.assertTrue(listed["sample"])
+        self.assertTrue(listed["readonly"])
+        with self.assertRaisesRegex(ValueError, "只读"):
+            self.run_op(
+                "prepare",
+                **self.proposal(parent=key, code="SAMPLE-CN", source=upload(spec.SAMPLE)),
+            )
+        with self.assertRaisesRegex(ValueError, "样例表编号"):
+            self.run_op("preview", self.b, id=key, base=0, tables=["RPT_ACCOUNT", "RPT_BRANCH"])
+        with self.assertRaisesRegex(ValueError, "样例表编号"):
+            self.run_op(
+                "apply",
+                self.b,
+                id=key,
+                base=0,
+                tables=["RPT_ACCOUNT"],
+                confirmed=True,
+                note="不能沿用样例表",
+                token="unused",
+            )
+        renamed = self.publish(code="ACCT-SYN")
+        ready = self.run_op("detail", id=renamed)
+        self.assertFalse(ready["item"]["sample"])
+        self.assertFalse(ready["item"]["readonly"])
+        plan, args = self.preview(renamed)
+        self.assertTrue(plan["modified"])
+        self.run_op("apply", self.b, **args)
+        stored = mapping_store.load(self.s, self.b)["book"]
+        names = [row[1] for row in stored["sheets"][0]["rows"][1:]]
+        self.assertEqual(names, ["SYN_ACCOUNT", "SYN_BRANCH"])
+        self.assertNotIn("RPT_ACCOUNT", names)
+        self.assertNotIn("RPT_BRANCH", names)
 
     def test_role_mapping(self):
         for op, role in (

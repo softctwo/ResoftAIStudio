@@ -61,6 +61,11 @@ def confirm(body, token):
         raise ValueError("当前依据已变化，请重新预检并确认操作")
 
 
+def sample_flags(row):
+    sample = spec.is_sample(unpack(row["definition"]))
+    return dict(sample=sample, readonly=sample)
+
+
 def head(r, project, person):
     own = r["project"] == project
     result = {
@@ -79,6 +84,8 @@ def head(r, project, person):
         )
     }
     result.update(own=own, scope="shared" if r["space"] == PUBLIC else "project")
+    if "definition" in r.keys():
+        result.update(sample_flags(r))
     if own:
         result.update({k: r[k] for k in ("created", "author", "reviewer", "comment", "origin")})
         result["mine"] = not person or person.id == r["member"]
@@ -147,12 +154,12 @@ def index(db, project, person):
         (project, project),
     ):
         users[row["series"]] = dict(uses=row["n"], adopted=row["adopted"])
-    q = f"""SELECT {META} FROM (SELECT *, row_number() OVER (PARTITION BY series ORDER BY version DESC) AS position
+    q = f"""SELECT {META}, definition FROM (SELECT *, row_number() OVER (PARTITION BY series ORDER BY version DESC) AS position
            FROM standard_editions WHERE state='已发布' AND (space='*' OR project=?)) WHERE position=1
            ORDER BY reviewed DESC,code"""
     for row in db.execute(q, (project,)):
         items.append(head(row, project, person) | users.get(row["series"], dict(uses=0, adopted=0)))
-    q = f"""SELECT {META} FROM standard_editions WHERE project=? AND space='*'
+    q = f"""SELECT {META}, definition FROM standard_editions WHERE project=? AND space='*'
            ORDER BY (state='待复核') DESC,created DESC,rowid DESC LIMIT 500"""
     for r in db.execute(q, (project,)):
         requests.append(head(r, project, person))
@@ -164,7 +171,7 @@ def describe(db, project, person, row):
     versions = [
         head(r, project, person)
         for r in db.execute(
-            f"""SELECT {META} FROM standard_editions
+            f"""SELECT {META}, definition FROM standard_editions
         WHERE series=? AND state='已发布' AND (project=? OR space='*') ORDER BY version DESC""",
             (row["series"], project),
         )
@@ -202,6 +209,8 @@ def propose(db, project, person, body, save):
         raise ValueError("该标准编号已被占用，请联系标准维护方")
     if old and old["state"] == "待复核":
         raise ValueError("当前编号已有待复核版本，请先完成复核或撤回")
+    if old and spec.is_sample(unpack(old["definition"])):
+        raise ValueError("样例标准只读，请新建标准并改成项目接口编号")
     base = old["version"] if old else 0
     if body.get("parent", "") != (old["id"] if old else ""):
         raise ValueError("请从已有标准发起修订，或重新选择最新版本")
@@ -230,6 +239,8 @@ def propose(db, project, person, body, save):
         digest=digest,
         tables=len(tables),
         fields=sum(len(t["fields"]) for t in tables),
+        sample=spec.is_sample(tables),
+        readonly=spec.is_sample(tables),
     )
     token = spec.digest([project, summary, old["id"] if old else ""])
     changes = spec.diff(unpack(old["definition"]) if old else [], tables)
@@ -306,7 +317,11 @@ def apply(db, project, row, body, save, person=None):
     cur = latest(db, project, row["series"])
     if row["state"] != "已发布" or not cur or cur["id"] != row["id"]:
         raise ValueError("请使用已发布的最新标准预检")
-    raw, plan = standard_plan.plan(db, project, row["series"], unpack(row["definition"]), body)
+    tables = unpack(row["definition"])
+    chosen = spec.selection(body.get("tables"), {t["table"] for t in tables})
+    if any(name.upper() in spec.SAMPLE_TABLES for name in chosen):
+        raise ValueError("采纳到项目前须把样例表编号改成项目接口编号")
+    raw, plan = standard_plan.plan(db, project, row["series"], tables, body)
     token = spec.digest([project, row["id"], row["digest"], plan])
     if not save:
         return dict(plan=plan, token=token)
