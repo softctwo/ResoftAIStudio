@@ -3,7 +3,7 @@
 from __future__ import annotations
 from base64 import b64encode
 import re
-from . import dbx_connector as cx, mapping_excel, mart_agent, mart_fixture
+from . import dbx_connector as cx, mapping_excel, mart_agent, mart_fixture, sql_dialect
 from .meeting_export import sheet
 
 SHEETS = {
@@ -34,7 +34,7 @@ GUIDE = [
     ],
     [
         "03  项目",
-        "一份表申请一个数据源。多个机构以 | 分开，保留前导零。列与机构按文本录入。每张视图限 1 到 20000 笔。",
+        "一份表申请一个数据源。多个机构以 | 分开，保留前导零。列与机构按文本录入。每张视图笔数上限可配置，默认 20000。",
     ],
     [
         "04  视图",
@@ -143,7 +143,7 @@ def application(data, project):
     key, source, name, vendor, agencies, limit = tables["项目范围"][0]
     if not key or key != project:
         raise ValueError("申请中的项目编号与管理员指定的项目不一致")
-    if not re.fullmatch("[1-9][0-9]{0,4}", limit) or int(limit) > cx.MAX_ROWS:
+    if not re.fullmatch("[1-9][0-9]{0,8}", limit) or int(limit) > sql_dialect.row_cap():
         raise ValueError("请核实每个视图的笔数上限")
     layers = {v: k for k, v in cx.LAYERS.items()}
     roles = {v: k for k, v in ROLES.items()}

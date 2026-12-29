@@ -4,7 +4,18 @@ from __future__ import annotations
 
 import re
 
-DIALECTS = {"postgres": "PostgreSQL 16", "oracle": "Oracle 19c", "mysql": "MySQL 8", "sqlite": "SQLite 3.37+"}
+from . import sql_dialect as sql
+
+DIALECTS = {
+    "postgres": "PostgreSQL 16",
+    "oracle": "Oracle 19c",
+    "mysql": "MySQL 8",
+    "sqlite": "SQLite 3.37+",
+    "db2": "DB2 11.5",
+    "gauss": "GaussDB / openGauss",
+    "dameng": "达梦 DM8",
+    "hive": "Hive / Inceptor",
+}
 COLUMNS = {
     "task_id": "采集单号，须与任务完全一致",
     "db_schema": "来源模式或数据库名，区分大小写",
@@ -22,6 +33,7 @@ IDENTIFIER = re.compile(r"[\w][\w$#]{0,127}")
 def names(dialect, schema, tables):
     if dialect not in DIALECTS:
         raise ValueError("请选择支持的数据库")
+    sql.require(dialect)
     if not IDENTIFIER.fullmatch(schema) or (dialect == "sqlite" and schema != "main"):
         raise ValueError("请核对库或模式名，SQLite 仅支持 main")
     if not isinstance(tables, list) or not 1 <= len(tables) <= 500:
@@ -122,7 +134,87 @@ WHERE c.OWNER='{owner}' AND c.TABLE_NAME IN (
     {objects}
   )
 ORDER BY c.TABLE_NAME,c.COLUMN_ID;"""
-    else:
+    elif dialect == "gauss":
+        comment = (
+            ",\n       coalesce(pg_catalog.col_description(c.oid,a.attnum), '') AS column_note"
+            if comments
+            else ""
+        )
+        statement = """SELECT '{task}' AS task_id,
+       n.nspname AS db_schema, c.relname AS table_name, a.attname AS column_name,
+       pg_catalog.format_type(a.atttypid,a.atttypmod) AS data_type,
+       CASE WHEN a.attnotnull THEN 'N' ELSE 'Y' END AS is_nullable,
+       CASE WHEN EXISTS (
+           SELECT 1 FROM pg_catalog.pg_constraint k
+           WHERE k.conrelid=c.oid AND k.contype='p' AND a.attnum=ANY(k.conkey)
+       ) THEN 'Y' ELSE 'N' END AS is_pk,
+       COUNT(*) OVER (PARTITION BY c.oid) AS field_count{comment}
+FROM pg_catalog.pg_namespace n
+JOIN pg_catalog.pg_class c ON c.relnamespace=n.oid
+JOIN pg_catalog.pg_attribute a ON a.attrelid=c.oid
+WHERE CAST(n.nspname AS text)='{owner}' AND c.relkind IN ('r','p','v','m','f')
+  AND a.attnum>0 AND NOT a.attisdropped
+  AND CAST(c.relname AS text) IN (
+    {objects}
+  )
+ORDER BY c.relname,a.attnum;"""
+    elif dialect == "db2":
+        comment = ",\n       c.REMARKS AS column_note" if comments else ""
+        statement = """SELECT '{task}' AS task_id,
+       c.TABSCHEMA AS db_schema, c.TABNAME AS table_name, c.COLNAME AS column_name,
+       c.TYPENAME AS data_type,
+       CASE WHEN c.NULLS='Y' THEN 'Y' ELSE 'N' END AS is_nullable,
+       CASE WHEN EXISTS (
+           SELECT 1 FROM SYSCAT.KEYCOLUSE k
+           JOIN SYSCAT.TABCONST t ON t.CONSTNAME=k.CONSTNAME AND t.TABSCHEMA=k.TABSCHEMA
+           WHERE k.TABSCHEMA=c.TABSCHEMA AND k.TABNAME=c.TABNAME AND k.COLNAME=c.COLNAME
+             AND t.TYPE='P'
+       ) THEN 'Y' ELSE 'N' END AS is_pk,
+       COUNT(*) OVER (PARTITION BY c.TABSCHEMA,c.TABNAME) AS field_count{comment}
+FROM SYSCAT.COLUMNS c
+WHERE c.TABSCHEMA='{owner}' AND c.TABNAME IN (
+    {objects}
+  )
+ORDER BY c.TABNAME,c.COLNO;"""
+    elif dialect == "dameng":
+        comment = ",\n       m.COMMENTS AS column_note" if comments else ""
+        spec["join"] = (
+            """\nLEFT JOIN ALL_COL_COMMENTS m ON m.OWNER=c.OWNER
+     AND m.TABLE_NAME=c.TABLE_NAME AND m.COLUMN_NAME=c.COLUMN_NAME"""
+            if comments
+            else ""
+        )
+        statement = """SELECT '{task}' AS task_id,
+       c.OWNER AS db_schema, c.TABLE_NAME AS table_name, c.COLUMN_NAME AS column_name,
+       c.DATA_TYPE AS data_type,
+       c.NULLABLE AS is_nullable,
+       CASE WHEN EXISTS (
+           SELECT 1 FROM ALL_CONSTRAINTS k
+           JOIN ALL_CONS_COLUMNS a ON a.OWNER=k.OWNER
+                AND a.CONSTRAINT_NAME=k.CONSTRAINT_NAME AND a.TABLE_NAME=k.TABLE_NAME
+           WHERE k.OWNER=c.OWNER AND k.TABLE_NAME=c.TABLE_NAME AND a.COLUMN_NAME=c.COLUMN_NAME
+             AND k.CONSTRAINT_TYPE='P'
+       ) THEN 'Y' ELSE 'N' END AS is_pk,
+       COUNT(*) OVER (PARTITION BY c.OWNER,c.TABLE_NAME) AS field_count{comment}
+FROM ALL_TAB_COLUMNS c{join}
+WHERE c.OWNER='{owner}' AND c.TABLE_NAME IN (
+    {objects}
+  )
+ORDER BY c.TABLE_NAME,c.COLUMN_ID;"""
+    elif dialect == "hive":
+        comment = ",\n       c.comment AS column_note" if comments else ""
+        statement = """SELECT '{task}' AS task_id,
+       c.table_schema AS db_schema, c.table_name AS table_name, c.column_name AS column_name,
+       c.data_type AS data_type,
+       CASE WHEN c.is_nullable='YES' THEN 'Y' ELSE 'N' END AS is_nullable,
+       '' AS is_pk,
+       COUNT(*) OVER (PARTITION BY c.table_schema,c.table_name) AS field_count{comment}
+FROM information_schema.columns c
+WHERE c.table_schema='{owner}' AND c.table_name IN (
+    {objects}
+  )
+ORDER BY c.table_name,c.ordinal_position;"""
+    elif dialect == "sqlite":
         if comments:
             raise ValueError("SQLite 采集不支持列注释")
         comment = ""
@@ -137,6 +229,8 @@ WHERE c.type IN ('table','view') AND a.hidden<>1 AND c.name IN (
     {objects}
   )
 ORDER BY c.name,a.cid;"""
+    else:
+        raise ValueError("请选择支持的数据库")
     return statement.format(comment=comment, **spec) + "\n"
 
 

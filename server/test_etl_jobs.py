@@ -37,7 +37,12 @@ class JobTests(unittest.TestCase):
             cents = dialect.cents(name, "src.amt")
             date = dialect.date8(name, "src.day")
             self.assertTrue("100" in cents or "0.01" in cents)
-            self.assertTrue("DATE" in date.upper() or "STR_TO_DATE" in date or "SUBSTR" in date)
+            self.assertTrue(
+                "DATE" in date.upper()
+                or "STR_TO_DATE" in date
+                or "SUBSTR" in date
+                or "UNIX_TIMESTAMP" in date
+            )
         self.assertEqual(dialect.cents("sqlite", "'125050'").count("100"), 2)
         with sqlite3.connect(":memory:") as db:
             large = db.execute("SELECT " + dialect.cents("sqlite", "'9007199254740993'")).fetchone()[0]
@@ -136,6 +141,16 @@ class JobTests(unittest.TestCase):
         self.assertIn('s."CUST_ID" = j1."CUST_ID"', oracle["scripts"][0]["text"])
         postgres = self.op("jobPreview", dialect="postgres", scene="S03")
         self.assertIn("OPEN p_rows FOR", postgres["scripts"][1]["text"])
+        for name, token in (
+            ("db2", '"CUST_ID"'),
+            ("gauss", '"CUST_ID"'),
+            ("dameng", '"CUST_ID"'),
+            ("hive", "`CUST_ID`"),
+        ):
+            other = self.op("jobPreview", dialect=name, scene="S01")
+            self.assertEqual(other["dialect"], name)
+            self.assertIn(token, other["scripts"][0]["text"])
+        preview = self.op("jobPreview", dialect="mysql", scene="S01")
         with self.assertRaisesRegex(ValueError, "预览"):
             self.op("jobPackage", dialect="mysql", scene="S01", confirmed=True, program="nope")
         packed = self.op("jobPackage", dialect="mysql", scene="S01", confirmed=True, program=preview["program"])

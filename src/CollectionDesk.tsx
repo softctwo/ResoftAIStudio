@@ -22,8 +22,26 @@ import { formatTime } from './domain'
 import { useAccess } from './Access'
 import './collection.css'
 
-const engines = { postgres: 'PostgreSQL', oracle: 'Oracle', mysql: 'MySQL', sqlite: 'SQLite' }
-const schemas = { postgres: 'public', oracle: 'ODS', mysql: 'ods', sqlite: 'main' }
+const engines = {
+  postgres: 'PostgreSQL',
+  oracle: 'Oracle',
+  mysql: 'MySQL',
+  sqlite: 'SQLite',
+  db2: 'DB2',
+  gauss: 'GaussDB',
+  dameng: '达梦',
+  hive: 'Hive',
+}
+const schemas = {
+  postgres: 'public',
+  oracle: 'ODS',
+  mysql: 'ods',
+  sqlite: 'main',
+  db2: 'ODS',
+  gauss: 'public',
+  dameng: 'ODS',
+  hive: 'ods',
+}
 type Key = keyof typeof engines
 type Props = {
   project: string
