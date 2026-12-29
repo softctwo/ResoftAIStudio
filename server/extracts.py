@@ -138,10 +138,16 @@ def checked_book(service, project, body):
 
 def queue_slot(db, project, book):
     # Each multi-scene group is a single sequential worker, even when it contains many queued children.
-    active = db.execute("""SELECT count(DISTINCT coalesce(json_extract(config,'$.group.id'),id))
-        FROM extract_runs WHERE state IN ('queued','running','stopping')""").fetchone()[0]
+    active = db.execute(
+        """SELECT count(DISTINCT coalesce(json_extract(config,'$.group.id'),id))
+        FROM extract_runs WHERE project=? AND state IN ('queued','running','stopping')""",
+        (project,),
+    ).fetchone()[0]
     if active >= 6:
-        raise ValueError("联调队列已满，请稍后重试")
+        name = db.execute("SELECT name FROM projects WHERE id=?", (project,)).fetchone()[0]
+        raise ValueError(
+            f"项目「{name}」联调队列已满：当前 {active} 组占用。请等待其中一组结束后再提交。"
+        )
     from . import meta_lineage
 
     if meta_lineage.editions(db, project, book) != book.metadata:

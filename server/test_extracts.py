@@ -13,6 +13,7 @@ import zipfile
 from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
+from uuid import uuid4
 
 from .test_job_wait import await_job
 from . import (
@@ -452,3 +453,35 @@ class ExtractTests(unittest.TestCase):
         self.assertEqual(replay(samples["input"], "ok").returncode, 1)
         (repo / "scenes/003/program.json").write_text("{}", encoding="utf-8")
         self.assertIn("摘要", replay(samples["input"], "tampered").stderr)
+
+    def occupy_queue(self, project, count=6):
+        now = 1_700_000_000
+        with self.s.db() as db:
+            for i in range(count):
+                key = uuid4().hex
+                db.execute(
+                    """INSERT INTO tasks(id,project,batch,kind,title,created,status,prompt,payload)
+                       VALUES(?,?,?,'etl',?,?,'queued','合成排队',?)""",
+                    (key, project, key, f"排队{i}", now + i, "{}"),
+                )
+                db.execute(
+                    """INSERT INTO extract_runs(id,project,actor,created,state,step,config,fingerprint)
+                       VALUES(?,?,?,?,'queued','排队中','{}',?)""",
+                    (key, project, "实施人员", now + i, key),
+                )
+
+    def test_extract_queue_is_isolated_by_project_and_names_wait(self):
+        mapping_store.save(self.s, self.q, example(), 0, "乙组首版")
+        self.occupy_queue(self.p, 6)
+        book_p = etl_design.Workbook.load(
+            self.s, self.p, dict(version=1, date="2026-11-30", scene="S03")
+        )
+        book_q = etl_design.Workbook.load(
+            self.s, self.q, dict(version=1, date="2026-11-30", scene="S03")
+        )
+        with self.s.db() as db:
+            with self.assertRaisesRegex(ValueError, "联调甲组"):
+                extracts.queue_slot(db, self.p, book_p)
+            with self.assertRaisesRegex(ValueError, "等待"):
+                extracts.queue_slot(db, self.p, book_p)
+            extracts.queue_slot(db, self.q, book_q)
