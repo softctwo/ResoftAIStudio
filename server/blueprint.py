@@ -5,6 +5,8 @@ after them, unmodified. No SQL is evaluated or inferred from interview notes.
 """
 
 from __future__ import annotations
+
+import os
 import re
 
 LAYOUT = {
@@ -164,19 +166,74 @@ def _get(row, idx):
     return row[idx].strip() if idx is not None and idx < len(row) else ""
 
 
-def _head(sheet):
-    for i, row in enumerate(sheet["rows"][:24]):
+def header_scan(value=None):
+    """表头扫描深度，默认 200 行，可用 REGPILOT_MAPPING_HEADER_SCAN 或参数覆盖。"""
+    if value is None:
+        raw = os.environ.get("REGPILOT_MAPPING_HEADER_SCAN", "").strip()
+        value = int(raw) if raw.isdigit() else 200
+    if type(value) is not int or not 1 <= value <= 25000:
+        raise ValueError("表头扫描深度须为 1 至 25000 的整数")
+    return value
+
+
+def _is_field_header(names):
+    return (
+        ("字段名称" in names and "中文名称" in names)
+        or ("目标字段" in names or "目标字段代码" in names)
+        or {"source", "target"} <= set(names)
+    )
+
+
+def _group_row(row, leaf):
+    names = [v.strip() for v in row]
+    if _is_field_header(names):
+        return False
+    filled = [name for name in names if name]
+    leaf_filled = [name for name in leaf if name]
+    if not filled or not leaf_filled:
+        return False
+    repeats = len(filled) > len(set(filled))
+    sparse = len(filled) < len(leaf_filled) and len(filled) >= 2
+    return repeats or sparse
+
+
+def _combine_headers(block):
+    width = max((len(row) for row in block), default=0)
+    names = []
+    for index in range(width):
+        parts = []
+        for row in block:
+            text = row[index].strip() if index < len(row) else ""
+            if text and (not parts or parts[-1] != text):
+                parts.append(text)
+        names.append("/".join(parts))
+    return names
+
+
+def _head(sheet, scan=None):
+    depth = header_scan(scan)
+    rows = sheet.get("rows") or []
+    for i, row in enumerate(rows[:depth]):
         names = [v.strip() for v in row]
-        if (
-            ("字段名称" in names and "中文名称" in names)
-            or ("目标字段" in names or "目标字段代码" in names)
-            or {"source", "target"} <= set(names)
-        ):
-            return i, names
+        if not _is_field_header(names):
+            continue
+        return i, names
     return None
 
 
-def convert(raw):
+def combined_headers(sheet, index, scan=None):
+    """把多行表头合并成列名，不改写入参工作表。"""
+    rows = sheet.get("rows") or []
+    if not 0 <= index < len(rows):
+        return []
+    names = [v.strip() for v in rows[index]]
+    start = index
+    while start > 0 and index - start < 4 and _group_row(rows[start - 1], names):
+        start -= 1
+    return _combine_headers(rows[start : index + 1])
+
+
+def convert(raw, header_scan=None):
     original = raw["sheets"]
     byname = {s["name"]: s["rows"] for s in original}
     if set(LAYOUT) - {"填写说明"} <= byname.keys():
@@ -202,11 +259,12 @@ def convert(raw):
     for sheet in sorted(
         original, key=lambda s: list(catalog).index(s["name"]) if s["name"] in catalog else len(catalog)
     ):
-        head = _head(sheet)
+        head = _head(sheet, header_scan)
         if head is None:
             continue
         i, names = head
         sheet["headerRow"] = i + 1
+        sheet["headerNames"] = combined_headers(sheet, i, header_scan)
         title = sheet["name"]
         tid = "T%03d" % len(data["目标表目录"])
         target, theme = catalog.get(title, ("", ""))

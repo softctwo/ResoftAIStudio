@@ -26,10 +26,13 @@ def _validate(book):
         rows = sheet["rows"]
         if not all(isinstance(row, list) for row in rows):
             raise ValueError("工作表行无效")
-        limits.table(len(rows), max(map(len, rows), default=0))
+        width = max(map(len, rows), default=0)
+        limits.table(len(rows), width)
         for row in rows:
+            row.extend([""] * (width - len(row)))
             for value in row:
                 limits.cell(value)
+        mapping_excel._fill_merges(rows, sheet.get("merges", []), limits.max_cols)
         if type(sheet.get("headerRow", 1)) is not int or not 1 <= sheet.get("headerRow", 1) <= max(
             1, len(rows)
         ):
@@ -230,7 +233,12 @@ def handle(service, operation, body, person=None):
         if "files" in body:
             raw = mapping_excel.read_csv_sheets(body["files"])
         else:
-            raw = mapping_excel.read_workbook(body.get("name"), body.get("encoded"))
+            raw = mapping_excel.read_workbook(
+                body.get("name"),
+                body.get("encoded"),
+                fill_merges=True,
+                formula_cache=True,
+            )
         return blueprint.convert(raw)
     if operation == "export":
         return dict(encoded=base64.b64encode(mapping_excel.write_workbook(body.get("sheets"))).decode())

@@ -147,7 +147,7 @@ class MappingWorkbookTests(unittest.TestCase):
 
     def test_malformed_and_oversized_coordinates(self):
         for data in (
-            '<row><c r="CW1"><v>1</v></c></row>',
+            '<row><c r="AMK1"><v>1</v></c></row>',
             '<row r="25001"><c><v>1</v></c></row>',
             '<row><c t="s"><v>999</v></c></row>',
             '<row><c r="B1"/><c r="A1"/></row>',
@@ -179,7 +179,7 @@ class MappingWorkbookTests(unittest.TestCase):
             [dict(valid, merges=["B2:A2"])],
             [dict(valid, widths=[float("nan")])],
             [dict(valid, rows=[["\x00"]])],
-            [dict(valid, rows=[["1"] * 101])],
+            [dict(valid, rows=[["1"] * 1025])],
             [dict(valid, rows=[[1]])],
             [dict(valid, rows=[["x" * 32768]])],
         ):
@@ -237,7 +237,7 @@ class CsvWorkbookTests(unittest.TestCase):
             [valid, {"name": "b.csv", "encoded": encode(b"\xff")}],
             [valid, self.file("坏引号", 'a,b\n"abc,123')],
             [self.file("空表", "")],
-            [self.file("太宽", "," * 100)],
+            [self.file("太宽", "," * 1024)],
             [self.file("太长", "1\n" * 25001)],
             [self.file("无效字符", "\x00")],
         ):

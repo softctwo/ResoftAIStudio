@@ -18,7 +18,7 @@ def sample(value="001"):
                 "name": "映射",
                 "target": "DEMO_TARGET",
                 "headerRow": 2,
-                "rows": [["测试字段", ""], ["编号", "名称"], [value, "样例"]],
+                "rows": [["测试字段", "测试字段"], ["编号", "名称"], [value, "样例"]],
                 "merges": ["A1:B1"],
                 "freeze": "B3",
                 "hidden": False,
@@ -48,6 +48,12 @@ class MappingStoreTests(unittest.TestCase):
 
     def call(self, operation, **body):
         return mapping_store.handle(self.service, operation, {"project": self.project, **body})
+
+    def test_save_fills_merged_cells_from_the_origin(self):
+        book = sample()
+        book["sheets"][0]["rows"][0] = ["测试字段", ""]
+        self.call("save", book=book, base=0)
+        self.assertEqual(self.call("load")["book"]["sheets"][0]["rows"][0], ["测试字段", "测试字段"])
 
     def test_immutable_history_and_restore_across_restart(self):
         self.assertEqual(self.call("load"), {"book": None, "versions": []})

@@ -15,7 +15,7 @@ const ROW = 34
 const LETTER = 27
 const INDEX = 47
 const MAX_ROWS = 25000
-const MAX_COLS = 100
+const MAX_COLS = 1024
 const first = { r: 0, c: 0 }
 
 function letters(column: number) {
@@ -143,7 +143,7 @@ function Sheet({ sheet, change, headerRow, focusRow }: Props) {
     const last = active.r + block.length
     const right = active.c + block[0].length
     if (last > MAX_ROWS || right > MAX_COLS) {
-      setNotice('区域超出工作表上限，每表最多 25000 行、100 列。')
+      setNotice('区域超出工作表上限，每表最多 25000 行、1024 列。')
       return false
     }
     const next = rows.slice()
@@ -165,6 +165,17 @@ function Sheet({ sheet, change, headerRow, focusRow }: Props) {
         row[c] = text
       }
       next[r] = row
+    }
+    for (const list of merges.values()) {
+      for (const merge of list) {
+        const origin = next[merge.r]?.[merge.c] || ''
+        for (let r = merge.r; r <= merge.end; r++) {
+          const row = (next[r] || []).slice()
+          while (row.length <= merge.right) row.push('')
+          for (let c = merge.c; c <= merge.right; c++) row[c] = origin
+          next[r] = row
+        }
+      }
     }
     setNotice('')
     change(next)
