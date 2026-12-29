@@ -705,7 +705,7 @@ export default function MartDesk(props: Props) {
       )}
       {catalog.error && <div className="mt-warning">{catalog.error}</div>}
       {(catalog.notice || (p && practiceOrSnapshot(project, p))) && (
-        <div className="mt-warning" role="status">
+        <div className="mt-warning mt-fallback" role="status">
           <strong>{practiceNotice}</strong>
           {' '}
           <span>演练结果不能写入正式联测底稿。</span>

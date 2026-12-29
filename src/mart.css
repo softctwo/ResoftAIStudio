@@ -573,6 +573,11 @@
   background: #fff7ea;
   color: #955313;
 }
+.mt-fallback {
+  position: sticky;
+  top: var(--top);
+  z-index: 4;
+}
 .mt-alert,
 .mt-success,
 .mt-busy {
