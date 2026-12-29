@@ -71,4 +71,6 @@ node scripts/smoke-hub.cjs --packaged
 
 打包脚本在 macOS 上生成 `desktop/release/RegPilot.app`。双击启动，或从终端运行 `desktop/release/RegPilot.app/Contents/MacOS/RegPilot` 以继承当前环境变量。产物使用本地临时签名并执行签名校验，适用于与打包机器架构相同的 Mac。未包含 Python 解释器，未做 Developer ID 签名或公证。向其他设备分发前需按组织发布流程处理。
 
+Windows 与 macOS 安装包的构建、SHA-256 和 runner 启动冒烟见 `.github/workflows/desktop-packages.yml`。该工作流在手工触发、`v*` 标签，或改动打包相关文件的拉取请求时运行，不进入每次拉取请求的 Linux 必跑检查。真机上的签名、公证和密钥链读写仍须按 [桌面安装包手工验证记录](../docs/desktop-package-verify.md) 由人工填写，未测项保持待人工。
+
 单元测试验证目标地址、临时令牌、请求头和本机设置的访问边界。集成测试需要先完成前端构建，使用临时沙箱检查页面加载、任务规划、渲染进程隔离和 Blob 文件导出。重启测试还会在临时项目中部署本地示例，验证偏好恢复、嵌入应用试算及跨帧隔离。两项测试都不读取现有项目数据库或远程连接配置。

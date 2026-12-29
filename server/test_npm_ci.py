@@ -11,6 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 WORKFLOWS = (
     ROOT / ".github/workflows/check-linux.yml",
     ROOT / ".github/workflows/check-windows.yml",
+    ROOT / ".github/workflows/desktop-packages.yml",
 )
 INSTALL_DOCS = (
     ROOT / "README.md",
