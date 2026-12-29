@@ -83,6 +83,16 @@ export type State = {
   caseStats: { total: number; closed: number; high: number; product: number }
   templates: Record<Kind, Field[]>
   model: { available: boolean; model: string; reason: string }
+  volume?: {
+    materialBytes: number
+    materialRows: number
+    qualityFindings: number
+    crossInput: number
+    crossKeys: number
+    crossChecks: number
+    crossValues: number
+    wireMarks: number
+  }
 }
 export type Plan = { kinds: Kind[]; mode: string; values: Values }
 export type Attach = { name: string; text: string }

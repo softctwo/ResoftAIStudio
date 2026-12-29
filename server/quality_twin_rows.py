@@ -7,7 +7,7 @@ from contextlib import contextmanager, closing
 import json
 import sqlite3
 
-from . import batches, quality_evidence, rule_conditions as conditions
+from . import batches, materials, quality_core, quality_evidence, rule_conditions as conditions, volume_limits
 from .workbench import checked
 
 LABELS = {
@@ -206,7 +206,8 @@ def select(db, pair, params, page=None):
 
 
 def view(db, pair, params, page):
-    if type(page) is not int or not 1 <= page <= 2_000_000:
+    limit = max(materials.MAX_RECORDS, quality_core.MAX_FINDINGS)
+    if type(page) is not int or not 1 <= page <= volume_limits.page_cap(limit, SIZE):
         raise ValueError("请核实页码")
     cond, args = where(params)
     total = db.execute("SELECT count(*) FROM events e" + cond, args).fetchone()[0]

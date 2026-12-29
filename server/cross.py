@@ -4,13 +4,23 @@ from __future__ import annotations
 
 import json
 
-from . import cross_demo, cross_exchange, cross_plan, local_model, operations, quality, quality_evidence
+from . import (
+    cross_core,
+    cross_demo,
+    cross_exchange,
+    cross_plan,
+    local_model,
+    operations,
+    quality,
+    quality_evidence,
+    volume_limits,
+)
 from .workbench import checked
 
 
 def _page(body):
     page = body.get("page", 1)
-    if type(page) is not int or not 1 <= page <= 1_500_000:
+    if type(page) is not int or not 1 <= page <= volume_limits.page_cap(cross_core.MAX_CHECKS):
         raise ValueError("页码无效")
     return page, 25
 

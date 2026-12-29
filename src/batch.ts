@@ -2,9 +2,16 @@ import { api, type Ticket, today } from './domain'
 
 export type Side = 'left' | 'right'
 export const sides: Side[] = ['left', 'right']
-/** 与服务端默认材料上限一致；现场可用环境变量调整服务端上限。 */
-export const TEXT_MAX_MB = 4096
-export const TEXT_MAX_ROWS = 20_000_000
+/** 与服务端默认材料上限一致；启动后由 /api/state 覆盖为当前进程生效值。 */
+export let TEXT_MAX_MB = 4096
+export let TEXT_MAX_ROWS = 20_000_000
+export function applyVolumeLimits(volume?: { materialBytes?: number; materialRows?: number }) {
+  const bytes = volume?.materialBytes
+  const rows = volume?.materialRows
+  if (typeof bytes === 'number' && Number.isInteger(bytes) && bytes > 0)
+    TEXT_MAX_MB = Math.max(1, Math.floor(bytes / (1024 * 1024)))
+  if (typeof rows === 'number' && Number.isInteger(rows) && rows > 0) TEXT_MAX_ROWS = rows
+}
 export type Pair = Record<Side, string>
 export type Source = {
   id: string

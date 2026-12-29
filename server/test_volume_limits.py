@@ -101,3 +101,51 @@ class VolumeLimits(unittest.TestCase):
                 self.assertEqual(run["summary"]["rows"], 1600)
             finally:
                 service.workers.shutdown()
+
+    def test_snapshot_matches_process_limits(self):
+        snap = volume_limits.snapshot()
+        self.assertEqual(snap["materialBytes"], materials.MAX_INPUT)
+        self.assertEqual(snap["materialRows"], materials.MAX_RECORDS)
+        self.assertEqual(snap["qualityFindings"], quality_core.MAX_FINDINGS)
+        self.assertGreaterEqual(volume_limits.page_cap(snap["qualityFindings"]), 800_000)
+
+    def test_evidence_access_follows_configured_caps(self):
+        with tempfile.TemporaryDirectory() as folder:
+            service = workbench.Workbench(folder)
+            try:
+                project = service.new_project("合成证据")["id"]
+                raw = "id,天数,状态\n001,,01\n002,,\n".encode()
+                doc = materials.store(service, project, "cond.csv", len(raw), io.BytesIO(raw))
+                plan = config(rule("required_if", "天数", "状态=01", message="逾期天数"))
+                args = dict(project=project, plan=plan, actor="体量测试", source=dict(id=doc["id"]))
+                digest = quality.handle(service, dict(op="check", **args))["digest"]
+                key = quality.handle(service, dict(op="submit", confirmed=True, digest=digest, **args))["id"]
+                run = await_job(lambda: quality.handle(service, dict(project=project, op="detail", id=key)))
+                self.assertEqual(run["state"], "ready", run.get("step"))
+                hit = quality.handle(service, dict(project=project, op="rows", id=key))["items"][0]["id"]
+                proof = quality.handle(service, dict(project=project, op="inspect", id=key, hit=hit))
+                self.assertEqual(proof["current"]["values"]["id"], "001")
+                opened = quality.handle(
+                    service, dict(project=project, op="inspect", id=key, condition="A01", line=3)
+                )
+                self.assertEqual(opened["current"]["line"], 3)
+                with self.assertRaisesRegex(ValueError, "本轮不存在该项证据"):
+                    quality.handle(service, dict(project=project, op="inspect", id=key, hit=2_000_001))
+                with self.assertRaisesRegex(ValueError, "该行不在本轮触发值待核"):
+                    quality.handle(
+                        service, dict(project=project, op="inspect", id=key, condition="A01", line=2_000_001)
+                    )
+                with patch.object(quality_core, "MAX_FINDINGS", 1):
+                    with self.assertRaisesRegex(ValueError, "请选择证据行"):
+                        quality.handle(service, dict(project=project, op="inspect", id=key, hit=2))
+                    with self.assertRaisesRegex(ValueError, "页码无效"):
+                        quality.handle(service, dict(project=project, op="rows", id=key, page=2))
+                with patch.object(materials, "MAX_RECORDS", 2):
+                    with self.assertRaisesRegex(ValueError, "请选择本轮条件规则的待核源行"):
+                        quality.handle(
+                            service, dict(project=project, op="inspect", id=key, condition="A01", line=3)
+                        )
+                self.assertGreaterEqual(quality_core.MAX_FINDINGS, 2_000_001)
+                self.assertGreaterEqual(materials.MAX_RECORDS, 2_000_001)
+            finally:
+                service.workers.shutdown()

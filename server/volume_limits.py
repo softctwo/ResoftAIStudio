@@ -59,3 +59,26 @@ def cross_values():
 
 def wire_marks():
     return _positive("RESOFT_WIRE_MAX_MARKS", DEFAULT_WIRE_MARKS, 1, 100_000_000)
+
+
+def page_cap(items, size=25):
+    """按条目上限折算可翻页数，避免查看入口仍停在旧的百万级页码。"""
+    count = int(items)
+    width = int(size)
+    if count < 1 or width < 1:
+        return 1
+    return max(1, (count + width - 1) // width)
+
+
+def snapshot():
+    """供界面读取当前进程生效的体量上限。"""
+    return dict(
+        materialBytes=material_bytes(),
+        materialRows=material_rows(),
+        qualityFindings=quality_findings(),
+        crossInput=cross_input(),
+        crossKeys=cross_keys(),
+        crossChecks=cross_checks(),
+        crossValues=cross_values(),
+        wireMarks=wire_marks(),
+    )

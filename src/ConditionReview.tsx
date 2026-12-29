@@ -1,7 +1,7 @@
 import { compound } from './trigger-fields'
 import { useState } from 'react'
 import { ChevronDown, ListFilter, Search } from 'lucide-react'
-import { count } from './batch'
+import { count, TEXT_MAX_ROWS } from './batch'
 import type { Detail, ConditionStats } from './quality'
 import { Inspect } from './QualityRows'
 import './condition-review.css'
@@ -123,11 +123,11 @@ export function ConditionReview({ run, project }: { run: Detail; project: string
                         aria-label="待核源行号"
                         value={raw}
                         onChange={(e) => setRaw(e.target.value)}
-                        maxLength={7}
+                        maxLength={String(TEXT_MAX_ROWS).length}
                       />
                       <button
                         className="secondary"
-                        disabled={!/^\d+$/.test(raw) || !checkLine || checkLine > 2_000_000}
+                        disabled={!/^\d+$/.test(raw) || !checkLine || checkLine > TEXT_MAX_ROWS}
                       >
                         <Search size={14} />
                         查原行

@@ -90,7 +90,10 @@ class WorkbenchHTTPTests(unittest.TestCase):
     def test_api_routes_and_payload_validation(self):
         self.assertIn(b"RegPilot", self.call("/"))
         self.assertTrue(self.call("/api/health")["ok"])
-        self.assertEqual(set(self.call("/api/state")["templates"]), set(workbench.NAMES))
+        state = self.call("/api/state")
+        self.assertEqual(set(state["templates"]), set(workbench.NAMES))
+        self.assertGreaterEqual(state["volume"]["materialRows"], 10_000_000)
+        self.assertGreaterEqual(state["volume"]["materialBytes"], 1024 * 1024 * 1024)
         self.call("/missing.html", expected=404)
         self.call("/api/unknown", expected=400)
         self.call("/api/projects", b"broken", 400, **{"Content-Type": "application/json"})

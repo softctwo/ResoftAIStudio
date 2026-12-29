@@ -15,7 +15,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import deploy, logbook, runtime, access, team
+from . import deploy, logbook, runtime, access, team, volume_limits
 
 DIST = runtime.ROOT / "dist"
 
@@ -184,6 +184,7 @@ class Handler(BaseHTTPRequestHandler):
                     tasks=service.tasks(project),
                     **operations.overview(service, project),
                     templates=templates(project),
+                    volume=volume_limits.snapshot(),
                 )
             if path == "/api/task":
                 from . import releases
