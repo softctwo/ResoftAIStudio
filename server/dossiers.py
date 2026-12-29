@@ -115,9 +115,11 @@ def _outline(stage, items, counts):
     coverage = Counter(i["kind"] for i in items)
     for group in PROFILES[stage]:
         if not any(coverage[k] for k in group):
-            blocks.append("尚缺" + "或".join(sources.TYPES[k] for k in group))
+            blocks.append(
+                "尚缺" + "或".join(sources.TYPES[k] for k in group) + "。请回到交接清单勾选对应成果。"
+            )
     if stage == "专项交接" and not any(k != "report" for k in coverage):
-        blocks.append("专项交接须至少包含一项业务成果")
+        blocks.append("专项交接须至少包含一项业务成果。请回到交接清单勾选业务成果。")
     if counts["high"]:
         blocks.append(
             f"项目仍有 {counts['high']} 项高优先级问题。请到「问题台账」复测关闭；"

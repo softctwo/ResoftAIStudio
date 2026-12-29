@@ -300,6 +300,9 @@ class DossierTest(unittest.TestCase):
         )
         listing = self.op("index")
         self.assertEqual({r["kind"] for r in listing["items"]}, {"report", "mapping"})
+        mapping = next(x for x in listing["items"] if x["kind"] == "mapping")
+        self.assertTrue(any("访谈问题" in x and "保存工作簿" in x for x in mapping["warnings"]))
+        self.assertFalse(any("结束访谈" in x for x in mapping["warnings"]))
         key = self.signed(stage="专项交接", scope="internal", note="原表不得外发，先补齐取数")
         files = self.packet(key, "internal")
         book = next(v for k, v in files.items() if k.endswith("取数设计.xlsx"))
@@ -364,6 +367,8 @@ class DossierTest(unittest.TestCase):
                 ("local-proof", "local", "sandbox", "verified"),
                 ("drill-proof", "drill", "offline", "drilled"),
                 ("ssh-proof", "ssh", "demo", "waiting"),
+                ("ssh-hold", "ssh", "hold", "uncertain"),
+                ("ssh-seen", "ssh", "seen", "uncertain"),
             ):
                 db.execute(
                     """INSERT INTO tasks(id,project,kind,title,status,created,prompt,payload,result)
@@ -375,9 +380,20 @@ class DossierTest(unittest.TestCase):
                        requester,state,summary,plan) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                     (key, self.p, mode, target, "1.0.0", "发布", 1, 1, "陈明", "", state, "", "{}"),
                 )
+            db.execute("UPDATE release_jobs SET resolution=? WHERE id=?", ("已核实原版本运行。现场核对。", "ssh-seen"))
             items = {x["title"]: x["blocks"][0] for x in dossier_sources._closing(db, self.p)}
         self.assertIn("本地沙箱已验证", items["sandbox"])
         self.assertIn("应用部署", items["sandbox"])
+        self.assertIn("健康回执", items["sandbox"])
+        self.assertIn("工程包回执", items["sandbox"])
         self.assertNotIn("缺少远程健康回执", items["sandbox"])
         self.assertIn("离线演练已完成", items["offline"])
+        self.assertIn("工程包回执", items["offline"])
         self.assertIn("SSH 预检", items["demo"])
+        self.assertIn("登记核实结论", items["hold"])
+        self.assertNotIn("SSH 预检", items["hold"])
+        self.assertIn("SSH 预检", items["seen"])
+        self.assertEqual(dossier_sources._qa_page("compliance"), "合规校验")
+        self.assertEqual(dossier_sources._qa_page("cross"), "合规校验")
+        self.assertIn("合规校验", dossier_sources._where(["尚未复核"], "cross")[0])
+        self.assertIn("数据测试", dossier_sources._where(["尚未复核"], "test")[0])
