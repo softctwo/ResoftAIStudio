@@ -70,7 +70,7 @@ run('multisource', async ({ p, hit, go, fit, dialog, check, text, shot, button, 
   await upload('DIM_CLIENT', 'ORG,CLIENT_NO,SECTOR,TEL\n02,200, B ,002\n01,200, A ,001')
   await check()
   await hit('开始联调')
-  await text('核验通过，已归档到项目材料')
+  await text('项目材料通过，已归档到项目材料')
   await text('共 3 项')
   await text('099')
   await text('002')

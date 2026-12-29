@@ -239,6 +239,11 @@ export function Result({
       ) : (
         <>
           <div className={'res-summary' + (status === 'failed' ? ' failure' : '')}>{task?.summary}</div>
+          {detail?.kind === 'etl' && r.passLabel && (
+            <p className="sub" role="status">
+              {r.passLabel}。造数验证使用合成夹具，只证明规则形状，不证明客户码值和精度。
+            </p>
+          )}
           {detail?.kind === 'policy' && detail.filename && (
             <button className="link" onClick={() => trace(detail.id)}>
               追踪监管要求 →

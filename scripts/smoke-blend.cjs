@@ -161,7 +161,7 @@ run('blend', async ({ p, dialog, server, dir, hit, button, go, text, assert, sho
   await text('已核对 5 / 5 张源表', dialog)
   await check()
   await click('开始联调')
-  await text('核验通过，已归档到项目材料')
+  await text('合成夹具通过，只证明规则形状，不能当作项目材料已核对')
   for (const s of ['2002.00', '1705.61', '60.15', '0.00']) await text(s)
   await hit('查看组成')
   await text('2002.00 元', dialog)

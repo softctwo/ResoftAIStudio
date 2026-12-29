@@ -75,7 +75,7 @@ run('compose-postgres', async ({ p, dir, dialog, button, hit, text, go, check, f
   await text('已核对 5 / 5 张源表', dialog)
   await check()
   await hit('开始联调')
-  await text('核验通过，已归档到项目材料')
+  await text('合成夹具通过，只证明规则形状，不能当作项目材料已核对')
   await hit('联调记录')
   await hit('工程回执')
   const receive = async (code) => {

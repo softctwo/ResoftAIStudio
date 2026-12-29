@@ -45,7 +45,7 @@ run('quality-journey', async ({ p, dir, dialog, hit, go, text, assert, check, sh
   await text('已核对 5 / 5 张源表', dialog)
   await check()
   await take('开始联调')
-  await text('核验通过，已归档到项目材料')
+  await text('合成夹具通过，只证明规则形状，不能当作项目材料已核对')
   await text('2002.00')
 
   await fit()
@@ -123,7 +123,7 @@ run('quality-journey', async ({ p, dir, dialog, hit, go, text, assert, check, sh
   await check()
   await take('开始联调')
   await p.locator('dialog[open]').waitFor({ state: 'detached' })
-  await text('核验通过，已归档到项目材料')
+  await text('合成夹具通过，只证明规则形状，不能当作项目材料已核对')
   await text('2002.00')
   await selectTest(true)
   await hit('核对组成变化', panel)

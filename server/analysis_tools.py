@@ -347,7 +347,12 @@ def _etl(params):
     result = _report(
         "etl",
         "ETL 造数验证",
-        f"SQLite 沙箱已执行 {len(cols)} 项字段转换，逐行核验 {count} 条合成数据，{mismatches} 条不一致。",
+        (
+            "合成夹具通过。SQLite 沙箱已执行 "
+            if mismatches == 0
+            else "合成夹具未通过。SQLite 沙箱已执行 "
+        )
+        + f"{len(cols)} 项字段转换，逐行核验 {count} 条合成数据，{mismatches} 条不一致。只证明规则形状，不证明客户码值和精度。",
         [("映射字段", len(cols)), ("合成记录", count), ("验证通过", count - mismatches)],
         cols + ["校验"],
         [list(a) + ["通过" if a == b else "不一致"] for a, b in zip(actual, expected)],
@@ -372,7 +377,13 @@ def _etl(params):
     writer = csv.writer(stream, lineterminator="\n")
     writer.writerow(cols)
     writer.writerows(actual)
-    result.update(content="\n\n".join(sql), filename="g01_sandbox.sql", generatedData=stream.getvalue())
+    result.update(
+        content="\n\n".join(sql),
+        filename="g01_sandbox.sql",
+        generatedData=stream.getvalue(),
+        passKind="fixture",
+        passLabel="" if mismatches else "合成夹具通过",
+    )
     if count > 100:
         result["summary"] = result["summary"].replace("完整明细见下载文件", "下载 SQL 可重现全部记录")
     return result

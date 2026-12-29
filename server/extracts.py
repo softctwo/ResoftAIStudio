@@ -77,6 +77,7 @@ def _view(db, row, full=False):
         rows=summary.get("rows", 0),
         issues=summary.get("issues", 0),
         reviewNote=book_reviews.export_blocker(db, row["project"], cfg["version"]),
+        **_pass_fields(cfg.get("demo"), summary.get("issues", 0)),
     )
     if cfg.get("group"):
         data["group"] = cfg["group"]
@@ -285,15 +286,30 @@ def _store_output(db, service, project, key, path, config, keys):
     return ident
 
 
+def _pass_fields(demo, issues):
+    """区分合成夹具通过和项目材料通过。异常轮次不写成已通过。"""
+    return dict(
+        passKind="fixture" if demo else "material",
+        passLabel="" if issues else ("合成夹具通过" if demo else "项目材料通过"),
+    )
+
+
+def _ready_step(demo, issues):
+    if issues:
+        return "异常拦截"
+    return "合成夹具通过" if demo else "项目材料通过"
+
+
 def _receipt(cfg, summary):
     rows = [[str(g[k]) for k in ("origin", "field", "reason", "count", "line")] for g in summary["groups"]]
     count = summary["issues"]
     total = summary["rows"]
-    status = (
-        f"联调拦截 {count} 项异常，未生成可用报送结果。"
-        if count
-        else f"联调通过，生成 {total:,} 行可核对材料。"
-    )
+    if count:
+        status = f"联调拦截 {count} 项异常，未生成可用报送结果。"
+    elif cfg.get("demo"):
+        status = f"合成夹具通过，生成 {total:,} 行。只证明规则形状，不能当作项目材料已核对。"
+    else:
+        status = f"项目材料通过，生成 {total:,} 行可核对材料。"
     return dict(
         summary=status + f"工作簿 V{cfg['version']}，{cfg['scene']}，报送日 {cfg['date']}。",
         issues=count,
@@ -405,7 +421,7 @@ def execute(service, project, key, *, shared=None):
                     "blocked" if issues else "ready",
                     now,
                     doc,
-                    "异常拦截" if issues else "核验通过",
+                    _ready_step(cfg.get("demo"), issues),
                     dump(result),
                     sha,
                     key,
