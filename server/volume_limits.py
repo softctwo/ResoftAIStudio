@@ -20,6 +20,8 @@ DEFAULT_SCENE_FIELDS = 2048
 DEFAULT_MATERIAL_COLS = 2048
 DEFAULT_XLSX_COLS = 2048
 ABS_COLS = 16384
+# SQLite 单表和单次结果集最多 2000 列。导入和预览可以更宽，执行前必须拦住。
+SQLITE_MAX_COLUMNS = 2000
 
 
 def _positive(name, default, lo, hi):
@@ -77,6 +79,10 @@ def scene_fields():
 
 def material_cols():
     return _positive("RESOFT_MATERIAL_MAX_COLS", DEFAULT_MATERIAL_COLS, 2, ABS_COLS)
+
+
+def sqlite_columns():
+    return SQLITE_MAX_COLUMNS
 
 
 def xlsx_cols():

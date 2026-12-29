@@ -200,8 +200,9 @@ def _catalogue(db, project, source):
     system = required(source.get("system"), 64, "请填写来源系统")
     form.validate_value("源系统", system)
     data = source.get("columns")
-    if not isinstance(data, list) or not 1 <= len(data) <= 1024:
-        raise ValueError("请提供 1 到 1,024 行访谈源字段，或清空手工来源后仅整理追问")
+    limit = volume_limits.material_cols()
+    if not isinstance(data, list) or not 1 <= len(data) <= limit:
+        raise ValueError(f"请提供 1 到 {limit} 行访谈源字段，或清空手工来源后仅整理追问")
     cols = []
     cache = set()
     for n, col in enumerate(data, 1):

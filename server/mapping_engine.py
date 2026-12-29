@@ -809,9 +809,34 @@ def _compile(rows):
             if len(groups[group]) == limit + 1:
                 issue("targetTable", f"单表超过 {limit} 个映射字段", "请按主题拆分后再验证")
     plans = []
+    sqlite_limit = volume_limits.sqlite_columns()
     for mappings in groups.values():
         plan = _plan(mappings, issues, groups)
         if plan:
+            if len(mappings) > sqlite_limit:
+                issues.append(
+                    dict(
+                        sheet=mappings[0].sheet,
+                        rowNo=mappings[0].row,
+                        field="targetTable",
+                        severity="error",
+                        message=f"单表 {len(mappings)} 个映射字段超过 SQLite 执行上限 {sqlite_limit} 列",
+                        suggestion="请按主题拆分后再做沙箱验证",
+                    )
+                )
+            specs, _, _ = _fixtures(plan, 1)
+            wide = [name for name, cols in specs.items() if len(cols) > sqlite_limit]
+            if wide:
+                issues.append(
+                    dict(
+                        sheet=mappings[0].sheet,
+                        rowNo=mappings[0].row,
+                        field="sourceTable",
+                        severity="error",
+                        message="源表列数超过 SQLite 执行上限 " + str(sqlite_limit),
+                        suggestion="请减少该源表参与验证的字段后再执行",
+                    )
+                )
             plans.append(plan)
             fields.extend(
                 dict(sheet=f.sheet, rowNo=f.row, transform=f.op, expression=_expression(f)) for f in mappings

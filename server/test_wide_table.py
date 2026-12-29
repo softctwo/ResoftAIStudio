@@ -82,6 +82,16 @@ class WideTableLimits(unittest.TestCase):
         result = mapping_engine.inspect_rows(rows)
         self.assertEqual(result["summary"]["errorCount"], 0, result["issues"][:3])
         self.assertEqual(len(result["fields"]), 600)
+        ran = mapping_engine.run(rows, 1)
+        self.assertEqual(ran["metrics"][1]["value"], "600")
+
+    def test_mapping_preflight_blocks_sqlite_column_limit(self):
+        rows = mapping_store.prepare(mapping_rows(volume_limits.sqlite_columns() + 1))
+        result = mapping_engine.inspect_rows(rows)
+        self.assertGreater(result["summary"]["errorCount"], 0)
+        self.assertTrue(any("SQLite 执行上限" in i["message"] for i in result["issues"]))
+        with self.assertRaisesRegex(ValueError, "SQLite 执行上限"):
+            mapping_engine.run(rows, 1)
 
     def test_mapping_rejects_over_table_cap(self):
         with patch.object(volume_limits, "table_fields", return_value=8):
