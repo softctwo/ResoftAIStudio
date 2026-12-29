@@ -145,11 +145,47 @@ class CrossPack(unittest.TestCase):
         compiled = cross_pack.compile_pack(pack_doc(plans=[mixed]))
         self.assertEqual(len(compiled["plans"]), 2)
         self.assertEqual(compiled["uncovered"], [])
+        mixed["rules"].append(
+            dict(
+                id="BRIDGE",
+                message="跨主题余额一致",
+                left="M01",
+                operator="=",
+                right="N01",
+                tolerance="0",
+                level="阻断",
+                ref="示例约定 BRIDGE",
+            )
+        )
+        bridged = cross_pack.compile_pack(pack_doc(plans=[mixed]))
+        rule_ids = [rule["id"] for plan in bridged["plans"] for rule in plan["rules"]]
+        self.assertIn("BRIDGE", rule_ids)
+        self.assertEqual(bridged["uncovered"], [])
+        self.assertGreaterEqual(len(bridged["plans"]), 3)
         overflow = wide_plan(30)
         compiled = cross_pack.compile_pack(pack_doc(plans=[overflow]))
         self.assertEqual(len(compiled["plans"][0]["sources"]), 24)
-        self.assertEqual([x["id"] for x in compiled["uncovered"]], [f"T{i:02d}" for i in range(25, 31)])
+        uncovered = [x["id"] for x in compiled["uncovered"]]
+        self.assertEqual(uncovered[:6], [f"T{i:02d}" for i in range(25, 31)])
+        self.assertEqual(uncovered[6:], [f"X{i:02d}" for i in range(24, 30)])
 
     def test_reject_twenty_fifth_source_in_one_plan(self):
         with self.assertRaisesRegex(ValueError, "24"):
             cross_plan.normalize(wide_plan(25))
+
+    def test_in_limit_invalid_rule_is_rejected(self):
+        plan = wide_plan(3)
+        plan["rules"].append(
+            dict(
+                id="BAD",
+                message="缺失指标",
+                left="MISSING",
+                operator="=",
+                right="M01",
+                tolerance="0",
+                level="阻断",
+                ref="示例约定 BAD",
+            )
+        )
+        with self.assertRaisesRegex(ValueError, "未定义的指标"):
+            cross_pack.compile_pack(pack_doc(plans=[plan]))

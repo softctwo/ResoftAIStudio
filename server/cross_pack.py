@@ -113,34 +113,120 @@ def _theme(source):
     return checked(theme or "未分主题", 32) or "未分主题"
 
 
+def _metric_key(value):
+    return str(value or "").strip().upper()
+
+
+def _source_key(value):
+    return str(value or "").strip().upper()
+
+
+def _known_metrics(plan):
+    known = {}
+    for metric in plan.get("metrics") or []:
+        if isinstance(metric, dict) and metric.get("id"):
+            known[_metric_key(metric.get("id"))] = True
+    return known
+
+
+def _assert_rules(plan):
+    known = _known_metrics(plan)
+    rules = plan.get("rules")
+    if not isinstance(rules, list):
+        raise ValueError("勾稽包计划缺少关系")
+    for rule in rules:
+        if not isinstance(rule, dict):
+            raise ValueError("勾稽关系须为对象")
+        cross_plan.parse(rule.get("left", ""), known)
+        cross_plan.parse(rule.get("right", ""), known)
+
+
+def _rule_names(rule, known):
+    names = []
+    for side in ("left", "right"):
+        names.extend(name for _, name in cross_plan.parse(rule.get(side, ""), known))
+    return names
+
+
+def _rule_sources(plan, rule):
+    known = _known_metrics(plan)
+    by_id = {
+        _metric_key(metric.get("id")): metric
+        for metric in plan.get("metrics") or []
+        if isinstance(metric, dict)
+    }
+    used = set()
+    for name in _rule_names(rule, known):
+        metric = by_id.get(name)
+        if metric:
+            used.add(_source_key(metric.get("source")))
+    return used
+
+
 def _slice(plan, keep):
-    sources = [s for s in plan["sources"] if s.get("id") in keep]
-    metrics = [m for m in plan["metrics"] if m.get("source") in keep]
-    ids = {m.get("id") for m in metrics}
+    keep_keys = {_source_key(item) for item in keep}
+    sources = [s for s in plan["sources"] if _source_key(s.get("id")) in keep_keys]
+    metrics = [m for m in plan["metrics"] if _source_key(m.get("source")) in keep_keys]
+    ids = {_metric_key(m.get("id")) for m in metrics}
     rules = []
-    known = {n: True for n in ids}
     for rule in plan["rules"]:
-        try:
-            names = []
-            for side in ("left", "right"):
-                names.extend(cross_plan.parse(rule.get(side, ""), known) if known else [])
-        except ValueError:
-            continue
-        used = {name for _, name in names}
+        used = set(_rule_names(rule, _known_metrics(plan)))
         if used and used <= ids:
             rules.append(rule)
     return dict(plan, sources=sources, metrics=metrics, rules=rules)
+
+
+def _rule_id(rule):
+    return _metric_key(rule.get("id"))
+
+
+def _cover_omitted(plan, plans, uncovered, eligible):
+    placed = {_rule_id(rule) for item in plans for rule in item["rules"]}
+    groups = {}
+    for rule in plan["rules"]:
+        if _rule_id(rule) in placed:
+            continue
+        sources = _rule_sources(plan, rule)
+        if not sources <= eligible or not cross_plan.MIN_SOURCES <= len(sources) <= cross_plan.MAX_SOURCES:
+            uncovered.append(
+                dict(
+                    id=rule.get("id", ""),
+                    name=rule.get("message", ""),
+                    reason="关系涉及未覆盖表或超过单计划来源表上限，未能执行",
+                )
+            )
+            continue
+        groups.setdefault(frozenset(sources), []).append(rule)
+    for key, rules in groups.items():
+        sliced = _slice(plan, key)
+        sliced["rules"] = rules
+        if (
+            len(sliced["sources"]) < cross_plan.MIN_SOURCES
+            or not sliced["rules"]
+            or len(sliced["metrics"]) > cross_plan.MAX_METRICS
+            or len(sliced["rules"]) > cross_plan.MAX_RULES
+        ):
+            for rule in rules:
+                uncovered.append(
+                    dict(
+                        id=rule.get("id", ""),
+                        name=rule.get("message", ""),
+                        reason="跨主题关系无法单独成计划",
+                    )
+                )
+            continue
+        sliced["name"] = (plan.get("name") or "勾稽")[:70] + " · 跨主题"
+        plans.append(cross_plan.normalize(sliced))
+    return plans, uncovered
 
 
 def _fit(plan, uncovered):
     sources = plan.get("sources") or []
     if not isinstance(sources, list):
         raise ValueError("勾稽包来源表无效")
+    _assert_rules(plan)
     if len(sources) <= cross_plan.MAX_SOURCES:
-        try:
-            return [cross_plan.normalize(plan)], uncovered
-        except ValueError:
-            pass
+        return [cross_plan.normalize(plan)], uncovered
     groups = {}
     for source in sources:
         groups.setdefault(_theme(source), []).append(source)
@@ -149,8 +235,11 @@ def _fit(plan, uncovered):
         keep = {s["id"] for s in sources[: cross_plan.MAX_SOURCES]}
         for source in sources[cross_plan.MAX_SOURCES :]:
             uncovered.append(dict(id=source.get("id", ""), name=source.get("name", ""), reason="超过单计划来源表上限"))
-        plans.append(cross_plan.normalize(_slice(plan, keep)))
-        return plans, uncovered
+        sliced = _slice(plan, keep)
+        if sliced["rules"]:
+            plans.append(cross_plan.normalize(sliced))
+        return _cover_omitted(plan, plans, uncovered, {_source_key(item) for item in keep})
+    eligible = set()
     for theme, items in groups.items():
         keep_list = items[: cross_plan.MAX_SOURCES]
         for source in items[cross_plan.MAX_SOURCES :]:
@@ -158,6 +247,7 @@ def _fit(plan, uncovered):
                 dict(id=source.get("id", ""), name=source.get("name", ""), reason=theme + " 超过单计划来源表上限")
             )
         keep = {s["id"] for s in keep_list}
+        eligible.update(_source_key(item) for item in keep)
         sliced = _slice(plan, keep)
         if len(sliced["sources"]) < cross_plan.MIN_SOURCES or not sliced["rules"]:
             for source in sliced["sources"]:
@@ -165,7 +255,7 @@ def _fit(plan, uncovered):
             continue
         sliced["name"] = (plan.get("name") or "勾稽")[:70] + " · " + theme
         plans.append(cross_plan.normalize(sliced))
-    return plans, uncovered
+    return _cover_omitted(plan, plans, uncovered, eligible)
 
 
 def compile_pack(doc):
