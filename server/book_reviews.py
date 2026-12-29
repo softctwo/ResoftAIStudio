@@ -96,9 +96,11 @@ def decide(db, project, person, body):
     else:
         if team.enabled(db):
             raise ValueError("请先登录后再登记独立复核")
-        submitter = authors[-1] if authors else ""
+        reviewer_name = checked(body.get("actor", ""), 40)
+        matched = next((name for name in authors if review_gate.same_name(name, reviewer_name)), "")
+        submitter = matched or (authors[-1] if authors else "")
         reviewer = review_gate.require_independent(
-            db, project, "mapping", f"V{version}", submitter, body.get("actor", ""), body
+            db, project, "mapping", f"V{version}", submitter, reviewer_name, body
         )
     db.execute(
         """INSERT INTO mapping_reviews VALUES(?,?,'',?,?,?,?) ON CONFLICT(project,version) DO UPDATE SET

@@ -319,6 +319,47 @@ class LocalMode(unittest.TestCase):
         with self.s.db() as db:
             self.assertEqual(book_reviews.export_blocker(db, P, v), "")
 
+    def test_standalone_prior_author_cannot_approve_later_version(self):
+        book = dict(name="单机.xlsx", sheets=blueprint.sample())
+        first = mapping_store.handle(
+            self.s, "save", dict(project=P, book=book, base=0, note="首版", actor="实施甲")
+        )["bookVersion"]
+        second = mapping_store.handle(
+            self.s, "save", dict(project=P, book=book, base=first, note="续改", actor="实施乙")
+        )["bookVersion"]
+        with self.assertRaisesRegex(ValueError, "自审自发"):
+            self.review(second, actor="实施甲")
+        with self.s.db() as db:
+            self.assertIn("待复核", book_reviews.export_blocker(db, P, second))
+            audits = db.execute(
+                "SELECT count(*) FROM review_audits WHERE project=? AND kind='mapping'",
+                (P,),
+            ).fetchone()[0]
+        self.assertEqual(audits, 0)
+        self.review(first, actor="复核丙")
+        self.review(second, actor="实施甲")
+        with self.s.db() as db:
+            self.assertEqual(book_reviews.export_blocker(db, P, second), "")
+            self.assertEqual(mapping_store.versions(db, P)[0]["reviewer"], "实施甲")
+
+    def test_standalone_prior_author_exemption_is_audited(self):
+        book = dict(name="单机.xlsx", sheets=blueprint.sample())
+        first = mapping_store.handle(
+            self.s, "save", dict(project=P, book=book, base=0, note="首版", actor="实施甲")
+        )["bookVersion"]
+        second = mapping_store.handle(
+            self.s, "save", dict(project=P, book=book, base=first, note="续改", actor="实施乙")
+        )["bookVersion"]
+        self.review(second, actor="实施甲", exempt=True, reason="单人值守且已书面说明")
+        with self.s.db() as db:
+            row = db.execute(
+                "SELECT action,actor,reviewer,reason FROM review_audits WHERE project=? AND kind='mapping'",
+                (P,),
+            ).fetchone()
+            self.assertEqual(book_reviews.export_blocker(db, P, second), "")
+        self.assertEqual((row["action"], row["actor"], row["reviewer"]), ("豁免", "实施甲", "实施甲"))
+        self.assertIn("单人值守", row["reason"])
+
     def test_standalone_exemption_keeps_mapping_audit(self):
         book = dict(name="单机.xlsx", sheets=blueprint.sample())
         v = mapping_store.handle(

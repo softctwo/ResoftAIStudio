@@ -60,6 +60,7 @@ export function MappingVersions({ project, actor, versions, restore, changed }: 
           project={project}
           actor={actor}
           target={target}
+          versions={versions}
           close={() => review(undefined)}
           saved={(rows) => {
             review(undefined)
@@ -75,11 +76,29 @@ type FormProps = {
   project: string
   actor: string
   target: Version
+  versions: Version[]
   close: () => void
   saved: (rows: Version[]) => void
 }
 
-function ReviewForm({ project, actor, target, close, saved }: FormProps) {
+function sameName(left: string, right: string) {
+  const a = left.trim()
+  const b = right.trim()
+  return a !== '' && a.toLowerCase() === b.toLowerCase()
+}
+
+function pendingAuthors(versions: Version[], version: number) {
+  const approved = versions
+    .filter((item) => item.review === '已复核' && item.version < version)
+    .map((item) => item.version)
+  const base = approved.length ? Math.max(...approved) : 0
+  return versions
+    .filter((item) => item.version > base && item.version <= version)
+    .map((item) => item.author.trim())
+    .filter(Boolean)
+}
+
+function ReviewForm({ project, actor, target, versions, close, saved }: FormProps) {
   const access = useAccess()
   const [opinion, setOpinion] = useState('')
   const [reviewer, setReviewer] = useState(access.team ? access.name || '' : '')
@@ -88,7 +107,11 @@ function ReviewForm({ project, actor, target, close, saved }: FormProps) {
   const [reason, explain] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const self = !access.team && reviewer.trim() !== '' && reviewer.trim() === (target.author || actor).trim()
+  const authors = pendingAuthors(versions, target.version)
+  const self =
+    !access.team &&
+    reviewer.trim() !== '' &&
+    (authors.length ? authors : [target.author || actor]).some((name) => sameName(name, reviewer))
   const ready =
     opinion.trim().length > 1 &&
     confirmed &&
