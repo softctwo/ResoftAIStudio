@@ -1,4 +1,5 @@
 import { MappingDesign } from './MappingDesign'
+import { MappingDialogs } from './MappingDialogs'
 import { mappingTests } from './mappingTests'
 import { useAccess } from './Access'
 import { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react'
@@ -26,7 +27,7 @@ import {
 } from 'lucide-react'
 import { api, formatTime, today, saveBlob, type State, type Job, initialJob } from './domain'
 import { MappingVersions, type Version } from './MappingVersions'
-import { Overlay, Spinner } from './common'
+import { Spinner } from './common'
 import { SheetGrid } from './SheetGrid'
 import { toCSV } from './DataGrid'
 import type { DeskProps } from './extract'
@@ -1038,143 +1039,42 @@ export function Mapping({
           {busy}…
         </div>
       )}
-      {creating && (
-        <Overlay
-          title={creating}
-          onClose={() => create('')}
-          footer={
-            <button
-              className="primary"
-              disabled={
-                !scenario.trim() ||
-                (creating === '新增目标表' &&
-                  (!physical.trim() ||
-                    !subject.trim() ||
-                    items(tables).some((t) => t.v[1].toLowerCase() === physical.trim().toLowerCase())))
-              }
-              onClick={newGroup}
-            >
-              确认新增
-            </button>
-          }
-        >
-          {creating === '新增目标表' ? (
-            <>
-              <label className="field">
-                目标表中文名
-                <input value={subject} onChange={(e) => subjectName(e.target.value)} />
-              </label>
-              <label className="field">
-                物理表名（不可重复）
-                <input value={physical} onChange={(e) => physicalName(e.target.value)} />
-              </label>
-            </>
-          ) : (
-            <div className="hint">将沿用「{table?.v[2]}」的目标字段，另建一组取数配置。</div>
-          )}
-          <label className="field">
-            取数场景名称
-            <input value={scenario} onChange={(e) => scenarioName(e.target.value)} />
-          </label>
-        </Overlay>
-      )}
-      {dialog && (
-        <Overlay
-          title={dialog}
-          onClose={() => setDialog('')}
-          footer={
-            <>
-              <button className="secondary" onClick={() => setDialog('')}>
-                取消
-              </button>
-              {dialog === '保存版本' ? (
-                <button className="primary" disabled={!!busy} onClick={save}>
-                  {busy || '确认保存'}
-                </button>
-              ) : (
-                <button
-                  className="primary"
-                  disabled={
-                    !selectedRules.length || !Number.isInteger(+count) || +count < 1 || +count > 500 || !date
-                  }
-                  onClick={execute}
-                >
-                  运行 {selectedRules.length} 个字段
-                </button>
-              )}
-            </>
-          }
-        >
-          {dialog === '保存版本' ? (
-            <>
-              <label className="field">
-                工作簿名称
-                <input
-                  value={book.name}
-                  onChange={(e) => {
-                    setBook({ ...book, name: e.target.value })
-                    mark(true)
-                  }}
-                />
-              </label>
-              <label className="field">
-                变更说明
-                <input
-                  value={note}
-                  onChange={(e) => setNote(e.target.value)}
-                  maxLength={160}
-                  placeholder="本次调整的字段和取数口径"
-                />
-              </label>
-            </>
-          ) : (
-            <>
-              <div className="hint">
-                {scene?.v[2]} · 仅验证字段投影。{canonical.length - eligible}{' '}
-                个待完善字段和书面过滤条件不执行。源类型缺失时按目标类型和规则推断。
-              </div>
-              <label className="field">
-                每表造数行数
-                <input
-                  type="number"
-                  value={count}
-                  min="1"
-                  max="500"
-                  onChange={(e) => setCount(e.target.value)}
-                />
-              </label>
-              <label className="mp-option">
-                <input
-                  type="checkbox"
-                  disabled={!requiredCount}
-                  checked={next && !!requiredCount}
-                  onChange={(e) => setNext(e.target.checked)}
-                />
-                继续监管数据测试（生成 {Math.min(48, requiredCount)} 条必填规则，最多 48 条）
-              </label>
-              {canonical.map((c) => (
-                <label className="mp-option" key={c.row.rowNo}>
-                  <input
-                    type="checkbox"
-                    disabled={!check?.eligible.includes(c.row.rowNo)}
-                    checked={selectedRules.includes(c.row.rowNo)}
-                    onChange={(e) =>
-                      setSelectedRules(
-                        e.target.checked
-                          ? [...selectedRules, c.row.rowNo]
-                          : selectedRules.filter((n) => n !== c.row.rowNo),
-                      )
-                    }
-                  />
-                  {c.row.targetName} · {c.row.targetField}
-                  <small>{c.row.rule || '待完善'}</small>
-                </label>
-              ))}
-            </>
-          )}
-          {error && <div className="form-error">{error}</div>}
-        </Overlay>
-      )}
+      <MappingDialogs
+        creating={creating}
+        create={create}
+        scenario={scenario}
+        scenarioName={scenarioName}
+        physical={physical}
+        physicalName={physicalName}
+        subject={subject}
+        subjectName={subjectName}
+        table={table}
+        tables={tables}
+        newGroup={newGroup}
+        dialog={dialog}
+        setDialog={setDialog}
+        busy={busy}
+        save={save}
+        execute={execute}
+        selectedRules={selectedRules}
+        setSelectedRules={setSelectedRules}
+        count={count}
+        setCount={setCount}
+        date={date}
+        book={book}
+        setBook={setBook}
+        mark={mark}
+        note={note}
+        setNote={setNote}
+        scene={scene}
+        canonical={canonical}
+        eligible={eligible}
+        requiredCount={requiredCount}
+        next={next}
+        setNext={setNext}
+        check={check}
+        error={error}
+      />
     </section>
   )
 }

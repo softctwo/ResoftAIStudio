@@ -39,13 +39,23 @@ test('field design search and status filters keep the original matching rules', 
     [2, 3],
   )
   assert.deepEqual(mappingDesignOptions(fields, '', '可执行'), [])
+  assert.deepEqual(
+    mappingDesignOptions(fields, 'LOAN_SRC', '全部字段', [2]).map((field) => field.row.rowNo),
+    [2],
+  )
 })
 
-test('mapping entry renders the extracted field design panel with the original labels', () => {
+test('mapping entry keeps the extracted field design panel and its search filter bindings', () => {
   const mapping = readFileSync(new URL('../src/Mapping.tsx', import.meta.url), 'utf8')
   const panel = readFileSync(new URL('../src/MappingDesign.tsx', import.meta.url), 'utf8')
   assert.match(mapping, /from '\.\/MappingDesign'/)
   assert.match(mapping, /<MappingDesign/)
+  assert.match(mapping, /search=\{search\}/)
+  assert.match(mapping, /setSearch=\{setSearch\}/)
+  assert.match(mapping, /filter=\{filter\}/)
+  assert.match(mapping, /setFilter=\{setFilter\}/)
+  assert.doesNotMatch(mapping, /search=\{filter\}/)
+  assert.doesNotMatch(mapping, /filter=\{search\}/)
   assert.doesNotMatch(mapping, /className="mp-results"/)
   assert.match(panel, /from '\.\/mappingDesignFilter'/)
   assert.match(panel, /from '\.\/MappingInspect'/)
