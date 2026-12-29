@@ -711,6 +711,7 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
     retest: item.retest || '',
     evidence: item.evidence || '',
   })
+  const [exception, setException] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const closed = fields.status === '已关闭'
@@ -741,6 +742,7 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
         id: item.id,
         version: item.version,
         ...fields,
+        exception: closed ? exception : '',
       })
       saved(ticket)
     } catch (e) {
@@ -926,6 +928,18 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
             placeholder={closed ? '记录复测依据、结论和关闭原因' : '记录原因、修复动作及后续计划'}
           />
         </label>
+        {closed && existing && item.status !== '已关闭' && access.can('accept') && (
+          <label className="cs-full">
+            例外关闭理由（没有合格复测依据时填写）
+            <textarea
+              value={exception}
+              onChange={(e) => setException(e.target.value)}
+              rows={2}
+              maxLength={1000}
+              placeholder="说明不能复测的原因和已接受的风险，理由和审批人会随问题留存"
+            />
+          </label>
+        )}
       </form>
       {!!history.length && (
         <section className="cs-history">
@@ -949,6 +963,12 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
                   {snap.due && '　截止 ' + snap.due}
                 </small>
                 {step.note && <p>{step.note}</p>}
+                {snap.closure && (
+                  <small>
+                    关闭依据 {snap.closure.kind}　核实人 {snap.closure.approver}
+                    {snap.closure.reason && '　理由 ' + snap.closure.reason}
+                  </small>
+                )}
                 {step.retest && (
                   <button type="button" className="link" onClick={() => open(step.retest)}>
                     <RotateCcw size={13} />

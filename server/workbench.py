@@ -12,7 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .bootstrap import install
-from . import analysis_tools, deploy, local_model, planner, report
+from . import analysis_tools, deploy, local_model, logbook, planner, report
 
 NAMES = dict(
     policy="监管发文解读",
@@ -105,6 +105,7 @@ class Workbench:
     def __init__(self, directory, *, seed_examples=True):
         from . import (
             batches,
+            book_reviews,
             knowledge,
             library_exchange,
             standards,
@@ -169,6 +170,7 @@ class Workbench:
             install(db, standards.SCHEMA)
             install(db, product.SCHEMA)
             product.backfill(db)
+            install(db, book_reviews.SCHEMA)
             install(db, catalog.SCHEMA)
             batches.init(db)
             extracts.init(db)
@@ -375,8 +377,19 @@ class Workbench:
             self.execute(project, ids, False)
         return ids
 
-    def review(self, key, project):
+    def review(self, key, project, person=None):
+        from .team import Denied
+
         with self.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            if (
+                person
+                and db.execute(
+                    "SELECT 1 FROM team_submission WHERE task=? AND project=? AND member=?",
+                    (key, project, person.id),
+                ).fetchone()
+            ):
+                raise Denied("该任务由您提交且有待核实事项，请由另一位有复核权限的成员处理")
             if not db.execute(
                 """UPDATE tasks SET status='done',reviewed=?
                 WHERE id=? AND project=? AND status='waiting' AND kind!='ssh'""",
@@ -521,7 +534,11 @@ class Workbench:
                     )
             except Exception as exc:
                 blocked = True
-                reason = str(exc) if isinstance(exc, ValueError) else "沙箱执行失败，请检查输入和服务环境"
+                reason = (
+                    str(exc)
+                    if isinstance(exc, ValueError)
+                    else logbook.explain(exc, "沙箱执行失败，请检查输入和服务环境", "任务 " + kind, key)
+                )
                 with self.db() as db:
                     if kind in ("ssh", "deploy"):
                         from . import releases

@@ -11,6 +11,8 @@ from uuid import uuid4
 from .bootstrap import install
 from . import (
     batches,
+    book_reviews,
+    logbook,
     materials,
     operations,
     quality_plan,
@@ -188,6 +190,7 @@ def _review(db, project, body, cfg):
     materials.require_current(
         db, project, cfg["source"], day or cfg.get("wire", cfg.get("single", {})).get("date", "")
     )
+    book_reviews.require_material(db, project, cfg["source"]["id"])
     return hashlib.sha256(dump([parent, cfg]).encode()).hexdigest()
 
 
@@ -472,7 +475,11 @@ def execute(service, project, key):
             msg = (
                 "已停止测试"
                 if stopped
-                else (str(exc) if isinstance(exc, ValueError) else "测试执行失败，请核对材料、规则和沙箱空间")
+                else (
+                    str(exc)
+                    if isinstance(exc, ValueError)
+                    else logbook.explain(exc, "测试执行失败，请核对材料、规则和沙箱空间", "质量测试", key)
+                )
             )
             db.execute(
                 "UPDATE quality_runs SET state=?,completed=?,step=? WHERE id=?",

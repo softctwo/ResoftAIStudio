@@ -309,7 +309,7 @@ def apply(db, project, row, body, save):
     version = plan["base"]
     if plan["modified"]:
         info = f"采纳 {row['code']} V{row['version']} · {len(plan['pairs'])} 表 · {who}"
-        mapping_store.save_in(db, project, raw, version, info)
+        mapping_store.save_in(db, project, raw, version, info, author=who)
         version += 1
     if not version:
         raise ValueError("项目尚未生成工作簿")

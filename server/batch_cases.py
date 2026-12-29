@@ -6,7 +6,7 @@ import json
 import time
 from uuid import uuid4
 
-from . import operations, batch_conditions
+from . import operations, batch_conditions, issue_closure
 from .reconciliation import TIPS, OK, required
 from .workbench import checked
 
@@ -161,6 +161,7 @@ def close_verified(db, run, body, summary):
     for item in current:
         t = item["ticket"]
         if not item["count"] and t["status"] == "待复测":
+            issue_closure.independent(db, actor, issue_closure.handlers(t))
             d = {k: v for k, v in t.items() if k not in ("version", "id", "created", "updated")}
             d.update(actor=actor, status="已关闭", note=f"交付批次 V{run['revision']} 复测确认 · {note}")
             if d["owner"] == "待分派":

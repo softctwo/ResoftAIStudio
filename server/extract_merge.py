@@ -10,8 +10,8 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
-from . import batches, etl_design, etl_regression, extracts, extract_groups, extract_coverage
-from . import materials, standard_spec as spec, standards, meta_lineage
+from . import batches, book_reviews, etl_design, etl_regression, extracts, extract_groups
+from . import extract_coverage, logbook, materials, standard_spec as spec, standards, meta_lineage
 from .etl_runtime import dump
 from .reconciliation import required
 
@@ -265,7 +265,11 @@ def execute(service, project, key):
         with service.db() as db:
             db.execute("BEGIN IMMEDIATE")
             stopped = get(db, project, key)["state"] == "stopping" or isinstance(exc, batches.Cancelled)
-            detail = str(exc) if isinstance(exc, ValueError) else "核对失败，请检查联调证据与沙箱空间"
+            detail = (
+                str(exc)
+                if stopped or isinstance(exc, ValueError)
+                else logbook.explain(exc, "核对失败，请检查联调证据与沙箱空间", "跨场景核对", key)
+            )
             db.execute(
                 "UPDATE extract_merges SET state=?,step=?,completed=? WHERE id=?",
                 (
@@ -324,6 +328,7 @@ def use(service, project, row, body):
                     raise ValueError("该核对已经送测，请刷新查看原复核记录")
                 return view(db, latest)
             current(service, db, project, config)
+            book_reviews.require(db, project, config["version"])
             material = uuid4().hex
             name = f"合并-{config['target'][:70]}-V{config['version']}-{key[:8]}.csv"
             meta = dict(

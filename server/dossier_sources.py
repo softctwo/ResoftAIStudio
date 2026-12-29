@@ -6,6 +6,7 @@ import hashlib
 import json
 
 from . import (
+    book_reviews,
     batches,
     diagnosis,
     extracts,
@@ -190,6 +191,8 @@ def _design(db, project, proof, *, only_dictionary=False):
     else:
         summary = "非标准工作簿"
         blocks.append("请确认工作簿版本及前六个工作表")
+    if reason := book_reviews.blocker(db, project, proof.version):
+        blocks.append(reason)
     yield _entry(
         "mapping",
         "head",

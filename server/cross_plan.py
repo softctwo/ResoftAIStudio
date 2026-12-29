@@ -8,7 +8,7 @@ import hashlib
 import json
 import re
 
-from . import materials
+from . import book_reviews, materials
 from .reconciliation import UNITS, numeric, text, required
 from .workbench import checked
 
@@ -212,6 +212,7 @@ def review(db, project, body, cfg):
     parent = checked(body.get("parent", ""), 40)
     for item in cfg["inputs"].values():
         materials.require_current(db, project, item["source"], cfg["plan"]["date"])
+        book_reviews.require_material(db, project, item["source"]["id"])
         if materials.get(db, project, item["source"]["id"])["sha"] != item["sha"]:
             raise ValueError("关联材料发生变化")
     if parent:

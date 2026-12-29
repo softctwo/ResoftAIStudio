@@ -230,7 +230,19 @@ def save(db, project, person, series, rev, body, state, payload, book=None):
     if book:
         impact = payload["impact"]
         desc = "需求访谈 · " + title
-        result = mapping_store.save_in(db, project, book, source["version"], (desc + " · " + actor)[:160])
+        submitted = db.execute(
+            "SELECT actor FROM meeting_revisions WHERE project=? AND series=? AND revision=?",
+            (project, series, rev - 1),
+        ).fetchone()
+        result = mapping_store.save_in(
+            db,
+            project,
+            book,
+            source["version"],
+            (desc + " · " + actor)[:160],
+            author=submitted["actor"] if person else actor,
+            reviewer=actor if person else "",
+        )
         applied = result["versions"][0]["version"]
         asset = a["origin"].get("id") or None
         snapshot = dict(source=a["origin"] if asset else None, items=impact["changes"], meeting=ident)

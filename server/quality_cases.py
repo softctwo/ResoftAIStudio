@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import time
 
-from . import operations, rule_conditions
+from . import issue_closure, operations, rule_conditions
 from .reconciliation import required
 from .workbench import checked
 
@@ -172,6 +172,7 @@ def close(db, run, body, person=None):
                 "SELECT content FROM cases WHERE project=? AND id=?", (run["project"], item["id"])
             ).fetchone()[0]
         )
+        issue_closure.independent(db, actor, issue_closure.handlers(d))
         d.update(
             actor=actor,
             status="已关闭",

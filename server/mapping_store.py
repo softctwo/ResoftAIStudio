@@ -7,7 +7,7 @@ import json
 import time
 import zlib
 
-from . import blueprint, local_model, mapping_engine, mapping_excel
+from . import blueprint, book_reviews, local_model, mapping_engine, mapping_excel
 from .workbench import checked
 
 
@@ -44,19 +44,22 @@ def versions(db, project):
     return [
         dict(row)
         for row in db.execute(
-            "SELECT version,created,name,note FROM mapping_books WHERE project=? ORDER BY version DESC",
-            (project,),
+            """SELECT b.version,b.created,b.name,b.note,coalesce(r.author,'') author,coalesce(r.state,?) review,
+               coalesce(r.reviewer,'') reviewer,coalesce(r.reviewed,0) reviewed,coalesce(r.opinion,'') opinion
+               FROM mapping_books b LEFT JOIN mapping_reviews r USING(project,version)
+               WHERE b.project=? ORDER BY b.version DESC""",
+            (book_reviews.PENDING, project),
         )
     ]
 
 
-def save(service, project, book, base, note):
+def save(service, project, book, base, note, author=""):
     with service.db() as db:
         db.execute("BEGIN IMMEDIATE")
-        return save_in(db, project, book, base, note)
+        return save_in(db, project, book, base, note, author=author)
 
 
-def save_in(db, project, book, base, note):
+def save_in(db, project, book, base, note, *, author="", reviewer=""):
     """Participate in an existing write transaction, including provenance records."""
     book = _validate(book)
     note = checked(note, 160)
@@ -72,10 +75,11 @@ def save_in(db, project, book, base, note):
         "INSERT INTO mapping_books VALUES (?,?,?,?,?,?)",
         (project, latest + 1, int(time.time()), book["name"], note, data),
     )
+    book_reviews.register(db, project, latest + 1, author, reviewer, note)
     from . import catalog
 
     catalog.index_book(db, project, latest + 1, book)
-    return dict(versions=versions(db, project))
+    return dict(versions=versions(db, project), bookVersion=latest + 1)
 
 
 def load(service, project, version=None):
@@ -174,7 +178,7 @@ def suggest(body):
     )
 
 
-def handle(service, operation, body):
+def handle(service, operation, body, person=None):
     project = checked(body.get("project"), 50)
     if project not in {p["id"] for p in service.projects()}:
         raise ValueError("项目不存在")
@@ -209,7 +213,19 @@ def handle(service, operation, body):
 
         return mapping_matrix.handle(operation, body)
     if operation == "save":
-        return save(service, project, body.get("book"), body.get("base"), body.get("note", ""))
+        return save(
+            service,
+            project,
+            body.get("book"),
+            body.get("base"),
+            body.get("note", ""),
+            person.name if person else "",
+        )
+    if operation == "review":
+        with service.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            book_reviews.decide(db, project, person, body)
+            return dict(versions=versions(db, project), bookVersion=body["version"])
     if operation == "read":
         if "files" in body:
             raw = mapping_excel.read_csv_sheets(body["files"])

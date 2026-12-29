@@ -157,6 +157,10 @@ def secret():
     return "rp_" + secrets.token_urlsafe(32)
 
 
+def same_name(a, b):
+    return a.strip().casefold() == b.strip().casefold()
+
+
 def _name(value):
     v = unicodedata.normalize("NFKC", checked(value, 32)).strip()
     if not re.fullmatch(r"[\w· -]{1,32}", v) or not v.strip(" -_·"):

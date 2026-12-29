@@ -23,11 +23,13 @@ POSTS = {
     "/api/mapping/read": ("mapping", "读取映射材料"),
     "/api/mapping/suggest": ("mapping", "映射复核"),
     "/api/mapping/save": ("mapping", "保存工作簿"),
+    "/api/mapping/review": ("accept", "复核工作簿版本"),
     "/api/mapping/export": ("internal", "导出映射工作簿"),
     "/api/batches/upload": ("batch", "上传核对材料"),
     "/api/review": ("accept", "复核任务"),
     "/api/confirm": ("confirm", "确认远程发布"),
 }
+BOOK_LABELS = ("保存工作簿", "复核工作簿版本")
 BATCHES = {
     "index": ("read", ""),
     "detail": ("read", ""),
@@ -730,6 +732,11 @@ def record(service, person, event, result=None, outcome="成功"):
             project = key
     if not isinstance(project, str) or not re.fullmatch(r"(?:huadong|[0-9a-f]{32})", project):
         project = ""
+    # 工作簿以递增版本号标识，审计中须能对应到具体版本。
+    if label in BOOK_LABELS and isinstance(result, dict) and result.get("bookVersion"):
+        with service.db() as db:
+            team.audit(db, person, project, label, f"V{result['bookVersion']}", outcome)
+        return
     keys = key if isinstance(key, list) else [key]
     subject = ",".join(
         v for v in keys[:4] if isinstance(v, str) and re.fullmatch(r"(?:RP)?[a-f0-9]{32}(?:-\d{1,8})?", v)

@@ -5,6 +5,7 @@ from __future__ import annotations
 import time
 
 from . import (
+    logbook,
     dbx_connector as cx,
     mart_agent,
     mart_books,
@@ -202,8 +203,9 @@ def execute(service, project, key, person):
         state, note = "cancelled", "已停止，未保存局部结果"
     except ValueError as exc:
         state, note = "failed", str(exc)[:320]
-    except Exception:
-        state, note = "failed", "联测未完成，请核查沙箱、输入格式和只读视图"
+    except Exception as exc:
+        state = "failed"
+        note = logbook.explain(exc, "联测未完成，请核查沙箱、输入格式和只读视图", "批后联测", key)
     with service.db() as db:
         db.execute(
             """UPDATE mart_runs SET state=?,step=?,completed=? WHERE id=? AND project=?
