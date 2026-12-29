@@ -1,8 +1,8 @@
 /** Mapping 字段配置面板拆分后的编辑补丁回归。作者：张彦龙 */
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { mappingAdoptSource, mappingColumnPatch, mappingRuleChoice } from '../src/mappingInspect.ts'
+import { mappingAdoptSource, mappingColumnPatch, mappingRuleChoice } from '../src/mappingInspectEdits.ts'
 
 const operations = ['直取', '去空格', '字典转换', '组合取值']
 
@@ -29,6 +29,8 @@ test('mapping entry renders the extracted field inspector with the original labe
   assert.match(mapping, /from '\.\/MappingInspect'/)
   assert.match(mapping, /<MappingInspect/)
   assert.doesNotMatch(mapping, /function inspectorPanel/)
+  assert.match(panel, /from '\.\/mappingInspectEdits'/)
+  assert.equal(existsSync(new URL('../src/mappingInspect.ts', import.meta.url)), false)
   for (const label of ['字段配置', '加工逻辑', '取数建议', '本地模型复核', '访谈纪要'])
     assert.match(panel, new RegExp(label))
 })

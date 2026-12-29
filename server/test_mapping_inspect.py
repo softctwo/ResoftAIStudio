@@ -21,6 +21,9 @@ class MappingInspectSplitTests(unittest.TestCase):
         self.assertIn("export function MappingInspect", panel)
         self.assertIn("字段配置", panel)
         self.assertIn("取数建议", panel)
+        self.assertIn("from './mappingInspectEdits'", panel)
+        self.assertFalse((ROOT / "src/mappingInspect.ts").exists())
+        self.assertTrue((ROOT / "src/mappingInspectEdits.ts").exists())
 
     def test_inspector_patches_keep_original_edit_behavior(self):
         proc = subprocess.run(

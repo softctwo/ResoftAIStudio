@@ -2,7 +2,7 @@
 import { ArrowRight, ChevronRight, GitMerge, Layers, Sparkles, X } from 'lucide-react'
 import { MappingJoin } from './MappingJoin'
 import { items, operations, type Book, type CanonicalField, type Row, type Sheet } from './mappingBook'
-import { mappingAdoptSource, mappingColumnPatch, mappingRuleChoice } from './mappingInspect'
+import { mappingAdoptSource, mappingColumnPatch, mappingRuleChoice } from './mappingInspectEdits'
 
 type Issue = { sheet?: string; rowNo: number; message: string; severity: string; suggestion: string }
 type Candidate = { v: string[]; score: number }
