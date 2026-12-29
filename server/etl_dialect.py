@@ -234,7 +234,9 @@ def project(dialect, field, source, related, dynamic, report_day):
             raise ValueError(f"字段映射 第 {field.row} 行的拼接缺少后缀或同表字段")
         if not other:
             raise ValueError(f"字段映射 第 {field.row} 行的拼接缺少后缀或同表字段")
-        value = f"CASE WHEN {source} IS NULL THEN NULL ELSE {sql.concat(dialect, source, other)} END"
+        # Oracle / 达梦的 || 在一侧非空时会把 NULL 当成空串，须与联调口径一样让任一侧为空则结果为空。
+        missing = f"{source} IS NULL" if not field.fallback else f"{source} IS NULL OR {other} IS NULL"
+        value = f"CASE WHEN {missing} THEN NULL ELSE {sql.concat(dialect, source, other)} END"
     else:
         raise ValueError(f"字段映射 第 {field.row} 行的规则尚未纳入目标库作业")
     if engine.uses_default(field) and op != "DICT":

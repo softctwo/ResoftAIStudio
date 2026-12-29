@@ -66,7 +66,15 @@ class JobTests(unittest.TestCase):
         paired = type("F", (), {"op": "CONCAT", "constant": None, "row": 4, "fallback": "ORG_ID"})()
         self.assertEqual(
             dialect.project("postgres", paired, 's."CUST_ID"', 's."ORG_ID"', False, "2026-11-30"),
-            'CASE WHEN s."CUST_ID" IS NULL THEN NULL ELSE s."CUST_ID" || s."ORG_ID" END',
+            'CASE WHEN s."CUST_ID" IS NULL OR s."ORG_ID" IS NULL THEN NULL ELSE s."CUST_ID" || s."ORG_ID" END',
+        )
+        self.assertEqual(
+            dialect.project("oracle", paired, 's."CUST_ID"', 's."ORG_ID"', False, "2026-11-30"),
+            'CASE WHEN s."CUST_ID" IS NULL OR s."ORG_ID" IS NULL THEN NULL ELSE s."CUST_ID" || s."ORG_ID" END',
+        )
+        self.assertEqual(
+            dialect.project("dameng", paired, 's."CUST_ID"', 's."ORG_ID"', False, "2026-11-30"),
+            'CASE WHEN s."CUST_ID" IS NULL OR s."ORG_ID" IS NULL THEN NULL ELSE s."CUST_ID" || s."ORG_ID" END',
         )
 
     def test_sqlite_job_matches_extract_by_business_key(self):
@@ -272,7 +280,7 @@ class JobTests(unittest.TestCase):
         data = test_extracts.example()
         self._mark(data, "S01", "T01-F11", rule="截取", defaultValue="1,2")
         self._mark(data, "S01", "T01-F13", rule="拼接", defaultValue="-SYN")
-        self._mark(data, "S01", "T01-F04", rule="拼接", defaultValue="", relatedField="CUST_ID")
+        self._mark(data, "S01", "T01-F04", rule="拼接", defaultValue="", relatedField="ORG_ID")
         self._mark(data, "S01", "T01-F12", rule="拼接", defaultValue="-ADDR")
         return etl_design.Workbook(data, 1, "2026-11-30")
 
@@ -294,6 +302,9 @@ class JobTests(unittest.TestCase):
             self.assertIn("-SYN", sql)
             self.assertIn("-ADDR", sql)
             self.assertIn("CONCAT · id_no", sql)
+            id_no = dialect.quote_ident(name, "ID_NO")
+            org_id = dialect.quote_ident(name, "ORG_ID")
+            self.assertIn(f"s.{id_no} IS NULL OR s.{org_id} IS NULL", sql)
             self.assertTrue(meta["checks"]["job.sql"]["ok"], name)
             self.assertTrue(any(item["op"] == "SUBSTR" for item in meta["rows"]))
             self.assertTrue(any(item["op"] == "CONCAT" for item in meta["rows"]))
@@ -333,20 +344,38 @@ class JobTests(unittest.TestCase):
                         ADDRESS=None,
                         RISK_LEVEL=None,
                     ),
+                    dict(
+                        CUST_ID="C03",
+                        CUST_NAME="合成客户丙",
+                        ID_TYPE="A",
+                        ID_NO="ID03",
+                        ORG_ID=None,
+                        OPEN_DATE="20240102",
+                        PHONE="SYN-PHONE",
+                        CAP_FEN="100",
+                        CCY="cny",
+                        IND_CODE="B02",
+                        ADDRESS="合成地址丙",
+                        RISK_LEVEL="L2",
+                    ),
                 ],
                 "T_ADDR": [
                     dict(CUST_ID="C01", MOBILE="SYN-MOBILE"),
                     dict(CUST_ID="C02", MOBILE="SYN-MOBILE"),
+                    dict(CUST_ID="C03", MOBILE="SYN-MOBILE"),
                 ],
             },
         )
         first = projected[("C01", "20261130")]
         self.assertEqual(first["industry"], "A0")
         self.assertEqual(first["rating"], "L1-SYN")
-        self.assertEqual(first["id_no"], "ID01C01")
+        self.assertEqual(first["id_no"], "ID01001")
         self.assertEqual(first["reg_address"], "合成地址-ADDR")
         second = projected[("C02", "20261130")]
         self.assertIsNone(second["industry"])
         self.assertIsNone(second["rating"])
         self.assertIsNone(second["id_no"])
         self.assertIsNone(second["reg_address"])
+        third = projected[("C03", "20261130")]
+        self.assertIsNone(third["id_no"])
+        self.assertEqual(third["rating"], "L2-SYN")
