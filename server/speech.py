@@ -7,9 +7,13 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import tempfile
+import threading
+import time
+import uuid
 import wave
 from pathlib import Path
 
@@ -18,6 +22,12 @@ from . import local_runtime, model_catalog, model_hub
 # 作者：张彦龙
 
 EDGE_NOTICE = "文本会发送到外部服务"
+AUDIO_LIMIT = 20_000_000
+_JOB_ID = re.compile(r"[A-Za-z0-9._-]{8,40}")
+_JOBS: dict[str, dict] = {}
+_CANCELLED: dict[str, float] = {}
+_JOBS_LOCK = threading.Lock()
+_CURRENT = threading.local()
 
 
 def status(project: str = "") -> dict:
@@ -34,6 +44,10 @@ def status(project: str = "") -> dict:
         "allow_edge_tts": bool(cfg.get("allow_edge_tts")),
         "project_edge_tts": model_hub.project_edge_tts(cfg, project),
         "offline_default": True,
+        "asr_timeout": _segment_timeout(),
+        "asr_job_timeout": _job_timeout(),
+        "asr_segment_seconds": _segment_seconds(),
+        "audio_limit": AUDIO_LIMIT,
     }
 
 
@@ -58,14 +72,72 @@ def transcribe(body: dict) -> dict:
     engine = _asr_engine()
     if engine is None:
         raise ValueError("未安装 FunASR 运行时或模型，无法转写")
-    text = engine(audio)
-    return {
-        "text": text,
-        "engine": "FunASR",
-        "model": _asr_model()["id"] if _asr_model() else "",
-        "local": True,
-        "notice": "录音只在本机转写，不会上传到外部服务",
-    }
+    job_id = _job_id(body.get("job"))
+    job = _begin_job(job_id)
+    _CURRENT.job = job
+    _CURRENT.deadline = time.monotonic() + _job_timeout()
+    try:
+        wav = _ensure_wav(audio)
+        chunks = _split_wav(wav, _segment_seconds())
+        texts: list[str] = []
+        partial_reason = ""
+        for chunk in chunks:
+            try:
+                _check_job(job)
+                piece = engine(chunk)
+                _check_job(job)
+            except TimeoutError:
+                partial_reason = "转写超时，访谈仍可手工录入文字"
+                break
+            except OSError:
+                if job["cancel"].is_set():
+                    partial_reason = "转写已取消，访谈仍可手工录入文字"
+                    break
+                raise
+            except ValueError as exc:
+                message = str(exc)
+                if "超时" in message or "取消" in message:
+                    partial_reason = message
+                    break
+                raise
+            if piece:
+                texts.append(piece)
+        if not texts:
+            if job["cancel"].is_set():
+                raise ValueError("转写已取消，访谈仍可手工录入文字")
+            raise ValueError(partial_reason or "未识别到有效文本")
+        notice = "录音只在本机转写，不会上传到外部服务"
+        partial = bool(partial_reason)
+        if partial:
+            notice = partial_reason.rstrip("。") + "。已保留已完成分段，其余内容请手工录入。"
+        return {
+            "text": "".join(texts),
+            "engine": "FunASR",
+            "model": _asr_model()["id"] if _asr_model() else "",
+            "local": True,
+            "notice": notice,
+            "segments": len(chunks),
+            "partial": partial,
+            "job": job_id,
+        }
+    finally:
+        _CURRENT.job = None
+        _CURRENT.deadline = None
+        _end_job(job_id)
+
+
+def cancel_transcribe(body: dict) -> dict:
+    job_id = _job_id(body.get("job"), required=True)
+    with _JOBS_LOCK:
+        job = _JOBS.get(job_id)
+        proc = job.get("proc") if job else None
+        if job:
+            job["cancel"].set()
+        else:
+            _CANCELLED[job_id] = time.monotonic()
+    if proc is not None:
+        _terminate(proc)
+    return {"cancelled": True, "job": job_id}
 
 
 def speak(body: dict) -> dict:
@@ -189,11 +261,11 @@ def _asr_engine():
 
     def run(audio: bytes) -> str:
         folder = Path(model["path"])
-        wav = _ensure_wav(audio)
+        wav = audio if audio[:4] == b"RIFF" else _ensure_wav(audio)
         with tempfile.TemporaryDirectory() as temp:
             wav_path = Path(temp) / "clip.wav"
             wav_path.write_bytes(wav)
-            proc = subprocess.run(
+            code, stdout, _stderr = _run_command(
                 [
                     str(binary),
                     f"--tokens={folder / model['tokens']}",
@@ -201,14 +273,12 @@ def _asr_engine():
                     "--num-threads=2",
                     str(wav_path),
                 ],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                check=False,
+                timeout=_remaining_timeout(),
                 env=_runtime_env(binary),
             )
-        if proc.returncode != 0:
+        if code != 0:
             raise ValueError("FunASR 转写失败")
-        return _parse_asr(proc.stdout.decode("utf-8", "replace"))
+        return _parse_asr(stdout.decode("utf-8", "replace"))
 
     return run
 
@@ -284,7 +354,7 @@ def _decode_audio(value, mime: str) -> bytes:
         raw = base64.b64decode(value, validate=True)
     except (ValueError, TypeError):
         raise ValueError("录音数据无效") from None
-    if not raw or len(raw) > 12_000_000:
+    if not raw or len(raw) > AUDIO_LIMIT:
         raise ValueError("录音超出大小限制")
     if mime not in {"audio/wav", "audio/wave", "audio/x-wav", "audio/webm", "audio/ogg"}:
         raise ValueError("暂只支持 WAV 及浏览器常见录音格式")
@@ -301,13 +371,11 @@ def _ensure_wav(audio: bytes) -> bytes:
         src = Path(temp) / "in.bin"
         dst = Path(temp) / "out.wav"
         src.write_bytes(audio)
-        proc = subprocess.run(
+        code, _stdout, _stderr = _run_command(
             [ffmpeg, "-y", "-i", str(src), "-ac", "1", "-ar", "16000", str(dst)],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            check=False,
+            timeout=_remaining_timeout(),
         )
-        if proc.returncode != 0 or not dst.is_file():
+        if code != 0 or not dst.is_file():
             raise ValueError("无法转换录音格式")
         return dst.read_bytes()
 
@@ -380,3 +448,165 @@ def sha256_file(path: Path) -> str:
         for block in iter(lambda: stream.read(1024 * 1024), b""):
             digest.update(block)
     return digest.hexdigest()
+
+
+def _segment_seconds() -> int:
+    return _env_int("RESOFT_ASR_SEGMENT_SECONDS", 30, 1, 120)
+
+
+def _segment_timeout() -> int:
+    return _env_int("RESOFT_ASR_TIMEOUT", 60, 1, 600)
+
+
+def _job_timeout() -> int:
+    return _env_int("RESOFT_ASR_JOB_TIMEOUT", 600, 1, 3600)
+
+
+def _env_int(name: str, default: int, low: int, high: int) -> int:
+    raw = os.getenv(name)
+    if raw is None or not str(raw).strip():
+        return default
+    try:
+        value = int(raw)
+    except ValueError:
+        return default
+    return min(high, max(low, value))
+
+
+def _job_id(value, required: bool = False) -> str:
+    if value in (None, ""):
+        if required:
+            raise ValueError("请指定要取消的转写任务")
+        return uuid.uuid4().hex[:16]
+    if not isinstance(value, str) or not _JOB_ID.fullmatch(value):
+        raise ValueError("转写任务编号无效")
+    return value
+
+
+def _prune_cancelled(now: float) -> None:
+    stale = [job_id for job_id, stamp in _CANCELLED.items() if now - stamp > 60]
+    for job_id in stale:
+        _CANCELLED.pop(job_id, None)
+
+
+def _begin_job(job_id: str) -> dict:
+    job = {"cancel": threading.Event(), "proc": None}
+    now = time.monotonic()
+    with _JOBS_LOCK:
+        _prune_cancelled(now)
+        if job_id in _CANCELLED:
+            _CANCELLED.pop(job_id, None)
+            raise ValueError("转写已取消，访谈仍可手工录入文字")
+        if job_id in _JOBS:
+            raise ValueError("该转写任务仍在进行")
+        _JOBS[job_id] = job
+    return job
+
+
+def _end_job(job_id: str) -> None:
+    with _JOBS_LOCK:
+        _JOBS.pop(job_id, None)
+
+
+def _check_job(job: dict) -> None:
+    if job["cancel"].is_set():
+        raise ValueError("转写已取消，访谈仍可手工录入文字")
+    deadline = getattr(_CURRENT, "deadline", None)
+    if deadline is not None and time.monotonic() > deadline:
+        raise ValueError("转写超时，访谈仍可手工录入文字")
+
+
+def _remaining_timeout() -> float:
+    timeout = float(_segment_timeout())
+    deadline = getattr(_CURRENT, "deadline", None)
+    if deadline is None:
+        return timeout
+    remain = deadline - time.monotonic()
+    if remain <= 0:
+        raise ValueError("转写超时，访谈仍可手工录入文字")
+    return max(0.1, min(timeout, remain))
+
+
+def _close_pipes(proc: subprocess.Popen) -> None:
+    for stream in (proc.stdout, proc.stderr, proc.stdin):
+        if stream is not None:
+            stream.close()
+
+
+def _terminate(proc: subprocess.Popen) -> None:
+    if proc.poll() is None:
+        proc.kill()
+
+
+def _finish(proc: subprocess.Popen) -> None:
+    if proc.poll() is None:
+        _terminate(proc)
+        try:
+            proc.communicate(timeout=2)
+        except (subprocess.TimeoutExpired, OSError, ValueError):
+            pass
+    _close_pipes(proc)
+
+
+def _run_command(cmd: list[str], timeout: float, env: dict | None = None) -> tuple[int, bytes, bytes]:
+    job = getattr(_CURRENT, "job", None)
+    if job:
+        _check_job(job)
+    proc = subprocess.Popen(
+        cmd,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        env=env,
+    )
+    if job:
+        job["proc"] = proc
+    deadline = time.monotonic() + timeout
+    try:
+        while True:
+            if job and job["cancel"].is_set():
+                _terminate(proc)
+                raise ValueError("转写已取消，访谈仍可手工录入文字")
+            remain = deadline - time.monotonic()
+            if remain <= 0:
+                _terminate(proc)
+                raise ValueError("转写超时，访谈仍可手工录入文字")
+            try:
+                stdout, stderr = proc.communicate(timeout=min(0.2, remain))
+            except subprocess.TimeoutExpired:
+                continue
+            except OSError:
+                if job and job["cancel"].is_set():
+                    raise ValueError("转写已取消，访谈仍可手工录入文字") from None
+                raise
+            if job:
+                _check_job(job)
+            return proc.returncode or 0, stdout or b"", stderr or b""
+    finally:
+        if job:
+            job["proc"] = None
+        _finish(proc)
+
+
+def _split_wav(audio: bytes, seconds: int) -> list[bytes]:
+    try:
+        with wave.open(io.BytesIO(audio), "rb") as src:
+            rate = src.getframerate() or 16000
+            frames_per = max(1, rate * seconds)
+            total = src.getnframes()
+            if total <= frames_per:
+                return [audio]
+            chunks = []
+            while src.tell() < total:
+                frames = src.readframes(frames_per)
+                if not frames:
+                    break
+                buffer = io.BytesIO()
+                with wave.open(buffer, "wb") as dst:
+                    dst.setnchannels(src.getnchannels())
+                    dst.setsampwidth(src.getsampwidth())
+                    dst.setframerate(rate)
+                    dst.writeframes(frames)
+                chunks.append(buffer.getvalue())
+            return chunks or [audio]
+    except wave.Error:
+        return [audio]

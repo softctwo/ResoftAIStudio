@@ -38,6 +38,10 @@ export type Hub = {
   local: { available: boolean; model: string; reason: string }
   speech: {
     asr: { available: boolean; reason: string; engine: string }
+    asr_timeout?: number
+    asr_job_timeout?: number
+    asr_segment_seconds?: number
+    audio_limit?: number
     tts: { available: boolean; reason: string }
     tts_engine: string
     tts_engine_label: string
