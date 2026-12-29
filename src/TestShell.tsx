@@ -16,7 +16,7 @@ import {
 import { useAccess } from './Access'
 import { Overlay, Spinner } from './common'
 import { formatTime } from './domain'
-import { count } from './batch'
+import { count, TEXT_MAX_ROWS } from './batch'
 
 import { qa as single, working, downloadQa, type Detail, type QualityProps, type Run } from './quality'
 import { cross, type CrossRun } from './cross'
@@ -373,7 +373,7 @@ export function TestShell<R extends TestRun>({
               <p>
                 {matrix
                   ? '选择 2 至 6 张表，绑定同一报告日和共同的分组维度。'
-                  : '选择项目材料、上传文件或复用 ETL 结果。单次最多 100 万行。'}
+                  : `选择项目材料、上传文件或复用 ETL 结果。单次最多 ${TEXT_MAX_ROWS.toLocaleString('zh-CN')} 行，可按环境变量调整。`}
               </p>
             </div>
             <div>

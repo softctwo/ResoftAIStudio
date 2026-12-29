@@ -5,7 +5,7 @@ from copy import deepcopy
 from unittest import TestCase
 import zipfile
 
-from . import mapping_excel, quality_population as pop, test_quality_population as qa
+from . import mapping_excel, materials, quality_population as pop, test_quality_population as qa
 
 
 def spec(*rows, fields=("org", "ccy")):
@@ -136,10 +136,13 @@ class Tests(TestCase):
             valid | {"entries": [dict(codes=["0001", "CNY"], fake=1)]},
             spec(("0001", "CNY", 0)),
             spec(("0001", "CNY"), ("0001", "CNY", 0)),
-            spec(("0001", "CNY", 1000000), ("0002", "CNY")),
+            spec(("0001", "CNY", materials.MAX_RECORDS), ("0002", "CNY")),
             spec(("1", " ")),
             spec(("1", "CNY ")),
-            *[spec(("0001", "CNY", bad)) for bad in [False, 1.0, 1.5, "1", -1, 1000001, []]],
+            *[
+                spec(("0001", "CNY", bad))
+                for bad in [False, 1.0, 1.5, "1", -1, materials.MAX_RECORDS + 1, []]
+            ],
         ]:
             with self.subTest(bad=bad), self.assertRaises(ValueError):
                 pop.normalize(base | {"roster": bad}, header)

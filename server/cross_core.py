@@ -7,14 +7,14 @@ from itertools import groupby
 import json
 import sqlite3
 
-from . import materials
+from . import materials, volume_limits
 from .cross_plan import UNITS_ALL
 from .reconciliation import dump, numeric, text
 
-MAX_INPUT = 3_000_000
-MAX_KEYS = 300_000
-MAX_CHECKS = 1_500_000
-MAX_VALUES = 12_000_000
+MAX_INPUT = volume_limits.cross_input()
+MAX_KEYS = volume_limits.cross_keys()
+MAX_CHECKS = volume_limits.cross_checks()
+MAX_VALUES = volume_limits.cross_values()
 SCHEMA = """
 PRAGMA journal_mode=OFF;
 PRAGMA synchronous=OFF;
@@ -64,7 +64,7 @@ def ingest(db, service, project, cfg, progress):
                 size += 1
                 total += 1
                 if total > MAX_INPUT:
-                    raise ValueError("本计划输入总计超过 300 万行，请按业务范围拆分")
+                    raise ValueError(f"本计划输入总计超过 {MAX_INPUT} 行，请按业务范围拆分")
                 if cells[date].strip() not in dates:
                     raise ValueError(
                         f"{alias} 第 {line} 行报告日不符。请仅保留 {plan['date']} 的数据，日期用 YYYY-MM-DD 或 YYYYMMDD"
@@ -82,7 +82,7 @@ def ingest(db, service, project, cfg, progress):
                         continue
                     count += 1
                     if count > MAX_VALUES:
-                        raise ValueError("参与计算的指标明细超过 1,200 万项，请按指标组拆分")
+                        raise ValueError(f"参与计算的指标明细超过 {MAX_VALUES} 项，请按指标组拆分")
                     amount = Decimal(1) if op == "计数" else numeric(cells[idx].strip())
                     if amount is None or (
                         unit == "笔" and (amount < 0 or amount != amount.to_integral_value())
@@ -191,7 +191,7 @@ def check(db, plan, total, progress, prior):
     for group, members in groupby(db.execute(stream), lambda r: r["g"]):
         groups += 1
         if groups > MAX_KEYS or groups * len(rules) > MAX_CHECKS:
-            raise ValueError("超出 30 万个维度组或 150 万次关系核对，请按机构或规则拆分")
+            raise ValueError(f"超出 {MAX_KEYS} 个维度组或 {MAX_CHECKS} 次关系核对，请按机构或规则拆分")
         details, n = aggregate(members, metrics)
         gaps += int(not n)
         db.execute("INSERT INTO buckets VALUES(?,?,?)", (group, dump(details), int(not n)))

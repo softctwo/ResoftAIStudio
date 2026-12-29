@@ -2,7 +2,7 @@ import { XmlLayout } from './XmlLayout'
 import FixedEditor from './FixedEditor'
 import { useRef, useState } from 'react'
 import { FileText, UploadCloud, LockKeyhole } from 'lucide-react'
-import { label, sizes, type Material, type Side } from './batch'
+import { label, sizes, TEXT_MAX_MB, type Material, type Side } from './batch'
 import { spec, type WireSource } from './wire'
 
 export default function WireSourceCard({
@@ -120,7 +120,7 @@ export default function WireSourceCard({
       ) : (
         <div className="wm-empty">
           将{head}文件拖到这里
-          <small>XML、DAT、TXT、CSV、TSV ≤ 128 MB · XLSX ≤ 16 MB</small>
+          <small>XML、DAT、TXT、CSV、TSV ≤ {TEXT_MAX_MB} MB · XLSX ≤ 16 MB</small>
         </div>
       )}
       {retest ? (

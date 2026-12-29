@@ -225,7 +225,7 @@ def inspect(service, project, form, doc, rows, previous=None, sink=None):
         if not output or not rows or len(rows) == totals["已停用"]:
             missing.append("至少保留一笔有效台账记录")
         if output > materials.MAX_RECORDS:
-            missing.append("合并后超过 100 万行，请分批处理")
+            missing.append(f"合并后超过 {materials.MAX_RECORDS} 行，请分批处理")
         if not any(c["kind"] == "数据日期" for c in cols):
             warnings.append("未指定数据日期字段，须人工核实快照时点")
         if totals["已入账一致"]:

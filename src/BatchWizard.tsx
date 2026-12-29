@@ -34,6 +34,7 @@ import {
   sameCol,
   sides,
   sizes,
+  TEXT_MAX_MB,
   sourceFor,
   uploadFile,
   type Batch,
@@ -276,7 +277,7 @@ export function MaterialSide({
             <>
               <FileUp size={28} />
               <b>拖入或选择{caption || label(side)}文件</b>
-              <small>CSV / TSV / TXT ≤ 128 MB · XLSX ≤ 16 MB</small>
+              <small>CSV / TSV / TXT ≤ {TEXT_MAX_MB} MB · XLSX ≤ 16 MB</small>
             </>
           )}
         </button>

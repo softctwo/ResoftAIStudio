@@ -76,7 +76,7 @@ def checked_rows(iterator, header, excel):
             continue
         total += 1
         if total > materials.MAX_RECORDS:
-            raise ValueError("每份报文最多 100 万条，请按范围拆分")
+            raise ValueError(f"每份报文最多 {materials.MAX_RECORDS} 条，请按范围拆分")
         if excel and len(row) > len(header) and not any(row[len(header) :]):
             row = row[: len(header)]
         if len(row) != len(header):

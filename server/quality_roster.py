@@ -57,7 +57,7 @@ def normalize(raw, headers, date_field, fixed):
             if not fixed:
                 raise ValueError("指定应报行数须绑定固定报告日。跨期发文版本只核对组合是否出现")
             if type(expected) is not int or not 0 <= expected <= MAX_ROWS:
-                raise ValueError(label + " 应报行数须为 0 至 1000000 的整数，或留空要求至少 1 行")
+                raise ValueError(label + f" 应报行数须为 0 至 {MAX_ROWS} 的整数，或留空要求至少 1 行")
         minimum += expected if expected is not None else 1
         key = tuple(codes)
         if key in seen:
@@ -65,7 +65,7 @@ def normalize(raw, headers, date_field, fixed):
         seen[key] = pos
         entries.append(dict(codes=codes, expected=expected))
     if not 1 <= minimum <= MAX_ROWS:
-        raise ValueError("清单合计至少应报 1 行，且最低参检行数不得超过 100 万行")
+        raise ValueError(f"清单合计至少应报 1 行，且最低参检行数不得超过 {MAX_ROWS} 行")
     return dict(basis=basis.strip(), fields=fields, entries=entries)
 
 
