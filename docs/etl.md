@@ -18,7 +18,7 @@
 
 就绪场景可另外下载 [PostgreSQL 取数工程](postgres.md)。工程支持文件和授权视图两种来源，在客户侧计算并独立复算。请使用受控的联调实例，按内部材料管理工程、回执与技术输出。
 
-同一就绪场景还可以打开[目标库作业](etl-jobs.md)，预览 SQLite、PostgreSQL、Oracle、MySQL、DB2、GaussDB、达梦和 Hive 的审阅文本。团队模式下，未复核版本可以预览，下载前须先完成口径复核。
+同一就绪场景还可以打开[目标库作业](etl-jobs.md)，预览 SQLite、PostgreSQL、Oracle、MySQL、DB2、GaussDB、达梦和 Hive 的审阅文本。未复核版本可以预览和联调，联调结果会标明未独立复核；下载作业或导出离线工程前须先完成口径复核。
 
 ## 在实施现场运行
 

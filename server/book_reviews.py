@@ -1,6 +1,8 @@
 """工作簿版本的编制人、独立复核与使用边界。作者：张彦龙
 
-工作簿内容不可变，复核状态另表保存。单机工作区不验证身份，因此仅团队模式执行这些约束。
+工作簿内容不可变，复核状态另表保存。送测、勾稽和交付在团队模式检查复核。
+作业下载和离线联调工程导出在单机与团队都要求独立复核。
+单机复核比较显示名称，个人豁免须理由并写入审计。
 """
 
 from __future__ import annotations
@@ -8,7 +10,7 @@ from __future__ import annotations
 import json
 import time
 
-from . import team
+from . import review_gate, team
 from .workbench import checked
 
 PENDING = "待复核"
@@ -69,9 +71,6 @@ def _authors(db, project, version):
 
 
 def decide(db, project, person, body):
-    if not person:
-        raise ValueError("单机工作区不验证成员身份，请启用团队模式后再登记独立复核")
-    person.require(project, "accept")
     version = body.get("version")
     if (
         type(version) is not int
@@ -88,12 +87,23 @@ def decide(db, project, person, body):
         raise ValueError("请核对本版口径并填写复核意见")
     if _state(db, project, version) == APPROVED:
         raise ValueError("该版本已经复核通过，如需调整请保存新版本")
-    if any(team.same_name(person.name, name) for name in _authors(db, project, version)):
-        raise team.Denied("本版包含您编制且尚未复核的改动，请由另一位成员复核，或先逐版复核")
+    authors = _authors(db, project, version)
+    if person:
+        person.require(project, "accept")
+        reviewer = person.name
+        if any(team.same_name(reviewer, name) for name in authors):
+            raise team.Denied("本版包含您编制且尚未复核的改动，请由另一位成员复核，或先逐版复核")
+    else:
+        if team.enabled(db):
+            raise ValueError("请先登录后再登记独立复核")
+        submitter = authors[-1] if authors else ""
+        reviewer = review_gate.require_independent(
+            db, project, "mapping", f"V{version}", submitter, body.get("actor", ""), body
+        )
     db.execute(
         """INSERT INTO mapping_reviews VALUES(?,?,'',?,?,?,?) ON CONFLICT(project,version) DO UPDATE SET
            state=excluded.state,reviewer=excluded.reviewer,reviewed=excluded.reviewed,opinion=excluded.opinion""",
-        (project, version, decision, person.name, int(time.time()), opinion),
+        (project, version, decision, reviewer, int(time.time()), opinion),
     )
 
 
@@ -104,8 +114,23 @@ def blocker(db, project, version):
     return "" if state == APPROVED else f"工作簿 V{version} {state}，请先由另一位成员复核取数口径"
 
 
+def export_blocker(db, project, version):
+    """作业下载和离线工程导出使用的复核门禁，单机与团队都执行。"""
+    state = _state(db, project, version)
+    if state == APPROVED:
+        return ""
+    if team.enabled(db):
+        return f"工作簿 V{version} {state}，请先由另一位成员复核取数口径"
+    return f"工作簿 V{version} {state}，下载或导出前须由另一复核身份确认"
+
+
 def require(db, project, version):
     if reason := blocker(db, project, version):
+        raise ValueError(reason)
+
+
+def require_export(db, project, version):
+    if reason := export_blocker(db, project, version):
         raise ValueError(reason)
 
 

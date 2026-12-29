@@ -17,12 +17,13 @@ export type Version = {
 }
 type Props = {
   project: string
+  actor: string
   versions: Version[]
   restore: (version: number) => void
   changed: (versions: Version[]) => void
 }
 
-export function MappingVersions({ project, versions, restore, changed }: Props) {
+export function MappingVersions({ project, actor, versions, restore, changed }: Props) {
   const access = useAccess()
   const [target, review] = useState<Version>()
   if (!versions.length) return <Empty>保存首个版本后可在这里回溯和恢复</Empty>
@@ -35,18 +36,16 @@ export function MappingVersions({ project, versions, restore, changed }: Props) 
           </b>
           <span>
             {v.note}
-            {access.team && (
-              <small className="mp-review-note">
-                编制 {v.author || '未记录'}
-                {v.reviewer && ` · ${v.review === '已退回' ? '退回' : '复核'} ${v.reviewer}`}
-                {v.reviewed > 0 && ` · ${formatTime(v.reviewed)}`}
-                {v.opinion && ` · ${v.opinion}`}
-              </small>
-            )}
+            <small className="mp-review-note">
+              编制 {v.author || '未记录'}
+              {v.reviewer && ` · ${v.review === '已退回' ? '退回' : '复核'} ${v.reviewer}`}
+              {v.reviewed > 0 && ` · ${formatTime(v.reviewed)}`}
+              {v.opinion && ` · ${v.opinion}`}
+            </small>
           </span>
           <small>{formatTime(v.created)}</small>
-          {access.team && <em className={'mp-review' + (v.review === '已复核' ? ' ok' : '')}>{v.review}</em>}
-          {access.team && v.review !== '已复核' && access.can('accept') && (
+          <em className={'mp-review' + (v.review === '已复核' ? ' ok' : '')}>{v.review}</em>
+          {v.review !== '已复核' && access.can('accept') && (
             <button className="link" onClick={() => review(v)}>
               复核 V{v.version}
             </button>
@@ -59,6 +58,7 @@ export function MappingVersions({ project, versions, restore, changed }: Props) 
       {target && (
         <ReviewForm
           project={project}
+          actor={actor}
           target={target}
           close={() => review(undefined)}
           saved={(rows) => {
@@ -71,14 +71,30 @@ export function MappingVersions({ project, versions, restore, changed }: Props) 
   )
 }
 
-type FormProps = { project: string; target: Version; close: () => void; saved: (rows: Version[]) => void }
+type FormProps = {
+  project: string
+  actor: string
+  target: Version
+  close: () => void
+  saved: (rows: Version[]) => void
+}
 
-function ReviewForm({ project, target, close, saved }: FormProps) {
+function ReviewForm({ project, actor, target, close, saved }: FormProps) {
+  const access = useAccess()
   const [opinion, setOpinion] = useState('')
+  const [reviewer, setReviewer] = useState(access.team ? access.name || '' : '')
   const [confirmed, confirm] = useState(false)
+  const [exempt, waive] = useState(false)
+  const [reason, explain] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const ready = opinion.trim().length > 1 && confirmed && !busy
+  const self = !access.team && reviewer.trim() !== '' && reviewer.trim() === (target.author || actor).trim()
+  const ready =
+    opinion.trim().length > 1 &&
+    confirmed &&
+    !busy &&
+    (access.team || reviewer.trim().length > 0) &&
+    (!self || (exempt && reason.trim().length >= 4))
   async function submit(decision: '已复核' | '已退回') {
     setBusy(true)
     setError('')
@@ -89,6 +105,8 @@ function ReviewForm({ project, target, close, saved }: FormProps) {
         decision,
         opinion,
         confirmed,
+        actor: access.team ? actor : reviewer,
+        ...(self && exempt ? { exempt: true, reason } : {}),
       })
       saved(r.versions)
     } catch (e) {
@@ -123,8 +141,19 @@ function ReviewForm({ project, target, close, saved }: FormProps) {
         编制人 {target.author || '未记录'} · {target.note}
       </p>
       <div className="hint">
-        通过后，本版联调结果可以送测和交付。上一复核版本之后参与编制的成员不能复核本版。
+        通过后，本版可以下载目标库作业和导出离线联调工程。上一复核版本之后参与编制的成员不能复核本版。单机身份未经团队认证。
       </div>
+      {!access.team && (
+        <label className="field">
+          复核身份
+          <input
+            value={reviewer}
+            maxLength={40}
+            onChange={(e) => setReviewer(e.target.value)}
+            placeholder="填写与编制人不同的显示名称"
+          />
+        </label>
+      )}
       <label className="field">
         复核意见
         <textarea
@@ -139,6 +168,25 @@ function ReviewForm({ project, target, close, saved }: FormProps) {
         <input type="checkbox" checked={confirmed} onChange={(e) => confirm(e.target.checked)} />
         已核对本版来源、过滤条件、关联和加工逻辑
       </label>
+      {self && (
+        <>
+          <label className="mp-review-check">
+            <input type="checkbox" checked={exempt} onChange={(e) => waive(e.target.checked)} />
+            单机个人豁免：提交人本人复核，须填写理由并留审计。
+          </label>
+          {exempt && (
+            <label className="field">
+              豁免理由
+              <input
+                value={reason}
+                maxLength={200}
+                onChange={(e) => explain(e.target.value)}
+                placeholder="不少于 4 个字"
+              />
+            </label>
+          )}
+        </>
+      )}
     </Overlay>
   )
 }

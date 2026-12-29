@@ -38,7 +38,9 @@ run('composite', async ({ p, dialog, go, hit, fit, shot, text, assert, check }) 
   assert.equal(await p.locator('.ex-evidence').getByText('shadow', { exact: true }).count(), 0)
   await p.getByRole('button', { name: /关联覆盖/ }).click()
   await text('50.00%')
-  await p.getByText('工作簿已归档至 V1', { exact: true }).waitFor({ state: 'hidden' })
+  await p.getByText('工作簿已归档至 V1，下载作业或导出工程前须由另一复核身份确认', { exact: true }).waitFor({
+    state: 'hidden',
+  })
   await shot('composite-proof')
   await fit()
   await hit('T_ADDR 有键未命中')

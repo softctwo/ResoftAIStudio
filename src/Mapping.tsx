@@ -416,13 +416,13 @@ export function Mapping({
   }
   function save() {
     void guard('保存项目版本', async () => {
-      const r = await call<Load>('save', { book, base: versions[0]?.version || 0, note })
+      const r = await call<Load>('save', { book, base: versions[0]?.version || 0, note, actor })
       setVersions(r.versions)
       mark(false)
       setHint('')
       setDialog('')
       setNote('')
-      message('工作簿已归档至 V' + r.versions[0].version + (access.team ? '，送测前须由另一位成员复核' : ''))
+      message('工作簿已归档至 V' + r.versions[0].version + '，下载作业或导出工程前须由另一复核身份确认')
     })
   }
   function exportBook(sample = false) {
@@ -969,6 +969,7 @@ export function Mapping({
           <div className="mp-scroll">
             <MappingVersions
               project={state.project}
+              actor={actor}
               versions={versions}
               restore={restore}
               changed={setVersions}

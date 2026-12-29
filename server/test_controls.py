@@ -291,14 +291,48 @@ class LocalMode(unittest.TestCase):
         self.s = fixture.workbench.Workbench(Path(folder.name))
         self.addCleanup(self.s.workers.shutdown)
 
+    def review(self, version, actor="复核乙", **body):
+        payload = dict(
+            project=P,
+            version=version,
+            decision="已复核",
+            opinion="已核对来源与过滤",
+            confirmed=True,
+            actor=actor,
+        )
+        payload.update(body)
+        return mapping_store.handle(self.s, "review", payload)
+
     def test_versions_are_usable_and_cannot_be_self_certified(self):
         book = dict(name="单机.xlsx", sheets=blueprint.sample())
-        v = mapping_store.save(self.s, P, book, 0, "首版")["bookVersion"]
+        v = mapping_store.handle(
+            self.s, "save", dict(project=P, book=book, base=0, note="首版", actor="实施人员")
+        )["bookVersion"]
         with self.s.db() as db:
             self.assertFalse(team.enabled(db))
             self.assertEqual(book_reviews.blocker(db, P, v), "")
-        with self.assertRaisesRegex(ValueError, "团队模式"):
-            mapping_store.handle(self.s, "review", dict(project=P, version=v))
+            self.assertIn("待复核", book_reviews.export_blocker(db, P, v))
+        with self.assertRaisesRegex(ValueError, "自审自发"):
+            self.review(v, actor="实施人员")
+        done = self.review(v)["versions"][0]
+        self.assertEqual((done["review"], done["reviewer"], done["author"]), ("已复核", "复核乙", "实施人员"))
+        with self.s.db() as db:
+            self.assertEqual(book_reviews.export_blocker(db, P, v), "")
+
+    def test_standalone_exemption_keeps_mapping_audit(self):
+        book = dict(name="单机.xlsx", sheets=blueprint.sample())
+        v = mapping_store.handle(
+            self.s, "save", dict(project=P, book=book, base=0, note="首版", actor="实施人员")
+        )["bookVersion"]
+        self.review(v, actor="实施人员", exempt=True, reason="单人值守且已书面说明")
+        with self.s.db() as db:
+            row = db.execute(
+                "SELECT action,reason FROM review_audits WHERE project=? AND kind='mapping'",
+                (P,),
+            ).fetchone()
+            self.assertEqual(book_reviews.export_blocker(db, P, v), "")
+        self.assertEqual(row["action"], "豁免")
+        self.assertIn("单人值守", row["reason"])
 
     def test_manual_issue_can_still_be_closed(self):
         body = dict(project=P, title="手工", category="数据问题", priority="中", owner="甲", actor="甲")

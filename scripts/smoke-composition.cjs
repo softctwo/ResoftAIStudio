@@ -73,7 +73,9 @@ run('composition', async ({ p, dir, dialog, button, hit, go, text, assert, check
   await hit('保存联调版本')
   await take('确认保存')
   await p.locator('dialog').waitFor({ state: 'detached' })
-  await p.getByText('工作簿已归档至 V1', { exact: true }).waitFor({ state: 'hidden' })
+  await p.getByText('工作簿已归档至 V1，下载作业或导出工程前须由另一复核身份确认', { exact: true }).waitFor({
+    state: 'hidden',
+  })
   await text('结构检查通过')
   await shot('composition')
   await hit('进入联调')

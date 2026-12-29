@@ -956,7 +956,7 @@ export function ExtractDesk(props: DeskProps) {
               <button className="secondary" disabled={busy} onClick={() => show('')}>
                 取消
               </button>
-              <button className="primary" disabled={busy || !ok} onClick={download}>
+              <button className="primary" disabled={busy || !ok || !!book.reviewNote} onClick={download}>
                 {busy ? <Spinner /> : <Download size={14} />}下载 ZIP
               </button>
             </>
@@ -971,6 +971,9 @@ export function ExtractDesk(props: DeskProps) {
               个场景的检查清单。未通过场景不生成程序。
             </div>
             <small>Python 3.10+ 可离线运行。包内含客户元数据、规则和码值，不带原始交易行。</small>
+            {book.reviewNote && (
+              <div className="bw-error">{book.reviewNote}。未复核版本可以联调，不能导出工程。</div>
+            )}
             <label className="bw-check">
               <input type="checkbox" checked={ok} onChange={(e) => ack(e.target.checked)} />
               已确认离线工程仅在本项目授权范围内使用

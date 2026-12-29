@@ -176,6 +176,8 @@ class ExtractTests(unittest.TestCase):
         self.assertEqual([len(t["rows"]) for t in data["sheets"][:7]], [1] * 7)
         with self.assertRaisesRegex(ValueError, "授权范围"):
             self.op("package", confirmed=False)
+        with self.assertRaisesRegex(ValueError, "待复核"):
+            self.op("package", confirmed=True)
 
     def test_output_is_an_immutable_batch_material_with_an_attributed_task(self):
         samples = self.op("demo")
@@ -392,7 +394,24 @@ class ExtractTests(unittest.TestCase):
         self.assertIn("缺少列", v["step"])
         self.assertFalse(v["output"])
 
+    def test_unreviewed_extract_is_marked_and_still_runs(self):
+        result = self.start(**self.prepare())
+        self.assertIn("待复核", result["reviewNote"])
+        self.assertEqual(result["state"], "ready")
+
     def test_package_replays_in_an_isolated_directory_and_does_not_ship_evidence(self):
+        mapping_store.handle(
+            self.s,
+            "review",
+            dict(
+                project=self.p,
+                version=1,
+                decision="已复核",
+                opinion="已核对合成口径",
+                confirmed=True,
+                actor="复核乙",
+            ),
+        )
         samples = self.op("demo")
         original = self.start(**self.prepare())
         repo = self.root / "delivery"

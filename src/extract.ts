@@ -37,6 +37,7 @@ export type Design = {
   scenes: Scene[]
   issues: Problem[]
   issueCount: number
+  reviewNote?: string
 }
 export type PlanSource = {
   system?: string
@@ -112,6 +113,7 @@ export type RunHead = {
   completed: number
   sha: string
   demo: boolean
+  reviewNote?: string
 }
 export type Group = { reason: string; origin: string; field: string; count: number; line: number }
 export type RunDetail = RunHead & {
