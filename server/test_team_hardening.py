@@ -54,7 +54,7 @@ class TeamHardening(unittest.TestCase):
         self.assertTrue(all(item["observed"] for item in report["observations"]))
         dumped = json.dumps(report, ensure_ascii=False)
         self.assertNotIn(self.admin, dumped)
-        self.assertNotIn("rp_", dumped)
+        self.assertIsNone(team_hardening.CREDENTIAL.search(dumped))
 
     def test_admin_and_member_rotation_invalidate_old_credentials(self):
         added = team.manage(
@@ -120,6 +120,61 @@ class TeamHardening(unittest.TestCase):
         )
         after = team_hardening.inspect(destination)
         self.assertTrue(after["passed"])
+
+    def test_disabled_member_can_keep_restore_revocation_marker(self):
+        kept = team.manage(
+            self.s,
+            self.principal(),
+            dict(project=self.project, op="add", name="成员丁", grants={self.project: "reader"}),
+        )
+        retired = team.manage(
+            self.s,
+            self.principal(),
+            dict(project=self.project, op="add", name="成员戊", grants={self.project: "reader"}),
+        )
+        team.manage(
+            self.s,
+            self.principal(),
+            dict(project=self.project, op="disable", id=retired["id"], version=1),
+        )
+        buf = io.BytesIO()
+        vault_io.backup(self.root, buf)
+        recovered = tempfile.TemporaryDirectory()
+        self.addCleanup(recovered.cleanup)
+        destination = Path(recovered.name) / "restored"
+        vault_io.restore(buf, destination)
+        restored = workbench.Workbench(destination)
+        self.addCleanup(restored.workers.shutdown)
+        rotated = team.bootstrap(destination, rotate=True)
+        with restored.db() as db:
+            person = team._principal(db, rotated)
+            marker = db.execute("SELECT token,enabled FROM team_users WHERE id=?", (retired["id"],)).fetchone()
+        self.assertEqual(marker["enabled"], 0)
+        self.assertEqual(marker["token"], "disabled:" + retired["id"])
+        team.manage(
+            restored,
+            person,
+            dict(project=self.project, op="rotate", id=kept["id"], version=1),
+        )
+        report = team_hardening.inspect(destination)
+        self.assertTrue(report["passed"])
+
+    def test_audit_allows_member_name_with_credential_prefix(self):
+        team.manage(
+            self.s,
+            self.principal(),
+            dict(project=self.project, op="add", name="rp_admin", grants={self.project: "reader"}),
+        )
+        report = team_hardening.inspect(self.root)
+        self.assertTrue(report["passed"])
+        with self.s.db() as db:
+            db.execute(
+                "UPDATE team_events SET actor=? WHERE seq=(SELECT max(seq) FROM team_events)",
+                (self.admin,),
+            )
+        leaked = team_hardening.inspect(self.root)
+        self.assertFalse(leaked["passed"])
+        self.assertFalse(next(item["ok"] for item in leaked["checks"] if item["name"] == "审计字段不含访问凭证"))
 
     def test_plain_workspace_fails_until_team_mode_is_enabled(self):
         other = tempfile.TemporaryDirectory()

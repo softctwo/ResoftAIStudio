@@ -17,6 +17,7 @@ from pathlib import Path
 from . import access, team
 
 DIGEST = re.compile(r"[0-9a-f]{64}")
+CREDENTIAL = re.compile(r"rp_[A-Za-z0-9_-]{43}")
 SQLITE_HEADER = b"SQLite format 3\x00"
 GAPS = (
     {
@@ -87,13 +88,22 @@ def _open(root):
     return path, db
 
 
+def stored_token(row):
+    token = row["token"]
+    if DIGEST.fullmatch(token):
+        return True
+    return (not row["enabled"]) and token == "disabled:" + row["id"]
+
+
 def inspect(root):
     path, db = _open(root)
     try:
         with path.open("rb") as source:
             header = source.read(16)
         team_on = team.configured(root)
-        tokens = [row["token"] for row in db.execute("SELECT token FROM team_users")] if team_on else []
+        members = (
+            [dict(row) for row in db.execute("SELECT id,token,enabled FROM team_users")] if team_on else []
+        )
         sessions = (
             [row["hash"] for row in db.execute("SELECT hash FROM team_sessions")] if team_on else []
         )
@@ -108,18 +118,18 @@ def inspect(root):
         }
     finally:
         db.close()
-    revoked = any(value.startswith("disabled:") for value in tokens)
+    revoked = any(row["enabled"] and row["token"] == "disabled:" + row["id"] for row in members)
     checks = [
         dict(name="团队模式已启用", ok=team_on),
         dict(name="恢复后的凭证已全部重新签发", ok=team_on and not revoked),
-        dict(name="成员凭证只保存摘要", ok=bool(tokens) and all(DIGEST.fullmatch(value) for value in tokens)),
+        dict(name="成员凭证只保存摘要", ok=bool(members) and all(stored_token(row) for row in members)),
         dict(
             name="会话只保存摘要",
             ok=all(DIGEST.fullmatch(value) for value in sessions),
         ),
         dict(
             name="审计字段不含访问凭证",
-            ok=all("rp_" not in json.dumps(row, ensure_ascii=False) for row in events),
+            ok=all(CREDENTIAL.search(json.dumps(row, ensure_ascii=False)) is None for row in events),
         ),
         dict(
             name="HTTPS 登录 Cookie 带 Secure",
