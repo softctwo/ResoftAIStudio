@@ -608,6 +608,12 @@ export function ExtractResult({
                   {run.step}
                 </div>
               )}
+              {run.reviewNote && (
+                <div className="ex-warn">
+                  <TriangleAlert size={15} />
+                  {run.reviewNote}。本次联调结果标记为未独立复核，不能当作口径已验收。
+                </div>
+              )}
               {changes && (
                 <div className="ex-regression">
                   <button className="link" onClick={() => pick(run.parent)}>

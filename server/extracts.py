@@ -15,7 +15,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .bootstrap import install
-from . import batches, etl_design, etl_regression, etl_runtime, logbook, materials, operations
+from . import batches, book_reviews, etl_design, etl_regression, etl_runtime, logbook, materials, operations
 from .etl_runtime import dump
 from .reconciliation import required
 from .workbench import checked
@@ -76,6 +76,7 @@ def _view(db, row, full=False):
         },
         rows=summary.get("rows", 0),
         issues=summary.get("issues", 0),
+        reviewNote=book_reviews.export_blocker(db, row["project"], cfg["version"]),
     )
     if cfg.get("group"):
         data["group"] = cfg["group"]
@@ -659,13 +660,18 @@ def handle(service, body, person=None):
                     raise
             return result
         if op == "review":
-            return book.review()
+            result = book.review()
+            with service.db() as db:
+                result["reviewNote"] = book_reviews.export_blocker(db, project, book.version)
+            return result
         if op == "plan":
             return book.scene(checked(body.get("scene"), 200)).detail() | dict(
                 metaTag=book.meta_tag, metadata=book.metadata
             )
         if body.get("confirmed") is not True:
             raise ValueError("请确认授权范围后再导出内部联调工程")
+        with service.db() as db:
+            book_reviews.require_export(db, project, book.version)
         from .etl_download import package
 
         return package(book)

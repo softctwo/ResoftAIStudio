@@ -65,7 +65,7 @@ def unsupported(design):
 
 def review_note(service, project, version):
     with service.db() as db:
-        return book_reviews.blocker(db, project, version)
+        return book_reviews.export_blocker(db, project, version)
 
 
 class Job:
@@ -386,7 +386,7 @@ def handle(service, project, body, op, person=None):
             "# 目标库加工作业\n\n"
             "作者：张彦龙\n\n"
             "本包绑定已归档工作簿版本，只供审阅和联调核对。不包含交易行、密码或连接串。\n"
-            "团队模式下，未复核版本不能下载。请按 Mapping 行号回查口径来源。\n"
+            "未复核版本可以预览，不能下载。请按 Mapping 行号回查口径来源。\n"
         )
         archive.writestr("README.md", readme)
         archive.writestr("manifest.json", pretty(meta))

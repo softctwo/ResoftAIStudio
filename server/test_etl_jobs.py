@@ -173,6 +173,18 @@ class JobTests(unittest.TestCase):
         preview = self.op("jobPreview", dialect="mysql", scene="S01")
         with self.assertRaisesRegex(ValueError, "预览"):
             self.op("jobPackage", dialect="mysql", scene="S01", confirmed=True, program="nope")
+        mapping_store.handle(
+            self.s,
+            "review",
+            dict(
+                project=self.p,
+                version=1,
+                decision="已复核",
+                opinion="已核对合成口径",
+                confirmed=True,
+                actor="复核乙",
+            ),
+        )
         packed = self.op("jobPackage", dialect="mysql", scene="S01", confirmed=True, program=preview["program"])
         with packed.stream, zipfile.ZipFile(packed.stream) as archive:
             names = set(archive.namelist())
@@ -180,6 +192,18 @@ class JobTests(unittest.TestCase):
             self.assertIn("映射行", archive.read("contract.csv").decode())
             self.assertIn("字段映射 第", archive.read("job.sql").decode())
             self.assertNotIn("acct_no,branch_no", archive.read("job.sql").decode())
+
+    def test_standalone_unreviewed_version_can_preview_but_not_download(self):
+        preview = self.op("jobPreview", dialect="postgres", scene="S03")
+        self.assertIn("待复核", preview["reviewNote"])
+        with self.assertRaisesRegex(ValueError, "待复核"):
+            self.op(
+                "jobPackage",
+                dialect="postgres",
+                scene="S03",
+                confirmed=True,
+                program=preview["program"],
+            )
 
     def test_team_unreviewed_version_can_preview_but_not_download(self):
         temp = tempfile.TemporaryDirectory()

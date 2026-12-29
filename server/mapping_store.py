@@ -222,7 +222,7 @@ def handle(service, operation, body, person=None):
             body.get("book"),
             body.get("base"),
             body.get("note", ""),
-            person.name if person else "",
+            person.name if person else checked(body.get("actor") or "", 40),
         )
     if operation == "review":
         with service.db() as db:
