@@ -199,23 +199,69 @@ class Job:
         return {"job.sql": self.select_sql(), "procedure.sql": self.procedure_sql()}
 
 
+def scan_sql(text):
+    """按注释和字符串切开作业文本，返回去掉注释后的原文，以及去掉字面量内容的语法文本。"""
+    kept = []
+    syntax = []
+    i = 0
+    n = len(text)
+    while i < n:
+        ch = text[i]
+        nxt = text[i + 1] if i + 1 < n else ""
+        if ch == "-" and nxt == "-":
+            i += 2
+            while i < n and text[i] != "\n":
+                i += 1
+            kept.append(" ")
+            syntax.append(" ")
+            continue
+        if ch == "/" and nxt == "*":
+            end = text.find("*/", i + 2)
+            if end < 0:
+                raise ValueError("作业文本的注释未闭合")
+            i = end + 2
+            kept.append(" ")
+            syntax.append(" ")
+            continue
+        if ch == "'":
+            kept.append("'")
+            i += 1
+            closed = False
+            while i < n:
+                kept.append(text[i])
+                if text[i] == "'":
+                    if i + 1 < n and text[i + 1] == "'":
+                        kept.append("'")
+                        i += 2
+                        continue
+                    i += 1
+                    closed = True
+                    break
+                i += 1
+            if not closed:
+                raise ValueError("作业文本的字符串引号不成对")
+            syntax.append("''")
+            continue
+        kept.append(ch)
+        syntax.append(ch)
+        i += 1
+    return "".join(kept), "".join(syntax)
+
+
 def check_sql(name, text):
     dialect.require_dialect(name)
     if "\x00" in text:
         raise ValueError("作业文本含有非法字符")
-    stripped = re.sub(r"/\*.*?\*/", " ", text, flags=re.S)
-    stripped = re.sub(r"--.*?$", " ", stripped, flags=re.M)
-    if FORBIDDEN.search(stripped):
+    stripped, syntax = scan_sql(text)
+    if FORBIDDEN.search(syntax):
         raise ValueError("作业文本含有未允许的写入或管理语句")
-    if stripped.count("'") % 2:
-        raise ValueError("作业文本的字符串引号不成对")
-    if stripped.count("(") != stripped.count(")"):
+    if syntax.count("(") != syntax.count(")"):
         raise ValueError("作业文本的括号不成对")
     if name == "sqlite" and "SELECT" in stripped.upper():
         statement = stripped[stripped.upper().index("SELECT") :]
         if not sqlite3.complete_statement(statement if statement.endswith(";") else statement + ";"):
             raise ValueError("SQLite 作业语句不完整")
-    return dict(dialect=name, statements=stripped.upper().count("SELECT"), ok=True)
+    return dict(dialect=name, statements=syntax.upper().count("SELECT"), ok=True)
 
 
 def replay_sqlite(job, tables):

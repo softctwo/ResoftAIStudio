@@ -2,6 +2,7 @@
 
 import csv
 import io
+import sqlite3
 import tempfile
 import unittest
 import zipfile
@@ -37,7 +38,13 @@ class JobTests(unittest.TestCase):
             date = dialect.date8(name, "src.day")
             self.assertTrue("100" in cents or "0.01" in cents)
             self.assertTrue("DATE" in date.upper() or "STR_TO_DATE" in date or "SUBSTR" in date)
-        self.assertEqual(dialect.cents("sqlite", "'125050'").count("100"), 1)
+        self.assertEqual(dialect.cents("sqlite", "'125050'").count("100"), 2)
+        with sqlite3.connect(":memory:") as db:
+            large = db.execute("SELECT " + dialect.cents("sqlite", "'9007199254740993'")).fetchone()[0]
+            self.assertEqual(large, "90071992547409.93")
+            for raw in ("12-34", "--1", "-"):
+                self.assertIsNone(db.execute("SELECT " + dialect.cents("sqlite", repr(raw))).fetchone()[0])
+            self.assertEqual(db.execute("SELECT " + dialect.cents("sqlite", "'-125050'")).fetchone()[0], "-1250.50")
         self.assertIn("REGEXP_LIKE", dialect.date8("oracle", "d"))
         self.assertIn("DEFAULT NULL ON CONVERSION ERROR", dialect.date8("oracle", "d"))
         self.assertIn("REGEXP", dialect.date8("mysql", "d"))
@@ -202,3 +209,23 @@ class JobTests(unittest.TestCase):
         self.assertIn('WHERE s."branch_no" = \'001\'', files["job.sql"])
         _, _, mysql, _ = etl_jobs.build(filtered, "S03", "mysql")
         self.assertIn("WHERE s.`branch_no` = '001'", mysql["job.sql"])
+        self.assertTrue(etl_jobs.check_sql("sqlite", "SELECT '(' AS note, 'DELETE FROM t' AS hint;")["ok"])
+        data = test_extracts.example()
+        for row in data["sheets"][3]["rows"]:
+            if row[0] == "S01" and row[1] == "T01-F02":
+                row[2] = row[3] = row[4] = ""
+                row[5] = "常量"
+                row[6] = "("
+                break
+        constant = etl_design.Workbook(data, 1, "2026-11-30")
+        _, _, files, meta = etl_jobs.build(constant, "S01", "sqlite")
+        self.assertIn("'(' AS \"cust_name\"", files["job.sql"])
+        self.assertTrue(meta["checks"]["job.sql"]["ok"])
+        for row in data["sheets"][3]["rows"]:
+            if row[0] == "S01" and row[1] == "T01-F02":
+                row[6] = "DELETE FROM t -- ("
+                break
+        risky = etl_design.Workbook(data, 1, "2026-11-30")
+        _, _, files, meta = etl_jobs.build(risky, "S01", "mysql")
+        self.assertIn("'DELETE FROM t -- (' AS `cust_name`", files["job.sql"])
+        self.assertTrue(meta["checks"]["job.sql"]["ok"])

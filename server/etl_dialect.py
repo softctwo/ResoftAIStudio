@@ -69,13 +69,15 @@ def blank(dialect, expr):
 
 def cents(dialect, expr):
     if dialect == "sqlite":
-        digits = f"REPLACE({expr}, '-', '')"
+        digits = f"(CASE WHEN {expr} LIKE '-%' THEN SUBSTR({expr}, 2) ELSE {expr} END)"
         valid = (
-            f"(LENGTH({expr}) BETWEEN 1 AND 19 AND {digits} <> '' "
-            f"AND {digits} NOT GLOB '*[^0-9]*' AND LENGTH({digits}) <= 18 "
-            f"AND ({expr} NOT LIKE '-%' OR LENGTH({expr}) > 1))"
+            f"({digits} <> '' AND {digits} NOT GLOB '*[^0-9]*' AND LENGTH({digits}) <= 18 "
+            f"AND LENGTH({expr}) <= 19)"
         )
-        amount = f"PRINTF('%.2f', CAST({expr} AS INTEGER) / 100.0)"
+        amount = (
+            f"PRINTF('%s%d.%02d', CASE WHEN CAST({expr} AS INTEGER) < 0 THEN '-' ELSE '' END, "
+            f"ABS(CAST({expr} AS INTEGER) / 100), ABS(CAST({expr} AS INTEGER) % 100))"
+        )
     elif dialect == "postgres":
         valid = f"{expr} ~ '^-?[0-9]{{1,18}}$'"
         amount = f"(({expr}::numeric * 0.01)::numeric(20,2))::text"
