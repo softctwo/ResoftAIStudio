@@ -221,3 +221,55 @@ class ModelHubTest(unittest.TestCase):
             result = model_hub.generate_json("sys", {"q": 1}, {"ok": {"type": "string"}}, 16, "query")
         self.assertEqual(result, {"ok": "yes"})
         self.assertEqual(seen, ["query-model"])
+
+    def test_generate_json_includes_required_schema(self):
+        captured = {}
+
+        def fake_complete(provider, system, user, limit, timeout):
+            captured["system"] = system
+            return '{"paragraph":"1","source":"loan_id"}'
+
+        with patch.object(model_hub, "complete", side_effect=fake_complete):
+            with patch.object(model_hub, "route_chain", return_value=[{"id": "builtin-llama", "label": "本机"}]):
+                result = model_hub.generate_json(
+                    "sys",
+                    {"q": 1},
+                    {"paragraph": {"type": "string"}, "source": {"type": "string"}},
+                    16,
+                )
+        self.assertEqual(result["paragraph"], "1")
+        self.assertIn("paragraph", captured["system"])
+        self.assertIn("source", captured["system"])
+        self.assertIn("required", captured["system"])
+
+    def test_updating_provider_keeps_saved_secret(self):
+        model_hub.save(
+            {
+                "providers": [
+                    {
+                        "id": "lab-gateway",
+                        "template": "openai-compat",
+                        "base_url": "https://gateway.example.invalid/v1",
+                        "model": "demo",
+                    }
+                ]
+            }
+        )
+        model_hub.save_secret({"id": "lab-gateway", "secret": "sk-test-not-a-real-key"})
+        model_hub.save(
+            {
+                "providers": [
+                    {
+                        "id": "lab-gateway",
+                        "template": "openai-compat",
+                        "base_url": "https://gateway.example.invalid/v1",
+                        "model": "demo-v2",
+                    }
+                ]
+            }
+        )
+        snap = model_hub.snapshot()
+        self.assertTrue(snap["providers"][0]["has_secret"])
+        self.assertEqual(snap["providers"][0]["model"], "demo-v2")
+        resolved = model_hub._resolve_provider(model_hub.load(), "lab-gateway")
+        self.assertEqual(resolved["secret"], "sk-test-not-a-real-key")

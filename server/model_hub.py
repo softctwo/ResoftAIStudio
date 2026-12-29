@@ -131,7 +131,15 @@ def save(body: dict) -> dict:
     if providers is not None:
         if not isinstance(providers, list) or len(providers) > 32:
             raise ValueError("供应商数量超出限制")
-        cfg["providers"] = [_clean_provider(item) for item in providers]
+        previous = {item.get("id"): item for item in cfg.get("providers", []) if isinstance(item, dict)}
+        cleaned = []
+        for item in providers:
+            row = _clean_provider(item)
+            old = previous.get(row["id"])
+            if old and "has_secret" not in item:
+                row["has_secret"] = bool(old.get("has_secret"))
+            cleaned.append(row)
+        cfg["providers"] = cleaned
     routes = body.get("routes")
     if routes is not None:
         cfg["routes"] = _clean_routes(routes)
@@ -190,7 +198,18 @@ def test_connection(body: dict) -> dict:
 
 def generate_json(system: str, user: dict, fields: dict, limit: int, capability: str = "chat") -> dict:
     payload = json.dumps(user, ensure_ascii=False, separators=(",", ":"))
-    text = generate_text(system + "\n仅返回 JSON 对象。", payload, limit, capability)
+    schema = {
+        "type": "object",
+        "properties": fields,
+        "required": list(fields),
+        "additionalProperties": False,
+    }
+    instruction = (
+        system
+        + "\n仅返回 JSON 对象，字段必须符合以下约定：\n"
+        + json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
+    )
+    text = generate_text(instruction, payload, limit, capability)
     try:
         result = json.loads(_extract_json(text))
     except (TypeError, ValueError, RecursionError):
@@ -373,8 +392,13 @@ def _resolve_provider(cfg: dict, provider_id: str) -> dict:
         if item.get("id") == provider_id and item.get("enabled", True):
             provider = dict(item)
             provider["label"] = item.get("name") or provider_id
-            if provider.get("external") and provider.get("has_secret"):
-                provider["secret"] = keychain.get(provider_id)
+            if provider.get("external"):
+                try:
+                    provider["secret"] = keychain.get(provider_id)
+                    provider["has_secret"] = True
+                except keychain.KeychainError:
+                    if provider.get("has_secret"):
+                        raise
             return provider
     template = provider_templates.by_id(provider_id)
     if template and template.get("local"):

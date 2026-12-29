@@ -11,6 +11,7 @@ export function SpeechBar({ project, message, onText }: Props) {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('录音只在本机转写。默认使用离线语音合成，文本不会发送到外部服务。')
   const [engine, setEngine] = useState('')
+  const [transcript, setTranscript] = useState('')
 
   const send = async (body: Record<string, unknown>) => {
     setBusy(true)
@@ -29,6 +30,12 @@ export function SpeechBar({ project, message, onText }: Props) {
         <h2>访谈录音与播报</h2>
         <p>{note}</p>
         {engine === 'edge-tts' && <div className="model-warn">文本会发送到外部服务</div>}
+        {transcript && (
+          <label>
+            本机转写结果
+            <textarea rows={4} value={transcript} onChange={(e) => setTranscript(e.target.value)} />
+          </label>
+        )}
         <div className="model-actions">
           <label>
             上传合成或现场 WAV 录音
@@ -46,6 +53,7 @@ export function SpeechBar({ project, message, onText }: Props) {
                   void send({ op: 'transcribe', audio, mime: file.type || 'audio/wav' }).then((result) => {
                     if (!result) return
                     setNote(result.notice)
+                    setTranscript(result.text || '')
                     onText?.(result.text)
                     message('已在本机完成转写')
                   })

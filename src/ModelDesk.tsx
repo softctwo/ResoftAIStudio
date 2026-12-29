@@ -223,7 +223,11 @@ export default function ModelDesk({ message }: Props) {
                 local: template?.local,
                 external: template?.external,
               }
-              const providers = [...hub.providers.filter((item) => item.id !== provider.id), provider]
+              const previous = hub.providers.find((item) => item.id === provider.id)
+              const providers = [
+                ...hub.providers.filter((item) => item.id !== provider.id),
+                { ...provider, has_secret: Boolean(previous?.has_secret) },
+              ]
               void run({ op: 'save', providers }).then(async (saved) => {
                 if (saved && draft.secret) {
                   await run({ op: 'secret', id: provider.id, secret: draft.secret })
