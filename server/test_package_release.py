@@ -12,7 +12,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from . import access, deploy, dossier_sources, mapping_excel, package_release, releases, report, team, workbench
+from . import access, deploy, dossier_sources, mapping_excel, materials, package_release, quality, releases, report, team, workbench
 
 
 def zipped(files):
@@ -44,6 +44,7 @@ class PackageRelease(unittest.TestCase):
         self.ssh = proc.start()
         self.addCleanup(proc.stop)
         self.ssh.side_effect = AssertionError("禁止连接远程主机或客户库")
+        self.proof = self._proof()
 
     def api(self, op, person=None, **kw):
         body = dict(project=self.p, op=op, actor="签名") | kw
@@ -65,12 +66,41 @@ class PackageRelease(unittest.TestCase):
             payload["sample"] = False
         return self.api("pkgReg", **payload)
 
+    def _proof(self):
+        raw = b"id,amt\nA,10.50"
+        doc = materials.store(self.s, self.p, "金额.csv", len(raw), io.BytesIO(raw))
+        body = dict(
+            project=self.p,
+            actor="测试",
+            source=dict(id=doc["id"]),
+            confirmed=True,
+            plan=dict(
+                keys=["id"],
+                name="日终金额",
+                rules=[dict(id="R", field="amt", check="money", arg="", message="金额格式")],
+            ),
+        )
+        checked = quality.handle(self.s, dict(op="check", **body))
+        key = quality.handle(self.s, dict(op="submit", digest=checked["digest"], **body))["id"]
+        for _ in range(300):
+            row = quality.handle(self.s, dict(op="detail", project=self.p, id=key))
+            if row["state"] == "ready":
+                return dict(id=key, kind="task")
+            time.sleep(0.01)
+        self.fail("未完成测试")
+
     def plan(self, version="1.0.0", action="发布", member=None):
         key = self.s.submit(
             dict(
                 project=self.p,
                 jobs=[dict(kind="package", payload=dict(version=version, action=action))],
-                release=dict(change="PKG-1", actor="实施甲", scope="登记工程包", fallback="回退上一版"),
+                release=dict(
+                    change="PKG-1",
+                    actor="实施甲",
+                    scope="登记工程包",
+                    fallback="回退上一版",
+                    proof=self.proof,
+                ),
             ),
             member=member,
         )[0]
@@ -186,6 +216,7 @@ class PackageRelease(unittest.TestCase):
                 project_id=self.p,
                 confirmed=True,
                 preview_id=pre["preflight"]["previewId"],
+                proof_verified=True,
             ),
         )
         self.assertEqual(self.api("pkgList")["current"], "")

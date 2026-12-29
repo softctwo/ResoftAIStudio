@@ -48,6 +48,7 @@ class ReleaseManager(unittest.TestCase):
             project=self.p,
             knownHosts=str(self.known),
             artifacts={"1.0.1": dict(file=str(self.jar), sha256=self.sha)},
+            requireProof=False,
         )
         self.configure()
         self.owner = team.Principal("a", "提交甲", False, {self.p: "owner"})
@@ -319,7 +320,12 @@ class ReleaseManager(unittest.TestCase):
     def test_restart_does_not_replay_confirmed_ssh(self):
         pending = self.plan()
         with patch.object(self.s.workers, "submit"):
-            self.s.confirm(pending["id"], self.p, pending["preflight"]["previewId"])
+            self.s.confirm(
+                pending["id"],
+                self.p,
+                pending["preflight"]["previewId"],
+                details=dict(actor="确认甲", note="已核对审批单与制品"),
+            )
         with self.s.db() as db:
             releases.init(db)
         row = self.api("detail", id=pending["id"])

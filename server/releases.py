@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import time
 from uuid import uuid4
 from .bootstrap import install
-from . import deploy, handover, mapping_excel, operations, package_release, release_drill, release_proof
+from . import deploy, handover, mapping_excel, operations, package_release, regime_pack, release_drill, release_proof, review_gate
 from .etl_runtime import dump
 from .workbench import checked
 
@@ -146,6 +147,8 @@ def register(db, project, key, kind, fields, raw, member, created):
         k: checked(raw.get(k, ""), limit) for k, limit in (("change", 80), ("scope", 800), ("fallback", 800))
     }
     plan["proof"] = release_proof.snapshot(db, project, raw.get("proof"))
+    if mode in ("ssh", "package"):
+        regime_pack.require_replaced(db, project)
     state = "checking" if mode in ("ssh", "package") else "deploying"
     generation = _generation(db, project, target, mode) if mode in ("ssh", "package") else 0
     db.execute(
@@ -268,9 +271,22 @@ def approve(db, project, key, digest, person=None, details=None):
             raise ValueError("需要另一位拥有确认权限的成员审批")
     elif row["requester"]:
         raise ValueError("需要团队成员确认")
-    actor = person.name if person else checked(raw.get("actor", ""), 40) or "本机用户"
-    note = checked(raw.get("note", ""), 800)
-    release_proof.verify(db, row)
+    actor = person.name if person else checked(raw.get("actor", ""), 40)
+    note = review_gate.require_note(raw.get("note", ""), "发布必须附带复核意见")
+    if not person:
+        actor = review_gate.require_independent(
+            db, project, "release", key, row["actor"], actor, raw
+        )
+    verified = release_proof.verify(db, row)
+    if not verified:
+        require_proof = True
+        if row["mode"] == "ssh":
+            config = os.environ.get("RESOFT_DEPLOY_CONFIG")
+            if config:
+                target_cfg = json.loads(deploy._trusted_file(config).read_text("utf-8"))["targets"].get(row["target"], {})
+                require_proof = target_cfg.get("requireProof", True) is not False
+        if require_proof:
+            raise ValueError("发布必须附带已通过的测试结果")
     if row["generation"] != _generation(db, project, row["target"], row["mode"]):
         raise ValueError("目标已有其他变更，请重新预检")
     for other in db.execute(

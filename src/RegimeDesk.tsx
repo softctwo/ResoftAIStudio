@@ -19,13 +19,18 @@ export default function RegimeDesk({ project, close }: Props) {
   const [error, setError] = useState('')
   const [findings, setFindings] = useState<Finding[]>([])
   const [summary, setSummary] = useState('')
+  const [packText, setPackText] = useState('')
 
-  useEffect(() => {
+  const reload = () => {
     setBusy(true)
-    regime<Index>(project, 'index')
+    return regime<Index>(project, 'index')
       .then(setIndex)
       .catch((e: Error) => setError(e.message))
       .finally(() => setBusy(false))
+  }
+
+  useEffect(() => {
+    void reload()
   }, [project])
 
   const tables = useMemo(() => {
@@ -77,7 +82,37 @@ export default function RegimeDesk({ project, close }: Props) {
       size="results rg-window"
     >
       {error && <div className="rg-banner rg-error">{error}</div>}
+      {index && (
+        <div className="rg-banner">
+          {index.notice || '内置目录为示例/非正式口径，不能代替银行现行有效制度。'}
+          {index.adoption?.status === 'official'
+            ? ` 当前项目已导入正式口径：${index.adoption.source} · ${index.adoption.versionDate}`
+            : index.adoption?.status === 'sample'
+              ? ' 当前项目仍使用示例/非正式口径，发布前须导入正式口径包。'
+              : ''}
+        </div>
+      )}
       {index && <div className="rg-note">{index.crossSample}</div>}
+      <div className="rg-actions">
+        <textarea
+          value={packText}
+          onChange={(e) => setPackText(e.target.value)}
+          placeholder='导入正式口径包 JSON，须含 source 与 versionDate，例如 {"title":"合成正式口径","source":"项目组确认的合成口径","versionDate":"2026-06-30","catalog":"ybt-2.0"}'
+          rows={3}
+        />
+        <button
+          className="secondary"
+          onClick={() =>
+            void run('import', { pack: packText }).then((result) => {
+              if (!result) return
+              setSummary(`已导入正式口径：${String(result.source)} · ${String(result.versionDate)}`)
+              void reload()
+            })
+          }
+        >
+          导入正式口径包
+        </button>
+      </div>
       <div className="rg-toolbar">
         <button className={catalog === 'ybt-2.0' ? 'primary' : 'secondary'} onClick={() => setCatalog('ybt-2.0')}>
           一表通 2.0

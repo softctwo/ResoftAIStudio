@@ -137,8 +137,9 @@ STANDARDS = {
     "report": ("internal", "导出标准对照表"),
 }
 REGIME = {
-    **{k: ("read", "") for k in ("index", "table", "schedule", "inspect", "reconcile", "journey")},
+    **{k: ("read", "") for k in ("index", "table", "schedule", "inspect", "reconcile", "journey", "status")},
     "download": ("internal", "下载监管口径样板"),
+    "import": ("mapping", "导入正式口径包"),
 }
 LEDGERS = {
     **{v: ("read", "") for v in ("index", "list", "tables", "detail", "launch")},

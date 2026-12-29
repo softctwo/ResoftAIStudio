@@ -1,7 +1,8 @@
-"""内置一表通与可信区口径目录。只提供公开规范元数据和合成样板。"""
+"""内置一表通与可信区口径目录。只提供公开规范元数据和合成样板。作者：张彦龙"""
 
 from __future__ import annotations
 
+import base64
 import json
 from functools import lru_cache
 from pathlib import Path
@@ -10,6 +11,7 @@ from . import blueprint, mapping_excel, standard_spec as spec
 
 DATA = Path(__file__).resolve().parent / "regime_data"
 CATALOGS = ("ybt-2.0", "trusted-2.0")
+SAMPLE_LABEL = "示例/非正式口径"
 
 
 @lru_cache(maxsize=4)
@@ -32,6 +34,9 @@ def summary(catalog):
         tables=len(tables),
         fields=sum(len(t["fields"]) for t in tables),
         resourceCatalog=catalog.get("resourceCatalog", ""),
+        status="sample",
+        label=SAMPLE_LABEL,
+        versionDate=catalog.get("versionDate", ""),
     )
 
 
@@ -63,6 +68,9 @@ def index():
             cross=len(trusted["rules"]["cross"]),
         ),
         crossSample="当前内置跨制度样例仍是 1104 与 EAST。一表通和可信区使用本页的合成接口样板。",
+        sample=True,
+        label=SAMPLE_LABEL,
+        notice="内置目录为示例/非正式口径，不能代替银行现行有效制度，也不能写入交付结论。",
     )
 
 
@@ -98,8 +106,24 @@ def standard_tables(catalog_id, names=None):
     ]
 
 
+def _disclaimer_rows(catalog):
+    return [
+        ["项目", "说明"],
+        ["状态", SAMPLE_LABEL],
+        ["口径", catalog["title"]],
+        ["版本", catalog["version"]],
+        ["来源", "；".join(catalog["sources"])],
+        ["限制", "本文件来自公开规范样板，不是银行现行有效制度，不得作为正式报送口径。"],
+    ]
+
+
 def standard_workbook(catalog_id, names=None):
-    return spec.workbook(standard_tables(catalog_id, names))
+    catalog = load(catalog_id)
+    raw = spec.workbook(standard_tables(catalog_id, names))
+    book = mapping_excel.read_workbook("standard.xlsx", base64.b64encode(raw).decode())
+    sheets = book["sheets"]
+    sheets.append(dict(name="口径说明", headerRow=1, freeze="B2", rows=_disclaimer_rows(catalog)))
+    return mapping_excel.write_workbook(sheets)
 
 
 def mapping_workbook(catalog_id, names=None):
@@ -164,9 +188,10 @@ def mapping_workbook(catalog_id, names=None):
             rows=[
                 ["项目", "说明"],
                 ["口径", catalog["title"]],
+                ["状态", SAMPLE_LABEL],
                 ["来源", "；".join(catalog["sources"])],
                 ["填写", "来源系统、源表、源字段和加工逻辑留空，由项目组按客户字典和访谈补齐。"],
-                ["样例", "本模板不含客户名称、人员或真实业务数据。"],
+                ["样例", "本模板不含客户名称、人员或真实业务数据。示例/非正式口径不得写入交付结论。"],
             ],
         )
     )
@@ -215,6 +240,7 @@ def interview_workbook(catalog_id, names=None):
                     ["字段确认", "逐字段补来源和加工。空白表示尚未确认。"],
                     ["码表", "只保留本次口径需要的公开码值。客户内部码表留在项目字典。"],
                     ["口径", catalog["title"] + " " + catalog["version"]],
+                    ["状态", SAMPLE_LABEL],
                 ],
             ),
         ]

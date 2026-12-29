@@ -5,7 +5,7 @@ from __future__ import annotations
 import base64
 import io
 
-from . import mapping_engine, regime_catalog as catalog, regime_check as check
+from . import mapping_engine, regime_catalog as catalog, regime_check as check, regime_pack
 from .handover import Download
 from .workbench import checked
 
@@ -38,16 +38,37 @@ def handle(service, body, person=None):
         from . import operations
 
         operations._require_project(db, project)
+        adoption = regime_pack.current(db, project)
     catalog_id = body.get("catalog") or "ybt-2.0"
     names = body.get("tables")
     if names is not None and not isinstance(names, list):
         raise ValueError("请按列表选择口径表")
     if op == "index":
-        return catalog.index()
+        return catalog.index() | dict(adoption=adoption, label=catalog.SAMPLE_LABEL)
+    if op == "status":
+        return adoption
+    if op == "import":
+        with service.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            from . import operations
+
+            operations._require_project(db, project)
+            return regime_pack.import_official(db, project, body)
     if op == "table":
-        return catalog.table(catalog_id, body.get("table"))
+        return catalog.table(catalog_id, body.get("table")) | dict(label=catalog.SAMPLE_LABEL)
     if op == "download":
         kind = checked(body.get("kind"), 20)
+        meta = catalog.load(catalog_id) if kind in ("standard", "mapping", "interview") else catalog.load("ybt-2.0")
+        with service.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            regime_pack.mark_sample(
+                db,
+                project,
+                meta["id"],
+                meta["title"],
+                "；".join(meta["sources"]),
+                meta["version"],
+            )
         if kind == "standard":
             return download(catalog.standard_workbook(catalog_id, names), f"RegPilot-{catalog_id}-standard.xlsx")
         if kind == "mapping":
@@ -72,7 +93,7 @@ def handle(service, body, person=None):
         rows = body.get("rows")
         if not isinstance(rows, list) or not rows:
             raise ValueError("请提供待核对的报送安排")
-        return check.schedule_check(rows, body.get("kind") or "全国性银行")
+        return check.schedule_check(rows, body.get("kind") or "全国性银行") | dict(label=catalog.SAMPLE_LABEL)
     if op == "inspect":
         org = decode_csv(body, "org")
         staff = decode_csv(body, "staff")
@@ -80,11 +101,11 @@ def handle(service, body, person=None):
             org = check.csv_text(check.samples()["broken"])
         if not staff:
             staff = check.csv_text(check.samples()["staff"])
-        return check.inspect_resource(org, staff)
+        return check.inspect_resource(org, staff) | dict(label=catalog.SAMPLE_LABEL)
     if op == "reconcile":
         current = decode_csv(body, "current") or check.csv_text(check.samples()["current"])
         history = decode_csv(body, "history") or check.csv_text(check.samples()["history"])
-        return check.reconcile(current, history)
+        return check.reconcile(current, history) | dict(label=catalog.SAMPLE_LABEL)
     if op == "journey":
         mapped = mapping_engine.run(check.demo_mapping_rows(), 3)
         inspected = check.inspect_resource(
@@ -98,5 +119,6 @@ def handle(service, body, person=None):
             inspect=dict(issues=inspected["issues"], findings=inspected["findings"][:8]),
             reconcile=compared,
             path="源表联调 → 资源层规则检查 → 历史差异回查",
+            label=catalog.SAMPLE_LABEL,
         )
     raise ValueError("口径操作无效")

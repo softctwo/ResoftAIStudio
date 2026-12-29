@@ -56,6 +56,7 @@ print(json.dumps({"version":sys.argv[-2],"sha256":sys.argv[-1],"status":"healthy
             "knownHosts": str(known),
             "project": "uat-1",
             "artifacts": {"1.0.0": {"file": str(self.jar), "sha256": self.digest}},
+            "requireProof": False,
         }
         self.configure()
 
@@ -103,6 +104,13 @@ print(json.dumps({"version":sys.argv[-2],"sha256":sys.argv[-1],"status":"healthy
         with self.assertRaisesRegex(ValueError, "已阻止"):
             deploy.run("ssh", {}, dict(self.context, confirmed=True))
         self.assertFalse(self.called.exists())
+
+    def test_default_require_proof_blocks_without_evidence(self):
+        self.target.pop("requireProof", None)
+        self.configure()
+        preview = deploy.run("ssh", {}, self.context)
+        self.assertFalse(preview["canConfirm"])
+        self.assertIn("测试证据", str(preview))
 
     def test_preview_then_explicit_confirm(self):
         with self.assertRaisesRegex(ValueError, "预检记录缺失"):

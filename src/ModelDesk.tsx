@@ -96,7 +96,26 @@ export default function ModelDesk({ message }: Props) {
           <button
             className="primary"
             disabled={busy}
-            onClick={() => void run({ op: 'disableExternal', disable: !hub.disable_external })}
+            onClick={() => {
+              if (hub.disable_external) {
+                const reason = window.prompt(
+                  '打开外部模型后，项目文本会发送到外部服务。请填写启用理由（不少于 4 个字）：',
+                )
+                if (!reason || reason.trim().length < 4) {
+                  message('打开外部模型须确认风险并填写理由')
+                  return
+                }
+                if (!window.confirm('确认打开外部模型？文本可能离开本机，此操作会写入审计。')) return
+                void run({
+                  op: 'disableExternal',
+                  disable: false,
+                  confirmed: true,
+                  reason: reason.trim(),
+                })
+                return
+              }
+              void run({ op: 'disableExternal', disable: true })
+            }}
           >
             <ShieldOff size={15} />
             {hub.disable_external ? '恢复外部模型' : '一键禁用所有外部模型'}

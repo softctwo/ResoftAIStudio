@@ -10,6 +10,9 @@ export type Catalog = {
   notes: string[]
   tables: number
   fields: number
+  status?: string
+  label?: string
+  versionDate?: string
 }
 export type TableRow = {
   catalog: string
@@ -31,6 +34,18 @@ export type Index = {
   orgTypes: { code: string; name: string; meaning: string }[]
   rules: { intra: number; cross: number }
   crossSample: string
+  sample?: boolean
+  label?: string
+  notice?: string
+  adoption?: {
+    status: string
+    label: string
+    catalog: string
+    source: string
+    version: string
+    versionDate: string
+    title: string
+  }
 }
 export type Finding = { table?: string; rule?: string; line?: number; field?: string; level: string; message: string }
 

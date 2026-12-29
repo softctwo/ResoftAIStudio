@@ -9,7 +9,7 @@ from collections import Counter
 from uuid import uuid4
 
 from .bootstrap import install
-from . import catalog, operations
+from . import catalog, operations, review_gate
 from .intake import encode
 from .reconciliation import required
 from .report import CST
@@ -262,6 +262,8 @@ def detail(db, row, proof, person):
     current["canReview"] = not person or (
         person.id != row["maker"] and "accept" in person.rights(proof.project)
     )
+    if not person:
+        current["canReview"] = True
     return current
 
 
@@ -271,7 +273,7 @@ def _save(db, row, state, data, actor, person, verb, note=""):
     raw = encode(data)
     if len(raw.encode()) > 300000:
         raise ValueError("单项记录过长，请缩小取数引用范围")
-    maker = person.id if person else ""
+    maker = person.id if person else actor
     db.execute(
         "INSERT INTO trace_events VALUES(?,?,?,?,?,?,?,?)",
         (row["id"], version, now, actor, verb, note, state, raw),
@@ -343,8 +345,14 @@ def change(db, row, body, proof, actor, person):
         return _save(db, row, "实施中", data, actor, person, "重新打开", note)
     if state != "待验收":
         raise ValueError("该项尚未提交验收")
+    submitter = row["maker"] or row["actor"]
+    reviewer = person.id if person else actor
     if person and row["maker"] == person.id:
         raise ValueError("请由另一位有验收权限的成员独立复核")
+    if not person:
+        review_gate.require_independent(
+            db, proof.project, "requirement", row["id"], submitter, reviewer, body
+        )
     if op == "return":
         return _save(db, row, "已退回", data, actor, person, "退回实施", note)
     current = _effective(proof, row, detail=True)

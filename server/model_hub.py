@@ -8,6 +8,7 @@ import os
 import re
 import ssl
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -175,9 +176,13 @@ def handle(body: dict, person=None) -> dict:
         return test_connection(body)
     if op == "disableExternal":
         _require_admin(person)
+        disable = bool(body.get("disable"))
+        if not disable:
+            _require_external_enable(body, person)
         cfg = load()
-        cfg["disable_external"] = bool(body.get("disable"))
+        cfg["disable_external"] = disable
         store(cfg)
+        _audit_external(person, body, disable)
         return snapshot()
     if op == "allowEdgeTts":
         _require_admin(person)
@@ -215,7 +220,11 @@ def save(body: dict) -> dict:
     if routes is not None:
         cfg["routes"] = _clean_routes(routes)
     if "disable_external" in body:
-        cfg["disable_external"] = bool(body.get("disable_external"))
+        disable = bool(body.get("disable_external"))
+        if not disable:
+            _require_external_enable(body, None)
+        cfg["disable_external"] = disable
+        _audit_external(None, body, disable)
     if "allow_edge_tts" in body:
         cfg["allow_edge_tts"] = bool(body.get("allow_edge_tts"))
     store(cfg)
@@ -351,7 +360,7 @@ def complete(provider: dict, system: str, user: str, limit: int, timeout: float)
 def load() -> dict:
     path = config_path()
     if not path.is_file():
-        return {"providers": [], "routes": _default_routes(), "disable_external": False, "allow_edge_tts": False}
+        return {"providers": [], "routes": _default_routes(), "disable_external": True, "allow_edge_tts": False}
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
@@ -360,10 +369,37 @@ def load() -> dict:
         raise ValueError("模型配置无效")
     data.setdefault("providers", [])
     data.setdefault("routes", _default_routes())
-    data.setdefault("disable_external", False)
+    data.setdefault("disable_external", True)
     data.setdefault("allow_edge_tts", False)
     _assert_no_secret(data)
     return data
+
+
+def _require_external_enable(body: dict, person) -> None:
+    if body.get("confirmed") is not True:
+        raise ValueError("打开外部模型前须确认风险：文本会发送到外部服务")
+    reason = body.get("reason") or body.get("note") or ""
+    if not isinstance(reason, str) or len(reason.strip()) < 4:
+        raise ValueError("打开外部模型须填写不少于 4 个字的理由")
+
+
+def _audit_external(person, body: dict, disable: bool) -> None:
+    actor = ""
+    if person is not None:
+        actor = getattr(person, "name", "") or ""
+    actor = actor or (body.get("actor") if isinstance(body.get("actor"), str) else "") or "本机管理员"
+    record = {
+        "created": int(time.time()),
+        "actor": actor[:40],
+        "action": "禁用外部模型" if disable else "打开外部模型",
+        "reason": (body.get("reason") or body.get("note") or "")[:200],
+        "disable_external": disable,
+    }
+    path = data_dir() / "model-hub-audit.jsonl"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as stream:
+        stream.write(json.dumps(record, ensure_ascii=False) + "\n")
+    os.chmod(path, 0o600)
 
 
 def store(cfg: dict) -> None:
