@@ -32,6 +32,53 @@
 | POST /api/review、POST /api/confirm | 记录业务复核，或单独提交 SSH 发布确认 |
 | GET /api/preview?project=huadong | 核验并预览活动的本地演示版本 |
 
+## 接手后最小必跑集合
+
+作者：张彦龙
+
+接手后先固定这一组命令。安装只用 `npm ci`，不要用 `npm install`，后者可能改写 `package-lock.json`。
+
+| 项目 | 已验证版本或要求 |
+| --- | --- |
+| Node.js | 22.13+。Linux 持续集成使用 22 |
+| npm | 随 Node.js 提供 |
+| Python | 3.10+。Linux 持续集成使用 3.12 |
+| SQLite | 需支持 JSON 函数 |
+| 浏览器冒烟 | Playwright Chromium。首次执行 `npx playwright install chromium` |
+| PostgreSQL 原生检查 | 另需 PostgreSQL 16+ 的 `initdb`、`psql`、`pg_ctl`。这是环境前置条件，不是启动工作台的前置条件 |
+
+```sh
+npm ci
+npm run build
+npm test
+npm run check:release -- --built
+npm run server
+```
+
+启动后日志出现 `RESOFT_READY` 和端口。另开终端核对：
+
+```sh
+curl -sS http://127.0.0.1:8765/api/health
+curl -sS "http://127.0.0.1:8765/api/state?project=huadong"
+```
+
+`/api/health` 应返回 `{"ok": true}`。演练项目 `huadong` 应能返回合成演练数据。首页和 `/references.html` 应返回 200。
+
+无 Ollama、无 dbx、无 PostgreSQL 时，仍可完成：源码安装、前端构建、`npm test`、启动本机工作台、打开演练项目，以及不依赖外部数据库的界面路径。本机模型不可用时，工具主路径继续可用。问数界面的合成路径不需要 dbx。PostgreSQL 工程界面可用 `npm run test:postgres` 复查；库内原生执行需要先准备 PostgreSQL 16+。
+
+界面主路径的默认可跑集合：
+
+```sh
+npx playwright install chromium
+npm run test:smoke
+```
+
+该集合覆盖材料导入、访谈、会前提纲、多场景 Mapping、源表联调、单表质量、报文比对、问数合成路径、成套交付、交接、部署演练、产品验收和 PostgreSQL 工程界面。任一脚本失败则整组失败。
+
+本机回环地址且未配置团队或 `RESOFT_TOKEN` 时，本机其他进程可以调用 API。启动日志会写明这一点。团队试点必须先按 [团队说明](team.md) 初始化。单机演练仍按上文命令启动。
+
+Linux 持续集成见 `.github/workflows/check-linux.yml`：推送到 `main` 或打开拉取请求后，自动执行安装、构建、全量测试、发布检查、界面冒烟和 PostgreSQL 原生检查。Windows 校验仍只通过手工工作流触发。
+
 ## 从源码开发
 
 项目根目录构建需要 Node.js 22.13+、npm、Python 3.10+ 和启用 JSON 函数的 SQLite。安装 Ollama 后可使用现有已安装的本地模型，通过 `RESOFT_MODEL` 和 `RESOFT_OLLAMA_PORT` 指定本地运行实例。也可执行 `npm run model:install` 下载并校验独立的锁定模型。装有锁定模型时，两种打包命令都会附带模型和许可。
@@ -42,7 +89,7 @@ npm run build
 npm run server
 ```
 
-前端热更新可额外运行 `npm run web`，代理到本地 8765 端口。以下命令分别用于常规测试、真实桌面验证和打包。
+前端热更新可额外运行 `npm run web`，代理到本地 8765 端口。接手后的最小必跑集合见上一节。以下命令分别用于常规测试、真实桌面验证和打包。
 
 ```sh
 npm test
@@ -92,8 +139,11 @@ npm run test:assistant
 npm run test:pdf
 npm run test:changes
 npm run test:collection
+npm run test:smoke
 npm run test:postgres
-# 另需 PostgreSQL 16+ 命令行，使用临时 Unix 本地实例
+# 另需 PostgreSQL 16+ 命令行，使用临时 Unix 本地实例。缺少工具时先运行 npm run setup:postgres-native
+npm run setup:postgres-native
+npm run test:postgres-native
 npm run test:receipts
 npm run test:vault
 npm run test:dossier

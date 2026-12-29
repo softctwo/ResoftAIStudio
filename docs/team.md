@@ -12,6 +12,8 @@
 
 从源码运行先执行 `npm ci` 和 `npm run build`。解压服务端交付包可以直接启动。用专用账号在受保护的位置操作，下面的命令创建空白项目，端口与默认本机预览分开。
 
+本机回环地址且尚未初始化团队、也未设置 `RESOFT_TOKEN` 时，本机进程可以调用 API。启动日志会提示这一前提。团队试点必须先完成本页的初始化，不能沿用未启用团队模式的单机演练目录直接给多人使用。
+
 ```sh
 export RESOFT_DATA_DIR="$HOME/RegPilotTeam"
 python3 -m server.team init --data "$RESOFT_DATA_DIR" --name 团队管理员 --project 首个交付项目

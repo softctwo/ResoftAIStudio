@@ -452,6 +452,15 @@ def main():
         try:
             print("RESOFT_READY", server.server_port, flush=True)
             print(f"http://{args.host}:{server.server_port}", flush=True)
+            if (
+                args.host in ("localhost", "127.0.0.1")
+                and not token
+                and not team.configured(directory)
+            ):
+                print(
+                    "本机回环且未配置团队或令牌：本机进程可以调用 API。团队试点请先按 docs/team.md 初始化。",
+                    flush=True,
+                )
             if args.parent_pipe:
 
                 def watch_parent():
