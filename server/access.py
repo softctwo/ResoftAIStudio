@@ -463,6 +463,8 @@ RELEASES = {
     "reject": ("confirm", "退回远程预检"),
     "resolve": ("confirm", "登记远程核实结论"),
     "export": ("internal", "导出发布记录"),
+    "pkgList": ("read", ""),
+    "pkgReg": ("deploy", "登记取数工程包"),
 }
 QUALITY = {
     "sweepRows": ("read", ""),
@@ -605,7 +607,7 @@ def action(path, body):
         jobs = body.get("jobs")
         if not isinstance(jobs, list) or not jobs or not all(isinstance(j, dict) for j in jobs):
             raise ValueError("请选择要执行的任务")
-        if any(j.get("kind") in ("deploy", "ssh") for j in jobs):
+        if any(j.get("kind") in ("deploy", "ssh", "package") for j in jobs):
             return "deploy", "提交部署任务"
         return "analysis", "提交实施任务"
     if path == "/api/batches/export":

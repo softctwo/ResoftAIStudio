@@ -12,7 +12,7 @@ from pathlib import Path
 from uuid import uuid4
 
 from .bootstrap import install
-from . import analysis_tools, deploy, local_model, logbook, planner, report
+from . import analysis_tools, deploy, local_model, logbook, package_release, planner, report
 
 NAMES = dict(
     policy="监管发文解读",
@@ -28,13 +28,18 @@ NAMES = dict(
     weekly="项目周报",
     deploy="应用部署",
     ssh="SSH 远程部署",
+    package="取数工程包",
 )
-TOOLS = {kind: module for module in (analysis_tools, report, deploy) for kind in module.templates()}
+TOOLS = {
+    kind: module
+    for module in (analysis_tools, report, deploy, package_release)
+    for kind in module.templates()
+}
 HEAD = "id,project,batch,kind,title,created,status,issues,summary,filename,model,reviewed,generated,has_word"
 
 
 def templates(project="huadong"):
-    schema = analysis_tools.templates() | deploy.templates() | report.templates()
+    schema = analysis_tools.templates() | deploy.templates() | package_release.templates() | report.templates()
     if project != "huadong":
         for kind, items in schema.items():
             for item in items:
@@ -52,7 +57,7 @@ def templates(project="huadong"):
                         "amount",
                         "dimensions",
                     }
-                    or kind == "ssh"
+                    or kind in ("ssh", "package")
                 ):
                     item["value"] = ""
                 if kind != "cross" and item["label"].startswith("G01 "):
@@ -75,10 +80,10 @@ def plan(body):
     prompt = checked(body.get("prompt"), 2000)
     kinds = planner.suggest(prompt)
     mode = "本地意图识别"
-    if body.get("model") is True and not set(kinds).intersection({"ssh", "deploy"}):
+    if body.get("model") is True and not set(kinds).intersection({"ssh", "deploy", "package"}):
         try:
             picked = local_model.plan(prompt, NAMES, kinds)
-            if picked and not set(picked).intersection({"ssh", "deploy"}):
+            if picked and not set(picked).intersection({"ssh", "deploy", "package"}):
                 # An LLM may refine an ambiguous request, never silently drop explicit stages.
                 if not kinds or set(picked) == set(kinds):
                     kinds = kinds or picked
@@ -92,7 +97,7 @@ def plan(body):
         match = re.search(r"(\d+)\s*(?:行|条|笔)", prompt)
         if match:
             values["count"] = match[1]
-    if "deploy" in kinds or "ssh" in kinds:
+    if "deploy" in kinds or "ssh" in kinds or "package" in kinds:
         if "deploy" in kinds and "回滚" in prompt:
             values["action"] = "回滚"
         match = re.search(r"(?<![0-9.])[vV]?(\d+\.\d+\.\d+)(?![0-9.])", prompt)
@@ -196,6 +201,7 @@ class Workbench:
             install(db, team.SCHEMA)
             self.team_enabled = team.enabled(db)
             releases.init(db)
+            package_release.init(db)
             catalog.backfill(db)
             requirements.init(db)
             operations.backfill(db)
@@ -271,7 +277,7 @@ class Workbench:
             return dict(row) | dict(
                 agent=NAMES[row["kind"]],
                 releaseId=key
-                if row["kind"] in ("deploy", "ssh")
+                if row["kind"] in ("deploy", "ssh", "package")
                 and db.execute(
                     "SELECT 1 FROM release_jobs WHERE project=? AND id=?", (project, key)
                 ).fetchone()
@@ -306,7 +312,7 @@ class Workbench:
                 kind, params = job["kind"], job.get("payload")
                 if kind not in TOOLS or kind in seen or not isinstance(params, dict):
                     raise ValueError("智能体或输入参数无效")
-                if kind in ("ssh", "deploy") and len(jobs) > 1:
+                if kind in ("ssh", "deploy", "package") and len(jobs) > 1:
                     raise ValueError("部署任务须单独执行")
                 seen.add(kind)
                 fields = {f["key"]: f["value"] for f in schema[kind]}
@@ -357,7 +363,7 @@ class Workbench:
                     "etl" in seen and kind in ("test", "compliance"),
                 )
                 notice_pages.attach(db, project, key, job, fields)
-                if kind in ("deploy", "ssh"):
+                if kind in ("deploy", "ssh", "package"):
                     from . import releases
 
                     releases.register(
@@ -393,7 +399,7 @@ class Workbench:
                 raise Denied("该任务由您提交且有待核实事项，请由另一位有复核权限的成员处理")
             if not db.execute(
                 """UPDATE tasks SET status='done',reviewed=?
-                WHERE id=? AND project=? AND status='waiting' AND kind!='ssh'""",
+                WHERE id=? AND project=? AND status='waiting' AND kind NOT IN ('ssh','package')""",
                 (int(time.time()), key, project),
             ).rowcount:
                 raise ValueError("任务无需复核")
@@ -402,7 +408,7 @@ class Workbench:
         task = self.task(key, project)
         result = task["result"]
         if (
-            task["kind"] != "ssh"
+            task["kind"] not in ("ssh", "package")
             or not result.get("canConfirm")
             or not digest
             or digest != result.get("previewId")
@@ -414,9 +420,14 @@ class Workbench:
             db.execute("BEGIN IMMEDIATE")
             releases.approve(db, project, key, digest, person, details)
             if not db.execute(
-                """UPDATE tasks SET status='running',reviewed=?,summary='已确认，正在执行 SSH 发布'
+                """UPDATE tasks SET status='running',reviewed=?,summary=?
               WHERE id=? AND project=? AND status='waiting'""",
-                (int(time.time()), key, project),
+                (
+                    int(time.time()),
+                    "已确认，正在执行 SSH 发布" if task["kind"] == "ssh" else "已确认，正在切换工程包版本",
+                    key,
+                    project,
+                ),
             ).rowcount:
                 raise ValueError("该预检已失效")
         self.workers.submit(self.execute, project, [key], False, digest)
@@ -438,8 +449,9 @@ class Workbench:
                     workdir=str(self.root / project),
                     confirmed=bool(preview_id),
                     preview_id=preview_id,
+                    service=self,
                 )
-                if kind in ("ssh", "deploy"):
+                if kind in ("ssh", "deploy", "package"):
                     from . import releases
 
                     ctx["proof_verified"] = releases.dispatch(self, project, key, bool(preview_id))
@@ -511,7 +523,7 @@ class Workbench:
                 from . import catalog, operations, requirements
 
                 with self.db() as db:
-                    if kind in ("ssh", "deploy"):
+                    if kind in ("ssh", "deploy", "package"):
                         db.execute("BEGIN IMMEDIATE")
                         releases.finish(db, project, key, result, int(time.time()))
                     operations.capture(db, project, key, kind, result, task["created"])
@@ -541,7 +553,7 @@ class Workbench:
                     else logbook.explain(exc, "沙箱执行失败，请检查输入和服务环境", "任务 " + kind, key)
                 )
                 with self.db() as db:
-                    if kind in ("ssh", "deploy"):
+                    if kind in ("ssh", "deploy", "package"):
                         from . import releases
 
                         db.execute("BEGIN IMMEDIATE")

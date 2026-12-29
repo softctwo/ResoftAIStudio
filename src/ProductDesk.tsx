@@ -438,7 +438,7 @@ function ProjectForm({ state, item, options, op, cancel, saved }: FormProps) {
                 {state.tasks
                   .filter(
                     (t) =>
-                      !['ssh', 'deploy', 'weekly', 'delivery'].includes(t.kind) &&
+                      !['ssh', 'deploy', 'package', 'weekly', 'delivery'].includes(t.kind) &&
                       (t.status === 'done' || (result === '未通过' && t.status === 'waiting')),
                   )
                   .map((t) => (

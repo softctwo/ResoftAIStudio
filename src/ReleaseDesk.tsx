@@ -20,6 +20,7 @@ import { useAccess } from './Access'
 import { Overlay, Spinner } from './common'
 import { ReleasePlan } from './ReleasePlan'
 import { ReleaseDetail } from './ReleaseDetail'
+import { PackageRelease } from './PackageRelease'
 import {
   exportRelease,
   releaseApi,
@@ -42,6 +43,7 @@ export default function ReleaseDesk(props: Props) {
   const [active, inspect] = useState(focus || '')
   const [start, wizard] = useState<Start>()
   const [tick, set] = useState(0)
+  const [seen, mark] = useState(0)
   const [state, status] = useState('')
   const [mode, choose] = useState('')
   const [offset, page] = useState(0)
@@ -77,6 +79,7 @@ export default function ReleaseDesk(props: Props) {
         inventory(info)
         show(r)
         stamp(selection)
+        mark((n) => n + 1)
         fail('')
         if (r.stats.busy || r.stats.waiting) timer = setTimeout(get, r.stats.busy ? 1200 : 25000)
       } catch (e) {
@@ -263,6 +266,13 @@ export default function ReleaseDesk(props: Props) {
               )}
             </section>
           </div>
+          <PackageRelease
+            project={project}
+            actor={actor}
+            reload={reload}
+            launch={(action, version) => launch({ mode: 'package', action, target: version })}
+            tick={tick + seen}
+          />
           <section className="card rl-records">
             <div className="rl-line">
               <h2>
@@ -354,7 +364,7 @@ export default function ReleaseDesk(props: Props) {
                       <tr key={r.id}>
                         <td>
                           <button className="rl-ref" onClick={() => inspect(r.id)}>
-                            {r.mode === 'ssh' ? r.target : stage[r.mode]}
+                            {r.mode === 'ssh' || r.mode === 'package' ? r.target + ' / ' + r.version : stage[r.mode]}
                           </button>
                           <small>{r.change || r.id.slice(0, 8).toUpperCase()}</small>
                         </td>

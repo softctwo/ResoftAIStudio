@@ -467,6 +467,7 @@ const guidance: Record<Kind, [string, string, string]> = {
   delivery: ['实施记录与交付范围', '整理成果、遗留问题和验收项', '交付文档 · Word'],
   deploy: ['应用版本', '切换本地应用并复核制品', '可交互应用预览'],
   ssh: ['登记的 SSH 目标与制品', '预检后人工核准，远程健康检查', '发布日志与回退记录'],
+  package: ['已登记的取数工程或作业包', '预检摘要后确认切换活动版本', '工程包回执与回退记录'],
 }
 const ScopeDesk = lazy(() => import('./ScopeDesk'))
 const DossierDesk = lazy(() => import('./DossierDesk'))

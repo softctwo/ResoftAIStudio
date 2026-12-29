@@ -17,7 +17,7 @@ STAGES = {
     "ETL 与造数": ("etl",),
     "测试与数据比对": ("test", "compare", "detail"),
     "归因与合规校验": ("cause", "compliance", "cross"),
-    "部署验证": ("deploy", "ssh"),
+    "部署验证": ("deploy", "ssh", "package"),
 }
 TITLES = {"weekly": "监管报送项目周报", "delivery": "监管报送项目实施交付文档"}
 
@@ -224,11 +224,11 @@ def _release_at(events, start, end):
 def _release_block(latest, blocks, sections, stats):
     if not latest:
         return
-    modes = {"ssh": "远程", "drill": "离线演练", "local": "本地沙箱"}
+    modes = {"ssh": "远程", "drill": "离线演练", "local": "本地沙箱", "package": "取数工程包"}
     rows = []
     signed = 0
     for r in sorted(latest.values(), key=lambda e: e["seq"], reverse=True):
-        if r["state"] == "released":
+        if r["state"] == "released" and r["mode"] == "ssh":
             signed += 1
         rows.append(
             [
@@ -260,7 +260,7 @@ def _with_release_state(tasks, events, end):
     latest = _release_at(events, dt.date.min, end)
     for task in tasks:
         item = latest.get(task["id"])
-        if not item or item["mode"] != "ssh":
+        if not item or item["mode"] not in ("ssh", "package"):
             yield task
             continue
         status = {
@@ -270,7 +270,10 @@ def _with_release_state(tasks, events, end):
             "released": "done",
         }.get(item["state"], "failed")
         # Never replace a historic preflight with a later publication or disclose host data.
-        label = "SSH 本地预检通过，尚未连接。" if status == "waiting" else "远程变更 · " + item["label"]
+        if item["mode"] == "package":
+            label = "工程包预检通过，尚未切换。" if status == "waiting" else "工程包变更 · " + item["label"]
+        else:
+            label = "SSH 本地预检通过，尚未连接。" if status == "waiting" else "远程变更 · " + item["label"]
         yield task | dict(status=status, summary=label, filename="", issues=int(status == "failed"))
 
 
@@ -311,6 +314,8 @@ def _review(task):
         return "跟进执行结果并归档"
     if task["kind"] == "ssh" and "预检通过" in task["summary"]:
         return "仅完成本地预检，实际发布需操作人确认"
+    if task["kind"] == "package" and "预检通过" in task["summary"]:
+        return "仅完成工程包预检，确认后才会切换活动版本"
     if task["status"] == "done" and task["reviewed"]:
         return ""
     if task["issues"]:
@@ -325,6 +330,7 @@ def _review(task):
             "cross": "对齐两套制度的报告日和汇总范围",
             "deploy": "核实本地版本与应用文件",
             "ssh": "核实目标授权及制品状态，暂缓远程变更",
+            "package": "核实工程包版本、摘要和回退记录",
         }.get(task["kind"], "复核命中规则并记录复测结果")
     return "确认待办条件与负责人" if task["status"] == "waiting" else ""
 
@@ -1033,7 +1039,7 @@ def run(kind, payload, context):
         if t["reviewed"] and t["status"] == "done":
             status = "已复核"
         elif t["status"] == "waiting":
-            status = "待确认" if t["kind"] == "ssh" else "待复核"
+            status = "待确认" if t["kind"] in ("ssh", "package") else "待复核"
         filename = t["filename"] or "—"
         rows.append(
             [

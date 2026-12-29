@@ -360,7 +360,7 @@ class Proof:
     def search(self, kind, q):
         options = {
             "task": """SELECT id FROM tasks WHERE project=? AND status IN ('done','waiting') AND filename!=''
-                AND kind NOT IN ('deploy','ssh') AND instr(lower(title||' '||kind||' '||id),?)>0 ORDER BY created DESC,rowid DESC""",
+                AND kind NOT IN ('deploy','ssh','package') AND instr(lower(title||' '||kind||' '||id),?)>0 ORDER BY created DESC,rowid DESC""",
             "batch": """SELECT id FROM batch_runs WHERE project=? AND state='ready'
                 AND instr(lower(json_extract(config,'$.name')||' '||id),?)>0 ORDER BY completed DESC,rowid DESC""",
             "case": """SELECT id FROM cases WHERE project=?
