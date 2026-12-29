@@ -278,7 +278,7 @@ class Precedents(TestCase):
                 owner="业务岗", due="2026-12-30", category="不适用", conclusion="表头无需单独执行"
             )
             ready = policy.direct(old, "submit", details=data)
-            policy.direct(ready, "review", note="确认为表头")
+            policy.direct(ready, "review", actor="负责人", note="确认为表头")
         packet = test_dossiers.DossierTest()
         packet.s, packet.p, packet.owner, packet.reviewer = (
             self.s,

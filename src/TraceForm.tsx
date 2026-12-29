@@ -44,6 +44,8 @@ export function TraceForm(props: Props) {
   const [note, edit] = useState('')
   const [person, assign] = useState(actor)
   const [ok, ack] = useState(false)
+  const [exempt, waive] = useState(false)
+  const [reason, explain] = useState('')
   const [discard, ask] = useState(false)
   const [revision, bump] = useState(0)
   const enabled = !!item && editable(item.state) && rights.can('analysis')
@@ -100,7 +102,15 @@ export function TraceForm(props: Props) {
     wait(true)
     fail('')
     try {
-      const request = { id, version: item.version, actor: person, details: draft, note, confirmed: ok }
+      const request = {
+        id,
+        version: item.version,
+        actor: person,
+        details: draft,
+        note,
+        confirmed: ok,
+        ...(op === 'review' && exempt ? { exempt: true, reason } : {}),
+      }
       if (op === 'check') {
         const checked = await trace<{ details: Draft; problems: string[] }>(project, op, request)
         set(checked.details)
@@ -131,6 +141,7 @@ export function TraceForm(props: Props) {
     waiting ||
     (!submitting && !note.trim()) ||
     (['review', 'submit'].includes(op) && !ok) ||
+    (op === 'review' && exempt && reason.trim().length < 4) ||
     (submitting && !!problems?.length)
   const go = (v: FieldLink | ProofLink) => {
     if (dirty) {
@@ -460,6 +471,25 @@ export function TraceForm(props: Props) {
                     ? '已确认适用范围、处理结论和验收依据'
                     : '已独立核实原文、适用范围、验证依据和处理结论'}
                 </label>
+              )}
+              {phase === 'review' && !rights.team && (
+                <>
+                  <label className="tr-warn">
+                    <input type="checkbox" checked={exempt} onChange={(e) => waive(e.target.checked)} />
+                    单机个人豁免：提交人本人复核，须填写理由并留审计。
+                  </label>
+                  {exempt && (
+                    <label>
+                      豁免理由
+                      <input
+                        value={reason}
+                        maxLength={200}
+                        onChange={(e) => explain(e.target.value)}
+                        placeholder="不少于 4 个字"
+                      />
+                    </label>
+                  )}
+                </>
               )}
             </>
           )}

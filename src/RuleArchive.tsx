@@ -378,18 +378,23 @@ export function RecordView({
   handle: (r: Header) => Promise<void>
 }) {
   const { record: r, analysis: a, plan: p, proof } = d
-  const { can } = useAccess()
+  const access = useAccess()
+  const { can } = access
   const [date, set] = useState(day),
     [op, choose] = useState(''),
     [note, write] = useState(''),
-    [confirmed, confirm] = useState(false)
+    [confirmed, confirm] = useState(false),
+    [exempt, waive] = useState(false),
+    [reason, explain] = useState('')
   const available = r.state === '已发布' && !d.stale
   const ops =
     r.state === '已发布' && can('accept')
       ? ['stop']
       : r.state === '待复核'
         ? r.mine && can('analysis')
-          ? ['withdraw']
+          ? access.team
+            ? ['withdraw']
+            : ['withdraw', 'approve']
           : !r.mine && can('accept')
             ? d.stale
               ? ['reject']
@@ -515,12 +520,43 @@ export function RecordView({
                 ? '我已核实停用影响。此版本将禁止新开校验，历史证据与原口径复测保留。'
                 : '我已核对原文、接口、适用期、测试用例和人工核验事项。'}
             </label>
+            {!access.team && op === 'approve' && r.mine && (
+              <>
+                <label className="mt-check">
+                  <input type="checkbox" checked={exempt} onChange={(e) => waive(e.target.checked)} />
+                  单机个人豁免：提交人本人复核，须填写理由并留审计。
+                </label>
+                {exempt && (
+                  <label>
+                    豁免理由
+                    <input
+                      value={reason}
+                      maxLength={200}
+                      onChange={(e) => explain(e.target.value)}
+                      placeholder="不少于 4 个字"
+                    />
+                  </label>
+                )}
+              </>
+            )}
             <button
               className="primary"
-              disabled={!confirmed || !note.trim()}
+              disabled={
+                !confirmed ||
+                !note.trim() ||
+                (!access.team && op === 'approve' && r.mine && (!exempt || reason.trim().length < 4))
+              }
               onClick={() =>
                 act(async () =>
-                  handle(await call<Header>(op, { id: r.id, digest: r.digest, note, confirmed })),
+                  handle(
+                    await call<Header>(op, {
+                      id: r.id,
+                      digest: r.digest,
+                      note,
+                      confirmed,
+                      ...(!access.team && op === 'approve' && r.mine ? { exempt: true, reason } : {}),
+                    }),
+                  ),
                 )
               }
             >

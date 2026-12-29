@@ -65,7 +65,7 @@ export function ReleasePlan({
           ? '回滚沙箱版本'
           : '发布本地应用'
   useEffect(() => {
-    if (!ssh) return
+    if (!ssh && !pack) return
     let active = true
     const timer = setTimeout(
       () =>
@@ -82,7 +82,7 @@ export function ReleasePlan({
       active = false
       clearTimeout(timer)
     }
-  }, [project, ssh, q])
+  }, [project, ssh, pack, q])
   async function go() {
     if (busy) return
     wait(true)
@@ -116,7 +116,8 @@ export function ReleasePlan({
       wait(false)
     }
   }
-  const disabled = busy || !name.trim() || (!drill && !selected) || (ssh && !!to?.requireProof && !evidence)
+  const needProof = pack || (ssh && to?.requireProof !== false)
+  const disabled = busy || !name.trim() || (!drill && !selected) || (needProof && !evidence)
   return (
     <Overlay
       title={title}
@@ -266,9 +267,9 @@ export function ReleasePlan({
         </div>
         {(ssh || pack) && (
           <>
-            {ssh && (
+            {(ssh || pack) && (
               <div className="rl-proof">
-                <label>验证依据{to?.requireProof ? ' · 该环境必选' : ' · 可选'}</label>
+                <label>验证依据{ssh && to?.requireProof === false ? ' · 可选' : ' · 必选'}</label>
                 <div className="rl-fields">
                   <input
                     value={q}

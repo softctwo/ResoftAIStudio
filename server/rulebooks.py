@@ -13,6 +13,8 @@ from . import (
     rule_decisions,
     rule_exclusions,
     rule_model,
+    regime_pack,
+    review_gate,
     rule_scope,
     standard_spec,
     standards,
@@ -40,9 +42,13 @@ META = "id,series,revision,title,document,object,asset,start,end,demo,nrules,nca
 WRITES = {"save", "submit", "approve", "reject", "stop", "withdraw"}
 
 
-def header(row, person=None):
+def header(row, person=None, actor=""):
     result = {k: row[k] for k in META.split(",") if k != "member"}
-    return result | dict(demo=bool(row["demo"]), mine=not person or row["member"] == person.id)
+    if person:
+        mine = row["member"] == person.id
+    else:
+        mine = bool(actor) and row["author"] == actor
+    return result | dict(demo=bool(row["demo"]), mine=mine)
 
 
 def get(db, project, key):
@@ -94,7 +100,7 @@ def index(db, project, person, body):
             continue
         total += 1
         if len(items) < 240:
-            items.append(header(row, person))
+            items.append(header(row, person, body.get("actor", "")))
     return dict(items=items, total=total, reviews=reviews, published=published)
 
 
@@ -205,10 +211,10 @@ def execution(db, project, pin):
     ), proof["plan"]
 
 
-def detail(db, project, person, row):
+def detail(db, project, person, row, actor=""):
     data = packet(row)
     history = [
-        header(r, person)
+        header(r, person, actor)
         for r in db.execute(
             f"SELECT {META} FROM rule_editions WHERE project=? AND series=? ORDER BY revision DESC",
             (project, row["series"]),
@@ -228,7 +234,7 @@ def detail(db, project, person, row):
     except ValueError as exc:
         reason = str(exc)
     return data | dict(
-        record=header(row, person),
+        record=header(row, person, actor),
         history=history,
         events=events,
         stale=reason,
@@ -280,7 +286,9 @@ def publish(db, project, body, person, a, plan, op):
     note = rule_decisions.safe(body.get("note", ""), 500)
     if op == "submit" and not note:
         raise ValueError("请记录发布依据和例外处理")
-    state = "草稿" if op == "save" else "待复核" if person else "已发布"
+    if op == "submit":
+        regime_pack.require_replaced(db, project)
+    state = "草稿" if op == "save" else "待复核"
     now = int(time.time())
     who = actor(body, person)
     data = dict(analysis=a, plan=plan, proof=proof)
@@ -316,7 +324,7 @@ def publish(db, project, body, person, a, plan, op):
         ),
     )
     event(db, key, state, now, who, person, note)
-    return header(get(db, project, key), person)
+    return header(get(db, project, key), person, who)
 
 
 def resolve(db, project, body, person, op):
@@ -331,17 +339,26 @@ def resolve(db, project, body, person, op):
     else:
         if row["state"] != "待复核":
             raise ValueError("该版本不在待复核状态")
-        if not person:
-            raise ValueError("请通过团队工作区复核团队规则")
+        who = actor(body, person)
         if op == "withdraw":
-            if row["member"] != person.id:
-                raise team.Denied("仅提交人可撤回")
+            if person:
+                if row["member"] != person.id:
+                    raise team.Denied("仅提交人可撤回")
+            elif row["author"] != who:
+                raise ValueError("仅提交人可撤回")
             state = "已撤回"
         else:
-            if row["member"] == person.id:
-                raise team.Denied("请由其他成员独立复核")
+            if person:
+                if row["member"] == person.id:
+                    raise team.Denied("请由其他成员独立复核")
+            else:
+                review_gate.require_independent(
+                    db, project, "rulebook", row["id"], row["author"], who, body
+                )
+                review_gate.require_note(note)
             state = "已退回"
             if op == "approve":
+                regime_pack.require_replaced(db, project)
                 data = packet(row)
                 current = fresh(db, project, data["analysis"])
                 plan = rule_decisions.draft(current, data["plan"])
@@ -359,7 +376,7 @@ def resolve(db, project, body, person, op):
             "UPDATE rule_editions SET state=?,reviewer=?,reviewed=?,comment=? WHERE id=?",
             (state, who, now, note, row["id"]),
         )
-    return header(get(db, project, row["id"]), person)
+    return header(get(db, project, row["id"]), person, who)
 
 
 def handle(service, body, person=None):
@@ -378,7 +395,7 @@ def handle(service, body, person=None):
             return meeting_context.source_tables(db, project, body)
         if op == "detail" or op in ("excel", "word", "template"):
             row = get(db, project, body.get("id"))
-            data = detail(db, project, person, row)
+            data = detail(db, project, person, row, body.get("actor", ""))
             if op == "detail":
                 return data
             from . import rule_export

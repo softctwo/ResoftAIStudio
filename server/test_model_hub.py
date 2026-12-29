@@ -121,6 +121,9 @@ class ModelHubTest(unittest.TestCase):
                 "routes": {"chat": {"primary": "primary", "fallbacks": ["backup"]}},
             }
         )
+        cfg = model_hub.load()
+        cfg["disable_external"] = False
+        model_hub.store(cfg)
         model_hub.save_secret({"id": "primary", "secret": "sk-primary-not-real"})
         model_hub.save_secret({"id": "backup", "secret": "sk-backup-not-real"})
 
@@ -238,6 +241,9 @@ class ModelHubTest(unittest.TestCase):
                 },
             }
         )
+        cfg = model_hub.load()
+        cfg["disable_external"] = False
+        model_hub.store(cfg)
         seen = []
 
         def fake_complete(provider, system, user, limit, timeout):

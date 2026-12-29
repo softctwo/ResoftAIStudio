@@ -346,9 +346,9 @@ def _destination(alias, version, context):
         raise ValueError("SSH 身份文件只允许所有者访问")
     if not known.stat().st_size:
         raise ValueError("目标登记的主机指纹文件为空")
-    if type(target.get("requireProof", False)) is not bool:
+    if type(target.get("requireProof", True)) is not bool:
         raise ValueError("请核对目标的验证依据设置")
-    if target.get("requireProof") and context.get("proof_verified") is not True:
+    if target.get("requireProof", True) and context.get("proof_verified") is not True:
         raise ValueError("该目标要求关联已通过的测试证据，请从发布中心选择")
     artifact = target["artifacts"][version]
     path = _trusted_file(artifact["file"])

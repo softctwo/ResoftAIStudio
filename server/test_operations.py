@@ -248,7 +248,7 @@ class OperationsTests(ProjectTests):
         self.config.chmod(0o600)
         with patch.dict(os.environ, RESOFT_DEPLOY_CONFIG=str(self.config)):
             inventory = operations.inventory(self.service, self.project)
-            self.assertEqual(inventory["remote"], [dict(alias="demo", versions=["1.2.3"])])
+            self.assertEqual(inventory["remote"], [dict(alias="demo", requireProof=True, versions=["1.2.3"])])
             self.assertNotIn("fictional", json.dumps(inventory))
             self.assertNotIn("demo.invalid", json.dumps(inventory))
             with self.assertRaisesRegex(ValueError, "项目不存在"):

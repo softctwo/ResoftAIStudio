@@ -16,7 +16,7 @@ MANUAL = """# 项目接入包
 
 1. 使用批准的构建产物，独立核验 JAR 的 SHA-256。把 sandbox.example.json 中的目标别名、主机、账号、路径、端口和版本清单替换为本项目已批准的值。项目 ID 保持不变。一个版本只对应一个内容摘要。
 2. 配置文件、制品和主机指纹文件均用无空格的绝对路径，不能使用符号链接，不能允许其他用户写入。核验主机公钥后登记到专用 known_hosts。私钥仅对服务账号可读，权限 0600。也可以移除 identityFile 并使用服务账号已有的 SSH agent。
-3. 通过 RESOFT_DEPLOY_CONFIG 指定正式配置，重启服务后在「应用部署」检查环境。需要验证证据时，将 requireProof 置为 true。选择项目中已通过的验证任务或零差异、已签收的核对批次。
+3. 通过 RESOFT_DEPLOY_CONFIG 指定正式配置，重启服务后在「应用部署」检查环境。客户项目默认要求验证证据；仅当明确写入 `"requireProof": false` 时才允许不附测试材料。选择项目中已通过的验证任务或零差异、已签收的核对批次。
 4. 先在受控测试环境验证。预检只访问本地登记文件。人工确认会连接目标主机、切换版本并重启服务。请先核实变更窗口、备份及恢复方式。
 
 ## Linux 目标机
@@ -56,7 +56,7 @@ def kit(project):
         user="regreport",
         knownHosts="/etc/resoft/known_hosts",
         identityFile="/etc/resoft/keys/uat",
-        requireProof=False,
+        requireProof=True,
         artifacts={"1.0.0": dict(file="/srv/resoft/builds/1.0.0/app.jar", sha256="0" * 64)},
     )
     with zipfile.ZipFile(data, "w", compression=zipfile.ZIP_DEFLATED) as z:

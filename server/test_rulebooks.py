@@ -143,7 +143,22 @@ class Workflow(TestCase):
     def op(self, op, person=None, **kwargs):
         payload = dict(op=op, actor="实施人员", project=self.project) | kwargs
         access.guard(self.service, person, "/api/rulebooks", payload)
-        return rulebooks.handle(self.service, payload, person)
+        result = rulebooks.handle(self.service, payload, person)
+        if op == "submit" and person is None and isinstance(result, dict) and result.get("state") == "待复核":
+            return rulebooks.handle(
+                self.service,
+                dict(
+                    op="approve",
+                    actor="复核乙",
+                    project=self.project,
+                    id=result["id"],
+                    digest=result["digest"],
+                    confirmed=True,
+                    note="独立复核通过",
+                ),
+                None,
+            )
+        return result
 
     def base(self, scope=None):
         x = self.op("analyze", input=scope or dict(source=dict(kind="demo"), target=dict(kind="demo")))

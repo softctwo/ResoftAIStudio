@@ -149,7 +149,7 @@ class RegisterTests(unittest.TestCase):
         self.book()
         details = self.prepare()
         sub = self.direct(self.entry(2), "submit", details=details)
-        decision = self.direct(sub, "review", note="已核查")
+        decision = self.direct(sub, "review", actor="负责人", note="已核查")
         before = deepcopy(self.data)
         self.data["sheets"][4]["rows"][1][3] = "不相关名称"
         mapping_store.save(self.s, self.project, self.data, 1, "无关变动")
@@ -215,7 +215,7 @@ class RegisterTests(unittest.TestCase):
             title="=1+1",
         )
         v = self.direct(x, "submit", details=details)
-        self.direct(v, "review", note="确认为标题")
+        self.direct(v, "review", actor="负责人", note="确认为标题")
         summary = self.op("matrix", asset=self.doc["id"])["summary"]
         self.assertEqual((summary["accepted"], summary["excluded"]), (0, 1))
         with self.assertRaisesRegex(ValueError, "导出"):
@@ -253,7 +253,7 @@ class RegisterTests(unittest.TestCase):
             proof="会议纪要 A01",
             conclusion="已完成",
         )
-        approved = self.direct(self.direct(item, "submit", details=fields), "review", note="核实")
+        approved = self.direct(self.direct(item, "submit", details=fields), "review", actor="负责人", note="核实")
         target = add(common + duplicate + duplicate + "第三条 期限 20 日。")
         params = {"from": old, "asset": target}
         proposal = self.op("suggest", **params)
@@ -289,7 +289,7 @@ class RegisterTests(unittest.TestCase):
         details = self.prepare()
         details["evidence"].append(dict(kind="case", id=case["id"]))
         sub = self.direct(self.entry(2), "submit", details=details)
-        self.direct(sub, "review", note="批准")
+        self.direct(sub, "review", actor="负责人", note="批准")
         self.assertTrue(self.entry(2)["closed"])
         reopened = operations.record(
             self.s, opts | dict(id=case["id"], version=case["version"], status="修复中", note="重现")

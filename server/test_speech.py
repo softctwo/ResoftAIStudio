@@ -55,14 +55,21 @@ class SpeechTest(unittest.TestCase):
         denied = speech.speak({"text": "请复核合成口径说明。", "engine": "edge-tts"})
         self.assertEqual(denied["engine"], "sherpa-tts")
         self.assertTrue(denied["fallback"])
-        model_hub.save({"allow_edge_tts": True, "routes": {"tts": {"primary": "edge-tts", "fallbacks": ["sherpa-tts"]}}})
+        cfg = model_hub.load()
+        cfg["disable_external"] = False
+        cfg["allow_edge_tts"] = True
+        cfg["routes"] = {"tts": {"primary": "edge-tts", "fallbacks": ["sherpa-tts"]}}
+        model_hub.store(cfg)
         allowed = speech.speak({"text": "请复核合成口径说明。", "engine": "edge-tts"})
         self.assertEqual(allowed["engine"], "edge-tts")
         self.assertTrue(allowed["external"])
         self.assertEqual(allowed["notice"], "文本会发送到外部服务")
 
     def test_offline_falls_back_from_edge(self):
-        model_hub.save({"allow_edge_tts": True})
+        cfg = model_hub.load()
+        cfg["disable_external"] = False
+        cfg["allow_edge_tts"] = True
+        model_hub.store(cfg)
         with patch.object(speech, "_online", return_value=False), patch.object(
             speech, "_edge_tts", side_effect=ValueError("offline")
         ):

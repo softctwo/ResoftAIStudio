@@ -445,7 +445,7 @@ def inventory(service, project):
                     remote.append(
                         dict(
                             alias=deploy._checked(alias, deploy.ALIAS, "环境名"),
-                            **({"requireProof": True} if value.get("requireProof") is True else {}),
+                            requireProof=value.get("requireProof", True) is not False,
                             versions=[
                                 deploy._checked(v, deploy.VERSION, "版本号") for v in value["artifacts"]
                             ],

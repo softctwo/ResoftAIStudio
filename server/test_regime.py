@@ -132,5 +132,7 @@ class RegimeTests(unittest.TestCase):
             ("reconcile", "read"),
             ("journey", "read"),
             ("download", "internal"),
+            ("status", "read"),
+            ("import", "mapping"),
         ):
             self.assertEqual(access.action("/api/regime", dict(op=op))[0], role)

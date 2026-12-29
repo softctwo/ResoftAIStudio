@@ -22,6 +22,8 @@ export default function ModelDesk({ message }: Props) {
   const [draft, setDraft] = useState(emptyDraft)
   const [busy, setBusy] = useState(false)
   const [preview, setPreview] = useState('')
+  const [enableReason, setEnableReason] = useState('')
+  const [enableAck, setEnableAck] = useState(false)
 
   useEffect(() => {
     if (!hub) return
@@ -93,14 +95,47 @@ export default function ModelDesk({ message }: Props) {
           </div>
         )}
         <div className="model-actions">
-          <button
-            className="primary"
-            disabled={busy}
-            onClick={() => void run({ op: 'disableExternal', disable: !hub.disable_external })}
-          >
-            <ShieldOff size={15} />
-            {hub.disable_external ? '恢复外部模型' : '一键禁用所有外部模型'}
-          </button>
+          {hub.disable_external ? (
+            <div className="model-actions">
+              <label>
+                启用理由
+                <input
+                  value={enableReason}
+                  maxLength={200}
+                  onChange={(e) => setEnableReason(e.target.value)}
+                  placeholder="不少于 4 个字"
+                />
+              </label>
+              <label className="model-check">
+                <input type="checkbox" checked={enableAck} onChange={(e) => setEnableAck(e.target.checked)} />
+                确认打开外部模型后，项目文本会发送到外部服务，并写入审计。
+              </label>
+              <button
+                className="primary"
+                disabled={busy || !enableAck || enableReason.trim().length < 4}
+                onClick={() =>
+                  void run({
+                    op: 'disableExternal',
+                    disable: false,
+                    confirmed: true,
+                    reason: enableReason.trim(),
+                  })
+                }
+              >
+                <ShieldOff size={15} />
+                恢复外部模型
+              </button>
+            </div>
+          ) : (
+            <button
+              className="primary"
+              disabled={busy}
+              onClick={() => void run({ op: 'disableExternal', disable: true })}
+            >
+              <ShieldOff size={15} />
+              一键禁用所有外部模型
+            </button>
+          )}
           <label className="model-check">
             <input
               type="checkbox"

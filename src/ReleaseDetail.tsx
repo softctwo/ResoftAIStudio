@@ -44,6 +44,8 @@ function Decision({
   const [result, select] = useState('')
   const [note, write] = useState('')
   const [confirmed, agree] = useState(false)
+  const [exempt, waive] = useState(false)
+  const [reason, explain] = useState('')
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
   const approve = op === 'approve',
@@ -60,7 +62,14 @@ function Decision({
   async function proceed() {
     wait(true)
     fail('')
-    const data = { id: row.id, project, actor: name, note, result }
+    const data = {
+      id: row.id,
+      project,
+      actor: name,
+      note,
+      result,
+      ...(approve && exempt ? { exempt: true, confirmed: true, reason } : {}),
+    }
     try {
       if (approve) {
         if (!confirmed) return
@@ -92,7 +101,14 @@ function Decision({
           </button>
           <button
             className="primary"
-            disabled={busy || !name.trim() || !note.trim() || (resolve && !result) || (approve && !confirmed)}
+            disabled={
+              busy ||
+              !name.trim() ||
+              !note.trim() ||
+              (resolve && !result) ||
+              (approve && !confirmed) ||
+              (approve && exempt && reason.trim().length < 4)
+            }
             onClick={proceed}
           >
             {busy ? <Spinner /> : null}
@@ -147,6 +163,25 @@ function Decision({
               ? '已核对本项目工程包版本、摘要和回退安排。'
               : '已获得本次远程变更授权，并核实目标、制品、恢复预案和验证依据。'}
           </label>
+        )}
+        {approve && !access.team && (
+          <>
+            <label className="rl-confirm">
+              <input type="checkbox" checked={exempt} onChange={(e) => waive(e.target.checked)} />
+              单机个人豁免：提交人本人复核，须填写理由并留审计。
+            </label>
+            {exempt && (
+              <label>
+                豁免理由
+                <input
+                  value={reason}
+                  maxLength={200}
+                  onChange={(e) => explain(e.target.value)}
+                  placeholder="不少于 4 个字"
+                />
+              </label>
+            )}
+          </>
         )}
         {error && <div className="form-error">{error}</div>}
       </div>

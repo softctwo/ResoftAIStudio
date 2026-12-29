@@ -308,6 +308,18 @@ def run(kind, payload, context):
     else:
         version = deploy._checked(payload.get("version", ""), deploy.VERSION, "版本号")
     record, data, digest = _load(service, project, version)
+    if context.get("proof_verified") is not True:
+        reason = "该目标要求关联已通过的测试证据，请从发布中心选择"
+        if context.get("confirmed"):
+            raise ValueError("工程包发布已阻止，" + reason)
+        return deploy._report(
+            "工程包预检未通过。",
+            [("执行状态", "未切换")],
+            [["本地预检", "阻止", reason]],
+            "package-preflight.md",
+            issues=1,
+            canConfirm=False,
+        )
     rows = [
         ["登记版本", "通过", version],
         ["文件摘要", "通过", digest],

@@ -139,6 +139,8 @@ class Workbench:
             customer,
             intake,
             requirements,
+            regime_pack,
+            review_gate,
         )
 
         self.root = Path(directory).resolve()
@@ -199,6 +201,8 @@ class Workbench:
             install(db, diagnosis.SCHEMA)
             install(db, intake.SCHEMA)
             install(db, team.SCHEMA)
+            install(db, regime_pack.SCHEMA)
+            install(db, review_gate.SCHEMA)
             self.team_enabled = team.enabled(db)
             releases.init(db)
             package_release.init(db)

@@ -321,6 +321,7 @@ class WorkbenchHTTPTests(unittest.TestCase):
             "project": self.project,
             "knownHosts": str(known),
             "artifacts": {"1.0.0": {"file": str(package), "sha256": digest}},
+            "requireProof": False,
         }
         self.config.write_text(json.dumps({"targets": {"uat": target}}), encoding="utf-8")
         for file in (package, known, self.config):
@@ -340,7 +341,7 @@ class WorkbenchHTTPTests(unittest.TestCase):
             0,
             stdout=json.dumps({"status": "healthy", "version": "1.0.0", "sha256": digest}).encode(),
         )
-        self.call("/api/confirm", body)
+        self.call("/api/confirm", {**body, "actor": "确认甲", "note": "已核对审批单与制品"})
         self.call("/api/confirm", body, 400)
         released = self.wait_for_task(key)
         self.assertEqual(released["status"], "done")
