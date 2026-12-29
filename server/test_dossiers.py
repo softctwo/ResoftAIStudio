@@ -351,3 +351,33 @@ class DossierTest(unittest.TestCase):
                     self.assertTrue(i["blocks"])
                 if name == "extract":
                     self.assertTrue(i["sample"])
+
+    def test_blockers_name_the_missing_step(self):
+        outline = dossiers._outline(
+            "测试交付",
+            [dict(kind="test", title="合成测试", blocks=[], warnings=[])],
+            dict(high=6, open=10, unassigned=0),
+        )
+        self.assertTrue(any("问题台账" in x and "例外关闭" in x for x in outline["blocks"]))
+        with self.s.db() as db:
+            for key, mode, target, state in (
+                ("local-proof", "local", "sandbox", "verified"),
+                ("drill-proof", "drill", "offline", "drilled"),
+                ("ssh-proof", "ssh", "demo", "waiting"),
+            ):
+                db.execute(
+                    """INSERT INTO tasks(id,project,kind,title,status,created,prompt,payload,result)
+                       VALUES(?,?,'deploy',?,'done',1,'','{}','{}')""",
+                    (key, self.p, target),
+                )
+                db.execute(
+                    """INSERT INTO release_jobs(id,project,mode,target,version,action,created,updated,actor,
+                       requester,state,summary,plan) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                    (key, self.p, mode, target, "1.0.0", "发布", 1, 1, "陈明", "", state, "", "{}"),
+                )
+            items = {x["title"]: x["blocks"][0] for x in dossier_sources._closing(db, self.p)}
+        self.assertIn("本地沙箱已验证", items["sandbox"])
+        self.assertIn("应用部署", items["sandbox"])
+        self.assertNotIn("缺少远程健康回执", items["sandbox"])
+        self.assertIn("离线演练已完成", items["offline"])
+        self.assertIn("SSH 预检", items["demo"])

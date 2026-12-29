@@ -118,6 +118,7 @@ function Overview({ data, labels }: { data: Checked | Detail; labels: Listing['l
       {s.blocks.length > 0 && (
         <div className="qa-warn ds-notes">
           <b>未满足交付条件，仅可内部移交</b>
+          <p>客户摘要须先处理下列阻断项。内部移交可以继续，但须写明负责人、下一步和计划日期。</p>
           {s.blocks.map((x, i) => (
             <p key={i}>{x}</p>
           ))}

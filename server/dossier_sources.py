@@ -42,6 +42,48 @@ TYPES = {
     "report": "项目文档",
 }
 HEADS = {"batch": "batch_runs", "quality": "quality_runs", "extract": "extract_runs"}
+NEXT = {
+    "尚未复核": "尚未复核。请回到「数据测试」或「源表联调」，在结果通过后点「确认复测」。",
+    "关联的测试问题尚未关闭": "关联的测试问题尚未关闭。请到「数据测试」确认复测并关闭问题单。",
+    "关联的批次问题尚未关闭": "关联的批次问题尚未关闭。请到「交付批次」完成复测并关闭问题单。",
+    "没有通过联调的结果文件": "没有通过联调的结果文件。请到「ETL 开发 → 源表联调」换源复测并通过后再纳入交接。",
+    "没有有效输出行": "没有有效输出行。请到「ETL 开发 → 源表联调」检查源表和过滤条件后重新联调。",
+    "联调复测覆盖不足": "联调复测覆盖不足。请到「ETL 开发 → 源表联调」补齐复测范围。",
+    "工作簿已更新，请重新联调": "工作簿已更新，请重新联调。请到「ETL 开发 → 源表联调」按当前工作簿再跑一次。",
+    "无有效检查": "无有效检查。请到「数据测试」核对规则后重新执行。",
+}
+
+
+def _where(notes):
+    guided = []
+    for note in notes:
+        if note in NEXT:
+            guided.append(NEXT[note])
+        elif note.startswith("仍有 ") and "需关联通过的复测" in note:
+            guided.append(note + "。请到「数据测试」发起复测。")
+        else:
+            guided.append(note)
+    return guided
+
+
+def _release_gap(mode, state):
+    if mode == "local":
+        if state != "verified":
+            return "本地沙箱尚未验证完成。请到「应用部署」查看发布状态并重新发布。"
+        return (
+            "本地沙箱已验证，还不是正式部署回执。请到「应用部署」完成 SSH 或工程包发布并取得健康回执；"
+            "试用交接可只选已闭环的联调和测试成果，或改用内部移交。"
+        )
+    if mode == "drill":
+        if state != "drilled":
+            return "离线演练尚未完成。请到「应用部署」重新运行演练。"
+        return (
+            "离线演练已完成，还不是正式部署回执。请到「应用部署」完成 SSH 或工程包发布并取得健康回执；"
+            "试用交接可只选已闭环的联调和测试成果，或改用内部移交。"
+        )
+    if mode == "package":
+        return "缺少工程包回执。请到「应用部署」完成工程包预检、确认并切换版本。"
+    return "缺少远程健康回执。请到「应用部署」完成 SSH 预检、确认并等待健康回执。"
 
 
 def signature(data):
@@ -111,7 +153,9 @@ def _requirements(db, project, proof):
         if not c["total"]:
             blocks.append("没有已登记的监管要求")
         if pending:
-            blocks.append(f"{pending} 项未完成，其中 {c['stale']} 项待重验")
+            blocks.append(
+                f"{pending} 项未完成，其中 {c['stale']} 项待重验。请到「法规与需求 → 要求追踪」完成验收或不适用。"
+            )
         frozen = [(v["id"], v["version"], v["state"], v["blocked"]) for v in matrix["items"]]
         yield _entry(
             "policy",
@@ -185,9 +229,9 @@ def _design(db, project, proof, *, only_dictionary=False):
                 pass
         summary = f"{len(b.tables)} 张表 · 可联调 {usable}/{len(scenes)} 个场景 · {sum(x['links'] for x in scenes)} 条取数"
         if not scenes or usable < len(scenes) or b.issues:
-            blocks.append("存在取数缺口或结构错误，请检查联调预检")
+            blocks.append("存在取数缺口或结构错误。请到「ETL 开发」核对未就绪场景并完成联调预检。")
         if b.pending:
-            warnings.append(f"工作簿仍有 {b.pending} 个访谈问题未结")
+            warnings.append(f"工作簿仍有 {b.pending} 个访谈问题未结。请到「ETL 开发 → 访谈协同」结束访谈。")
     else:
         summary = "非标准工作簿"
         blocks.append("请确认工作簿版本及前六个工作表")
@@ -244,7 +288,7 @@ def _runs(db, project, source, proof, *, with_period=False):
                       AND json_extract(c.content,'$.status')!='已关闭' LIMIT 1""",
                 (key, project),
             ).fetchone():
-                notes.append("关联的联调问题尚未关闭")
+                notes.append("关联的联调问题尚未关闭。请到「ETL 开发 → 源表联调」打开「复测变化」，确认复测后关闭。")
         elif source == "batch":
             group = r["family"]
             version = r["revision"]
@@ -285,7 +329,7 @@ def _runs(db, project, source, proof, *, with_period=False):
                 if any(g["missing"] for g in bounds["groups"]):
                     summary += " · 有允许未覆盖的代码"
             if result.get("issues") or result.get("unchecked"):
-                notes.append("规则存在异常或未执行")
+                notes.append("规则存在异常或未执行。请到「数据测试」用修复样本复测，异常清零后再确认复测。")
             if verified and not checks:
                 notes.append("无有效检查")
         if verified:
@@ -314,7 +358,7 @@ def _runs(db, project, source, proof, *, with_period=False):
             (date + " · " if date else "") + summary,
             r["completed"] or r["created"],
             raw=raw,
-            blocks=dict.fromkeys(notes),
+            blocks=dict.fromkeys(_where(notes)),
             warnings=warnings,
             sample=sample,
         )
@@ -351,7 +395,7 @@ def _closing(db, project):
         label = releases.LABELS.get(r["state"], r["state"])
         blocks = []
         if not success:
-            blocks.append("缺少工程包回执" if r["mode"] == "package" else "缺少远程健康回执")
+            blocks.append(_release_gap(r["mode"], r["state"]))
         elif r["mode"] == "ssh":
             try:
                 if not release_proof.verify(db, r):

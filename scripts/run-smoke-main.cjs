@@ -13,6 +13,7 @@ const scripts = [
   'scripts/smoke-wire.cjs',
   'scripts/smoke-mart.cjs',
   'scripts/smoke-folio.cjs',
+  'scripts/smoke-folio-chain.cjs',
   'scripts/smoke-dossier.cjs',
   'scripts/smoke-release.cjs',
   'scripts/smoke-acceptance.cjs',
