@@ -84,7 +84,8 @@ def _status_chat(cfg: dict) -> dict | None:
         ready = _status_provider(cfg, provider_id)
         if ready:
             return ready
-    if local_runtime.status().get("available"):
+    # 与 route_chain() 一致：只有路由链为空时才回退到内置模型。
+    if not any(ids) and local_runtime.status().get("available"):
         return _status_provider(cfg, "builtin-llama")
     return None
 
