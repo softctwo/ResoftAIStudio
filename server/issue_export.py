@@ -363,23 +363,30 @@ def _measure(sheets):
     remaining = EXCEL_CHARS
     report = []
     reasons = []
+    packed = False
     for title, _, rows, _ in sheets:
         n = 0
         wide = False
+        crossed = False
         for row in rows:
             cells = _cells(row)
             n += 1
+            before = remaining
             remaining -= sum(map(len, cells))
+            if before >= 0 and remaining < 0:
+                crossed = True
             if any(len(c) > EXCEL_CELL for c in cells):
                 wide = True
-        overflow = n > EXCEL_ROWS or remaining < 0 or wide
+        overflow = n > EXCEL_ROWS or wide or crossed
         report.append(dict(name=title, rows=n, overflow=overflow))
         if n > EXCEL_ROWS:
             reasons.append(f"{title} {n} 行")
         elif wide:
             reasons.append(f"{title} 有单元格超过 {EXCEL_CELL} 字")
-        elif remaining < 0:
-            reasons.append(f"{title} 超出 Excel 字符容量")
+        elif crossed:
+            packed = True
+    if packed:
+        reasons.append("整包超出 Excel 字符容量")
     excel_ok = not reasons
     detail = "；".join(reasons)
     message = (
@@ -391,13 +398,10 @@ def _measure(sheets):
 
 
 def preview(db, project, body):
+    actor = checked(body.get("actor", ""), 40)
     count, filters = _focus(db, project, body)
     name = db.execute("SELECT name FROM projects WHERE id=?", (project,)).fetchone()[0]
-    sheets = [
-        (title, headers, list(rows), widths)
-        for title, headers, rows, widths in _sheets(db, project, count, "预检", name, filters)
-    ]
-    return dict(count=count, **_measure(sheets))
+    return dict(count=count, **_measure(_sheets(db, project, count, actor, name, filters)))
 
 
 def export(db, project, body):
@@ -406,25 +410,21 @@ def export(db, project, body):
         raise ValueError("台账含项目内部证据与处理记录，请填写经办人并确认导出授权")
     count, filters = _focus(db, project, body)
     name = db.execute("SELECT name FROM projects WHERE id=?", (project,)).fetchone()[0]
-    sheets = [
-        (title, headers, list(rows), widths)
-        for title, headers, rows, widths in _sheets(db, project, count, actor, name, filters)
-    ]
+    sheets = _sheets(db, project, count, actor, name, filters)
     if body.get("format", "xlsx") == "xlsx":
-        measured = _measure(sheets)
+        packed = []
+        measured_sheets = []
+        for title, headers, rows, widths in sheets:
+            values = [headers]
+            kept = []
+            for row in rows:
+                kept.append(row)
+                values.append(_cells(row))
+            measured_sheets.append((title, headers, kept, widths))
+            packed.append(dict(name=title, rows=values, widths=widths, headerRow=1, freeze="B2"))
+        measured = _measure(measured_sheets)
         if not measured["excelOk"]:
             raise ValueError(measured["reason"])
-        packed = []
-        for title, headers, rows, widths in sheets:
-            packed.append(
-                dict(
-                    name=title,
-                    rows=[headers, *(_cells(row) for row in rows)],
-                    widths=widths,
-                    headerRow=1,
-                    freeze="B2",
-                )
-            )
         try:
             return _book(packed, "RegPilot-issues-internal.xlsx")
         except ValueError as exc:

@@ -122,6 +122,8 @@ function Confirm({
   const [error, fail] = useState('')
   const [format, choose] = useState('xlsx')
   const [info, note] = useState<ExportInfo>()
+  const [who, sign] = useState(actor)
+  const [retry, again] = useState(0)
   const [confirmed, check] = useState(false)
   const [fields, edit] = useState({ owner: '', priority: '', due: '', category: '', note: '' })
   const change = Object.fromEntries(Object.entries(fields).filter(([, value]) => value.trim()))
@@ -133,11 +135,21 @@ function Confirm({
     (action.type === 'export' && !info) ||
     (action.type === 'bulk' && !Object.keys(change).length)
   useEffect(() => {
+    const timer = setTimeout(() => sign(person), 300)
+    return () => clearTimeout(timer)
+  }, [person])
+  useEffect(() => {
     if (action.type !== 'export') return
     let active = true
-    ix<ExportInfo>(project, 'exportInfo', { filters: action.filters, expected: action.count })
+    note(undefined)
+    ix<ExportInfo>(project, 'exportInfo', {
+      filters: action.filters,
+      expected: action.count,
+      actor: who,
+    })
       .then((next) => {
         if (!active) return
+        fail('')
         note(next)
         if (!next.excelOk) choose('zip')
       })
@@ -147,7 +159,7 @@ function Confirm({
     return () => {
       active = false
     }
-  }, [project, action])
+  }, [project, action, who, retry])
   function props(k: keyof typeof fields) {
     return {
       value: fields[k],
@@ -183,7 +195,16 @@ function Confirm({
         done('已更新 ' + response.count + ' 条问题并记录处理历史')
       }
     } catch (e) {
-      fail((e as Error).message)
+      const message = (e as Error).message
+      fail(message)
+      if (action.type === 'export' && format === 'xlsx' && /CSV 压缩包|工作簿内容过大/.test(message)) {
+        choose('zip')
+        note((current) =>
+          current
+            ? { ...current, excelOk: false, reason: message }
+            : current,
+        )
+      }
     } finally {
       wait(false)
     }
@@ -213,6 +234,18 @@ function Confirm({
             <span role="alert" className="form-error">
               {error}
             </span>
+          )}
+          {action.type === 'export' && error && !info && (
+            <button
+              className="secondary"
+              disabled={busy}
+              onClick={() => {
+                fail('')
+                again((n) => n + 1)
+              }}
+            >
+              重新预检
+            </button>
           )}
           <button className="secondary" disabled={busy} onClick={close}>
             取消

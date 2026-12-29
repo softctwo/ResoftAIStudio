@@ -89,6 +89,9 @@ class TestIssueExport(unittest.TestCase):
         self.assertIn("问题台账 20000 行", info["reason"])
         self.assertIn("处理历史 20000 行", info["reason"])
         self.assertIn("8000", info["reason"])
+        self.assertFalse(sheets["来源快照"]["overflow"])
+        self.assertFalse(sheets["测试命中"]["overflow"])
+        self.assertFalse(sheets["知识与研发"]["overflow"])
         with self.assertRaisesRegex(ValueError, "问题台账 20000 行"):
             self.download(filters={}, expected=20000, format="xlsx")
         with zipfile.ZipFile(io.BytesIO(self.download(filters={}, expected=20000, format="zip"))) as archive:
@@ -112,3 +115,48 @@ class TestIssueExport(unittest.TestCase):
                     "06_知识与研发.csv",
                 },
             )
+
+    def test_character_budget_marks_package_once(self):
+        now = 1
+        evidence = "证" * 4000
+        rows = []
+        for i in range(1800):
+            title = f"长证据{i:04d}"
+            content = dict(
+                title=title,
+                category="数据问题",
+                task="",
+                owner="测试员",
+                priority="中",
+                status="待处理",
+                due="",
+                note="",
+                evidence=evidence,
+                retest="",
+                actor="测试员",
+                history=[
+                    dict(
+                        time=now,
+                        actor="测试员",
+                        title=title,
+                        category="数据问题",
+                        owner="测试员",
+                        status="待处理",
+                        priority="中",
+                        due="",
+                        note="",
+                        retest="",
+                    )
+                ],
+            )
+            rows.append((uuid4().hex, self.p, 1, now, now, json.dumps(content, ensure_ascii=False)))
+        with self.s.db() as db:
+            db.executemany("INSERT INTO cases VALUES(?,?,?,?,?,?)", rows)
+        info = self.op("exportInfo", filters={}, expected=1800, actor="测试员")
+        self.assertFalse(info["excelOk"])
+        sheets = {row["name"]: row for row in info["sheets"]}
+        self.assertTrue(sheets["问题台账"]["overflow"])
+        self.assertFalse(sheets["来源快照"]["overflow"])
+        self.assertFalse(sheets["测试命中"]["overflow"])
+        self.assertIn("整包超出 Excel 字符容量", info["reason"])
+        self.assertNotIn("来源快照 超出", info["reason"])
