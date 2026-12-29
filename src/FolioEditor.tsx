@@ -262,7 +262,7 @@ export function FolioEditor({ project, projectName, actor, model, data, initial,
         <>
           <small className="fo-state">
             {busy ? <Spinner /> : null}
-            {included.length} 份依据　·　{cfg.volumes.length} 份内部　·　{shared} 份客户
+            {delivered.length} 份依据　·　{cfg.volumes.length} 份内部　·　{shared} 份客户
           </small>
           <button className="secondary" disabled={busy} onClick={dismiss}>
             取消
