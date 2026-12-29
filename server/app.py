@@ -268,6 +268,10 @@ class Handler(BaseHTTPRequestHandler):
                 from . import cross
 
                 return cross.handle(service, body, self.person)
+            if path == "/api/wire-spec":
+                from . import wire_desk
+
+                return wire_desk.handle(service, body, self.person)
             if path == "/api/mart":
                 from . import mart
 

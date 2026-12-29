@@ -1,0 +1,32 @@
+{
+  "format": "resoft-wire-spec",
+  "formatVersion": 1,
+  "id": "example-signed",
+  "title": "示例 · 签章加密报文规范",
+  "regime": "示例",
+  "kind": "example",
+  "source": "合成示例，不代表任何公开发布的监管签章或加密要求",
+  "sourceDate": "2026-12-29",
+  "packVersion": "1.0.0",
+  "disclaimer": "本包全部标注为示例，只演示 SM3 摘要、SM2 签章和 SM4 加密的接口与本机软件实现。密钥只存本机。",
+  "structure": {
+    "layout": "xml",
+    "encoding": "utf-8",
+    "header": false,
+    "recordTag": "record",
+    "fields": [
+      {"name": "机构号", "type": "code", "required": true, "length": 8, "pattern": "^[0-9]{4,8}$"},
+      {"name": "合同编号", "type": "code", "required": true, "length": 16, "pattern": "^[A-Z0-9]{4,16}$"},
+      {"name": "报告日", "type": "date", "required": true, "length": 10},
+      {"name": "余额", "type": "amount", "required": true, "scale": 2}
+    ],
+    "control": {"headerMark": "", "trailerMark": "", "countField": "count"}
+  },
+  "digest": {"alg": "SM3", "required": true},
+  "signature": {"alg": "SM2", "required": true},
+  "encryption": {"alg": "SM4", "required": true, "mode": "CBC"},
+  "naming": {"pattern": "EXS_{org}_{date}_{seq}.xml"},
+  "packaging": {"archive": "zip"},
+  "channel": {"protocol": "file-drop", "landing": "outbox"},
+  "sampleCsv": "机构号,合同编号,报告日,余额\n0101,K0001,2026-11-30,100.00\n0101,K0002,2026-11-30,60.25\n"
+}

@@ -35,19 +35,28 @@ def put(account: str, secret: str) -> None:
         _MEMORY[account] = secret
         return
     if backend == "macos":
-        _run(
+        # 交互模式从标准输入读命令，避免密钥出现在进程参数里。
+        command = " ".join(
             [
-                "security",
                 "add-generic-password",
                 "-U",
                 "-s",
-                SERVICE,
+                _macos_quote(SERVICE),
                 "-a",
-                account,
+                _macos_quote(account),
                 "-w",
-                secret,
+                _macos_quote(secret),
             ]
         )
+        proc = subprocess.run(
+            ["security", "-i"],
+            input=(command + "\n").encode("utf-8"),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            check=False,
+        )
+        if proc.returncode != 0:
+            raise KeychainError("系统密钥链操作失败")
         return
     if backend == "linux":
         proc = subprocess.run(
@@ -148,6 +157,10 @@ def _check_account(account: str) -> None:
         raise KeychainError("密钥引用无效")
     if len(account) > 80:
         raise KeychainError("密钥引用无效")
+
+
+def _macos_quote(value: str) -> str:
+    return '"' + value.replace("\\", "\\\\").replace('"', '\\"') + '"'
 
 
 def _run(args: list[str]) -> str:

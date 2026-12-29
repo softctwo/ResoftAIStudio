@@ -1,0 +1,31 @@
+{
+  "format": "resoft-wire-spec",
+  "formatVersion": 1,
+  "id": "example-fixed",
+  "title": "示例 · 定长报文规范",
+  "regime": "示例",
+  "kind": "example",
+  "source": "合成示例，不代表任何公开发布的监管报文格式",
+  "sourceDate": "2026-12-29",
+  "packVersion": "1.0.0",
+  "disclaimer": "本包全部标注为示例，只演示定长结构、编码和控制记录。不代表监管定长格式。",
+  "structure": {
+    "layout": "fixed",
+    "encoding": "gb18030",
+    "header": false,
+    "fields": [
+      {"name": "机构号", "type": "code", "required": true, "length": 8, "pattern": "^[0-9]{4,8}$"},
+      {"name": "合同编号", "type": "code", "required": true, "length": 12, "pattern": "^[A-Z0-9]{4,12}$"},
+      {"name": "报告日", "type": "date", "required": true, "length": 8},
+      {"name": "余额", "type": "amount", "required": true, "length": 12, "scale": 2}
+    ],
+    "control": {"headerMark": "H", "trailerMark": "T", "countField": "笔数"}
+  },
+  "digest": {"alg": "SM3", "required": true},
+  "signature": {"alg": "", "required": false},
+  "encryption": {"alg": "", "required": false},
+  "naming": {"pattern": "EXF_{org}_{date}_{seq}.dat"},
+  "packaging": {"archive": "zip"},
+  "channel": {"protocol": "file-drop", "landing": "outbox"},
+  "sampleCsv": "机构号,合同编号,报告日,余额\n0101,K0001,20261130,100.00\n0102,K0002,20261130,80.00\n"
+}

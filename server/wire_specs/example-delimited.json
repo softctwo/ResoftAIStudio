@@ -1,0 +1,33 @@
+{
+  "format": "resoft-wire-spec",
+  "formatVersion": 1,
+  "id": "example-delimited",
+  "title": "示例 · 分隔报文明文规范",
+  "regime": "示例",
+  "kind": "example",
+  "source": "合成示例，不代表任何公开发布的监管报文格式",
+  "sourceDate": "2026-12-29",
+  "packVersion": "1.0.0",
+  "disclaimer": "本包全部标注为示例，只演示规范包的来源、版本日期、生成和校验。演练通过不能代替客户口径验收。",
+  "structure": {
+    "layout": "delimited",
+    "encoding": "utf-8",
+    "delimiter": "|",
+    "header": true,
+    "fields": [
+      {"name": "机构号", "type": "code", "required": true, "length": 8, "pattern": "^[0-9]{4,8}$"},
+      {"name": "合同编号", "type": "code", "required": true, "length": 16, "pattern": "^[A-Z0-9]{4,16}$"},
+      {"name": "报告日", "type": "date", "required": true, "length": 10},
+      {"name": "币种", "type": "code", "required": true, "length": 3, "pattern": "^[A-Z]{3}$"},
+      {"name": "余额", "type": "amount", "required": true, "scale": 2}
+    ],
+    "control": {"headerMark": "", "trailerMark": "END", "countField": "笔数"}
+  },
+  "digest": {"alg": "SM3", "required": true},
+  "signature": {"alg": "", "required": false},
+  "encryption": {"alg": "", "required": false},
+  "naming": {"pattern": "EX_{org}_{date}_{seq}.txt"},
+  "packaging": {"archive": "zip"},
+  "channel": {"protocol": "file-drop", "landing": "outbox"},
+  "sampleCsv": "机构号,合同编号,报告日,币种,余额\n0101,K0001,2026-11-30,CNY,100.00\n0101,K0002,2026-11-30,CNY,250.50\n"
+}

@@ -23,6 +23,7 @@ import {
   SlidersHorizontal,
   Sheet,
   Rows3,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
@@ -46,6 +47,7 @@ import { Badge, BatchRecords, Analyze, type Focus, type View } from './BatchReco
 import { Acceptance, Basis, ExportBundle } from './BatchReview'
 
 const WireWizard = lazy(() => import('./WireWizard'))
+const WireSpecDesk = lazy(() => import('./WireSpecDesk'))
 const WirePanel = lazy(() => import('./WirePanel'))
 const ReportGrid = lazy(() => import('./MatrixWizard'))
 const RerunDesk = lazy(() => import('./RerunDesk'))
@@ -529,6 +531,12 @@ export function Batches(
               报文比对
             </button>
           )}
+          {access.can('batch') && (
+            <button className="secondary" onClick={() => open('wireSpec')}>
+              <ShieldCheck size={16} />
+              报文生成
+            </button>
+          )}
           <button className="primary" disabled={!access.can('batch')} onClick={() => open('new')}>
             <Plus size={16} />
             新建批次
@@ -744,6 +752,11 @@ export function Batches(
         </Suspense>
       )}
       {modal === 'materials' && <Materials project={project} close={onClose} />}
+      {modal === 'wireSpec' && (
+        <Suspense fallback={<Spinner />}>
+          <WireSpecDesk project={project} close={onClose} />
+        </Suspense>
+      )}
       {modal === 'wire' || (run?.wire && ['copy', 'retest'].includes(modal)) ? (
         <Suspense fallback={<Spinner />}>
           <WireWizard
