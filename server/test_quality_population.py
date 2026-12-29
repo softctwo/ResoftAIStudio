@@ -332,3 +332,14 @@ class Audit(TestCase):
             )
         with self.assertRaisesRegex(ValueError, "报告日"):
             self.call("scopeCodes", source=source, field="机构号", dateField="报告日", format="date8", asOf="")
+        dashed = self.source("机构号,报告日\n0001,2026-11-30\n0002,2026-11-29\n")
+        picked = self.call(
+            "scopeCodes",
+            source=dashed,
+            field="机构号",
+            dateField="报告日",
+            format="date",
+            asOf="2026-11-30",
+        )
+        self.assertEqual(picked["codes"], ["0001"])
+        self.assertEqual(picked["asOf"], "2026-11-30")

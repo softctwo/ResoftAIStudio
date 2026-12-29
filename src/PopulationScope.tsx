@@ -106,9 +106,14 @@ function OrgImport({
   const [headers, names] = useState<string[]>([])
   const [field, column] = useState('')
   const [dateField, dateColumn] = useState('')
+  const [importDay, setImportDay] = useState(day)
+  const [importFormat, setImportFormat] = useState<Perimeter['format']>(format)
   const [error, fail] = useState('')
   const [note, say] = useState('')
   const [busy, wait] = useState(false)
+  useEffect(() => {
+    if (day) setImportDay(day)
+  }, [day])
   const doc = docs.find((item) => item.id === id)
   useEffect(() => {
     batchApi<{ items: Material[] }>(project, 'materials')
@@ -144,8 +149,8 @@ function OrgImport({
         source: { id, sheet },
         field,
         dateField,
-        format,
-        asOf: day,
+        format: importFormat,
+        asOf: importDay,
       })
       const bound = data.asOf || (fromBook ? '启动时的报告日' : '未指定报告日')
       take(data.codes)
@@ -211,11 +216,35 @@ function OrgImport({
             ))}
           </select>
         </label>
+        {dateField && (
+          <>
+            <label>
+              机构表日期格式
+              <select
+                aria-label="机构表日期格式"
+                value={importFormat}
+                onChange={(e) => setImportFormat(e.target.value as Perimeter['format'])}
+              >
+                <option value="date8">YYYYMMDD</option>
+                <option value="date">YYYY-MM-DD</option>
+              </select>
+            </label>
+            <label>
+              导入报告日
+              <input
+                type="date"
+                aria-label="导入报告日"
+                value={importDay}
+                onChange={(e) => setImportDay(e.target.value)}
+              />
+            </label>
+          </>
+        )}
         <button className="secondary" disabled={busy || !id || !field} onClick={() => void load()}>
           导入范围代码
         </button>
       </div>
-      {dateField && !day && <small>按报告日取码前，请先填写本次报告日。</small>}
+      {dateField && !importDay && <small>按报告日取码前，请填写导入报告日。该日期只用于筛选机构表，不改写规则版本的执行报告日。</small>}
       {note && <small>{note}</small>}
       {error && (
         <small className="qp-risk" role="alert">
