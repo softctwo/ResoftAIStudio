@@ -20,8 +20,17 @@ class Receipt:
 
     def bind(self, config, headers):
         names = sql.headers(self.spec["comments"])
-        if set(x.lower() for x in headers) != set(names):
-            raise ValueError("回传表头需与采集 SQL 一致，仅接受以下列：" + "、".join(names))
+        got = {x.lower() for x in headers}
+        missing = [name for name in names if name not in got]
+        extra = sorted(got - set(names))
+        if missing or extra:
+            parts = ["回传表头需与采集 SQL 一致"]
+            if missing:
+                parts.append("缺少列：" + "、".join(missing))
+            if extra:
+                parts.append("多余列：" + "、".join(extra))
+            parts.append("仅接受以下列：" + "、".join(names))
+            raise ValueError("。".join(parts))
         config.update(
             collect=self.key,
             querySha=self.spec["sha"],
@@ -94,11 +103,13 @@ class Receipt:
                 + "、".join(missing[:3])
                 + "。请核实权限或名称后重新导出。"
             )
-        for table, (total, actual) in count.items():
-            if total != actual:
-                raise ValueError(
-                    f"{table} 可见字段共 {total} 个，实际收到 {actual} 个。请关闭导出行数限制并重新导出。"
-                )
+        mismatched = [
+            f"{table} 可见字段共 {total} 个，实际收到 {actual} 个"
+            for table, (total, actual) in sorted(count.items())
+            if total != actual
+        ]
+        if mismatched:
+            raise ValueError("；".join(mismatched) + "。请关闭导出行数限制并重新导出。")
 
     def coverage(self, columns):
         absent = [r for r in self.expected if snapshot.address(*r) not in columns]
