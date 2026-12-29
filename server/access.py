@@ -136,6 +136,10 @@ STANDARDS = {
     "download": ("internal", "下载标准接口"),
     "report": ("internal", "导出标准对照表"),
 }
+REGIME = {
+    **{k: ("read", "") for k in ("index", "table", "schedule", "inspect", "reconcile", "journey")},
+    "download": ("internal", "下载监管口径样板"),
+}
 LEDGERS = {
     **{v: ("read", "") for v in ("index", "list", "tables", "detail", "launch")},
     "advise": ("analysis", "比选台账业务键"),
@@ -630,6 +634,8 @@ def action(path, body):
         return DOSSIERS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/standards":
         return STANDARDS.get(checked(body.get("op"), 20), ("", ""))
+    if path == "/api/regime":
+        return REGIME.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/ledgers":
         return LEDGERS.get(checked(body.get("op"), 20), ("", ""))
     if path == "/api/deltas":
@@ -692,6 +698,7 @@ def guard(service, person, path, body):
             "/api/references",
             "/api/library",
             "/api/standards",
+            "/api/regime",
             "/api/meetings",
             "/api/ledgers",
             "/api/deltas",

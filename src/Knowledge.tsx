@@ -2,6 +2,7 @@ import { ReuseTrial, type Exercise } from './ReuseTrial'
 import { useState, useEffect, lazy, Suspense } from 'react'
 import {
   BookMarked,
+  Landmark,
   LibraryBig,
   BookOpenCheck,
   ChevronRight,
@@ -242,6 +243,7 @@ export function PublishForm({
 export function Library({
   investigate,
   standards,
+  regimes,
   initial,
   review,
   state,
@@ -254,6 +256,7 @@ export function Library({
   state: State
   investigate: (id: string) => void
   standards: () => void
+  regimes: () => void
   initial?: string
   review?: string
   edit: (item: Publish) => void
@@ -312,6 +315,10 @@ export function Library({
           <button className="secondary" onClick={standards}>
             <LibraryBig size={15} />
             标准接口库
+          </button>
+          <button className="secondary" onClick={regimes}>
+            <Landmark size={15} />
+            监管口径
           </button>
           <button className="secondary" disabled={!entries} onClick={() => exchange(true)}>
             <FolderSync size={15} />

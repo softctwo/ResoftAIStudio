@@ -1,0 +1,85 @@
+.overlay.results.rg-window {
+  width: min(1180px, 96vw);
+  color: #223853;
+}
+.rg-window .dialog-panel {
+  height: min(880px, 94dvh);
+  max-height: 94dvh;
+}
+.rg-window .dialog-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow: auto;
+  padding: 16px 20px 20px;
+  font-size: 13px;
+}
+.rg-banner,
+.rg-note {
+  background: #f4f7fb;
+  border: 1px solid #d7e1ee;
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: #3d5270;
+}
+.rg-error {
+  background: #fff4f2;
+  border-color: #f0c7c0;
+  color: #8a2f24;
+}
+.rg-toolbar,
+.rg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.rg-grid {
+  display: grid;
+  grid-template-columns: 280px 1fr;
+  gap: 12px;
+  min-height: 0;
+}
+.rg-list,
+.rg-panel {
+  border: 1px solid #d7e1ee;
+  border-radius: 8px;
+  padding: 10px;
+  min-height: 280px;
+  overflow: auto;
+}
+.rg-list button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  padding: 7px 8px;
+  border-radius: 6px;
+  color: inherit;
+}
+.rg-list button.on,
+.rg-list button:hover {
+  background: #eef4fb;
+}
+.rg-panel table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.rg-panel th,
+.rg-panel td {
+  border-bottom: 1px solid #e6edf5;
+  padding: 6px 4px;
+  text-align: left;
+  vertical-align: top;
+}
+.rg-findings {
+  margin: 0;
+  padding-left: 18px;
+}
+@media (max-width: 860px) {
+  .rg-grid {
+    grid-template-columns: 1fr;
+  }
+}

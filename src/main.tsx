@@ -79,6 +79,7 @@ const DeltaDesk = lazy(() => import('./DeltaDesk'))
 const RuleDesk = lazy(() => import('./RuleDesk'))
 const MeetingDesk = lazy(() => import('./MeetingDesk'))
 const StandardsDesk = lazy(() => import('./StandardsDesk'))
+const RegimeDesk = lazy(() => import('./RegimeDesk'))
 const VaultDesk = lazy(() => import('./VaultDesk'))
 const ReleaseDesk = lazy(() => import('./ReleaseDesk'))
 const Assets = lazy(async () => ({ default: (await import('./Assets')).Assets }))
@@ -149,6 +150,7 @@ function App() {
     setStandardLink(undefined)
     show('标准接口库')
   }
+  const regimes = () => show('监管口径')
   const [dirty, setDirty] = useState(false)
   const [batchRequest, sendBatch] = useState<{
     id?: string
@@ -987,6 +989,7 @@ function App() {
                   <Mapping
                     customer={() => void locateTarget({ kind: 'customer', id: '' })}
                     standards={standards}
+                    regimes={regimes}
                     key={state.project + ':' + mappingKey}
                     actor={name}
                     caseRefresh={caseRefresh}
@@ -1301,6 +1304,7 @@ function App() {
                 <Library
                   investigate={(id) => deltaLink({ id })}
                   standards={standards}
+                  regimes={regimes}
                   initial={focus?.kind === 'knowledge' ? focus.id : ''}
                   review={focus?.kind === 'review' ? focus.id : ''}
                   key={page + libraryRevision}
@@ -1709,6 +1713,17 @@ function App() {
               <ChevronRight size={16} />
             </button>
           </Overlay>
+        )}
+        {modal === '监管口径' && (
+          <Suspense
+            fallback={
+              <Overlay title="监管口径" onClose={close}>
+                <Spinner />
+              </Overlay>
+            }
+          >
+            <RegimeDesk key={project} project={project} close={close} />
+          </Suspense>
         )}
         {modal === '标准接口库' && (
           <Suspense
