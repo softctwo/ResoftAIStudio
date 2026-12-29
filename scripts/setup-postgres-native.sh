@@ -3,12 +3,27 @@
 # 本脚本只准备本机工具链，不连接已有业务库，也不改写现有 PG 连接环境。
 set -euo pipefail
 
+tool_path() {
+  command -v "$1" 2>/dev/null || true
+}
+
+tool_major() {
+  local bin="$1"
+  "$bin" --version 2>/dev/null | sed -n 's/.*PostgreSQL)[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1
+}
+
+tools_ready() {
+  local name path major
+  for name in initdb psql pg_ctl; do
+    path="$(tool_path "$name")"
+    [[ -n "$path" && -x "$path" ]] || return 1
+    major="$(tool_major "$path")"
+    [[ -n "$major" && "$major" -ge 16 ]] || return 1
+  done
+}
+
 find_bindir() {
   local dir version
-  if command -v initdb >/dev/null 2>&1 && command -v psql >/dev/null 2>&1 && command -v pg_ctl >/dev/null 2>&1; then
-    dirname "$(command -v initdb)"
-    return 0
-  fi
   if [[ -d /usr/lib/postgresql ]]; then
     for version in 18 17 16; do
       dir="/usr/lib/postgresql/${version}/bin"
@@ -35,23 +50,52 @@ find_bindir() {
 
 append_github_path() {
   local dir="$1"
-  if [[ -n "${GITHUB_PATH:-}" ]]; then
+  if [[ -n "${GITHUB_PATH:-}" && -n "${dir}" ]]; then
     printf '%s\n' "${dir}" >> "${GITHUB_PATH}"
   fi
 }
 
-print_versions() {
-  local dir="$1"
-  echo "PostgreSQL 工具目录：${dir}"
-  "${dir}/initdb" --version
-  "${dir}/psql" --version
-  "${dir}/pg_ctl" --version
+append_tool_dirs() {
+  local name path dir seen=""
+  for name in initdb psql pg_ctl; do
+    path="$(tool_path "$name")"
+    dir="$(dirname "$path")"
+    case ":${seen}:" in
+      *":${dir}:"*) ;;
+      *)
+        seen="${seen:+${seen}:}${dir}"
+        append_github_path "$dir"
+        ;;
+    esac
+  done
 }
 
-if bindir="$(find_bindir)"; then
-  append_github_path "${bindir}"
-  print_versions "${bindir}"
+print_versions() {
+  local name path
+  echo "PostgreSQL 工具："
+  for name in initdb psql pg_ctl; do
+    path="$(tool_path "$name")"
+    echo "${path}"
+    "$path" --version
+  done
+}
+
+if tools_ready; then
+  append_tool_dirs
+  print_versions
   exit 0
+fi
+
+if bindir="$(find_bindir)"; then
+  major="$(tool_major "${bindir}/initdb")"
+  if [[ -n "$major" && "$major" -ge 16 ]]; then
+    append_github_path "${bindir}"
+    export PATH="${bindir}:${PATH}"
+    if tools_ready; then
+      print_versions
+      exit 0
+    fi
+  fi
 fi
 
 if [[ "$(id -u)" -eq 0 ]]; then
@@ -60,7 +104,7 @@ if [[ "$(id -u)" -eq 0 ]]; then
 fi
 
 if command -v apt-get >/dev/null 2>&1; then
-  echo "未在 PATH 中找到 PostgreSQL 16+ 工具，开始安装 postgresql-16。"
+  echo "未找到可用的 PostgreSQL 16+ 工具，开始安装 postgresql-16。"
   if command -v sudo >/dev/null 2>&1; then
     sudo apt-get update
     sudo DEBIAN_FRONTEND=noninteractive apt-get install -y postgresql-16 postgresql-client-16
@@ -70,7 +114,11 @@ if command -v apt-get >/dev/null 2>&1; then
   fi
   if bindir="$(find_bindir)"; then
     append_github_path "${bindir}"
-    print_versions "${bindir}"
+    export PATH="${bindir}:${PATH}"
+  fi
+  if tools_ready; then
+    append_tool_dirs
+    print_versions
     exit 0
   fi
 fi

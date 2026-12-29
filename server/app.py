@@ -18,6 +18,25 @@ from urllib.parse import parse_qs, urlsplit
 from . import deploy, logbook, runtime, access, team
 
 DIST = runtime.ROOT / "dist"
+
+
+def write_stdout(message):
+    """按标准输出编码写出一行。无法编码时改用替换字符，避免启动提示中断服务。"""
+    try:
+        print(message, flush=True)
+    except UnicodeEncodeError:
+        stream = sys.stdout
+        encoding = getattr(stream, "encoding", None) or "utf-8"
+        data = (message + "\n").encode(encoding, "replace")
+        buffer = getattr(stream, "buffer", None)
+        if buffer is not None:
+            buffer.write(data)
+            stream.flush()
+        else:
+            stream.write(data.decode(encoding, "replace"))
+            stream.flush()
+
+
 MAX_BODY = 6_000_000
 # Do not inherit platform registry associations for browser modules.
 STATIC_TYPES = {
@@ -450,16 +469,15 @@ def main():
 
         signal.signal(signal.SIGTERM, stop)
         try:
-            print("RESOFT_READY", server.server_port, flush=True)
-            print(f"http://{args.host}:{server.server_port}", flush=True)
+            write_stdout(f"RESOFT_READY {server.server_port}")
+            write_stdout(f"http://{args.host}:{server.server_port}")
             if (
                 args.host in ("localhost", "127.0.0.1")
                 and not token
                 and not team.configured(directory)
             ):
-                print(
-                    "本机回环且未配置团队或令牌：本机进程可以调用 API。团队试点请先按 docs/team.md 初始化。",
-                    flush=True,
+                write_stdout(
+                    "本机回环且未配置团队或令牌：本机进程可以调用 API。团队试点请先按 docs/team.md 初始化。"
                 )
             if args.parent_pipe:
 
