@@ -53,10 +53,24 @@ def init(db):
     install(db, scope_returns.SCHEMA)
     install(db, govern_store.SCHEMA)
     install(db, govern_packets.SCHEMA)
+    now = int(time.time())
     db.execute(
-        """UPDATE quality_runs SET state='failed',step='服务重启，测试已中断，请重新提交',completed=?
-      WHERE state IN ('queued','running','stopping')""",
-        (int(time.time()),),
+        """UPDATE quality_runs SET state='cancelled',step='已停止测试',completed=?
+      WHERE state='stopping'""",
+        (now,),
+    )
+    db.execute(
+        """UPDATE tasks SET status='failed',summary='已停止测试' WHERE id IN (
+          SELECT id FROM quality_runs WHERE state='cancelled' AND completed=?)""",
+        (now,),
+    )
+    db.execute(
+        """UPDATE quality_runs SET state='queued',step='服务重启，正在从断点继续'
+      WHERE state IN ('queued','running')"""
+    )
+    db.execute(
+        """UPDATE tasks SET status='running',summary='',filename='',result='{}' WHERE id IN (
+          SELECT id FROM quality_runs WHERE state='queued' AND step='服务重启，正在从断点继续')"""
     )
 
 
@@ -255,12 +269,14 @@ def submit(service, project, body, cfg, person, *, inline=None):
         if fingerprint != body.get("digest"):
             raise ValueError("口径或材料已变化，请重新预检")
         busy = db.execute(
-            "SELECT fingerprint FROM quality_runs WHERE state IN ('queued','running','stopping')"
+            """SELECT fingerprint FROM quality_runs WHERE state IN ('queued','running','stopping')
+               ORDER BY created, rowid"""
         ).fetchall()
         if len(busy) >= 6:
             raise ValueError("测试队列已满，请稍后重试")
-        if any(r["fingerprint"] == fingerprint for r in busy):
-            raise ValueError("同一测试已在执行，请查看测试记录")
+        for place, item in enumerate(busy, 1):
+            if item["fingerprint"] == fingerprint:
+                raise ValueError(f"同一测试已在执行，当前排队第 {place} 位")
         parent = checked(body.get("parent", ""), 40)
         family = key if not parent else _get(db, project, parent)["family"]
         rev = db.execute(
@@ -397,7 +413,6 @@ def execute(service, project, key):
 
     try:
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-        progress("复核材料与上轮底稿", 0)
         with service.db() as db:
             row = _get(db, project, key)
             cfg = json.loads(row["config"])
@@ -405,6 +420,8 @@ def execute(service, project, key):
             if not matrix:
                 doc = materials.get(db, project, cfg["source"]["id"])
             previous = _get(db, project, row["parent"]) if row["parent"] else None
+        resume = temp.is_file() and temp.stat().st_size > 0
+        progress("服务重启，正在从断点继续" if resume else "复核材料与上轮底稿", row["processed"] if resume else 0)
         prior = quality_evidence.path_for(service, previous) if previous else None
         if matrix:
             from . import cross_core, cross_exchange
@@ -488,8 +505,10 @@ def execute(service, project, key):
             )
             db.execute("UPDATE tasks SET status='failed',summary=? WHERE id=?", (msg, key))
             dest.unlink(missing_ok=True)
+            temp.unlink(missing_ok=True)
     finally:
-        temp.unlink(missing_ok=True)
+        if dest.is_file():
+            temp.unlink(missing_ok=True)
 
 
 def report_rows(service, project):
@@ -624,3 +643,20 @@ def handle(service, body, person=None, *, matrix=False):
                 return quality_plan.suggest(db, project, body, cfg["headers"])
         return preflight(service, project, body, cfg)
     raise ValueError("未知单表测试操作")
+
+
+def resume(service):
+    """重启后把未完成测试重新排队，已完成分片留在底稿里。"""
+    with service.db() as db:
+        pending = [
+            (row["project"], row["id"])
+            for row in db.execute("SELECT project,id FROM quality_runs WHERE state IN ('queued','running')")
+        ]
+        stopped = [
+            (row["project"], row["id"])
+            for row in db.execute("SELECT project,id FROM quality_runs WHERE state='cancelled'")
+        ]
+    for project, key in stopped:
+        (service.root / project / "quality" / (key + ".partial")).unlink(missing_ok=True)
+    for project, key in pending:
+        service.workers.submit(execute, service, project, key)

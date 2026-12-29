@@ -33,14 +33,18 @@ STATUS = (
 )
 UNIQUE = {"unique", "unique_with"}
 SCHEMA = """
-PRAGMA journal_mode=OFF;
-PRAGMA synchronous=OFF;
+PRAGMA journal_mode=WAL;
+PRAGMA synchronous=NORMAL;
 PRAGMA temp_store=FILE;
 PRAGMA cache_size=-24576;
-CREATE TABLE records(line INTEGER PRIMARY KEY, k TEXT, raw TEXT NOT NULL);
-CREATE TABLE hits(rule TEXT, line INTEGER, actual TEXT, reason TEXT, change TEXT, prior INTEGER);
-CREATE TABLE dup(k TEXT PRIMARY KEY) WITHOUT ROWID;
-CREATE TABLE seen(rule TEXT NOT NULL,k TEXT NOT NULL,PRIMARY KEY(rule,k)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS records(line INTEGER PRIMARY KEY, k TEXT, raw TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS hits(rule TEXT, line INTEGER, actual TEXT, reason TEXT, change TEXT, prior INTEGER);
+CREATE TABLE IF NOT EXISTS dup(k TEXT PRIMARY KEY) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS seen(rule TEXT NOT NULL,k TEXT NOT NULL,PRIMARY KEY(rule,k)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS checkpoint(
+  id INTEGER PRIMARY KEY CHECK(id=1), phase TEXT NOT NULL, line INTEGER NOT NULL,
+  total INTEGER NOT NULL, amount INTEGER NOT NULL, skipped TEXT NOT NULL, extra TEXT NOT NULL
+);
 """
 
 
@@ -176,6 +180,65 @@ def _align(db, previous, prior, keys, total, unknown):
     return report
 
 
+def _mark(db, phase, line, total, amount, skipped, extra):
+    db.execute(
+        """INSERT INTO checkpoint(id,phase,line,total,amount,skipped,extra) VALUES(1,?,?,?,?,?,?)
+           ON CONFLICT(id) DO UPDATE SET phase=excluded.phase,line=excluded.line,total=excluded.total,
+           amount=excluded.amount,skipped=excluded.skipped,extra=excluded.extra""",
+        (phase, line, total, amount, dump(skipped), dump(extra)),
+    )
+    db.commit()
+
+
+def _load(db):
+    row = db.execute("SELECT phase,line,total,amount,skipped,extra FROM checkpoint WHERE id=1").fetchone()
+    if not row:
+        return None
+    return dict(
+        phase=row[0],
+        line=row[1],
+        total=row[2],
+        amount=row[3],
+        skipped=json.loads(row[4]),
+        extra=json.loads(row[5]),
+    )
+
+
+def _restore_keys(db, headers, keys):
+    if not keys:
+        db.execute("UPDATE records SET k=NULL")
+        return
+    columns = [headers.index(k) for k in keys]
+    updates = []
+    for line, raw in db.execute("SELECT line,raw FROM records"):
+        cells = json.loads(raw)
+        identity = [cells[n] for n in columns]
+        key = dump(identity) if identity and all(v.strip() for v in identity) else None
+        updates.append((key, line))
+    db.executemany("UPDATE records SET k=? WHERE line=?", updates)
+
+
+def _reset_derived(db, rules):
+    db.execute("DROP INDEX IF EXISTS record_tmp")
+    db.execute("DROP INDEX IF EXISTS record_key")
+    db.execute("DROP INDEX IF EXISTS lookup")
+    db.execute("DROP INDEX IF EXISTS by_rule")
+    db.execute("DROP TABLE IF EXISTS condition_holds")
+    db.execute("DELETE FROM dup")
+    db.execute("DELETE FROM seen")
+    unique = [r["id"] for r in rules if r["check"] in UNIQUE]
+    if unique:
+        db.execute(f"DELETE FROM hits WHERE rule IN ({','.join('?' * len(unique))})", unique)
+    db.execute("DELETE FROM hits WHERE line IS NULL OR change != '首次检出'")
+    db.execute("UPDATE hits SET change='首次检出', prior=NULL")
+
+
+def _seal(db):
+    db.commit()
+    db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    db.execute("PRAGMA journal_mode=DELETE")
+
+
 def execute(
     path, headers, records, plan, progress, previous=None, prior=None, day="", expected="", locations=None
 ):
@@ -195,6 +258,8 @@ def execute(
     last = time.monotonic()
     step = "创建测试底稿"
     error = None
+    seen_line = 0
+    saved_population = None
 
     def interrupt():
         nonlocal last, error
@@ -207,58 +272,95 @@ def execute(
                 return 1
         return 0
 
+    def extra():
+        return dict(
+            conditions=list(scope.stats.values()) if scope.stats else [],
+            population=guard.summary() if guard else saved_population,
+        )
+
     with closing(sqlite3.connect(path.resolve().as_uri(), uri=True)) as db:
         db.executescript(SCHEMA)
         if locations is not None:
             locations.bind(db)
         db.set_progress_handler(interrupt, 50000)
+        mark = _load(db)
+        resume_until = mark["line"] if mark and mark["phase"] == "scan" else 0
+        scanned = bool(mark and mark["phase"] == "scanned")
+        if mark:
+            total = mark["total"]
+            amount = mark["amount"]
+            skipped = mark["skipped"]
+            seen_line = mark["line"]
+            saved_population = mark["extra"].get("population")
+            held = {item["id"]: item for item in mark["extra"].get("conditions") or []}
+            for rid, stats in scope.stats.items():
+                if rid in held:
+                    stats.update(held[rid])
         guard = None
-        if plan.get("population"):
+        if plan.get("population") and not scanned:
             guard = population.Population(headers, plan["population"], day)
-            records = guard.rows(records, db, progress)
+
+            def note(line):
+                nonlocal seen_line
+                seen_line = line
+
+            records = guard.rows(records, db, progress, resume_until, note)
         step = "逐行执行规则"
         buffer = []
         hits = []
 
         def flush():
+            nonlocal seen_line
+            if buffer:
+                seen_line = max(seen_line, buffer[-1][0])
             db.executemany("INSERT INTO records VALUES(?,?,?)", buffer)
             db.executemany(
                 "INSERT INTO hits(rule,line,actual,reason,change) VALUES(?,?,?,?,'首次检出')", hits
             )
             buffer.clear()
             hits.clear()
+            _mark(db, "scan", seen_line, total, amount, skipped, extra())
 
         try:
-            for line, cells in records:
-                total += 1
-                if not total % 4000:
-                    progress(step, total)
-                row = dict(zip(headers, cells, strict=True))
-                identity = [cells[n] for n in columns]
-                if sum(map(len, identity)) > 2000:
-                    raise ValueError(f"第 {line} 行业务键超过 2000 字，请核实列对应")
-                key = dump(identity) if identity and all(v.strip() for v in identity) else None
-                buffer.append((line, key, dump(cells)))
-                for rid, field, optional, test, trigger in individual:
-                    value = row[field]
-                    if (trigger and scope.skip(rid, trigger, row, line)) or (optional and not value.strip()):
-                        skipped[rid] += 1
+            if not scanned:
+                for line, cells in records:
+                    if resume_until and line <= resume_until:
                         continue
-                    good, why = test(total - 1, row)
-                    if not good:
-                        amount += 1
-                        if amount > MAX_FINDINGS:
-                            raise ValueError(f"异常超过 {MAX_FINDINGS} 项，请缩小范围后重跑")
-                        hits.append((rid, line, value[:600], why[:600]))
-                if len(buffer) >= 1500 or len(hits) >= 4000:
-                    flush()
-            flush()
-            if guard and expected and population.proof(guard.summary()) != expected:
-                raise ValueError("实际范围与预检摘要不符，请核实材料")
-            if not total:
+                    seen_line = line
+                    total += 1
+                    if not total % 4000:
+                        progress(step, total)
+                    row = dict(zip(headers, cells, strict=True))
+                    identity = [cells[n] for n in columns]
+                    if sum(map(len, identity)) > 2000:
+                        raise ValueError(f"第 {line} 行业务键超过 2000 字，请核实列对应")
+                    key = dump(identity) if identity and all(v.strip() for v in identity) else None
+                    buffer.append((line, key, dump(cells)))
+                    for rid, field, optional, test, trigger in individual:
+                        value = row[field]
+                        if (trigger and scope.skip(rid, trigger, row, line)) or (optional and not value.strip()):
+                            skipped[rid] += 1
+                            continue
+                        good, why = test(total - 1, row)
+                        if not good:
+                            amount += 1
+                            if amount > MAX_FINDINGS:
+                                raise ValueError(f"异常超过 {MAX_FINDINGS} 项，请缩小范围后重跑")
+                            hits.append((rid, line, value[:600], why[:600]))
+                    if len(buffer) >= 1500 or len(hits) >= 4000:
+                        flush()
+                flush()
+                if guard and expected and population.proof(guard.summary()) != expected:
+                    raise ValueError("实际范围与预检摘要不符，请核实材料")
+                if not total:
+                    raise ValueError("缺少有效记录")
+                _mark(db, "scanned", seen_line, total, amount, skipped, extra())
+            elif not total:
                 raise ValueError("缺少有效记录")
             step = "检查业务键覆盖"
             progress(step, total)
+            _reset_derived(db, rules)
+            _restore_keys(db, headers, keys)
             if keys:
                 db.execute("CREATE INDEX record_tmp ON records(k) WHERE k IS NOT NULL")
                 db.execute(
@@ -303,7 +405,8 @@ def execute(
             )
             blockers = sum(amounts.get(r["id"], 0) for r in rules if r["level"] == "阻断")
             changes = dict(db.execute("SELECT change,count(*) FROM hits GROUP BY change"))
-            db.commit()
+            _seal(db)
+            population_stats = guard.summary() if guard else saved_population
             return dict(
                 rows=total,
                 issues=findings,
@@ -316,7 +419,7 @@ def execute(
                 changes=changes,
                 evaluated=sum(s["checked"] for s in summary),
                 **({"conditions": list(scope.stats.values())} if scope.stats else {}),
-                **({"population": guard.summary()} if guard else {}),
+                **({"population": population_stats} if population_stats else {}),
             )
         except sqlite3.OperationalError:
             if error:

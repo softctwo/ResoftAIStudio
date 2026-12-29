@@ -170,6 +170,7 @@ def delta(pools, keys, old, new):
 
 def compare(sql, pools, cfgs, design, targets, qkeys, keys, progress):
     ekeys = [i for i, f in enumerate(design.plan.fields) if f.key]
+    sql.execute("DROP TABLE IF EXISTS composition_changes")
     sql.execute(TABLE)
     flags = dict(quiet=0, same=0, stable=0, offset=0, moved=0, held=0)
     counts = {k: dict(rule=r, changes=0, held=0) for k, r in targets.items()}

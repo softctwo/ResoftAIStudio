@@ -169,9 +169,19 @@ class Workbench:
                 CREATE INDEX IF NOT EXISTS tasks_project ON tasks(project,created);
             """,
             )
-            db.execute(
-                "UPDATE tasks SET status='failed',summary='服务重启，任务中断，请核实执行状态',filename='',result='{}' WHERE status='running'"
-            )
+            held = db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='quality_runs'"
+            ).fetchone()
+            if held:
+                db.execute(
+                    """UPDATE tasks SET status='failed',summary='服务重启，任务中断，请核实执行状态',filename='',result='{}'
+                       WHERE status='running' AND id NOT IN (
+                         SELECT id FROM quality_runs WHERE state IN ('queued','running','stopping'))"""
+                )
+            else:
+                db.execute(
+                    "UPDATE tasks SET status='failed',summary='服务重启，任务中断，请核实执行状态',filename='',result='{}' WHERE status='running'"
+                )
             install(db, knowledge.SCHEMA)
             install(db, library_exchange.SCHEMA)
             install(db, standards.SCHEMA)
@@ -238,6 +248,7 @@ class Workbench:
                     ),
                     seed_time=int(time.time()) - 600 - 3600 * n,
                 )
+        quality.resume(self)
 
     @contextmanager
     def db(self):
