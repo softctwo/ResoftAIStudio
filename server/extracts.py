@@ -639,6 +639,10 @@ def handle(service, body, person=None):
         return submit(service, project, body, person)
     if op == "demo":
         return demo(service, project, body)
+    if op in ("jobPreview", "jobPackage"):
+        from . import etl_jobs
+
+        return etl_jobs.handle(service, project, body, op, person)
     if op in ("review", "plan", "package", "pgPreview", "pgPackage"):
         book = etl_design.Workbook.load(service, project, body)
         if op in ("pgPreview", "pgPackage"):
