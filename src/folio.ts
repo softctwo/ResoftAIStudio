@@ -48,6 +48,19 @@ export const volume = (code: string): Picked => ({ code, title: '', note: '', ou
 export function resetShares(config?: Profile) {
   return config ? { ...config, volumes: config.volumes.map((v) => ({ ...v, share: false })) } : undefined
 }
+export function keepVolumes(data: Listing, selected: string[], config: Profile): Profile
+export function keepVolumes(data: Listing, selected: string[], config?: Profile): Profile | undefined
+export function keepVolumes(data: Listing, selected: string[], config?: Profile) {
+  if (!config) return config
+  const included = data.items.filter((x) => selected.includes(x.key))
+  return {
+    ...config,
+    volumes: config.volumes.filter((v) => {
+      const option = data.writing.documents.find((o) => o.code === v.code)
+      return option && available(option, included, data).length
+    }),
+  }
+}
 export function build(data: Listing, form: Form) {
   const selected = data.items.filter((x) => form.selected.includes(x.key))
   const volumes = data.writing.documents

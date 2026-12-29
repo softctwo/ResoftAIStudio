@@ -14,7 +14,7 @@ import { useAccess } from './Access'
 import { formatTime } from './domain'
 import { Overlay, Spinner } from './common'
 import { FolioEditor } from './FolioEditor'
-import { resetShares } from './folio'
+import { keepVolumes, resetShares } from './folio'
 import { DossierReview, IssueRows } from './DossierReview'
 import {
   badge,
@@ -278,7 +278,10 @@ export default function DossierDesk({
     fail('')
   }
   function change(v: Form) {
-    edit(v)
+    const delivered =
+      v.scope === 'client' ? clientSelection(project, data?.items || [], v.selected) : v.selected
+    const folio = data ? keepVolumes(data, delivered, v.folio) : v.folio
+    edit({ ...v, folio })
     suggest(undefined)
     fail('')
   }
@@ -718,7 +721,7 @@ export default function DossierDesk({
               />
             </label>
             {form.scope === 'client' && project !== 'huadong' && (
-              <p className="qa-note">客户交付范围默认排除演练记录。交接清单仍把演练标为非正式回执，客户分册省略演练章节。</p>
+              <p className="qa-note">客户交付范围默认排除演练记录。交接清单仍把演练标为非正式回执，客户范围分册省略演练章节。</p>
             )}
             {form.scope === 'client' && (
               <label className="qa-consent">

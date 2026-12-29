@@ -130,7 +130,7 @@ class Bundle(unittest.TestCase):
         items = self.op("index")["items"]
         drill = next(i for i in items if i.get("drill"))
         formal = [i["key"] for i in items if i["kind"] == "test"]
-        cfg = books("summary", "test", "release", share=True)
+        cfg = books("summary", "test", share=True)
         plan = self.op(
             "prepare",
             self.owner,
@@ -141,10 +141,33 @@ class Bundle(unittest.TestCase):
             [v["code"] for v in plan["info"]["folio"]["client"]],
             ["summary", "test"],
         )
-        self.assertIn("release", [v["code"] for v in plan["info"]["folio"]["internal"]])
+        self.assertEqual(
+            [v["code"] for v in plan["info"]["folio"]["internal"]],
+            ["summary", "test"],
+        )
         public = json.dumps(plan["public"], ensure_ascii=False)
         self.assertNotIn("offline", public)
         self.assertNotIn("演练", public)
+        kept = self.op(
+            "prepare",
+            **self.form(
+                scope="internal",
+                selected=formal + [drill["key"]],
+                folio=books("summary", "test", "release"),
+                note="内部保留演练记录",
+            ),
+        )
+        self.assertIn("release", [v["code"] for v in kept["info"]["folio"]["internal"]])
+        with self.assertRaisesRegex(ValueError, "缺少"):
+            self.op(
+                "prepare",
+                self.owner,
+                **self.form(
+                    selected=formal + [drill["key"]],
+                    folio=books("summary", "test", "release", share=True),
+                    note="演练记录不进入客户交付",
+                ),
+            )
 
     def test_client_projection_cannot_be_supplied_by_caller_or_reused_after_changes(self):
         self.q.start("id,amt\nK1,111")

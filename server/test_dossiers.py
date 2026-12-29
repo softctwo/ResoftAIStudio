@@ -8,7 +8,9 @@ import sys
 import unittest
 from unittest.mock import patch
 from . import report, worklist, progress_report
+from .etl_runtime import dump
 import zipfile
+import zlib
 
 from . import (
     access,
@@ -461,6 +463,29 @@ class DossierTest(unittest.TestCase):
         self.assertTrue(any("还不是正式部署回执" in x for x in kept["info"]["blocks"]))
         with self.assertRaisesRegex(ValueError, "成果"):
             self.op("prepare", self.owner, **self.form(selected=[drill["key"]]))
+
+    def test_legacy_snapshot_without_drill_stays_current(self):
+        self.q.start("id,amt\nK1,111")
+        self._drill()
+        items = self.op("index")["items"]
+        drill = next(i for i in items if i.get("drill"))
+        formal = [i["key"] for i in items if i["kind"] == "test"]
+        key = self.signed(
+            scope="internal",
+            selected=formal + [drill["key"]],
+            note="内部保留演练记录",
+        )
+        with self.s.db() as db:
+            row = db.execute("SELECT snapshot FROM dossier_records WHERE id=?", (key,)).fetchone()
+            info = json.loads(zlib.decompress(row[0]))
+            for item in info["items"]:
+                item.pop("drill", None)
+            digest = dossier_sources.signature(info)
+            db.execute(
+                "UPDATE dossier_records SET snapshot=?, digest=? WHERE id=?",
+                (zlib.compress(dump(info).encode(), 5), digest, key),
+            )
+        self.assertEqual(self.op("detail", id=key)["differences"], [])
 
     def test_practice_project_client_scope_keeps_drill_records(self):
         self._drill("huadong")

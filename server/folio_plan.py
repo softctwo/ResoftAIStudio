@@ -164,9 +164,8 @@ def profile(src):
     return dict(**h, volumes=choices)
 
 
-def check_scope(db, info, config, source=None):
-    items = info["items"] if source is None else source
-    available = {v["code"] for v in options(items, info["counts"]) if v["amount"]}
+def check_scope(db, info, config):
+    available = {v["code"] for v in options(info["items"], info["counts"]) if v["amount"]}
     for v in config["volumes"]:
         if v["code"] not in available:
             raise ValueError(SPECS[v["code"]][1] + "缺少相关成果，请补选材料或移除此分册")

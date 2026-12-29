@@ -218,7 +218,7 @@ def _prepare(db, project, body):
     if body.get("folio") is not None:
         from . import folio
 
-        info["folio"] = folio.compile_set(db, info, opened, body["folio"], selected_items)
+        info["folio"] = folio.compile_set(db, info, opened, body["folio"])
     errors = []
     if scope == "client":
         if checks["blocks"]:
@@ -230,12 +230,24 @@ def _prepare(db, project, body):
     return info, opened, errors
 
 
+def _same_item(current, old):
+    if current is None:
+        return False
+    if "drill" not in old:
+        left, right = dict(current), dict(old)
+        left.pop("drill", None)
+        return left == right
+    return (current | dict(drill=bool(current.get("drill")))) == (
+        old | dict(drill=bool(old.get("drill")))
+    )
+
+
 def _differences(info, items, counts):
     diff = []
     if info["counts"] != counts:
         diff.append("项目问题台账")
     for old in info["items"]:
-        if items.get(old["key"]) != old:
+        if not _same_item(items.get(old["key"]), old):
             diff.append(old["title"])
     return diff
 
