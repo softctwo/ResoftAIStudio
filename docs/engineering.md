@@ -64,7 +64,7 @@ curl -sS "http://127.0.0.1:8765/api/state?project=huadong"
 
 `/api/health` 应返回 `{"ok": true}`。演练项目 `huadong` 应能返回合成演练数据。首页和 `/references.html` 应返回 200。
 
-无 Ollama、无 dbx、无 PostgreSQL 时，仍可完成：源码安装、前端构建、`npm test`、启动本机工作台、打开演练项目，以及不依赖外部数据库的界面路径。本机模型不可用时，工具主路径继续可用。问数界面的合成路径不需要 dbx。PostgreSQL 工程界面可用 `npm run test:postgres` 复查；库内原生执行需要先准备 PostgreSQL 16+。
+无 Ollama、无 dbx、无 PostgreSQL 时，仍可完成：源码安装、前端构建、`npm test`、启动本机工作台、打开演练项目，以及不依赖外部数据库的界面路径。本机模型不可用时，工具主路径继续可用。问数界面的合成路径不需要 dbx。现场接入包可用 `npm run test:dbx-onsite` 复查；没有 dbx 时该命令会确认工具提示退回合成路径，并在只读 SQLite 快照上完成找表、汇总和单笔追查。步骤见 [dbx 现场接入包](dbx-onsite.md)。PostgreSQL 工程界面可用 `npm run test:postgres` 复查；库内原生执行需要先准备 PostgreSQL 16+。
 
 界面主路径的默认可跑集合：
 
@@ -93,6 +93,7 @@ npm run server
 
 ```sh
 npm test
+npm run test:dbx-onsite
 npm run test:desk
 npm run test:survey
 python3 scripts/bench-survey.py --examples --tables 240

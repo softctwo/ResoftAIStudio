@@ -29,6 +29,10 @@ scenario(
     await prompt.fill('问数 贷款余额在哪些表？')
     await prompt.press('Enter')
     assert.equal(await asks.inputValue(), '贷款余额在哪些表？')
+    assert.equal(
+      await root.getByText('尚未配置现场只读连接，可继续使用合成演练库完成找表、汇总和单笔追查。').count(),
+      0,
+    )
     await click('查登记字典')
     await see('金额单位不同')
     assert.equal(await candidates.count(), 4)
