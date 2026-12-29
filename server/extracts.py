@@ -77,7 +77,7 @@ def _view(db, row, full=False):
         rows=summary.get("rows", 0),
         issues=summary.get("issues", 0),
         reviewNote=book_reviews.export_blocker(db, row["project"], cfg["version"]),
-        **_pass_fields(cfg.get("demo"), summary.get("issues", 0)),
+        **_pass_fields(cfg.get("demo"), summary.get("issues", 0), row["state"]),
     )
     if cfg.get("group"):
         data["group"] = cfg["group"]
@@ -286,11 +286,12 @@ def _store_output(db, service, project, key, path, config, keys):
     return ident
 
 
-def _pass_fields(demo, issues):
-    """区分合成夹具通过和项目材料通过。异常轮次不写成已通过。"""
+def _pass_fields(demo, issues, state):
+    """区分合成夹具通过和项目材料通过。未就绪或异常轮次不写成已通过。"""
+    passed = state == "ready" and not issues
     return dict(
         passKind="fixture" if demo else "material",
-        passLabel="" if issues else ("合成夹具通过" if demo else "项目材料通过"),
+        passLabel="" if not passed else ("合成夹具通过" if demo else "项目材料通过"),
     )
 
 
