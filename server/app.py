@@ -15,7 +15,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
-from . import deploy, logbook, runtime, access, team, volume_limits
+from . import deploy, issue_scope, logbook, runtime, access, team, volume_limits
 
 DIST = runtime.ROOT / "dist"
 
@@ -349,7 +349,18 @@ class Handler(BaseHTTPRequestHandler):
                     ).fetchone()
                     if not ticket:
                         raise ValueError("来源问题不存在")
-                    return operations._items(db, [ticket])[0]
+                    item = operations._items(db, [ticket])[0]
+                    project = checked(body.get("project"), 50)
+                    retest = checked(body.get("retest", item.get("retest", "")), 50) or (
+                        (item.get("batchRun") or {}).get("id") or ""
+                    )
+                    origin = issue_scope.origin_of(db, item["id"], item)
+                    if origin and retest:
+                        item["scopeCompare"] = issue_scope.compare(
+                            issue_scope.snapshot(db, project, origin),
+                            issue_scope.snapshot(db, project, retest),
+                        )
+                    return item
             if path == "/api/case-list":
                 return operations.case_list(service, body)
             if path == "/api/assistant":

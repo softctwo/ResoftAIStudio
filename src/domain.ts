@@ -177,10 +177,20 @@ export function initialJob(templates: State['templates'], kind: Kind, values: Va
 }
 export const inputTypes = '.txt,.csv,.md,.xlsx,.docx'
 
-export type Closure = { kind: string; reason: string; approver: string }
+export type ScopeSnap = { day: string; orgs: string[]; sha: string }
+export type ScopeCompare = {
+  origin: ScopeSnap
+  retest: ScopeSnap
+  shrink: boolean
+  notes: string[]
+  message: string
+  reason?: string
+}
+export type Closure = { kind: string; reason: string; approver: string; scope?: ScopeCompare }
 export type Ticket = {
   id: string
   closure?: Closure
+  scopeCompare?: ScopeCompare
   externalRef?: {
     external: string
     tracker: string
