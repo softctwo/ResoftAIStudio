@@ -334,7 +334,7 @@ P0 聚焦安装、构建、测试和打开演练项目。Mapping 算法和新增
 | P2-2 | 在负责人明确要求时，再更新五册手册快照 | 仅在明确授权后更新 `manuals/`，并同步 `scripts/manual-snapshot.json` 与发布检查。未授权前，版本差异继续写在根 README | M | `manuals/`，`scripts/manual-snapshot.json`，`scripts/check-release.mjs` |
 | P2-3 | 改善无模型、无 OCR 环境下的说明 | 启动后若模型不可用，界面保持现有可运行状态，并在工程文档写明哪些建议会退回内置规则 | S | `server/local_model.py`，`src/main.tsx`，`docs/engineering.md`，`desktop/README.md` |
 | P2-4 | 把体量基准从人工命令收成可选夜间作业 | **已完成。** 已选定字典、质量和报文三条合成基准，夜间作业记录规模、耗时和失败阈值。百万行基准仍留在人工命令，不进入每次拉取请求 | M | `scripts/nightly-volume.py`，`scripts/bench-quality.py`，`scripts/bench-dictionary.py`，`scripts/bench-wire.py`，`.github/workflows/nightly-volume.yml`，`docs/nightly-volume.md` |
-| P2-5 | 统一安装入口，避免锁文件被本地 npm 改写 | 文档和 CI 只使用 `npm ci`；在说明中记录 `npm install` 可能改写锁文件 | S | `README.md`，`docs/engineering.md`，`package-lock.json` |
+| P2-5 | 统一安装入口，避免锁文件被本地 npm 改写 | **已完成。** 文档和 CI 只使用 `npm ci`；README 与工程手册写明 `npm install` 可能改写 `package-lock.json`。回归测试核对工作流和安装说明 | S | `README.md`，`docs/engineering.md`，`server/test_npm_ci.py`，`.github/workflows/check-linux.yml`，`.github/workflows/check-windows.yml` |
 | P2-6 | 为 Windows 与 macOS 打包保留手工验证记录 | 继续使用现有打包脚本；每次准备对外安装包时记录构建命令、校验和与启动结果。本次 Linux 摸底未执行打包 | S | `desktop/package-windows.cjs`，`desktop/package-mac.cjs`，`scripts/package-server.py`，`docs/windows.md` |
 
 ### 7.4 由 P1-7 单独立项的后续项
