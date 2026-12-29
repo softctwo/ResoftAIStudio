@@ -9,7 +9,7 @@ import unittest
 import zipfile
 from contextlib import closing
 
-from . import batches, operations, report, test_batches as base
+from . import batches, operations, report, test_batches as base, test_close_support
 
 H = "key,amt,state,days,unit"
 A = "a011,42,01,,分部甲\nb012,38,01,8,分部甲"
@@ -47,6 +47,7 @@ class BatchConditions(unittest.TestCase):
         for link in r["links"]:
             t = link["ticket"]
             if t["status"] != "已关闭":
+                test_close_support.enable_team(self.s)
                 operations.record(
                     self.s,
                     t

@@ -164,6 +164,7 @@ def linked(db, run):
 
 
 def close(db, run, body):
+    issue_closure.require_team(db, run["project"])
     cfg = json.loads(run["config"])
     if newest(db, run["project"], cfg["family"]) != run["id"]:
         raise ValueError("请从最新一轮联调记录确认复测")

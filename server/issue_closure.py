@@ -9,6 +9,17 @@ from .workbench import checked
 
 CLOSED = "已关闭"
 WAITING = "待复测"
+PRACTICE = "huadong"
+TEAM_CLOSE = (
+    "客户项目关闭正式问题须启用团队模式，并由未参与本次处理和复测提交的另一位成员核实。"
+    "单机模式可登记、分派、复测和重新打开，但不能关闭正式问题。"
+)
+
+
+def require_team(db, project):
+    """客户项目关闭正式问题前，确认工作区已启用团队模式。"""
+    if project != PRACTICE and not team.enabled(db):
+        raise ValueError(TEAM_CLOSE)
 
 
 def independent(db, actor, names):

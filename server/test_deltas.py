@@ -20,6 +20,7 @@ from . import (
     operations,
     team,
     test_batches,
+    test_close_support,
 )
 
 pair = test_batches.pair
@@ -164,8 +165,11 @@ class Workflow(TestCase):
         self.assertEqual(r["state"], "待复核")
         self.assertEqual(self.op("index")["active"], 1)
         t = self.run1["links"][0]["ticket"]
+        test_close_support.enable_team(self.s)
         with self.assertRaisesRegex(ValueError, "差异调查"):
-            operations.record(self.s, t | dict(project=self.p, status="已关闭", note="提前销项"))
+            operations.record(
+                self.s, t | dict(project=self.p, status="已关闭", note="提前销项", actor="复核人乙")
+            )
         self.assertEqual(self.op("list", ticket=t["id"])["total"], 1)
         author = team.Principal("m", "另一显示名", False, {self.p: "owner"})
         with self.assertRaises(team.Denied):

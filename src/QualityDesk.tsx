@@ -14,6 +14,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { useAccess } from './Access'
+import { CLOSE_TEAM, standaloneCloseBlocked } from './issueClose'
 import { formatTime } from './domain'
 import { count } from './batch'
 
@@ -257,11 +258,17 @@ function Outcome({
           <ShieldCheck size={22} />
           <div>
             <b>复测已覆盖全部原业务键</b>
-            <p>确认处理措施和证据后，可关闭状态为「待复测」的关联问题。</p>
+            <p>
+              {standaloneCloseBlocked(access.team, project)
+                ? CLOSE_TEAM
+                : '确认处理措施和证据后，可关闭状态为「待复测」的关联问题。'}
+            </p>
           </div>
-          <button className="primary" onClick={() => prompt('close')}>
-            确认复测
-          </button>
+          {!standaloneCloseBlocked(access.team, project) && (
+            <button className="primary" onClick={() => prompt('close')}>
+              确认复测
+            </button>
+          )}
         </div>
       )}
       {s.sweep && 'reason' in s.sweep && (

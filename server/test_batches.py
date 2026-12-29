@@ -15,7 +15,17 @@ from unittest.mock import patch
 from xml.etree import ElementTree as ET
 
 from .test_job_wait import await_job
-from . import batches, handover, local_model, mapping_excel, materials, operations, report, workbench
+from . import (
+    batches,
+    handover,
+    local_model,
+    mapping_excel,
+    materials,
+    operations,
+    report,
+    test_close_support,
+    workbench,
+)
 
 
 def pair(x, y=None):
@@ -82,6 +92,8 @@ class BatchTests(unittest.TestCase):
         return self.call("records", id=run["id"], **options)["items"]
 
     def confirm(self, run, op="review", **extras):
+        if op == "close":
+            test_close_support.enable_team(self.s)
         values = dict(
             id=run["id"],
             actor="复核乙",

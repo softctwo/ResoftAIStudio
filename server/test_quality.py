@@ -27,6 +27,7 @@ from . import (
     quality_plan,
     report,
     team,
+    test_close_support,
     trace_proof,
     workbench,
 )
@@ -78,6 +79,8 @@ class Quality(unittest.TestCase):
         return result
 
     def close(self, run, person=None):
+        test_close_support.enable_team(self.service)
+        extra = {} if person else dict(actor="复核乙")
         return self.call(
             "close",
             person,
@@ -85,6 +88,7 @@ class Quality(unittest.TestCase):
             confirmed=True,
             note="完成全量核查",
             versions={t["id"]: t["version"] for t in run["tickets"]},
+            **extra,
         )
 
     def test_regression_proof_and_reopening(self):

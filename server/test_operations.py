@@ -14,7 +14,7 @@ from contextlib import ExitStack
 from pathlib import Path
 from unittest.mock import patch
 
-from server import knowledge, operations, workbench
+from server import knowledge, operations, test_close_support, workbench
 
 
 class ProjectTests(unittest.TestCase):
@@ -203,8 +203,10 @@ class OperationsTests(ProjectTests):
         retest = self.worker(
             "compare", data="code,balance\n01,1", history="code,balance\n01,1.00", dimensions="code"
         )
+        test_close_support.enable_team(self.service)
         closed = operations.record(
-            self.service, initial | dict(status="已关闭", note="复测通过", retest=retest["id"])
+            self.service,
+            initial | dict(status="已关闭", note="复测通过", retest=retest["id"], actor="复核丙"),
         )
         self.assertEqual(closed["version"], 2)
         self.assertEqual([x["status"] for x in closed["history"]], ["待处理", "已关闭"])

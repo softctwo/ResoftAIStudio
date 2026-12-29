@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ArrowRight, ArrowUpRight, CheckCircle2, FileSearch, RefreshCw, ShieldCheck } from 'lucide-react'
 import { useAccess } from './Access'
+import { CLOSE_TEAM, standaloneCloseBlocked } from './issueClose'
 import { formatTime } from './domain'
 import { Overlay, Spinner } from './common'
 import type { DeskProps, TrialRef } from './trial'
@@ -45,7 +46,7 @@ function Difference({ change: x }: { change: Change }) {
   )
 }
 
-export function TrialCases({ reference, call, status, onReviewed, onCase, close, inspect }: Props) {
+export function TrialCases({ project, reference, call, status, onReviewed, onCase, close, inspect }: Props) {
   const [board, store] = useState<Board>()
   const [detail, see] = useState<Check>()
   const [selected, select] = useState('')
@@ -105,7 +106,9 @@ export function TrialCases({ reference, call, status, onReviewed, onCase, close,
   }, [selected, trialId, board, call])
   const entry = detail?.card.ticket === selected ? detail : undefined
   const summary = board?.summary
-  const reviewing = entry && entry.choices.length > 0 && entry.reasons.length === 0 && can('accept')
+  const closeBlocked = standaloneCloseBlocked(team, project)
+  const reviewing =
+    entry && entry.choices.length > 0 && entry.reasons.length === 0 && can('accept') && !closeBlocked
   const valid =
     reviewing &&
     decision &&
@@ -315,6 +318,9 @@ export function TrialCases({ reference, call, status, onReviewed, onCase, close,
                         ))}
                         {!entry.reasons.length && !can('accept') && (
                           <p className="tc-warning">请交有复核权限的成员核实并结案。</p>
+                        )}
+                        {!entry.reasons.length && can('accept') && closeBlocked && (
+                          <p className="tc-warning">{CLOSE_TEAM}</p>
                         )}
                       </div>
                       {reviewing && (

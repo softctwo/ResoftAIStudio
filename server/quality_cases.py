@@ -125,6 +125,7 @@ def linked(db, run):
 
 
 def close(db, run, body, person=None):
+    issue_closure.require_team(db, run["project"])
     if newest(db, run) != run["id"] or run["state"] != "ready":
         raise ValueError("请从最新一轮已完成的测试确认复测")
     summary = json.loads(run["summary"])

@@ -3,12 +3,13 @@
 from copy import deepcopy
 from unittest import TestCase
 from unittest.mock import patch
-from . import team, operations, test_meeting_trials as t, trial_cases
+from . import team, operations, test_close_support, test_meeting_trials as t, trial_cases
 
 
 class Issues(TestCase):
     def setUp(self):
         t.Verification.setUp(self)
+        test_close_support.enable_team(self.s)
         first = deepcopy(self.input)
         self.fixture = self.inspect(self.complete())
         self.input = first

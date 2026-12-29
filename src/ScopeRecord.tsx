@@ -3,6 +3,7 @@ import { ArrowUpRight, ClipboardCheck, FileWarning, RotateCcw, ShieldCheck } fro
 import { Overlay, Spinner } from './common'
 import { formatTime, type Ticket } from './domain'
 import { useAccess } from './Access'
+import { CLOSE_TEAM, standaloneCloseBlocked } from './issueClose'
 import { PopulationReview } from './PopulationScope'
 import { QualityWizard } from './QualityWizard'
 import { qa, downloadQa, type Config, type PopulationStats } from './quality'
@@ -213,6 +214,7 @@ function Resolve({
   const [error, fail] = useState('')
   const withdraw = !d.verified
   if (!d.decision || !access.can('accept')) return null
+  if (standaloneCloseBlocked(access.team, project)) return <div className="qa-note">{CLOSE_TEAM}</div>
   if (!d.independent)
     return <div className="qa-note">请由未参与登记和重送、有复核签收权限的其他成员核验。</div>
   const allowed = agreed && !!actor.trim() && basis.trim().length >= 2 && note.trim().length >= 8 && !busy
