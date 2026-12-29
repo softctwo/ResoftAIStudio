@@ -333,7 +333,7 @@ P0 聚焦安装、构建、测试和打开演练项目。Mapping 算法和新增
 | P2-1 | 拆分过大的入口文件，降低并行开发冲突 | **进行中。** 已拆出 `server/report.py`：文本与 Word 封装在 `server/report_docx.py`，工作台进度块在 `server/report_blocks.py`，原 `report` 导入路径保持不变。`src/main.tsx` 与 `src/Mapping.tsx` 仍待后续切片。本切片验收：现有 `npm test` 与 P0-4 冒烟仍通过，周报与交付文档行为与拆分前一致 | L | `src/main.tsx`，`src/Mapping.tsx`，`server/report.py`，`server/report_docx.py`，`server/report_blocks.py` |
 | P2-2 | 在负责人明确要求时，再更新五册手册快照 | 仅在明确授权后更新 `manuals/`，并同步 `scripts/manual-snapshot.json` 与发布检查。未授权前，版本差异继续写在根 README | M | `manuals/`，`scripts/manual-snapshot.json`，`scripts/check-release.mjs` |
 | P2-3 | 改善无模型、无 OCR 环境下的说明 | 启动后若模型不可用，界面保持现有可运行状态，并在工程文档写明哪些建议会退回内置规则 | S | `server/local_model.py`，`src/main.tsx`，`docs/engineering.md`，`desktop/README.md` |
-| P2-4 | 把体量基准从人工命令收成可选夜间作业 | 选定 2 至 3 个基准，例如字典、质量和报文，记录行数、耗时和失败阈值；不把百万行基准放进每次拉取请求 | M | `scripts/bench-quality.py`，`scripts/bench-dictionary.py`，`scripts/bench-wire.py`，CI 可选工作流 |
+| P2-4 | 把体量基准从人工命令收成可选夜间作业 | **已完成。** 已选定字典、质量和报文三条合成基准，夜间作业记录规模、耗时和失败阈值。百万行基准仍留在人工命令，不进入每次拉取请求 | M | `scripts/nightly-volume.py`，`scripts/bench-quality.py`，`scripts/bench-dictionary.py`，`scripts/bench-wire.py`，`.github/workflows/nightly-volume.yml`，`docs/nightly-volume.md` |
 | P2-5 | 统一安装入口，避免锁文件被本地 npm 改写 | 文档和 CI 只使用 `npm ci`；在说明中记录 `npm install` 可能改写锁文件 | S | `README.md`，`docs/engineering.md`，`package-lock.json` |
 | P2-6 | 为 Windows 与 macOS 打包保留手工验证记录 | 继续使用现有打包脚本；每次准备对外安装包时记录构建命令、校验和与启动结果。本次 Linux 摸底未执行打包 | S | `desktop/package-windows.cjs`，`desktop/package-mac.cjs`，`scripts/package-server.py`，`docs/windows.md` |
 

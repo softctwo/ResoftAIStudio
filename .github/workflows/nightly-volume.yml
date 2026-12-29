@@ -1,0 +1,35 @@
+# 可选夜间体量基准：只在定时或手工触发时运行，不进入每次拉取请求。
+# 作者：张彦龙
+name: Nightly volume
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "17 18 * * *"
+
+permissions:
+  contents: read
+
+jobs:
+  volume:
+    timeout-minutes: 20
+    runs-on: ubuntu-24.04
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - name: Check out the selected revision
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Prepare Python
+        uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+      - name: Run synthetic dictionary, quality and wire benches
+        run: python3 scripts/nightly-volume.py --profile nightly --report nightly-volume.json
+      - name: Keep the volume report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: nightly-volume
+          path: nightly-volume.json
+          if-no-files-found: ignore
