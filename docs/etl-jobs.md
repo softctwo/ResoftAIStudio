@@ -2,7 +2,7 @@
 
 作者：张彦龙
 
-在「ETL 开发 → 源表联调」选择已归档且联调就绪的场景，打开「目标库作业」。工作台按当前工作簿版本生成可审阅的作业文本和存储过程，方言包括 SQLite、PostgreSQL 16+、Oracle 19c 和 MySQL 8。
+在「ETL 开发 → 源表联调」选择已归档且联调就绪的场景，打开「目标库作业」。工作台按当前工作簿版本生成可审阅的作业文本和存储过程，方言包括 SQLite、PostgreSQL 16+、Oracle 19c、MySQL 8、DB2、GaussDB / openGauss、达梦 DM8 和 Hive / Inceptor。分页、日期、截取拼接和标识符引号由 `server/sql_dialect.py` 统一生成。
 
 生成结果只使用已经编译通过的 Mapping 规则：直取、去空格、大小写、分转元、八位日期、字典、常量、置空、当期日期和优先级关联。无法编译的规则继续阻断，并回到工作簿行号。组合取数场景仍使用 PostgreSQL 工程，不在这里生成任意 SQL。
 

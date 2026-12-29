@@ -10,6 +10,8 @@ from __future__ import annotations
 from decimal import Decimal
 import re
 
+from . import sql_dialect as dialects
+
 # SQLite SUM of INTEGER values either stays integral or reports overflow.
 # A seven-digit chunk accommodates > 900 billion rows even at its maximum.
 CHUNKS = (5, 7, 7, 7, 6, 6)
@@ -64,12 +66,24 @@ def _native(source, dialect):
     # Appending a sentinel also rejects trailing line terminators on engines
     # whose end-of-string regex anchor can match before a final newline.
     regex = "'^-?[0-9]{1,26}([.][0-9]{1,12})?!$'"
-    valid = (
-        f"REGEXP_LIKE(CONCAT(rp_value, '!'), {regex}, 'c')"
-        if dialect == "mysql"
-        else f"""(rp_value || '!') COLLATE "C" ~ {regex}"""
-    )
-    dot = "POSITION('.' IN rp_value)"
+    dialects.require(dialect)
+    marked = dialects.concat(dialect, "rp_value", "'!'")
+    if dialect in ("mysql",):
+        valid = f"REGEXP_LIKE({marked}, {regex}, 'c')"
+    elif dialect == "hive":
+        valid = f"{marked} RLIKE {regex}"
+    elif dialect in ("oracle", "dameng", "db2"):
+        valid = f"REGEXP_LIKE({marked}, {regex})"
+    else:
+        valid = f"""{marked} COLLATE "C" ~ {regex}"""
+    if dialect in ("oracle", "dameng"):
+        dot = "INSTR(rp_value, '.')"
+    elif dialect == "db2":
+        dot = "LOCATE('.', rp_value)"
+    elif dialect == "hive":
+        dot = "INSTR(rp_value, '.')"
+    else:
+        dot = "POSITION('.' IN rp_value)"
     return (
         source,
         [
@@ -82,14 +96,14 @@ def _native(source, dialect):
 
 
 def present(value, dialect):
-    char = "CHR" if dialect == "postgres" else "CHAR"
+    char = "CHR" if dialect in ("postgres", "gauss", "oracle", "dameng", "db2") else "CHAR"
     for code in (9, 10, 13):
         value = f"REPLACE({value}, {char}({code}), '')"
     return f"LENGTH(TRIM({value})) > 0"
 
 
 def _source(dialect, fields, value, scoped_from):
-    char = "CHAR CHARACTER SET utf8mb4" if dialect == "mysql" else "TEXT"
+    char = dialects.text_cast(dialect)
     projection = [*fields, f"CAST({value} AS {char}) AS rp_value"]
     source = "(\n        SELECT " + ",\n               ".join(projection)
     return char, source + "\n        " + scoped_from.replace(
@@ -108,14 +122,15 @@ def exceptions(dialect, fields, value, scoped_from, limit, check):
         )
     match = 0 if check == "present" else 1
     names = ", ".join(f"rp_{i}" for i in range(len(fields)))
-    return (
+    body = (
         f"SELECT {names}, rp_{len(fields)},\n"
         f"       CAST(COUNT(*) OVER () AS {char}) AS rp_total\n"
         f"FROM (\n  SELECT {names},\n"
         f"         CAST(COUNT(*) OVER () AS {char}) AS rp_{len(fields)},\n"
         f"         CASE WHEN {valid} THEN 0 ELSE 1 END AS rp_issue\n"
-        f"  FROM {relation}\n) AS rp_audit\nWHERE rp_issue = {match}\nLIMIT {limit + 1}"
+        f"  FROM {relation}\n) AS rp_audit\nWHERE rp_issue = {match}"
     )
+    return dialects.paginate(dialect, body, limit + 1)
 
 
 def select(dialect, dimensions, amount, scoped_from, limit, *, audit=False):
@@ -130,15 +145,15 @@ def select(dialect, dimensions, amount, scoped_from, limit, *, audit=False):
     for expr in ["COUNT(*)", *parts, "SUM(COUNT(*)) OVER ()"]:
         fields.append(f"CAST({expr} AS {char}) AS rp_{len(fields)}")
     fields.append(f"CAST(COUNT(*) OVER () AS {char}) AS rp_total")
-    return (
+    body = (
         "SELECT "
         + ",\n       ".join(fields)
         + "\nFROM "
         + relation
         + "\nGROUP BY "
         + ", ".join(str(i + 1) for i in range(len(dimensions)))
-        + f"\nLIMIT {limit + 1}"
     )
+    return dialects.paginate(dialect, body, limit + 1)
 
 
 def read(row, dialect):

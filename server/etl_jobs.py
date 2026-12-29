@@ -167,9 +167,10 @@ class Job:
     def procedure_sql(self):
         name = "rp_job_" + sha((self.book.digest + "|" + self.design.info["id"] + "|" + self.dialect).encode())[:12]
         body = self.select_sql()
-        if self.dialect == "sqlite":
-            return dialect.comment("SQLite 没有存储过程，请审阅同目录的 job.sql。") + "\n"
-        if self.dialect == "postgres":
+        if self.dialect in ("sqlite", "hive"):
+            label = "SQLite" if self.dialect == "sqlite" else "Hive / Inceptor"
+            return dialect.comment(label + " 没有与本作业等价的存储过程，请审阅同目录的 job.sql。") + "\n"
+        if self.dialect in ("postgres", "gauss"):
             return (
                 self.header()
                 + f"\nCREATE OR REPLACE PROCEDURE {name}(INOUT p_rows refcursor DEFAULT 'rp_job')\n"
@@ -179,13 +180,21 @@ class Job:
                 + body.replace("\n", "\n  ")
                 + "\nEND;\n$$;\n"
             )
-        if self.dialect == "oracle":
+        if self.dialect in ("oracle", "dameng"):
             return (
                 self.header()
                 + f"\nCREATE OR REPLACE PROCEDURE {name} (\n  p_rows OUT SYS_REFCURSOR\n) IS\nBEGIN\n"
                 + "  OPEN p_rows FOR\n  "
                 + body.replace("\n", "\n  ")
                 + "\nEND;\n/\n"
+            )
+        if self.dialect == "db2":
+            return (
+                self.header()
+                + f"\nCREATE OR REPLACE PROCEDURE {name} ()\n"
+                + "LANGUAGE SQL\nBEGIN\n  "
+                + body.replace("\n", "\n  ")
+                + "\nEND\n"
             )
         return (
             self.header()

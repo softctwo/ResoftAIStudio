@@ -7,6 +7,7 @@ column or database path. The application never reads the DBX connection store.
 from __future__ import annotations
 
 import argparse
+import csv
 from contextlib import closing
 from datetime import date
 import hashlib
@@ -20,11 +21,12 @@ import tempfile
 import threading
 import time
 
-from . import dbx_amount
+from . import dbx_amount, sql_dialect as dialects
 from .workbench import checked
 
 MAX_ROWS = 20_000
 MAX_BYTES = 24 * 1024 * 1024
+PAGE_ROWS = 2000
 LAYERS = {
     "source": "源系统",
     "mart": "集市明细",
@@ -34,7 +36,7 @@ LAYERS = {
 UNITS = {"分": "0.01", "元": "1", "千元": "1000", "万元": "10000", "亿元": "100000000"}
 DEMO = "practice"
 SAFE = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.-]{0,47}")
-TYPES = {"sqlite", "postgres", "mysql"}
+TYPES = set(dialects.DIALECTS)
 _SLOTS = threading.BoundedSemaphore(3)
 
 
@@ -224,10 +226,11 @@ def validate(data, project):
         key = token(item.get("id"))
         orgs = [token(t) for t in _unique(item.get("orgs"), 256)]
         limit = item.get("limit", MAX_ROWS)
+        cap = dialects.row_cap()
         if (
             key.casefold() in ids
             or type(limit) is not int
-            or not 1 <= limit <= MAX_ROWS
+            or not 1 <= limit <= cap
         ):
             raise ValueError("数据源代码重复或单表上限无效")
         ids.add(key.casefold())
@@ -353,10 +356,11 @@ def _call(link, args, statement=None):
                 timeout.daemon = True
                 timeout.start()
                 try:
-                    raw = proc.stdout.read(MAX_BYTES + 1)
-                    if len(raw) > MAX_BYTES:
+                    cap_bytes = dialects.byte_cap()
+                    raw = proc.stdout.read(cap_bytes + 1)
+                    if len(raw) > cap_bytes:
                         proc.kill()
-                        raise ValueError("DBX 输出超过 24 MiB，请缩小范围")
+                        raise ValueError("DBX 输出超过配置的字节上限，请缩小范围或改用分页导出")
                     if proc.wait():
                         if b"DATA_MIGRATION_REQUIRED" in raw:
                             raise ValueError(
@@ -420,7 +424,10 @@ def endpoints(link):
         # give an incomplete connection a usable pin.
         unavailable = ""
         if dialect not in TYPES:
-            unavailable = "暂不支持此类连接"
+            unavailable = (
+                "暂不支持此类连接。当前可登记 "
+                + "、".join(dialects.DIALECTS[name] for name in dialects.DIALECTS)
+            )
         elif dialect == "sqlite":
             if not Path(host).is_absolute() or "\x00" in host:
                 unavailable = "SQLite 连接须在 dbx 中指定数据库文件的绝对路径"
@@ -544,6 +551,8 @@ def select(
     money="",
     audit=False,
     exception=None,
+    fetch=None,
+    offset=0,
 ):
     """SELECT only. All identifiers and scope literals come from validated scalar alphabets."""
     view = find(profile, view["id"])
@@ -551,20 +560,15 @@ def select(
     if not set(_unique(columns, 96)) <= set(view["columns"]):
         raise ValueError("选择的字段未授权")
     dialect = profile["links"][view["link"]]["dialect"]
-    mysql = dialect == "mysql"
-    quote = chr(96) if mysql else '"'
-    cast = "CHAR" if mysql else "TEXT"
+    dialects.require(dialect)
+    cast = dialects.text_cast(dialect)
 
     def q(s):
-        return quote + _name(s) + quote
+        return dialects.quote_ident(dialect, _name(s))
 
     relation = ".".join(q(n) for n in (view["schema"], view["table"]) if n)
     fields = [f"CAST({q(c)} AS {cast}) AS rp_{i}" for i, c in enumerate(columns)]
-    text_type, collation = {
-        "sqlite": ("TEXT", "BINARY"),
-        "postgres": ("TEXT", '"C"'),
-        "mysql": ("CHAR CHARACTER SET utf8mb4", "utf8mb4_0900_bin"),
-    }[dialect]
+    text_type, collation = dialects.text_cast(dialect), dialects.collation(dialect)
     # Only fixed token comparisons, using the same exact text equality as in
     # the sandbox. SQL is restricted to fixed templates, including the
     # optional exact amount accumulator. Numeric filters remain local.
@@ -575,7 +579,8 @@ def select(
             view["scope"]["batch"],
         ):
             raise ValueError("库内筛选列不在本次授权投影内")
-        extra += f"\n  AND CAST({q(column)} AS {text_type}) COLLATE {collation} = '{token(literal)}'"
+        collate = f" COLLATE {collation}" if collation else ""
+        extra += f"\n  AND CAST({q(column)} AS {text_type}){collate} = '{token(literal)}'"
     sc = view["scope"]
     orgs = ", ".join("'" + token(v) + "'" for v in bounds["orgs"])
     scoped_from = (
@@ -603,7 +608,8 @@ def select(
             ("batch", f"= '{token(bounds['batch'])}'"),
             ("org", f"IN ({orgs})"),
         ):
-            scoped_from += f"\n  AND CAST({q(sc[role])} AS {text_type}) COLLATE {collation} {restriction}"
+            collate = f" COLLATE {collation}" if collation else ""
+            scoped_from += f"\n  AND CAST({q(sc[role])} AS {text_type}){collate} {restriction}"
         return dbx_amount.exceptions(
             dialect,
             fields,
@@ -624,8 +630,9 @@ def select(
             raise ValueError("库内汇总必须保留批次、日期和机构用于范围核验")
         # Include the scope columns even if the user did not group by them. Preserve
         # text identity (including code case) across the three supported dialects.
+        collate = f" COLLATE {collation}" if collation else ""
         fields = [
-            f"CAST({q(c)} AS {text_type}) COLLATE {collation} AS rp_{i}"
+            f"CAST({q(c)} AS {text_type}){collate} AS rp_{i}"
             for i, c in enumerate(columns)
         ]
         if money:
@@ -644,26 +651,30 @@ def select(
             )
         fields.append(f"CAST(SUM(COUNT(*)) OVER () AS {cast}) AS rp_{len(fields)}")
     fields.append(f"CAST(COUNT(*) OVER () AS {cast}) AS rp_total")
-    return (
+    body = (
         "SELECT "
         + ",\n       ".join(fields)
         + "\n"
         + scoped_from
         + aggregate
-        + f"\nLIMIT {profile['limit'] + 1}"
+        + "\nORDER BY "
+        + ", ".join(str(i + 1) for i in range(len(columns)))
     )
+    rows = profile["limit"] + 1 if fetch is None else fetch
+    return dialects.paginate(dialect, body, rows, offset)
 
 
-def _read(profile, view, bounds, columns, sql, exact=()):
+def _read(profile, view, bounds, columns, sql, exact=(), sink=None):
     link = profile["links"][view["link"]]
     limit = profile["limit"]
     names = [f"rp_{i}" for i in range(len(columns))] + ["rp_total"]
     result = []
     size = 0
     expected = 0
+    seen = 0
 
     def collect(row):
-        nonlocal size, expected
+        nonlocal size, expected, seen
         values = list(row)
         count = values.pop()
         if (
@@ -672,7 +683,7 @@ def _read(profile, view, bounds, columns, sql, exact=()):
             or len(values) != len(columns)
         ):
             raise ValueError("未收到同一查询的行数校验，请核实数据库版本")
-        if int(count) > limit or len(result) >= limit:
+        if int(count) > limit or seen >= limit:
             raise ValueError(
                 f"{view['label']} 超过 {limit} 行，已停止，不能将局部结果作为全量结论"
             )
@@ -685,8 +696,8 @@ def _read(profile, view, bounds, columns, sql, exact=()):
         ):
             raise ValueError("列内容超过 2048 字、含控制符或无法按文本无损读取")
         size += sum(len((v or "").encode()) + 8 for v in values)
-        if size > MAX_BYTES:
-            raise ValueError("视图超过 24 MiB，请缩小范围")
+        if size > dialects.byte_cap():
+            raise ValueError("视图超过配置的字节上限，请缩小范围或改用分页导出")
         obj = dict(zip(columns, values, strict=True))
         sc = view["scope"]
         if (
@@ -699,36 +710,94 @@ def _read(profile, view, bounds, columns, sql, exact=()):
             )
         if any(obj.get(k) != v for k, v in exact):
             raise ValueError("返回记录与预览的精确筛选条件不一致，未展示结果")
-        result.append(obj)
+        seen += 1
+        if sink is None:
+            result.append(obj)
+        else:
+            sink(obj)
 
+    page = dialects.batch_size(limit + 1, PAGE_ROWS)
+    offset = 0
     if link["engine"] == "dbx":
         _pin(link)
-        data = _call(
-            link,
-            ["query", link["name"], "--timeout", "12s", "--limit", str(limit + 1)],
-            sql,
-        )
-        rows = data.get("rows")
-        if (
-            data.get("connection") != link["name"]
-            or data.get("columns") != names
-            or not isinstance(rows, list)
-            or type(data.get("row_count")) is not int
-            or data.get("row_count") != len(rows)
-        ):
-            raise ValueError("DBX 结果结构或笔数异常，请核实 CLI 版本")
-        for row in rows:
-            if not isinstance(row, dict) or row.keys() != set(names):
-                raise ValueError("DBX 返回列不完整")
-            collect(row[n] for n in names)
+        while True:
+            statement = _page_sql(sql, link["dialect"], page, offset)
+            data = _call(
+                link,
+                ["query", link["name"], "--timeout", "12s", "--limit", str(page)],
+                statement,
+            )
+            rows = data.get("rows")
+            if (
+                data.get("connection") != link["name"]
+                or data.get("columns") != names
+                or not isinstance(rows, list)
+                or type(data.get("row_count")) is not int
+                or data.get("row_count") != len(rows)
+            ):
+                raise ValueError("DBX 结果结构或笔数异常，请核实 CLI 版本")
+            for row in rows:
+                if not isinstance(row, dict) or row.keys() != set(names):
+                    raise ValueError("DBX 返回列不完整")
+                collect(row[n] for n in names)
+            if len(rows) < page:
+                break
+            offset += len(rows)
         _pin(link)
     else:
         with closing(_sqlite(link)) as con:
-            for row in con.execute(sql):
-                collect(row)
-    if expected != len(result):
+            while True:
+                statement = _page_sql(sql, "sqlite", page, offset)
+                fetched = list(con.execute(statement))
+                for row in fetched:
+                    collect(row)
+                if len(fetched) < page:
+                    break
+                offset += len(fetched)
+    if expected != seen:
         raise ValueError("查询结果被截断，未进行分析")
     return result
+
+
+def _page_sql(sql, dialect, page, offset):
+    text = sql.rstrip()
+    # 去掉首屏分页后再按偏移重写，保证流式导出与预览使用同一过滤条件。
+    for marker in (
+        "\nLIMIT ",
+        "\nFETCH FIRST ",
+        "\nFETCH NEXT ",
+        "\nOFFSET ",
+    ):
+        cut = text.rfind(marker)
+        if cut != -1:
+            text = text[:cut]
+            break
+    return dialects.paginate(dialect, text, page, offset)
+
+
+def export_csv(profile, view, bounds, dest, columns=None, *, exact=()):
+    """按页写出明细，避免把超过默认预览上限的结果一次性堆进内存。"""
+    view = find(profile, view["id"])
+    if columns is None:
+        columns = view["columns"]
+    columns = list(dict.fromkeys([*view["scope"].values(), *columns]))
+    sql = select(profile, view, bounds, columns, exact=exact)
+    written = 0
+    with open(dest, "w", encoding="utf-8", newline="") as out:
+        writer = csv.DictWriter(out, fieldnames=columns)
+        writer.writeheader()
+
+        def sink(row):
+            nonlocal written
+            writer.writerow(row)
+            written += 1
+
+        _guard(_read, profile, view, bounds, columns, sql, exact, sink)
+    return written
+
+
+def require_driver(dialect):
+    return dialects.require_driver(dialect)
 
 
 def read(profile, view, bounds, columns=None, *, exact=()):

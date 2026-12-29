@@ -91,7 +91,7 @@ class Connector(TestCase):
             endpoints.assert_not_called()
         for index, fn in (
             (1, lambda r: r[1].__setitem__(4, "001|001")),
-            (1, lambda r: r[1].__setitem__(5, "20001")),
+            (1, lambda r: r[1].__setitem__(5, "1000001")),
             (2, lambda r: r[1].__setitem__(5, "not a valid name")),
             (2, lambda r: r[1].__setitem__(3, "unexpected")),
             (3, lambda r: r.append(r[-1])),
@@ -400,12 +400,13 @@ class Connector(TestCase):
         ):
             self.profile["links"]["reporting"]["dialect"] = engine
             sql = cx.select(self.profile, self.view, self.bounds, self.columns)
-            self.assertIn(f"CAST({quote}LOAN_BAL{quote} AS {cast})", sql)
+            expected = "CHAR CHARACTER SET utf8mb4" if engine == "mysql" else cast
+            self.assertIn(f"CAST({quote}LOAN_BAL{quote} AS {expected})", sql)
             self.assertIn("COUNT(*) OVER ()", sql)
             self.assertIn("IN ('001')", sql)
             self.assertIn("'2026-03-31'", sql)
             self.assertIn("'B03'", sql)
-            self.assertTrue(sql.endswith("LIMIT 20001"))
+            self.assertIn("LIMIT 20001", sql)
             self.assertNotIn("RISK_CLASS", sql)
         for opts in (
             dict(batch="B'"),
@@ -432,10 +433,16 @@ class Connector(TestCase):
             self.assertEqual(launch.call_count, 3)
             cmd = launch.call_args_list[1].args
             self.assertEqual(
-                cmd[1], ["query", "DB_Only", "--timeout", "12s", "--limit", "20001"]
+                cmd[1], ["query", "DB_Only", "--timeout", "12s", "--limit", "2000"]
             )
             self.assertEqual(
-                cmd[2], cx.select(self.profile, self.view, self.bounds, self.columns)
+                cmd[2],
+                cx._page_sql(
+                    cx.select(self.profile, self.view, self.bounds, self.columns),
+                    "postgres",
+                    2000,
+                    0,
+                ),
             )
         for changes in (
             dict(row_count=2),

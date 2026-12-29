@@ -1,6 +1,7 @@
 """把已编译的 Mapping 计划渲染成可审阅的目标库表达式。作者：张彦龙
 
 只接受编译器给出的字段、常量和码表，不把工作簿文本当作 SQL 片段。
+方言差异统一走 sql_dialect。
 """
 
 from __future__ import annotations
@@ -8,21 +9,15 @@ from __future__ import annotations
 import re
 
 from . import mapping_engine as engine
+from . import sql_dialect as sql
 
-DIALECTS = {
-    "sqlite": "SQLite 3.37+",
-    "postgres": "PostgreSQL 16+",
-    "oracle": "Oracle 19c",
-    "mysql": "MySQL 8",
-}
+DIALECTS = sql.DIALECTS
 CENTS = re.compile(r"^-?[0-9]{1,18}$")
 DAY8 = re.compile(r"^[0-9]{8}$")
 
 
 def require_dialect(name):
-    if name not in DIALECTS:
-        raise ValueError("请选择 SQLite、PostgreSQL、Oracle 或 MySQL")
-    return name
+    return sql.require(name)
 
 
 def ident(name):
@@ -32,22 +27,15 @@ def ident(name):
 
 
 def quote_ident(dialect, name):
+    sql.require(dialect)
     text = ident(name)
-    if dialect == "mysql":
+    if dialect in sql.BACKTICK:
         return "`" + text.replace("`", "``") + "`"
     return '"' + text.replace('"', '""') + '"'
 
 
 def literal(dialect, value):
-    if value is None:
-        return "NULL"
-    text = str(value)
-    if "\x00" in text:
-        raise ValueError("作业文本不能包含 NUL 字符")
-    quoted = "'" + text.replace("'", "''") + "'"
-    if dialect == "mysql":
-        quoted = quoted.replace("\\", "\\\\")
-    return quoted
+    return sql.literal(dialect, value)
 
 
 def comment(text):
@@ -60,16 +48,26 @@ def column(dialect, alias, name):
 
 
 def blank(dialect, expr):
-    if dialect == "oracle":
+    sql.require(dialect)
+    if dialect in ("oracle", "dameng"):
         return f"({expr} IS NULL OR TRIM({expr}) IS NULL)"
-    if dialect == "mysql":
+    if dialect in ("mysql", "hive"):
         return f"({expr} IS NULL OR TRIM({expr}) = '')"
     return f"({expr} IS NULL OR TRIM({expr}, ' ') = '')"
 
 
+def _digits(dialect, expr):
+    return (
+        f"(CASE WHEN {sql.substr(dialect, expr, 1, 1)} = '-' THEN "
+        f"{sql.substr(dialect, expr, 2)} ELSE {expr} END)"
+    )
+
+
 def cents(dialect, expr):
+    sql.require(dialect)
+    kind = sql.family(dialect)
     if dialect == "sqlite":
-        digits = f"(CASE WHEN {expr} LIKE '-%' THEN SUBSTR({expr}, 2) ELSE {expr} END)"
+        digits = _digits(dialect, expr)
         valid = (
             f"({digits} <> '' AND {digits} NOT GLOB '*[^0-9]*' AND LENGTH({digits}) <= 18 "
             f"AND LENGTH({expr}) <= 19)"
@@ -78,12 +76,18 @@ def cents(dialect, expr):
             f"PRINTF('%s%d.%02d', CASE WHEN CAST({expr} AS INTEGER) < 0 THEN '-' ELSE '' END, "
             f"ABS(CAST({expr} AS INTEGER) / 100), ABS(CAST({expr} AS INTEGER) % 100))"
         )
-    elif dialect == "postgres":
+    elif kind == "postgres":
         valid = f"{expr} ~ '^-?[0-9]{{1,18}}$'"
         amount = f"(({expr}::numeric * 0.01)::numeric(20,2))::text"
-    elif dialect == "oracle":
+    elif kind == "oracle":
         valid = f"REGEXP_LIKE({expr}, '^-?[0-9]{{1,18}}$')"
-        amount = f"TO_CHAR(TO_NUMBER({expr}) / 100, 'FM999999999999999990.00')"
+        amount = f"TO_CHAR(TO_NUMBER({expr}) / 100, 'FM99999999999999999' || '0.00')"
+    elif dialect == "db2":
+        valid = f"REGEXP_LIKE({expr}, '^-?[0-9]{{1,18}}$')"
+        amount = f"CAST(CAST(CAST({expr} AS DECIMAL(20,0)) / 100 AS DECIMAL(20,2)) AS VARCHAR(32))"
+    elif dialect == "hive":
+        valid = f"{expr} RLIKE '^-?[0-9]{{1,18}}$'"
+        amount = f"CAST(CAST(CAST({expr} AS DECIMAL(20,0)) / 100 AS DECIMAL(20,2)) AS STRING)"
     else:
         valid = f"{expr} REGEXP '^-?[0-9]{{1,18}}$'"
         amount = f"CAST(CAST(CAST({expr} AS DECIMAL(20,0)) / 100 AS DECIMAL(20,2)) AS CHAR)"
@@ -91,10 +95,14 @@ def cents(dialect, expr):
 
 
 def date8(dialect, expr):
-    dashed = (
-        f"SUBSTR({expr},1,4) || '-' || SUBSTR({expr},5,2) || '-' || SUBSTR({expr},7,2)"
-        if dialect != "mysql"
-        else f"CONCAT(SUBSTR({expr},1,4), '-', SUBSTR({expr},5,2), '-', SUBSTR({expr},7,2))"
+    sql.require(dialect)
+    dashed = sql.concat(
+        dialect,
+        sql.substr(dialect, expr, 1, 4),
+        sql.literal(dialect, "-"),
+        sql.substr(dialect, expr, 5, 2),
+        sql.literal(dialect, "-"),
+        sql.substr(dialect, expr, 7, 2),
     )
     if dialect == "sqlite":
         valid = (
@@ -103,11 +111,29 @@ def date8(dialect, expr):
         )
     elif dialect == "postgres":
         valid = f"({expr} ~ '^[0-9]{{8}}$' AND pg_input_is_valid({dashed}, 'date'))"
-    elif dialect == "oracle":
+    elif dialect == "gauss":
+        valid = (
+            f"({expr} ~ '^[0-9]{{8}}$' AND {dashed} = "
+            f"TO_CHAR(TO_DATE({expr}, 'YYYYMMDD'), 'YYYY-MM-DD'))"
+        )
+    elif dialect in ("oracle", "dameng"):
         valid = (
             f"(REGEXP_LIKE({expr}, '^[0-9]{{8}}$') AND "
             f"{dashed} = TO_CHAR(TO_DATE({expr} DEFAULT NULL ON CONVERSION ERROR, 'YYYYMMDD'), 'YYYY-MM-DD'))"
         )
+        if dialect == "dameng":
+            valid = (
+                f"(REGEXP_LIKE({expr}, '^[0-9]{{8}}$') AND "
+                f"{dashed} = TO_CHAR(TO_DATE({expr}, 'YYYYMMDD'), 'YYYY-MM-DD'))"
+            )
+    elif dialect == "db2":
+        valid = (
+            f"(REGEXP_LIKE({expr}, '^[0-9]{{8}}$') AND "
+            f"{dashed} = VARCHAR_FORMAT(TO_DATE({expr}, 'YYYYMMDD'), 'YYYY-MM-DD'))"
+        )
+    elif dialect == "hive":
+        valid = f"({expr} RLIKE '^[0-9]{{8}}$' AND FROM_UNIXTIME(UNIX_TIMESTAMP({expr}, 'yyyyMMdd'), 'yyyy-MM-dd') IS NOT NULL)"
+        dashed = f"FROM_UNIXTIME(UNIX_TIMESTAMP({expr}, 'yyyyMMdd'), 'yyyy-MM-dd')"
     else:
         valid = f"({expr} REGEXP '^[0-9]{{8}}$' AND STR_TO_DATE({expr}, '%Y%m%d') IS NOT NULL)"
         dashed = f"DATE_FORMAT(STR_TO_DATE({expr}, '%Y%m%d'), '%Y-%m-%d')"
@@ -116,12 +142,16 @@ def date8(dialect, expr):
 
 def as_integer(dialect, text):
     quoted = literal(dialect, text)
-    if dialect == "oracle":
+    if dialect in ("oracle", "dameng"):
         return f"TO_NUMBER({quoted})"
     if dialect == "mysql":
         return f"CAST({quoted} AS SIGNED)"
-    if dialect == "postgres":
+    if dialect == "hive":
+        return f"CAST({quoted} AS BIGINT)"
+    if dialect in ("postgres", "gauss"):
         return f"CAST({quoted} AS integer)"
+    if dialect == "db2":
+        return f"CAST({quoted} AS INTEGER)"
     return f"CAST({quoted} AS INTEGER)"
 
 
@@ -135,13 +165,21 @@ def period(dialect, field, dynamic, report_day):
             return as_integer(dialect, raw)
         if dialect == "sqlite":
             return literal(dialect, raw)
-        if dialect == "postgres":
+        if dialect in ("postgres", "gauss"):
             return "TO_CHAR(CAST(" + literal(dialect, report_day) + " AS date), " + (
                 "'YYYY-MM-DD'" if date else "'YYYYMMDD'"
             ) + ")"
-        if dialect == "oracle":
+        if dialect in ("oracle", "dameng"):
             return "TO_CHAR(TO_DATE(" + literal(dialect, report_day) + ", 'YYYY-MM-DD'), " + (
                 "'YYYY-MM-DD'" if date else "'YYYYMMDD'"
+            ) + ")"
+        if dialect == "db2":
+            return "VARCHAR_FORMAT(TO_DATE(" + literal(dialect, report_day) + ", 'YYYY-MM-DD'), " + (
+                "'YYYY-MM-DD'" if date else "'YYYYMMDD'"
+            ) + ")"
+        if dialect == "hive":
+            return "FROM_UNIXTIME(UNIX_TIMESTAMP(" + literal(dialect, report_day) + ", 'yyyy-MM-dd'), " + (
+                "'yyyy-MM-dd'" if date else "'yyyyMMdd'"
             ) + ")"
         return "DATE_FORMAT(STR_TO_DATE(" + literal(dialect, report_day) + ", '%Y-%m-%d'), " + (
             "'%Y-%m-%d'" if date else "'%Y%m%d'"
@@ -173,7 +211,7 @@ def project(dialect, field, source, related, dynamic, report_day):
         default = "NULL" if field.constant is None else literal(dialect, field.constant)
         value = f"CASE {source} {cases} ELSE {default} END"
     elif op == "TRIM":
-        value = f"TRIM({source})" if dialect in ("oracle", "mysql") else f"TRIM({source}, ' ')"
+        value = f"TRIM({source})" if dialect in ("oracle", "dameng", "mysql", "hive") else f"TRIM({source}, ' ')"
     elif op == "UPPER":
         value = f"UPPER({source})"
     elif op == "LOWER":
