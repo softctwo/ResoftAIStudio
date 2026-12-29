@@ -28,6 +28,11 @@
   border-color: #f0c7c0;
   color: #8a2f24;
 }
+.rg-drill {
+  background: #fff8e8;
+  border-color: #ead7a2;
+  color: #7a5410;
+}
 .rg-toolbar,
 .rg-actions {
   display: flex;

@@ -12,6 +12,12 @@ from . import quality_core, regime_catalog as catalog
 ORG_KIND = {"全国性银行": "national", "地方法人机构": "local", "national": "national", "local": "local"}
 DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 SLA = re.compile(r"T\+(\d+)")
+DRILL_MARK = "合成演练 · 非正式核对，不能作为客户数据已核对依据"
+
+
+def drill_fields():
+    """合成机构、员工和地址核对结果必须带不可关闭的演练标记。"""
+    return dict(drill=True, drillMark=DRILL_MARK, drillClosable=False)
 
 
 def parse_day(value, label):
