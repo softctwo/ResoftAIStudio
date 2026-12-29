@@ -112,7 +112,14 @@ def previous(db, row):
     return unpack(last[0]) if last else []
 
 
-def history(db, project):
+def review_note(person, summary):
+    stored = summary.get("reviewNote", "")
+    if stored:
+        return stored
+    return "" if person else "未独立复核"
+
+
+def history(db, project, person=None):
     items = []
     for u in db.execute(
         """SELECT u.id,u.created,u.actor,u.version,u.edition,u.summary,e.series,e.code,e.title,
@@ -120,7 +127,12 @@ def history(db, project):
          WHERE u.project=? ORDER BY u.created DESC,u.rowid DESC LIMIT 500""",
         (project,),
     ):
-        items.append({k: u[k] for k in u.keys() if k != "summary"} | json.loads(u["summary"]))
+        summary = json.loads(u["summary"])
+        items.append(
+            {k: u[k] for k in u.keys() if k != "summary"}
+            | summary
+            | dict(reviewNote=review_note(person, summary))
+        )
     return items
 
 
@@ -145,7 +157,7 @@ def index(db, project, person):
            ORDER BY (state='待复核') DESC,created DESC,rowid DESC LIMIT 500"""
     for r in db.execute(q, (project,)):
         requests.append(head(r, project, person))
-    return dict(items=items, requests=requests, uses=history(db, project), book=spec.book_info(db, project))
+    return dict(items=items, requests=requests, uses=history(db, project, person), book=spec.book_info(db, project))
 
 
 def describe(db, project, person, row):
@@ -291,7 +303,7 @@ def resolve(db, project, person, row, body, withdraw):
     return dict(id=row["id"], state=decision)
 
 
-def apply(db, project, row, body, save):
+def apply(db, project, row, body, save, person=None):
     cur = latest(db, project, row["series"])
     if row["state"] != "已发布" or not cur or cur["id"] != row["id"]:
         raise ValueError("请使用已发布的最新标准预检")
@@ -332,7 +344,14 @@ def apply(db, project, row, body, save):
             who,
             note,
             fingerprint,
-            spec.dump(dict(amount=len(plan["pairs"]), counts=plan["counts"], modified=plan["modified"])),
+            spec.dump(
+                dict(
+                    amount=len(plan["pairs"]),
+                    counts=plan["counts"],
+                    modified=plan["modified"],
+                    reviewNote="" if person else "未独立复核",
+                )
+            ),
             pack(plan),
         ),
     )
@@ -346,8 +365,9 @@ def usage(db, project, person, key):
     if not row:
         raise ValueError("未找到本项目采纳记录")
     item = head(get(db, project, row["edition"]), project, person)
+    summary = json.loads(row["summary"])
     return {k: row[k] for k in ("id", "actor", "created", "note", "version")} | dict(
-        item=item, plan=unpack(row["plan"])
+        item=item, plan=unpack(row["plan"]), reviewNote=review_note(person, summary)
     )
 
 
@@ -366,6 +386,7 @@ def report(data):
         ["采纳人", data["actor"]],
         ["采纳时间", stamp(data["created"])],
         ["依据", data["note"]],
+        ["复核状态", data.get("reviewNote") or "团队模式采纳"],
         ["工作簿基线", plan["base"]],
         ["工作簿版本", data["version"]],
         ["策略", "同步定义" if plan["sync"] else "保留项目差异"],
@@ -444,5 +465,5 @@ def handle(service, body, person=None):
                 spec.workbook(unpack(row["definition"])), f"RegPilot-{row['code']}-v{row['version']}"
             )
         if op in ("preview", "apply"):
-            return apply(db, project, row, body, op == "apply")
+            return apply(db, project, row, body, op == "apply", person)
     raise ValueError("标准操作无效")

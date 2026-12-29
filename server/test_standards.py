@@ -211,11 +211,14 @@ class StandardsTests(unittest.TestCase):
         self.assertTrue(all(not any(row[2:]) for row in stored["sheets"][3]["rows"][1:]))
         data = self.run_op("usage", self.b, id=result["id"])
         self.assertEqual(data["plan"], p)
+        self.assertEqual(data["reviewNote"], "未独立复核")
+        self.assertEqual(self.run_op("index", self.b)["uses"][0]["reviewNote"], "未独立复核")
         with self.assertRaisesRegex(ValueError, "本项目"):
             self.run_op("usage", self.a, id=result["id"])
         with self.run_op("report", self.b, id=result["id"]).stream as stream:
             x = mapping_excel.read_workbook("alignment.xlsx", base64.b64encode(stream.read()).decode())
             self.assertEqual(len(x["sheets"]), 4)
+            self.assertIn("未独立复核", str(x["sheets"][0]["rows"]))
         p, args = self.preview(key, 1)
         self.assertFalse(p["modified"])
         self.assertEqual(p["counts"]["kept"], 6)
@@ -366,6 +369,31 @@ class StandardsTests(unittest.TestCase):
         self.assertEqual(weekly["reportStats"]["standardPending"], 6)
         self.assertNotIn(req["note"], weekly["content"])
         self.assertNotIn("RPT_BRANCH", weekly["content"])
+
+    def test_team_adoption_after_independent_review_is_not_marked_unreviewed(self):
+        self.s.team_enabled = True
+        owner = team.Principal("cc", "组长", False, {self.a: "owner", self.b: "owner"})
+        reviewer = team.Principal("bb", "复核员", False, {self.a: "reviewer"})
+        key = self.publish(person=owner)
+        token = self.run_op("detail", self.a, owner, id=key)["item"]["digest"]
+        self.run_op(
+            "resolve",
+            self.a,
+            reviewer,
+            id=key,
+            confirmed=True,
+            token=token,
+            decision="已发布",
+            authorized=True,
+            comment="已核对接线和脱敏",
+        )
+        detail = self.run_op("detail", self.b, owner, id=key)
+        request = dict(id=key, base=0, tables=[t["table"] for t in detail["definitions"]])
+        proof = self.run_op("preview", self.b, owner, **request)
+        args = request | dict(confirmed=True, note="产品组确认本期范围", token=proof["token"])
+        result = self.run_op("apply", self.b, owner, **args)
+        data = self.run_op("usage", self.b, owner, id=result["id"])
+        self.assertFalse(data.get("reviewNote"))
 
     def test_role_mapping(self):
         for op, role in (
