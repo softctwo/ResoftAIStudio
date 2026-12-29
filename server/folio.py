@@ -106,7 +106,7 @@ def details(db, info, opened, code, rows):
             records.append(
                 [
                     r["target"],
-                    "远程" if r["mode"] == "ssh" else "演练",
+                    {"ssh": "远程", "package": "工程包", "local": "本地沙箱"}.get(r["mode"], "演练"),
                     r["actor"],
                     r["reviewer"],
                     handover._when(r["updated"]),

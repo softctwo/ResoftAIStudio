@@ -49,7 +49,9 @@ function Decision({
   const approve = op === 'approve',
     resolve = op === 'resolve'
   const label = approve
-    ? '确认远程发布'
+    ? row.mode === 'package'
+      ? '确认工程包版本'
+      : '确认远程发布'
     : resolve
       ? '登记核实结果'
       : op === 'reject'
@@ -94,7 +96,7 @@ function Decision({
             onClick={proceed}
           >
             {busy ? <Spinner /> : null}
-            {approve ? '确认并连接服务器' : label}
+            {approve ? (row.mode === 'package' ? '确认并切换版本' : '确认并连接服务器') : label}
           </button>
         </>
       }
@@ -107,8 +109,9 @@ function Decision({
           {approve && (
             <>
               <p>
-                将发送已登记的
-                JAR，切换当前版本并重启服务。仅制品支持自动回退。核对变更窗口、地址和文件摘要后再确认。
+                {row.mode === 'package'
+                  ? '将切换本项目已登记的工程包版本。请核对版本号和文件摘要后再确认。本次不连接客户库。'
+                  : '将发送已登记的 JAR，切换当前版本并重启服务。仅制品支持自动回退。核对变更窗口、地址和文件摘要后再确认。'}
               </p>
               <p>{row.preflight.rows?.[0]?.[2]}</p>
               <code>{row.preflight.artifact?.sha256}</code>
@@ -140,7 +143,9 @@ function Decision({
         {approve && (
           <label className="rl-confirm">
             <input type="checkbox" checked={confirmed} onChange={(e) => agree(e.target.checked)} />
-            已获得本次远程变更授权，并核实目标、制品、恢复预案和验证依据。
+            {row.mode === 'package'
+              ? '已核对本项目工程包版本、摘要和回退安排。'
+              : '已获得本次远程变更授权，并核实目标、制品、恢复预案和验证依据。'}
           </label>
         )}
         {error && <div className="form-error">{error}</div>}
@@ -322,7 +327,7 @@ export function ReleaseDetail({
                 </button>
               )}
             </div>
-            {row.mode === 'ssh' && (
+            {(row.mode === 'ssh' || row.mode === 'package') && (
               <div className="rl-facts">
                 {row.preflight.rows?.[0]?.[0] === '目标环境' && (
                   <div>
@@ -343,7 +348,7 @@ export function ReleaseDetail({
                 )}
                 {row.receipt.sha256 && (
                   <div className="wide">
-                    远程回执 · {row.receipt.status}
+                    {row.mode === 'package' ? '工程包回执' : '远程回执'} · {row.receipt.status}
                     <code>{row.receipt.sha256}</code>
                   </div>
                 )}

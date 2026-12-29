@@ -1,6 +1,6 @@
 import { api, saveBlob } from './domain'
 import { requireLogin } from './Access'
-export type ReleaseMode = 'local' | 'ssh' | 'drill'
+export type ReleaseMode = 'local' | 'ssh' | 'drill' | 'package'
 export type Env = {
   local: { current: string; previous: string; error: string }
   remote: { alias: string; versions: string[]; requireProof?: boolean }[]
@@ -65,7 +65,12 @@ export type Props = {
   changed: () => void
   visit: (kind: 'task' | 'batch' | 'case', id: string) => void
 }
-export const stage: Record<ReleaseMode, string> = { local: '本地沙箱', ssh: 'SSH 远程', drill: '离线演练' }
+export const stage: Record<ReleaseMode, string> = {
+  local: '本地沙箱',
+  ssh: 'SSH 远程',
+  drill: '离线演练',
+  package: '取数工程包',
+}
 export const styleFor = (s: string) =>
   ['verified', 'released'].includes(s)
     ? 'good'

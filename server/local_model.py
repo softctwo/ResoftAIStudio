@@ -22,6 +22,7 @@ _KINDS = {
     "weekly",
     "deploy",
     "ssh",
+    "package",
 }
 _DEFAULT_MODEL = "qwen3.5:9b"
 _MAX_BYTES = 1024 * 1024
@@ -145,7 +146,7 @@ def plan(prompt: str, catalog: dict, candidates: list[str]) -> list[str]:
     tools = {
         key: str(name)[:50]
         for key, name in catalog.items()
-        if key in _KINDS and (key not in {"deploy", "ssh"} or (deploy == key and key in candidates))
+        if key in _KINDS and (key not in {"deploy", "ssh", "package"} or (deploy == key and key in candidates))
     }
     if not tools:
         raise ValueError("没有可用的实施工具")

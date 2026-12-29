@@ -79,7 +79,7 @@ export function Result({
     }
   }, [selected, status, task?.project])
   async function approve() {
-    if (!task || !detail || task.kind === 'ssh') return
+    if (!task || !detail || task.kind === 'ssh' || task.kind === 'package') return
     setError('')
     setBusy(true)
     try {
@@ -187,7 +187,7 @@ export function Result({
                   <ArrowRight size={15} />
                 </button>
               )}
-              {access.can('accept') && waiting && k !== 'ssh' && (
+              {access.can('accept') && waiting && k !== 'ssh' && k !== 'package' && (
                 <button className="primary" disabled={busy} onClick={approve}>
                   <Check size={17} />
                   标记已复核
@@ -225,7 +225,7 @@ export function Result({
           <p className="res-meta">
             <Clock3 size={13} />
             {formatTime(task.created)}　{task.model}　
-            {task.reviewed > 0 ? (k === 'ssh' ? '已确认发布' : '已人工复核') : ''}
+            {task.reviewed > 0 ? (k === 'ssh' || k === 'package' ? '已确认发布' : '已人工复核') : ''}
           </p>
         </>
       )}
@@ -432,7 +432,7 @@ export function Result({
               <div>{task?.summary}</div>
               {task?.reviewed ? (
                 <div>
-                  {formatTime(task.reviewed)}　{task.kind === 'ssh' ? '已确认发布' : '已人工复核'}
+                  {formatTime(task.reviewed)}　{task.kind === 'ssh' || task.kind === 'package' ? '已确认发布' : '已人工复核'}
                 </div>
               ) : null}
             </div>

@@ -129,8 +129,9 @@ export function Run({
   }
 
   const sibling: Partial<Record<Kind, Kind[]>> = {
-    deploy: ['deploy', 'ssh'],
-    ssh: ['deploy', 'ssh'],
+    deploy: ['deploy', 'ssh', 'package'],
+    ssh: ['deploy', 'ssh', 'package'],
+    package: ['deploy', 'ssh', 'package'],
     delivery: ['delivery', 'weekly'],
     weekly: ['delivery', 'weekly'],
     compare: ['compare', 'detail', 'cause'],
@@ -209,18 +210,22 @@ export function Run({
             disabled={
               sending ||
               reading ||
-              !access.can(jobs.some((j) => j.kind === 'deploy' || j.kind === 'ssh') ? 'deploy' : 'analysis')
+              !access.can(
+                jobs.some((j) => j.kind === 'deploy' || j.kind === 'ssh' || j.kind === 'package')
+                  ? 'deploy'
+                  : 'analysis',
+              )
             }
             onClick={run}
           >
             {sending || reading ? (
               <Spinner />
-            ) : kind === 'ssh' ? (
+            ) : kind === 'ssh' || kind === 'package' ? (
               <ShieldCheck size={17} />
             ) : (
               <Play size={15} />
             )}
-            {kind === 'ssh'
+            {kind === 'ssh' || kind === 'package'
               ? '开始预检'
               : kind === 'deploy'
                 ? '一键' + payload.action
@@ -262,8 +267,10 @@ export function Run({
           <br />
           {kind === 'ssh'
             ? '只检查管理员登记的目标和制品。预检通过并再次确认后才会连接服务器。'
-            : kind === 'deploy'
-              ? '发布或回滚本项目的 G01 核对演示应用，只影响本地沙箱。'
+            : kind === 'package'
+              ? '只核对本项目已登记的工程包摘要。预检通过并再次确认后才会切换活动版本，不连接客户库。'
+              : kind === 'deploy'
+                ? '发布或回滚本项目的 G01 核对演示应用，只影响本地沙箱。'
               : kind === 'weekly' || kind === 'delivery'
                 ? '根据本项目任务记录生成 Word 及 Markdown，日期按北京时间统计。'
                 : exercise
