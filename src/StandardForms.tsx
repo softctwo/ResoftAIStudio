@@ -120,6 +120,7 @@ export function CreateStandard({
               <small>
                 {preview.item.code}　{scopeLabel(preview.item)}　{preview.item.origin}　{preview.item.tables}{' '}
                 表 · {count(preview.item.fields)} 个字段
+                {preview.item.sample ? '　样例标准只读' : ''}
               </small>
             </div>
           </div>
@@ -129,6 +130,11 @@ export function CreateStandard({
             difference={preview.difference}
           />
           <div className="std-sign">
+            {preview.item.sample && (
+              <p className="std-highlight">
+                当前定义仍含内置样例表。保存后只作只读样例，采纳到项目前须把样例表编号改成项目接口编号。
+              </p>
+            )}
             {deletion > 0 && (
               <label>
                 <input type="checkbox" checked={removed} onChange={(e) => accept(e.target.checked)} />
@@ -235,7 +241,7 @@ export function CreateStandard({
                   <p>目标表、表中文名、主题域、目标字段、中文名、数据类型、主键、必填。</p>
                   <p>
                     每表至少一列主键。每个版本最多 500 张表、10,000
-                    个字段。可下载示例模板，替换合成数据后上传。
+                    个字段。可下载示例模板，替换合成表并改成项目接口编号后上传。
                   </p>
                 </div>
               </>

@@ -196,6 +196,12 @@ SAMPLE = [
         ],
     ),
 ]
+SAMPLE_TABLES = frozenset(item["table"].upper() for item in SAMPLE)
+
+
+def is_sample(tables):
+    """内置样例表编号仍在定义中时，视为样例标准。"""
+    return any(str(item.get("table", "")).upper() in SAMPLE_TABLES for item in tables)
 
 
 def layout(book):

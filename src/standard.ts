@@ -11,6 +11,8 @@ export type Basic = {
   fields: number
   digest: string
   origin?: string
+  sample?: boolean
+  readonly?: boolean
 }
 export type Item = Basic & {
   id: string

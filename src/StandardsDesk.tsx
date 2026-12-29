@@ -367,6 +367,7 @@ export default function StandardsDesk({ entry, project, actor, dirty, close, ope
                       {published ? (
                         <span>
                           <i className="std-tag">{scopeLabel(r)}</i>
+                          {r.sample && <i className="std-tag risk">样例 · 只读</i>}
                           <small>
                             {r.adopted
                               ? r.adopted === r.version
@@ -519,6 +520,12 @@ export default function StandardsDesk({ entry, project, actor, dirty, close, ope
                       {detail.item.comment && '　' + detail.item.reviewer + ' · ' + detail.item.comment}
                     </div>
                   )}
+                  {detail.item.sample && (
+                    <div className="std-quiet">
+                      <b>样例标准只读</b>
+                      　内置样例表不能直接当作报送接口，采纳到项目前须改成项目接口编号。
+                    </div>
+                  )}
                   <Tabular
                     key={detail.item.id}
                     definitions={detail.definitions}
@@ -557,9 +564,11 @@ export default function StandardsDesk({ entry, project, actor, dirty, close, ope
                           : detail.warning ||
                             (!current
                               ? '历史版可导出，请使用最新版本采纳。'
-                              : '仅含目标定义。来源、加工逻辑和客户证据留在原项目。')}
+                              : detail.item.sample
+                                ? '样例标准只读。请新建标准并把样例表编号改成项目接口编号后再采纳。'
+                                : '仅含目标定义。来源、加工逻辑和客户证据留在原项目。')}
                       </small>
-                      {access.can('share') && current && detail.item.own && (
+                      {access.can('share') && current && detail.item.own && !detail.item.readonly && (
                         <button className="secondary" onClick={() => stage('revise')}>
                           修订标准
                         </button>
@@ -567,7 +576,7 @@ export default function StandardsDesk({ entry, project, actor, dirty, close, ope
                       {access.can('mapping') && (
                         <button
                           className="primary"
-                          disabled={busy || dirty || !current || !detail.advice}
+                          disabled={busy || dirty || !current || !detail.advice || !!detail.item.sample}
                           onClick={() => stage('apply')}
                         >
                           采纳到项目
