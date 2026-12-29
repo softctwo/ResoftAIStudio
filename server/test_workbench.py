@@ -6,7 +6,6 @@ import hashlib
 import io
 import json
 import os
-import subprocess
 import tempfile
 import threading
 import time
@@ -347,18 +346,14 @@ class WorkbenchHTTPTests(unittest.TestCase):
         self.call("/api/confirm", {**body, "project": "huadong"}, 400)
         self.call("/api/confirm", {**body, "previewId": "wrong"}, 400)
         self.ssh.assert_not_called()
-        self.ssh.side_effect = None
-        self.ssh.return_value = subprocess.CompletedProcess(
-            ["fake-ssh"],
-            0,
-            stdout=json.dumps({"status": "healthy", "version": "1.0.0", "sha256": digest}).encode(),
+        blocked = self.call(
+            "/api/confirm", {**body, "actor": "确认甲", "note": "已核对审批单与制品"}, 400
         )
-        self.call("/api/confirm", {**body, "actor": "确认甲", "note": "已核对审批单与制品"})
-        self.call("/api/confirm", body, 400)
-        released = self.wait_for_task(key)
-        self.assertEqual(released["status"], "done")
-        self.assertFalse(released["result"]["canConfirm"])
-        self.ssh.assert_called_once()
+        self.assertIn("团队模式", blocked["error"])
+        waiting = self.wait_for_task(key)
+        self.assertEqual(waiting["status"], "waiting")
+        self.assertTrue(waiting["result"]["canConfirm"])
+        self.ssh.assert_not_called()
 
 
 if __name__ == "__main__":
