@@ -54,7 +54,9 @@ python3 run.py --source-schema approved_views --date 2026-11-30 --out result-02
 
 ## 复现验证
 
-执行 python3 -m unittest server.test_postgres 和 npm run test:postgres。原生验证还需把 PostgreSQL 16+ 的 initdb、pg_ctl、psql 加入 PATH，在非 root 的 Unix 环境运行以下命令。
+执行 python3 -m unittest server.test_postgres 和 npm run test:postgres。原生验证需要 PostgreSQL 16+ 的 `initdb`、`pg_ctl`、`psql`，这是环境前置条件。缺少这些命令时，`npm run test:postgres-native` 仍提示「请将 PostgreSQL 16+ 的 initdb、psql 和 pg_ctl 放在 PATH 中」。
+
+可先运行 `npm run setup:postgres-native` 或 `bash scripts/setup-postgres-native.sh`。脚本会查找已安装工具；在 Debian / Ubuntu 上若尚未安装，会安装 `postgresql-16` 与 `postgresql-client-16`。Debian 系工具常位于 `/usr/lib/postgresql/16/bin`，检查脚本也会自动查找该目录。请在非 root 的 Unix 环境运行：
 
 ~~~sh
 python3 scripts/check-postgres.py --rows 1000000

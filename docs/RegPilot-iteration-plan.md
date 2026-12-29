@@ -304,13 +304,13 @@ server/app.py  身份、项目权限、静态资源
 
 ### 7.1 P0：让项目能稳定跑起来、被持续验证
 
-| 编号 | 目标 | 验收标准 | 规模 | 涉及文件或模块 |
-| --- | --- | --- | --- | --- |
-| P0-1 | 为默认分支和拉取请求增加 Linux 持续集成 | 推送或打开拉取请求后自动执行 `npm ci`、`npm run build`、`npm test`、`npm run check:release -- --built`；失败时检查为红。Windows 手工工作流保留 | M | 新建 `.github/workflows/` 下的 Linux 工作流；保留 `.github/workflows/check-windows.yml` |
-| P0-2 | 固定接手后的最小运行与验证说明 | 文档写明 Node、Python、SQLite 版本，安装命令使用 `npm ci`，启动后用 `/api/health` 和演练项目核对；并列出本次已证实可在无 Ollama、无 dbx、无 PostgreSQL 时运行的范围 | S | `docs/engineering.md`，必要时在根 `README.md` 的「第一次使用」增加指向。不改 `manuals/` |
-| P0-3 | 把 PostgreSQL 原生检查变成可重复的环境步骤 | 在具备 PostgreSQL 16+ 的环境执行 `npm run test:postgres-native` 退出码为 0；缺少 `initdb`、`psql`、`pg_ctl` 时，失败信息保持现在的明确提示，并在工程手册中写明这是环境前置条件 | S | `scripts/check-postgres.py`，`docs/postgres.md`，`docs/engineering.md`，CI 可选作业 |
-| P0-4 | 给界面主路径补一条默认可跑的冒烟集合 | 至少自动执行本次已通过的导入、访谈、Mapping 矩阵、源表联调、质量、报文、问数合成路径、交付、部署冒烟；任一失败则该检查失败 | M | `package.json`，`scripts/smoke-intake.cjs`，`scripts/smoke-interview.cjs`，`scripts/smoke-mapping-matrix.cjs`，`scripts/smoke-extract.cjs`，`scripts/smoke-quality.cjs`，`scripts/smoke-wire.cjs`，`scripts/smoke-mart.cjs`，`scripts/smoke-folio.cjs`，`scripts/smoke-release.cjs` |
-| P0-5 | 明确本机模式的访问前提 | 文档和启动日志说明：回环地址且未配置团队或令牌时，本机进程可以调用 API；团队试点必须先按 `docs/team.md` 初始化。若后续改默认行为，需保持现有单机演练仍能按文档启动 | S | `server/app.py`，`README.md` 运行边界，`docs/team.md`，`docs/engineering.md` |
+| 编号 | 目标 | 验收标准 | 规模 | 涉及文件或模块 | 状态 |
+| --- | --- | --- | --- | --- | --- |
+| P0-1 | 为默认分支和拉取请求增加 Linux 持续集成 | 推送或打开拉取请求后自动执行 `npm ci`、`npm run build`、`npm test`、`npm run check:release -- --built`；失败时检查为红。Windows 手工工作流保留 | M | 新建 `.github/workflows/` 下的 Linux 工作流；保留 `.github/workflows/check-windows.yml` | 已完成：`.github/workflows/check-linux.yml` |
+| P0-2 | 固定接手后的最小运行与验证说明 | 文档写明 Node、Python、SQLite 版本，安装命令使用 `npm ci`，启动后用 `/api/health` 和演练项目核对；并列出本次已证实可在无 Ollama、无 dbx、无 PostgreSQL 时运行的范围 | S | `docs/engineering.md`，必要时在根 `README.md` 的「第一次使用」增加指向。不改 `manuals/` | 已完成：`docs/engineering.md`「接手后最小必跑集合」，README 已加指向 |
+| P0-3 | 把 PostgreSQL 原生检查变成可重复的环境步骤 | 在具备 PostgreSQL 16+ 的环境执行 `npm run test:postgres-native` 退出码为 0；缺少 `initdb`、`psql`、`pg_ctl` 时，失败信息保持现在的明确提示，并在工程手册中写明这是环境前置条件 | S | `scripts/check-postgres.py`，`docs/postgres.md`，`docs/engineering.md`，CI 可选作业 | 已完成：`scripts/setup-postgres-native.sh`，CI 独立作业安装 PostgreSQL 16 |
+| P0-4 | 给界面主路径补一条默认可跑的冒烟集合 | 至少自动执行本次已通过的导入、访谈、Mapping 矩阵、源表联调、质量、报文、问数合成路径、交付、部署冒烟；任一失败则该检查失败 | M | `package.json`，`scripts/smoke-intake.cjs`，`scripts/smoke-interview.cjs`，`scripts/smoke-mapping-matrix.cjs`，`scripts/smoke-extract.cjs`，`scripts/smoke-quality.cjs`，`scripts/smoke-wire.cjs`，`scripts/smoke-mart.cjs`，`scripts/smoke-folio.cjs`，`scripts/smoke-release.cjs` | 已完成：`npm run test:smoke`，并纳入摸底时已通过的会前提纲、交接、验收和 PostgreSQL 工程界面 |
+| P0-5 | 明确本机模式的访问前提 | 文档和启动日志说明：回环地址且未配置团队或令牌时，本机进程可以调用 API；团队试点必须先按 `docs/team.md` 初始化。若后续改默认行为，需保持现有单机演练仍能按文档启动 | S | `server/app.py`，`README.md` 运行边界，`docs/team.md`，`docs/engineering.md` | 已完成：启动日志与 README、团队手册、工程手册已写明，默认访问行为未改 |
 
 P0 聚焦安装、构建、测试和打开演练项目。Mapping 算法和新增报送制度放在后续优先级。
 
