@@ -124,6 +124,7 @@ export function CreateStandard({
                 {preview.item.code}　{scopeLabel(preview.item)}　{preview.item.origin}　{preview.item.tables}{' '}
                 表 · {count(preview.item.fields)} 个字段
                 {preview.item.sample ? '　样例标准只读' : ''}
+                {preview.item.pending ? '　物理名待定' : ''}
               </small>
             </div>
           </div>
@@ -136,6 +137,11 @@ export function CreateStandard({
             {preview.item.sample && (
               <p className="std-highlight">
                 当前定义仍含内置样例表。保存后只作只读样例，采纳到项目前须把样例表编号改成项目接口编号。
+              </p>
+            )}
+            {preview.item.pending && (
+              <p className="std-highlight">
+                当前定义含「待定」物理名，仅保留中文名。可保存和修订，补齐英文物理标识前不能采纳到项目。
               </p>
             )}
             {!!preview.ignoredColumns?.length && (

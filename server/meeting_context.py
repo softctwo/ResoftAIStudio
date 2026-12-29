@@ -394,4 +394,6 @@ def analyze(ctx):
 
 def parse_target(db, body):
     data = standard_spec.from_file(db, body.get("file"))
+    if standard_spec.is_pending(data):
+        raise ValueError("物理名待定的接口不能作为会议目标，请先补齐英文物理标识")
     return [dict(t, sceneName=t["label"]) for t in data]

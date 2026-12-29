@@ -20,6 +20,8 @@ MAX_COLUMNS = volume_limits.DEFAULT_TABLE_FIELDS
 ID = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]{0,62}")
 CODE = re.compile(r"[A-Za-z][A-Za-z0-9_-]{1,39}")
 TITLE = re.compile(r"[\w\u3400-\u9fff][\w\u3400-\u9fff \-·、.（）()/%+%，,《》]+|[\w\u3400-\u9fff]")
+HAN = re.compile(r"[\u3400-\u9fff]")
+PENDING = "待定"
 
 
 def dump(value):
@@ -48,6 +50,34 @@ def cell(row, n):
     return row[n].strip() if len(row) > n else ""
 
 
+def physical(value, kind):
+    if value == PENDING:
+        return PENDING
+    if ID.fullmatch(value):
+        return value
+    if HAN.search(value):
+        raise ValueError(
+            kind
+            + "当前为中文物理名。标准库只登记英文物理标识；若目前只有中文名，请把中文写入表中文名或中文名，物理名填写「待定」"
+        )
+    raise ValueError("使用 1 至 63 位英文物理标识，首位为字母或下划线，不含模式名和别名")
+
+
+def table_slot(table, label):
+    return ("pending", label.casefold()) if table == PENDING else ("id", table.upper())
+
+
+def field_slot(field, meaning):
+    return ("pending", meaning.casefold()) if field == PENDING else ("id", field.upper())
+
+
+def is_pending(tables):
+    return any(
+        item.get("table") == PENDING or any(field[0] == PENDING for field in item.get("fields", []))
+        for item in tables
+    )
+
+
 def contract(db, rows):
     tables = {}
     seen = set()
@@ -59,19 +89,21 @@ def contract(db, rows):
             extras = [str(v).strip() for v in row[len(HEAD) :]]
             if any(knowledge.SENSITIVE.search(v) for v in extras if v):
                 raise ValueError("额外列含客户样值或敏感内容，不能写入标准")
-            table, label, domain, field, meaning, datatype, pk, required_flag = (
+            raw_table, raw_label, domain, raw_field, raw_meaning, datatype, pk, required_flag = (
                 cell(row, n) for n in range(len(HEAD))
             )
-            if not ID.fullmatch(table) or not ID.fullmatch(field):
-                raise ValueError("使用 1 至 63 位英文物理标识，首位为字母或下划线，不含模式名和别名")
-            column = table.upper(), field.upper()
+            table = physical(raw_table, "目标表")
+            field = physical(raw_field, "目标字段")
+            label = title(raw_label)
+            meaning = title(raw_meaning)
+            column = table_slot(table, label), field_slot(field, meaning)
             if column in seen:
                 raise ValueError("同一目标表包含重复字段")
             seen.add(column)
             if len(seen) > MAX_FIELDS:
                 raise ValueError(f"字段超过 {MAX_FIELDS} 个，请按主题拆分标准")
-            info = {"table": table, "label": title(label), "domain": title(domain, 40) if domain else ""}
-            entry = tables.setdefault(table.upper(), info | {"fields": []})
+            info = {"table": table, "label": label, "domain": title(domain, 40) if domain else ""}
+            entry = tables.setdefault(table_slot(table, label), info | {"fields": []})
             if any(entry[k] != v for k, v in info.items()):
                 raise ValueError("同一表的物理名、中文名或主题不一致")
             col_limit = volume_limits.table_fields()
@@ -85,7 +117,7 @@ def contract(db, rows):
                 raise ValueError("主键填写 Y 或 N，必填填写 Y、N 或 C")
             if pk == "Y" and required_flag != "Y":
                 raise ValueError("主键字段的必填标志应为 Y")
-            entry["fields"].append([field, title(meaning), datatype, pk, required_flag])
+            entry["fields"].append([field, meaning, datatype, pk, required_flag])
             names.update([table, label, domain, field, meaning])
         except ValueError as e:
             raise ValueError(f"第 {line} 行 · {e}") from None
@@ -93,7 +125,8 @@ def contract(db, rows):
         raise ValueError("至少提供一张有字段定义的接口表")
     for entry in tables.values():
         if not any(r[3] == "Y" for r in entry["fields"]):
-            raise ValueError("请给 " + entry["table"] + " 指明主键，组合主键各列都填写 Y")
+            shown = entry["label"] if entry["table"] == PENDING else entry["table"]
+            raise ValueError("请给 " + shown + " 指明主键，组合主键各列都填写 Y")
     if knowledge.SENSITIVE.search("\n".join(sorted(names))):
         raise ValueError("标准定义含长号码或敏感内容，请只保留产品接口字段")
     return list(tables.values())
@@ -171,7 +204,7 @@ def workbook(tables):
                     ],
                     [
                         "目标表和目标字段",
-                        "使用产品物理标识，首位是字母或下划线。请移除环境前缀、数据库和模式名。",
+                        "使用产品物理标识，首位是字母或下划线。请移除环境前缀、数据库和模式名。若目前只有中文名，请把中文写入表中文名或中文名，物理名填写「待定」。待定标准可保存和修订，补齐英文物理标识前不能采纳到项目。",
                     ],
                     ["表中文名和主题域", "相同表的中文名、主题域和物理名保持一致。主题域可空。"],
                     [
@@ -292,9 +325,9 @@ def diff(old, new):
         result = {}
         position = Counter()
         for row in flat(tables):
-            table = row[0].upper()
+            table = table_slot(row[0], row[1])
             position[table] += 1
-            result[table, row[3].upper()] = [*row, str(position[table])]
+            result[table, field_slot(row[3], row[4])] = [*row, str(position[table])]
         return result
 
     left, right = index(old), index(new)
@@ -305,5 +338,6 @@ def diff(old, new):
         state = "新增" if not before else "移除" if not after else "保留" if before == after else "调整"
         counts[state] += 1
         if state != "保留":
-            changes.append(dict(table=k[0], field=k[1], action=state, before=before, after=after))
+            row = after or before
+            changes.append(dict(table=row[0], field=row[3], action=state, before=before, after=after))
     return dict(counts=counts, items=changes)

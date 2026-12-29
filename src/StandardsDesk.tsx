@@ -368,6 +368,7 @@ export default function StandardsDesk({ entry, project, actor, dirty, close, ope
                         <span>
                           <i className="std-tag">{scopeLabel(r)}</i>
                           {r.sample && <i className="std-tag risk">样例 · 只读</i>}
+                          {r.pending && <i className="std-tag risk">物理名待定</i>}
                           <small>
                             {r.adopted
                               ? r.adopted === r.version
@@ -526,6 +527,12 @@ export default function StandardsDesk({ entry, project, actor, dirty, close, ope
                       　内置样例表不能直接当作报送接口，采纳到项目前须改成项目接口编号。
                     </div>
                   )}
+                  {detail.item.pending && (
+                    <div className="std-quiet">
+                      <b>物理名待定</b>
+                      　当前仅保留中文名。可修订并补齐英文物理标识，补齐前不能采纳到项目。
+                    </div>
+                  )}
                   <Tabular
                     key={detail.item.id}
                     definitions={detail.definitions}
@@ -566,7 +573,9 @@ export default function StandardsDesk({ entry, project, actor, dirty, close, ope
                               ? '历史版可导出，请使用最新版本采纳。'
                               : detail.item.sample
                                 ? '样例标准只读。请新建标准并把样例表编号改成项目接口编号后再采纳。'
-                                : '仅含目标定义。来源、加工逻辑和客户证据留在原项目。')}
+                                : detail.item.pending
+                                  ? '物理名待定。请修订并补齐英文物理标识后再采纳。'
+                                  : '仅含目标定义。来源、加工逻辑和客户证据留在原项目。')}
                       </small>
                       {access.can('share') && current && detail.item.own && !detail.item.readonly && (
                         <button className="secondary" onClick={() => stage('revise')}>
@@ -576,7 +585,14 @@ export default function StandardsDesk({ entry, project, actor, dirty, close, ope
                       {access.can('mapping') && (
                         <button
                           className="primary"
-                          disabled={busy || dirty || !current || !detail.advice || !!detail.item.sample}
+                          disabled={
+                            busy ||
+                            dirty ||
+                            !current ||
+                            !detail.advice ||
+                            !!detail.item.sample ||
+                            !!detail.item.pending
+                          }
                           onClick={() => stage('apply')}
                         >
                           采纳到项目

@@ -62,8 +62,9 @@ def confirm(body, token):
 
 
 def sample_flags(row):
-    sample = spec.is_sample(unpack(row["definition"]))
-    return dict(sample=sample, readonly=sample)
+    definition = unpack(row["definition"])
+    sample = spec.is_sample(definition)
+    return dict(sample=sample, readonly=sample, pending=spec.is_pending(definition))
 
 
 def head(r, project, person):
@@ -242,6 +243,7 @@ def propose(db, project, person, body, save):
         fields=sum(len(t["fields"]) for t in tables),
         sample=spec.is_sample(tables),
         readonly=spec.is_sample(tables),
+        pending=spec.is_pending(tables),
     )
     token = spec.digest([project, summary, old["id"] if old else "", ignored])
     changes = spec.diff(unpack(old["definition"]) if old else [], tables)
@@ -323,6 +325,8 @@ def apply(db, project, row, body, save, person=None):
     if row["state"] != "已发布" or not cur or cur["id"] != row["id"]:
         raise ValueError("请使用已发布的最新标准预检")
     tables = unpack(row["definition"])
+    if spec.is_pending(tables):
+        raise ValueError("物理名待定的标准不能采纳到项目，请先补齐英文物理标识")
     chosen = spec.selection(body.get("tables"), {t["table"] for t in tables})
     if any(name.upper() in spec.SAMPLE_TABLES for name in chosen):
         raise ValueError("采纳到项目前须把样例表编号改成项目接口编号")

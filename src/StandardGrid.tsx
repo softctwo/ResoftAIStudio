@@ -86,7 +86,8 @@ export function Tabular({
   const visible = useMemo(
     () =>
       rows.filter(
-        ({ t, f }) => (!table || table === t.table) && contains(q, t.table, t.label, t.domain, ...f),
+        ({ t, f }) =>
+          (!table || table === t.table + '\t' + t.label) && contains(q, t.table, t.label, t.domain, ...f),
       ),
     [q, table, rows],
   )
@@ -124,7 +125,7 @@ export function Tabular({
           <select aria-label="接口目标表" value={table} onChange={(e) => pick(e.target.value)}>
             <option value="">全部表 · {definitions.length}</option>
             {definitions.map((t) => (
-              <option key={t.table} value={t.table}>
+              <option key={t.table + '\t' + t.label} value={t.table + '\t' + t.label}>
                 {t.table} · {t.label}
               </option>
             ))}
