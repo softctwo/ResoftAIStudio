@@ -49,7 +49,9 @@ import { MeetingAgenda } from './MeetingAgenda'
 import { MeetingDecisions } from './MeetingDecisions'
 import { MeetingProof, MeetingSign, type Decision } from './MeetingProof'
 import { MeetingHistory } from './MeetingHistory'
+import { SpeechBar } from './SpeechBar'
 import './meeting.css'
+import './model.css'
 
 type Props = {
   project: string
@@ -469,6 +471,7 @@ export default function MeetingDesk({
         )}
         <small>项目内部　·　{data.team ? '团队独立复核' : '本机工作区'}</small>
       </div>
+      <SpeechBar project={project} message={message} />
       {drafting && (
         <BriefDrafts
           project={project}

@@ -68,6 +68,7 @@ with TemporaryDirectory(dir=release) as temp:
             "desktop/vault.cjs",
             "scripts/manual-snapshot.json",
             "scripts/fetch-model.py",
+            "scripts/fetch-models.py",
             "scripts/fetch-pageindex.py",
             "scripts/verify-delivery.py",
             "scripts/bench-batch.py",
@@ -115,5 +116,24 @@ with TemporaryDirectory(dir=release) as temp:
                 if item["mediaType"].endswith(".license"):
                     out.write(root / part, prefix + "Qwen3-LICENSE.txt")
             out.write(root / manifest, prefix + str(manifest))
+        catalog = runpy.run_path(str(root / "server/model_catalog.py"))["CATALOG"]
+        for item in catalog["llm"]:
+            gguf = root / ".data/models/llm" / item["file"]
+            if gguf.is_file():
+                check(gguf.relative_to(root), item["sha256"])
+                out.write(gguf, prefix + str(gguf.relative_to(root)), compress_type=zipfile.ZIP_STORED)
+        for kind in ("asr", "tts"):
+            for item in catalog[kind]:
+                folder = root / ".data/models" / kind / item["file"]
+                marker = folder / (item.get("model_file") or "model.int8.onnx")
+                if marker.is_file():
+                    for path in sorted(folder.rglob("*")):
+                        if path.is_file():
+                            out.write(path, prefix + str(path.relative_to(root)), compress_type=zipfile.ZIP_STORED)
+        runtime_root = root / ".data/runtimes"
+        if runtime_root.is_dir():
+            for path in sorted(runtime_root.rglob("*")):
+                if path.is_file() and "downloads" not in path.parts:
+                    out.write(path, prefix + str(path.relative_to(root)), compress_type=zipfile.ZIP_STORED)
     staged.replace(output)
 print(output)

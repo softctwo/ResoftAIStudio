@@ -113,6 +113,7 @@ def advise(a, body):
                 "规则类型": dict(type="string", enum=[*candidates, "未知"]),
             },
             100,
+            "interpret",
         )
         field = output.get("校验字段")
         label = output.get("规则类型")

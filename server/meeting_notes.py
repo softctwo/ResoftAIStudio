@@ -538,6 +538,7 @@ def ask_model(notes, field, columns):
             "source": {"type": "string", "enum": ["未知", *names]},
         },
         128,
+        "interpret",
     )
     para = result.get("paragraph")
     if para not in options:

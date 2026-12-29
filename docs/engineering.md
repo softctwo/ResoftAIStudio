@@ -81,7 +81,7 @@ Linux 持续集成见 `.github/workflows/check-linux.yml`：推送到 `main` 或
 
 ## 从源码开发
 
-项目根目录构建需要 Node.js 22.13+、npm、Python 3.10+ 和启用 JSON 函数的 SQLite。安装 Ollama 后可使用现有已安装的本地模型，通过 `RESOFT_MODEL` 和 `RESOFT_OLLAMA_PORT` 指定本地运行实例。也可执行 `npm run model:install` 下载并校验独立的锁定模型。装有锁定模型时，两种打包命令都会附带模型和许可。
+项目根目录构建需要 Node.js 22.13+、npm、Python 3.10+ 和启用 JSON 函数的 SQLite。安装 Ollama 后可使用现有已安装的本地模型，通过 `RESOFT_MODEL` 和 `RESOFT_OLLAMA_PORT` 指定本地运行实例。也可执行 `npm run model:install` 下载并校验独立的锁定模型。装有锁定模型时，两种打包命令都会附带模型和许可。内置 4B 及以下 CPU 模型、FunASR 和离线 TTS 使用 `python3 scripts/fetch-models.py --all`，说明见 [模型、语音与供应商](models.md)。
 
 ```sh
 npm ci

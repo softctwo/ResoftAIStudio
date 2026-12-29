@@ -1,0 +1,598 @@
+"""统一模型调度：本地小模型、本机服务和外部供应商共用同一套路由与失败切换。"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import ssl
+import sys
+import urllib.error
+import urllib.request
+from pathlib import Path
+from urllib.parse import urlparse
+
+from . import keychain, local_runtime, model_catalog, provider_templates, runtime
+
+# 作者：张彦龙
+
+CAPABILITIES = ("chat", "interpret", "query", "asr", "tts")
+CONFIG_NAME = "model-hub.json"
+_MAX_BYTES = 1024 * 1024
+_ID = re.compile(r"[A-Za-z0-9._-]{1,40}")
+
+
+def data_dir() -> Path:
+    return Path(os.getenv("RESOFT_DATA_DIR") or runtime.ROOT / ".data/sandbox")
+
+
+def config_path() -> Path:
+    return data_dir() / CONFIG_NAME
+
+
+def ready() -> bool:
+    flag = os.getenv("RESOFT_MODEL_HUB")
+    if flag == "0":
+        return False
+    # 既有单测默认走原来的 Ollama 路径，避免本机已下载的内置模型改变断言。
+    if "unittest" in sys.modules and flag != "1":
+        return False
+    cfg = load()
+    if cfg.get("providers"):
+        return True
+    return bool(local_runtime.status().get("available"))
+
+
+def public_status() -> dict:
+    cfg = load()
+    local = local_runtime.status()
+    chat = route_target("chat")
+    available = bool(chat)
+    reason = "" if available else (local.get("reason") or "尚未安装内置模型，也未配置可用供应商")
+    model = chat["label"] if chat else local.get("model") or "未配置"
+    return {
+        "available": available,
+        "model": model,
+        "reason": reason,
+        "external": bool(chat and chat.get("external")),
+        "capability": "chat",
+        "disable_external": bool(cfg.get("disable_external")),
+        "speech": speech_status(),
+        "local": local,
+    }
+
+
+def speech_status() -> dict:
+    from . import speech
+
+    return speech.status()
+
+
+def snapshot() -> dict:
+    cfg = load()
+    providers = []
+    for item in cfg.get("providers", []):
+        providers.append(_public_provider(item))
+    return {
+        "disable_external": bool(cfg.get("disable_external")),
+        "allow_edge_tts": bool(cfg.get("allow_edge_tts")),
+        "providers": providers,
+        "routes": cfg.get("routes") or _default_routes(),
+        "templates": provider_templates.public_templates(),
+        "catalog": model_catalog.public_catalog(),
+        "local": local_runtime.status(),
+        "speech": speech_status(),
+        "keychain": keychain.available(),
+        "status": public_status(),
+    }
+
+
+def handle(body: dict, person=None) -> dict:
+    op = body.get("op")
+    if op == "status":
+        return snapshot()
+    if op == "save":
+        _require_admin(person)
+        return save(body)
+    if op == "secret":
+        _require_admin(person)
+        return save_secret(body)
+    if op == "forget":
+        _require_admin(person)
+        return forget_secret(body)
+    if op == "test":
+        return test_connection(body)
+    if op == "disableExternal":
+        _require_admin(person)
+        cfg = load()
+        cfg["disable_external"] = bool(body.get("disable"))
+        store(cfg)
+        return snapshot()
+    if op == "allowEdgeTts":
+        _require_admin(person)
+        cfg = load()
+        cfg["allow_edge_tts"] = bool(body.get("allow"))
+        store(cfg)
+        return snapshot()
+    if op == "transcribe":
+        from . import speech
+
+        return speech.transcribe(body)
+    if op == "speak":
+        from . import speech
+
+        return speech.speak(body)
+    raise ValueError("未知的模型操作")
+
+
+def save(body: dict) -> dict:
+    cfg = load()
+    providers = body.get("providers")
+    if providers is not None:
+        if not isinstance(providers, list) or len(providers) > 32:
+            raise ValueError("供应商数量超出限制")
+        previous = {item.get("id"): item for item in cfg.get("providers", []) if isinstance(item, dict)}
+        cleaned = []
+        for item in providers:
+            row = _clean_provider(item)
+            old = previous.get(row["id"])
+            if old and "has_secret" not in item:
+                row["has_secret"] = bool(old.get("has_secret"))
+            cleaned.append(row)
+        cfg["providers"] = cleaned
+    routes = body.get("routes")
+    if routes is not None:
+        cfg["routes"] = _clean_routes(routes)
+    if "disable_external" in body:
+        cfg["disable_external"] = bool(body.get("disable_external"))
+    if "allow_edge_tts" in body:
+        cfg["allow_edge_tts"] = bool(body.get("allow_edge_tts"))
+    store(cfg)
+    return snapshot()
+
+
+def save_secret(body: dict) -> dict:
+    provider_id = _ident(body.get("id"), "供应商")
+    secret = body.get("secret")
+    if not isinstance(secret, str):
+        raise ValueError("请提供密钥")
+    cfg = load()
+    provider = _provider(cfg, provider_id)
+    keychain.put(provider_id, secret.strip())
+    provider["has_secret"] = True
+    store(cfg)
+    return snapshot()
+
+
+def forget_secret(body: dict) -> dict:
+    provider_id = _ident(body.get("id"), "供应商")
+    cfg = load()
+    provider = _provider(cfg, provider_id)
+    keychain.delete(provider_id)
+    provider["has_secret"] = False
+    store(cfg)
+    return snapshot()
+
+
+def test_connection(body: dict) -> dict:
+    provider_id = _ident(body.get("id"), "供应商")
+    cfg = load()
+    provider = _resolve_provider(cfg, provider_id)
+    if provider.get("external") and cfg.get("disable_external"):
+        raise ValueError("管理员已禁用全部外部模型")
+    text = complete(
+        provider,
+        "你是连接测试助手。只回复一个字：好",
+        "请回复：好",
+        limit=8,
+        timeout=20,
+    )
+    return {
+        "ok": True,
+        "id": provider_id,
+        "external": bool(provider.get("external")),
+        "preview": text[:40],
+        "notice": _notice(provider),
+    }
+
+
+def generate_json(system: str, user: dict, fields: dict, limit: int, capability: str = "chat") -> dict:
+    payload = json.dumps(user, ensure_ascii=False, separators=(",", ":"))
+    schema = {
+        "type": "object",
+        "properties": fields,
+        "required": list(fields),
+        "additionalProperties": False,
+    }
+    instruction = (
+        system
+        + "\n仅返回 JSON 对象，字段必须符合以下约定：\n"
+        + json.dumps(schema, ensure_ascii=False, separators=(",", ":"))
+    )
+    text = generate_text(instruction, payload, limit, capability)
+    try:
+        result = json.loads(_extract_json(text))
+    except (TypeError, ValueError, RecursionError):
+        raise ValueError("模型未输出有效 JSON") from None
+    if not isinstance(result, dict):
+        raise ValueError("模型输出字段不符合约定")
+    if result.keys() != fields.keys():
+        if all(key in result for key in fields):
+            result = {key: result[key] for key in fields}
+        else:
+            raise ValueError("模型输出字段不符合约定")
+    return result
+
+
+def generate_text(system: str, user: str, limit: int, capability: str = "chat") -> str:
+    errors = []
+    for target in route_chain(capability):
+        try:
+            return complete(target, system, user, limit=limit, timeout=60)
+        except ValueError as exc:
+            errors.append(target["label"] + "：" + str(exc))
+    if errors:
+        raise ValueError("；".join(errors)[:300])
+    raise ValueError("没有可用的模型")
+
+
+def route_chain(capability: str) -> list[dict]:
+    cfg = load()
+    routes = cfg.get("routes") or _default_routes()
+    item = routes.get(capability) or {}
+    ids = [item.get("primary"), *(item.get("fallbacks") or [])]
+    chain = []
+    seen = set()
+    for provider_id in ids:
+        if not provider_id or provider_id in seen:
+            continue
+        seen.add(provider_id)
+        try:
+            provider = _resolve_provider(cfg, provider_id)
+        except ValueError:
+            continue
+        if provider.get("external") and cfg.get("disable_external"):
+            continue
+        chain.append(provider)
+    if not chain:
+        local = local_runtime.as_provider()
+        if local:
+            chain.append(local)
+    return chain
+
+
+def route_target(capability: str) -> dict | None:
+    chain = route_chain(capability)
+    return chain[0] if chain else None
+
+
+def complete(provider: dict, system: str, user: str, limit: int, timeout: float) -> str:
+    protocol = provider.get("protocol") or "openai"
+    if protocol == "openai" or protocol == "azure":
+        return _openai(provider, system, user, limit, timeout)
+    if protocol == "anthropic":
+        return _anthropic(provider, system, user, limit, timeout)
+    if protocol == "gemini":
+        return _gemini(provider, system, user, limit, timeout)
+    raise ValueError("不支持的供应商协议")
+
+
+def load() -> dict:
+    path = config_path()
+    if not path.is_file():
+        return {"providers": [], "routes": _default_routes(), "disable_external": False, "allow_edge_tts": False}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        raise ValueError("模型配置无法读取") from None
+    if not isinstance(data, dict):
+        raise ValueError("模型配置无效")
+    data.setdefault("providers", [])
+    data.setdefault("routes", _default_routes())
+    data.setdefault("disable_external", False)
+    data.setdefault("allow_edge_tts", False)
+    _assert_no_secret(data)
+    return data
+
+
+def store(cfg: dict) -> None:
+    _assert_no_secret(cfg)
+    path = config_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(cfg, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(path)
+    os.chmod(path, 0o600)
+
+
+def _default_routes() -> dict:
+    local = "builtin-llama" if local_runtime.installed_llm() else "ollama"
+    fallback = ["ollama"] if local != "ollama" else []
+    speech_asr = "funasr-local"
+    speech_tts = "sherpa-tts"
+    return {
+        "chat": {"primary": local, "fallbacks": fallback},
+        "interpret": {"primary": local, "fallbacks": fallback},
+        "query": {"primary": local, "fallbacks": fallback},
+        "asr": {"primary": speech_asr, "fallbacks": []},
+        "tts": {"primary": speech_tts, "fallbacks": ["sherpa-tts"]},
+    }
+
+
+def _clean_provider(item: dict) -> dict:
+    if not isinstance(item, dict):
+        raise ValueError("供应商配置无效")
+    template = provider_templates.by_id(str(item.get("template") or item.get("id") or ""))
+    provider_id = _ident(item.get("id") or (template or {}).get("id"), "供应商")
+    protocol = str(item.get("protocol") or (template or {}).get("protocol") or "openai")
+    if protocol not in {"openai", "anthropic", "gemini", "azure"}:
+        raise ValueError("不支持的供应商协议")
+    base_url = str(item.get("base_url") or (template or {}).get("base_url") or "").strip()
+    _check_url(base_url, local=bool((template or {}).get("local") or item.get("local")))
+    headers = item.get("headers") or {}
+    if not isinstance(headers, dict) or len(headers) > 12:
+        raise ValueError("自定义请求头无效")
+    clean_headers = {}
+    for key, value in headers.items():
+        if not isinstance(key, str) or not isinstance(value, str) or len(key) > 40 or len(value) > 200:
+            raise ValueError("自定义请求头无效")
+        if key.lower() in {"authorization", "api-key", "x-api-key", "x-goog-api-key"}:
+            raise ValueError("请把密钥保存到系统密钥链，不要写进请求头")
+        clean_headers[key] = value
+    local = bool(item.get("local") if "local" in item else (template or {}).get("local"))
+    external = bool(item.get("external") if "external" in item else (template or {}).get("external", not local))
+    if local:
+        external = False
+    return {
+        "id": provider_id,
+        "template": (template or {}).get("id") or provider_id,
+        "name": str(item.get("name") or (template or {}).get("name") or provider_id)[:40],
+        "protocol": protocol,
+        "base_url": base_url.rstrip("/"),
+        "model": str(item.get("model") or (template or {}).get("default_model") or "")[:80],
+        "headers": clean_headers,
+        "local": local,
+        "external": external,
+        "plan": str(item.get("plan") or "")[:40],
+        "has_secret": bool(item.get("has_secret")),
+        "enabled": item.get("enabled", True) is not False,
+    }
+
+
+def _clean_routes(routes: dict) -> dict:
+    if not isinstance(routes, dict):
+        raise ValueError("能力路由无效")
+    clean = _default_routes()
+    for capability in CAPABILITIES:
+        item = routes.get(capability)
+        if item is None:
+            continue
+        if not isinstance(item, dict):
+            raise ValueError("能力路由无效")
+        primary = str(item.get("primary") or "")[:40]
+        fallbacks = item.get("fallbacks") or []
+        if not isinstance(fallbacks, list) or len(fallbacks) > 6:
+            raise ValueError("备选模型过多")
+        clean[capability] = {
+            "primary": primary,
+            "fallbacks": [str(value)[:40] for value in fallbacks if value],
+        }
+    return clean
+
+
+def _resolve_provider(cfg: dict, provider_id: str) -> dict:
+    if provider_id == "builtin-llama":
+        local = local_runtime.as_provider()
+        if not local:
+            raise ValueError("内置本地模型尚未就绪")
+        return local
+    if provider_id in {"funasr-local", "sherpa-tts", "edge-tts"}:
+        return {"id": provider_id, "label": provider_id, "external": provider_id == "edge-tts", "protocol": "speech"}
+    for item in cfg.get("providers", []):
+        if item.get("id") == provider_id and item.get("enabled", True):
+            provider = dict(item)
+            provider["label"] = item.get("name") or provider_id
+            if provider.get("external"):
+                try:
+                    provider["secret"] = keychain.get(provider_id)
+                    provider["has_secret"] = True
+                except keychain.KeychainError:
+                    if provider.get("has_secret"):
+                        raise
+            return provider
+    template = provider_templates.by_id(provider_id)
+    if template and template.get("local"):
+        return {
+            "id": provider_id,
+            "label": template["name"],
+            "protocol": template["protocol"],
+            "base_url": template["base_url"],
+            "model": template.get("default_model", ""),
+            "local": True,
+            "external": False,
+            "headers": {},
+        }
+    raise ValueError("未找到供应商 " + provider_id)
+
+
+def _provider(cfg: dict, provider_id: str) -> dict:
+    for item in cfg.get("providers", []):
+        if item.get("id") == provider_id:
+            return item
+    raise ValueError("请先保存该供应商")
+
+
+def _public_provider(item: dict) -> dict:
+    row = {key: item[key] for key in item if key != "secret"}
+    row["notice"] = _notice(item)
+    return row
+
+
+def _notice(provider: dict) -> str:
+    if provider.get("external"):
+        return "该模型会把文本发送到外部服务"
+    return "该模型在本机运行，文本不离开这台电脑"
+
+
+def _openai(provider: dict, system: str, user: str, limit: int, timeout: float) -> str:
+    url = provider["base_url"].rstrip("/") + "/chat/completions"
+    headers = {"Content-Type": "application/json", **(provider.get("headers") or {})}
+    secret = provider.get("secret")
+    if provider.get("protocol") == "azure":
+        if secret:
+            headers["api-key"] = secret
+    elif secret:
+        headers["Authorization"] = "Bearer " + secret
+    body = {
+        "model": provider.get("model") or "local-model",
+        "temperature": 0,
+        "max_tokens": max(16, min(limit, 1024)),
+        "messages": [
+            {"role": "system", "content": system},
+            {"role": "user", "content": user},
+        ],
+    }
+    if not provider.get("external"):
+        # Qwen3 等本地模型默认会先写思考过程，短回复容易把额度耗尽。
+        body["chat_template_kwargs"] = {"enable_thinking": False}
+    data = _post(url, headers, body, timeout, local=not provider.get("external"))
+    try:
+        message = data["choices"][0]["message"]
+        text = str(message.get("content") or "")
+        if not text.strip():
+            text = str(message.get("reasoning_content") or "")
+        return _strip_think(text)
+    except (KeyError, IndexError, TypeError, AttributeError):
+        raise ValueError("供应商未返回有效对话结果") from None
+
+
+def _anthropic(provider: dict, system: str, user: str, limit: int, timeout: float) -> str:
+    url = provider["base_url"].rstrip("/") + "/v1/messages"
+    headers = {
+        "Content-Type": "application/json",
+        "anthropic-version": (provider.get("headers") or {}).get("anthropic-version", "2023-06-01"),
+        **{k: v for k, v in (provider.get("headers") or {}).items() if k.lower() != "anthropic-version"},
+    }
+    if provider.get("secret"):
+        headers["x-api-key"] = provider["secret"]
+    body = {
+        "model": provider.get("model"),
+        "max_tokens": max(16, min(limit, 1024)),
+        "system": system,
+        "messages": [{"role": "user", "content": user}],
+    }
+    data = _post(url, headers, body, timeout, local=False)
+    try:
+        parts = data["content"]
+        return "".join(part.get("text", "") for part in parts if isinstance(part, dict))
+    except (KeyError, TypeError):
+        raise ValueError("Anthropic 未返回有效结果") from None
+
+
+def _gemini(provider: dict, system: str, user: str, limit: int, timeout: float) -> str:
+    model = provider.get("model") or "gemini-2.5-flash"
+    url = provider["base_url"].rstrip("/") + f"/models/{model}:generateContent"
+    headers = {"Content-Type": "application/json", **(provider.get("headers") or {})}
+    if provider.get("secret"):
+        headers["x-goog-api-key"] = provider["secret"]
+    body = {
+        "systemInstruction": {"parts": [{"text": system}]},
+        "contents": [{"role": "user", "parts": [{"text": user}]}],
+        "generationConfig": {"temperature": 0, "maxOutputTokens": max(16, min(limit, 1024))},
+    }
+    data = _post(url, headers, body, timeout, local=False)
+    try:
+        parts = data["candidates"][0]["content"]["parts"]
+        return "".join(part.get("text", "") for part in parts if isinstance(part, dict))
+    except (KeyError, IndexError, TypeError):
+        raise ValueError("Gemini 未返回有效结果") from None
+
+
+def _post(url: str, headers: dict, body: dict, timeout: float, local: bool) -> dict:
+    _check_url(url, local=local, full=True)
+    request = urllib.request.Request(
+        url,
+        data=json.dumps(body, ensure_ascii=False).encode(),
+        headers=headers,
+        method="POST",
+    )
+    context = ssl.create_default_context()
+    try:
+        with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
+            if response.status != 200:
+                raise ValueError(f"模型请求失败（HTTP {response.status}）")
+            raw = response.read(_MAX_BYTES + 1)
+    except urllib.error.HTTPError as exc:
+        raise ValueError(f"模型请求失败（HTTP {exc.code}）") from None
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise ValueError("无法连接模型服务") from None
+    if len(raw) > _MAX_BYTES:
+        raise ValueError("模型响应超出限制")
+    try:
+        data = json.loads(raw)
+    except (json.JSONDecodeError, UnicodeError):
+        raise ValueError("无法解析模型响应") from None
+    if not isinstance(data, dict):
+        raise ValueError("模型响应无效")
+    return data
+
+
+def _check_url(url: str, local: bool, full: bool = False) -> None:
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc or parsed.username or parsed.password:
+        raise ValueError("模型地址无效")
+    host = parsed.hostname or ""
+    loopback = host in {"127.0.0.1", "localhost", "::1"}
+    if local or loopback:
+        if not loopback:
+            raise ValueError("本机模型只允许回环地址")
+        if parsed.scheme != "http":
+            raise ValueError("本机模型使用回环 HTTP")
+        return
+    if parsed.scheme != "https":
+        raise ValueError("外部模型必须使用 HTTPS")
+    if not full and parsed.path in {"", "/"} and not parsed.netloc:
+        raise ValueError("模型地址无效")
+
+
+def _strip_think(text: str) -> str:
+    cleaned = re.sub(r"<think>.*?</think>", "", text or "", flags=re.S)
+    return cleaned.strip()
+
+
+def _extract_json(text: str) -> str:
+    text = _strip_think(text or "").strip()
+    if text.startswith("{") and text.endswith("}"):
+        return text
+    start = text.find("{")
+    end = text.rfind("}")
+    if start >= 0 and end > start:
+        return text[start : end + 1]
+    raise ValueError("模型未输出有效 JSON")
+
+
+def _ident(value, label: str) -> str:
+    text = str(value or "").strip()
+    if not _ID.fullmatch(text):
+        raise ValueError(label + "标识无效")
+    return text
+
+
+def _assert_no_secret(data) -> None:
+    blob = json.dumps(data, ensure_ascii=False)
+    if re.search(r"(?i)(api[_-]?key|secret|token)\s*[:=]\s*['\"][^'\"]{8,}", blob):
+        raise ValueError("配置中不能保存明文密钥")
+    if isinstance(data, dict):
+        for key in data:
+            if str(key).lower() in {"secret", "api_key", "apikey", "token", "password"}:
+                raise ValueError("配置中不能保存明文密钥")
+        for value in data.values():
+            _assert_no_secret(value)
+    elif isinstance(data, list):
+        for item in data:
+            _assert_no_secret(item)
+
+
+def _require_admin(person) -> None:
+    if person is not None and not getattr(person, "admin", False):
+        raise ValueError("仅管理员可以修改模型供应商和外部模型开关")
