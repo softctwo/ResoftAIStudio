@@ -237,6 +237,10 @@ def handle(body: dict, person=None) -> dict:
         from . import speech
 
         return speech.transcribe(body)
+    if op == "cancelTranscribe":
+        from . import speech
+
+        return speech.cancel_transcribe(body)
     if op == "speak":
         from . import speech
 

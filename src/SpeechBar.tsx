@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { api } from './domain'
 import { type Hub } from './model'
 
@@ -9,8 +9,13 @@ type Props = {
   active?: boolean
 }
 
+function jobId() {
+  return crypto.randomUUID().replace(/-/g, '').slice(0, 32)
+}
+
 export function SpeechBar({ project, message, onText, active = true }: Props) {
   const [busy, setBusy] = useState(false)
+  const [transcribing, setTranscribing] = useState(false)
   const [note, setNote] = useState('录音只在本机转写。默认使用离线语音合成，文本不会发送到外部服务。')
   const [engine, setEngine] = useState('')
   const [transcript, setTranscript] = useState('')
@@ -19,6 +24,7 @@ export function SpeechBar({ project, message, onText, active = true }: Props) {
   const [projectEdge, setProjectEdge] = useState(false)
   const [edgeReason, setEdgeReason] = useState('')
   const [edgeAck, setEdgeAck] = useState(false)
+  const jobRef = useRef('')
 
   const applyHub = (hub: Hub) => {
     const missing = []
@@ -52,6 +58,14 @@ export function SpeechBar({ project, message, onText, active = true }: Props) {
     } finally {
       setBusy(false)
     }
+  }
+
+  const cancelTranscribe = () => {
+    const job = jobRef.current
+    if (!job) return
+    void api('models', { op: 'cancelTranscribe', job, project }).catch((e) =>
+      message(e instanceof Error ? e.message : '取消转写失败'),
+    )
   }
 
   return (
@@ -135,23 +149,37 @@ export function SpeechBar({ project, message, onText, active = true }: Props) {
               disabled={busy}
               onChange={(e) => {
                 const file = e.target.files?.[0]
+                e.target.value = ''
                 if (!file) return
                 const reader = new FileReader()
                 reader.onload = () => {
                   const raw = String(reader.result || '')
                   const audio = raw.includes(',') ? raw.split(',')[1] : raw
-                  void send({ op: 'transcribe', audio, mime: file.type || 'audio/wav' }).then((result) => {
-                    if (!result) return
+                  const job = jobId()
+                  jobRef.current = job
+                  setTranscribing(true)
+                  void send({ op: 'transcribe', audio, mime: file.type || 'audio/wav', job }).then((result) => {
+                    setTranscribing(false)
+                    jobRef.current = ''
+                    if (!result) {
+                      setNote('转写未完成，访谈仍可手工录入文字。')
+                      return
+                    }
                     setNote(result.notice)
                     setTranscript(result.text || '')
                     onText?.(result.text)
-                    message('已在本机完成转写')
+                    message(result.partial ? '已保留已完成分段，其余请手工录入' : '已在本机完成转写')
                   })
                 }
                 reader.readAsDataURL(file)
               }}
             />
           </label>
+          {transcribing && (
+            <button disabled={!jobRef.current} onClick={cancelTranscribe}>
+              取消转写
+            </button>
+          )}
           <button
             className="primary"
             disabled={busy}
