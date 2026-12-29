@@ -1,5 +1,4 @@
 /** 同一演练项目连续完成取数、测试、部署和交付文档。作者：张彦龙 */
-const { execFileSync } = require('node:child_process')
 const run = require('./scenario.cjs')
 
 run('folio-chain', async ({ p, server, hit, dialog, text, go, close, check, assert }) => {
@@ -167,16 +166,6 @@ run('folio-chain', async ({ p, server, hit, dialog, text, go, close, check, asse
   await check()
   await hit('提交复核')
   await text('交接单 #1 · 待复核')
-  await hit('确认复核')
-  await dialog.getByLabel('操作意见').fill('已核对联调、复测和种子问题例外关闭')
-  await check()
-  await hit('确认复核')
-  await text('交接单 #1 · 已复核')
-  await hit('下载客户摘要')
-  await check()
-  const waiting = p.waitForEvent('download')
-  await hit('下载客户摘要')
-  const file = await waiting
-  const result = execFileSync('python3', ['scripts/verify-delivery.py', await file.path()]).toString()
-  assert.match(result, /客户摘要/)
+  await dialog.getByText('客户范围分册须启用团队模式，并由另一人复核。单机模式不能标记为已复核。').waitFor()
+  assert.equal(await p.getByRole('button', { name: '确认复核', exact: true }).count(), 0)
 })

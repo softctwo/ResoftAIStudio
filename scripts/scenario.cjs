@@ -16,7 +16,7 @@ module.exports = async function scenario(id, script, seed) {
       await p.screenshot({ path: join(process.env.REGPILOT_SCREENSHOTS || tmpdir(), 'ui-' + name + '.png') })
   }
   try {
-    if (seed) await seed(dir)
+    const team = seed ? await seed(dir) : null
     server = await startServer(
       dir,
       id === 'release',
@@ -31,10 +31,14 @@ module.exports = async function scenario(id, script, seed) {
     p.setDefaultTimeout(8500)
     p.on('pageerror', (e) => errors.push(e.message))
     p.on('console', (m) => {
-      if (['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 240))
+      if (!['error', 'warning'].includes(m.type())) return
+      const text = m.text().slice(0, 240)
+      if (team?.teamToken && text.includes('401')) return
+      errors.push(text)
     })
     p.on('response', (r) => {
-      if (!r.ok() && r.status() !== 304) errors.push(r.status() + ' ' + r.url().split('?')[0])
+      if (!r.ok() && r.status() !== 304 && !(team?.teamToken && r.status() === 401))
+        errors.push(r.status() + ' ' + r.url().split('?')[0])
     })
     const button = (name, root = p) => root.getByRole('button', { name, exact: true }).first()
     const hit = (name, root) => button(name, root).click()
@@ -65,9 +69,14 @@ module.exports = async function scenario(id, script, seed) {
       await p.setViewportSize(old)
     }
     await p.goto(server.url)
-    await enterWorkbench(p, '华东银行监管报送项目')
+    if (team?.teamToken) {
+      await text('登录团队工作台')
+      await p.locator('input[type=password]').fill(team.teamToken)
+      await hit('登录')
+    }
+    await enterWorkbench(p, team?.teamToken ? team.projectName : '华东银行监管报送项目')
     await text('项目总览')
-    await script({ p, server, dir, button, hit, text, dialog, close, go, check, shot, fit, assert })
+    await script({ p, server, dir, button, hit, text, dialog, close, go, check, shot, fit, assert, team })
     assert.deepEqual(errors, [])
     console.log('Passed browser scenario ' + id)
   } catch (error) {

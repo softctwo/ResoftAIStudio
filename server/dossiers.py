@@ -343,6 +343,8 @@ def _check_revision(db, body, r, person, op):
                 raise ValueError("仅提交人可以撤回")
         elif person and r["requester"] == person.id:
             raise ValueError("请由另一位签收人独立复核")
+        elif op == "sign" and r["scope"] == "client" and not person:
+            raise ValueError("客户范围分册须启用团队模式，并由另一人复核")
     elif state != "已复核":
         raise ValueError("请先完成交接复核")
     if op == "client" and r["scope"] != "client":

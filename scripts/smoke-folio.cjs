@@ -1,5 +1,4 @@
 const run = require('./scenario.cjs')
-const { execFileSync } = require('node:child_process')
 run('folio', async ({ p, hit, dialog, text, go, fit, shot, assert, check }) => {
   await require('./fixture-dossier.cjs')({ p, hit, go, text })
   await hit('成套文档')
@@ -77,25 +76,8 @@ run('folio', async ({ p, hit, dialog, text, go, fit, shot, assert, check }) => {
   await check()
   await action('提交复核')
   await text('交接单 #1 · 待复核')
-  await action('确认复核')
-  await field('操作意见').fill('已审核对外说明和范围')
-  await check()
-  await action('确认复核')
-  await text('交接单 #1 · 已复核')
-  for (const mode of ['客户摘要', '内部底稿']) {
-    const label = '下载' + mode
-    await action(label)
-    await check()
-    const d = await download(label)
-    const path = await d.path()
-    const result = execFileSync('python3', ['scripts/verify-delivery.py', path]).toString()
-    assert(result.includes(mode))
-    const volumes = execFileSync('python3', [
-      '-c',
-      'import json,zipfile,sys;print(len(json.loads(zipfile.ZipFile(sys.argv[1]).read("manifest.json"))["volumes"]))',
-      path,
-    ])
-    assert.equal(Number(volumes), mode === '客户摘要' ? 1 : 3)
-    await dialog.locator('.ds-operation').waitFor({ state: 'hidden' })
-  }
+  await dialog.getByText('客户范围分册须启用团队模式，并由另一人复核。单机模式不能标记为已复核。').waitFor()
+  assert.equal(await dialog.getByRole('button', { name: '确认复核', exact: true }).count(), 0)
+  await fit()
+  await shot('folio-standalone-blocked')
 })
