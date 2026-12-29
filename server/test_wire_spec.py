@@ -7,12 +7,14 @@ import io
 import json
 import os
 import sqlite3
+import subprocess
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
+from unittest.mock import patch
 
-from . import access, wire_crypto, wire_desk, wire_spec, workbench
+from . import access, keychain, wire_crypto, wire_desk, wire_generate, wire_spec, wire_validate, workbench
 
 
 def example_doc(**extra):
@@ -134,7 +136,8 @@ class WireSpec(unittest.TestCase):
         )
         self.assertFalse(checked["ok"])
         codes = {item["code"] for item in checked["issues"]}
-        self.assertTrue({"digest", "count"} & codes)
+        self.assertIn("digest", codes)
+        self.assertIn("count", codes)
 
     def test_failed_generate_leaves_no_partial_file(self):
         folder = self.service.root / self.project / "wire-out"
@@ -167,3 +170,118 @@ class WireSpec(unittest.TestCase):
         self.assertFalse(info["remote"])
         self.assertEqual(access.action("/api/wire-spec", {"op": "generate"})[0], "batch")
         self.assertEqual(access.action("/api/wire-spec", {"op": "download"})[0], "internal")
+
+    def test_import_rejects_unsafe_rules(self):
+        bad_pattern = example_doc()
+        bad_pattern["structure"]["fields"][0]["pattern"] = "(a+)+$"
+        with self.assertRaisesRegex(ValueError, "回溯"):
+            wire_spec.parse(bad_pattern)
+        broken = example_doc()
+        broken["structure"]["fields"][0]["pattern"] = "("
+        with self.assertRaisesRegex(ValueError, "格式无效"):
+            wire_spec.parse(broken)
+        newline = example_doc()
+        newline["structure"]["delimiter"] = "\n"
+        with self.assertRaisesRegex(ValueError, "换行"):
+            wire_spec.parse(newline)
+        xml = json.loads((Path(__file__).resolve().parent / "wire_specs" / "example-signed.json").read_text(encoding="utf-8"))
+        xml["structure"]["fields"][0]["name"] = "account id"
+        xml["sampleCsv"] = "account id,合同编号,报告日,余额\n0101,K0001,2026-11-30,100.00\n"
+        with self.assertRaisesRegex(ValueError, "XML"):
+            wire_spec.parse(xml)
+        same = json.loads((Path(__file__).resolve().parent / "wire_specs" / "example-signed.json").read_text(encoding="utf-8"))
+        same["structure"]["control"]["countField"] = "record"
+        with self.assertRaisesRegex(ValueError, "笔数"):
+            wire_spec.parse(same)
+        mode = json.loads((Path(__file__).resolve().parent / "wire_specs" / "example-signed.json").read_text(encoding="utf-8"))
+        mode["encryption"]["mode"] = "ECB"
+        with self.assertRaisesRegex(ValueError, "CBC"):
+            wire_spec.parse(mode)
+        naming = example_doc(naming={"pattern": "EX_{org}_{seq!s}.txt"})
+        with self.assertRaisesRegex(ValueError, "命名"):
+            wire_spec.parse(naming)
+
+    def test_generate_rejects_delimiter_and_keeps_zero_scale(self):
+        doc = example_doc()
+        doc["structure"]["fields"][1] = {"name": "备注", "type": "text", "required": True, "length": 16}
+        pack = wire_spec.parse(doc)
+        with self.assertRaisesRegex(ValueError, "分隔符"):
+            wire_generate.render_payload(
+                pack,
+                [{"机构号": "0101", "备注": "a|b", "报告日": "2026-11-30", "币种": "CNY", "余额": "100.00"}],
+            )
+        zero = example_doc()
+        zero["structure"]["fields"][-1]["scale"] = 0
+        packed = wire_spec.parse(zero)
+        payload, _cleaned = wire_generate.render_payload(
+            packed,
+            [{"机构号": "0101", "合同编号": "K0001", "报告日": "2026-11-30", "币种": "CNY", "余额": "100"}],
+        )
+        self.assertIn(b"|100\n", payload)
+        self.assertNotIn(b"100.00", payload)
+
+    def test_validate_blocks_empty_payload_bad_names_and_trailer(self):
+        plain = example_doc()
+        plain["digest"] = {"alg": "", "required": False}
+        empty = wire_validate.validate(
+            self.service,
+            self.project,
+            wire_spec.parse(plain),
+            b"",
+            "EX_0101_20261130_01.txt",
+        )
+        self.assertFalse(empty["ok"])
+        self.assertIn("empty", {item["code"] for item in empty["issues"]})
+        generated = self.call("generate", id="example-delimited")
+        path = self.service.root / self.project / "wire-out" / generated["archive"]
+        with zipfile.ZipFile(path) as archive:
+            payload = archive.read(generated["file"])
+            manifest = json.loads(archive.read("manifest.json"))
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w") as archive:
+            archive.writestr("wrong.txt", payload)
+            manifest["file"] = "wrong.txt"
+            archive.writestr("manifest.json", json.dumps(manifest, ensure_ascii=False))
+        named = self.call(
+            "validate",
+            id="example-delimited",
+            name="wrong.zip",
+            encoded=base64.b64encode(buffer.getvalue()).decode("ascii"),
+        )
+        self.assertFalse(named["ok"])
+        self.assertIn("name", {item["code"] for item in named["issues"]})
+        broken = payload.decode("utf-8").replace("END|2", "END|garbage").encode("utf-8")
+        checked = self.call(
+            "validate",
+            id="example-delimited",
+            name=generated["file"],
+            encoded=base64.b64encode(broken).decode("ascii"),
+        )
+        self.assertFalse(checked["ok"])
+        self.assertIn("count", {item["code"] for item in checked["issues"]})
+
+    def test_xml_declaration_follows_pack_encoding(self):
+        doc = json.loads((Path(__file__).resolve().parent / "wire_specs" / "example-signed.json").read_text(encoding="utf-8"))
+        doc["structure"]["encoding"] = "gb18030"
+        pack = wire_spec.parse(doc)
+        payload, _cleaned = wire_generate.render_payload(
+            pack,
+            [{"机构号": "0101", "合同编号": "K0001", "报告日": "2026-11-30", "余额": "100.00"}],
+        )
+        self.assertTrue(payload.startswith(b'<?xml version="1.0" encoding="GB18030"?>'))
+        payload.decode("gb18030")
+
+    def test_macos_keychain_put_keeps_secret_off_argv(self):
+        seen = {}
+
+        def fake_run(args, **kwargs):
+            seen["args"] = args
+            seen["input"] = kwargs.get("input", b"")
+            return subprocess.CompletedProcess(args, 0, b"", b"")
+
+        with patch.dict(os.environ, {"RESOFT_KEYCHAIN": "macos"}):
+            with patch("server.keychain.subprocess.run", side_effect=fake_run):
+                keychain.put("wireabc", "s3cret-value")
+        self.assertEqual(seen["args"], ["security", "-i"])
+        self.assertNotIn("s3cret-value", " ".join(seen["args"]))
+        self.assertIn(b"s3cret-value", seen["input"])

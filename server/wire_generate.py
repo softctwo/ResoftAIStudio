@@ -7,7 +7,7 @@ import hashlib
 import io
 import json
 import os
-import re
+import sqlite3
 import tempfile
 import zipfile
 from datetime import datetime
@@ -27,10 +27,10 @@ def _rows(csv_text, fields):
     if missing:
         raise ValueError("CSV 缺少字段：" + "、".join(missing))
     rows = []
-    for i, row in enumerate(reader, 2):
+    for row in reader:
         item = {f["name"]: (row.get(f["name"]) or "").strip() for f in fields}
         rows.append(item)
-        if i > 100_000:
+        if len(rows) > 100_000:
             raise ValueError("单次生成最多 10 万笔合成记录")
     if not rows:
         raise ValueError("CSV 没有数据记录")
@@ -58,7 +58,7 @@ def _normalize(field, value):
         return ""
     kind = field["type"]
     if kind == "amount":
-        value = _amount(value, field["scale"] or 2)
+        value = _amount(value, field["scale"])
     elif kind == "integer":
         if not value.isdigit():
             raise ValueError(field["name"] + " 须为整数")
@@ -74,9 +74,8 @@ def _normalize(field, value):
             value = compact
         else:
             value = compact[:4] + "-" + compact[4:6] + "-" + compact[6:]
-    if field["pattern"]:
-        if not re.fullmatch(field["pattern"], value):
-            raise ValueError(field["name"] + " 不符合格式")
+    if field["pattern"] and not wire_spec.matches(field["pattern"], value):
+        raise ValueError(field["name"] + " 不符合格式")
     if field["length"] and field["type"] != "amount" and len(value) > field["length"]:
         raise ValueError(field["name"] + " 超过长度")
     return value
@@ -89,6 +88,13 @@ def render_payload(pack, rows):
     layout = structure["layout"]
     encoding = structure["encoding"]
     control = structure["control"]
+    for row in cleaned:
+        for field in fields:
+            value = row[field["name"]]
+            if "\n" in value or "\r" in value:
+                raise ValueError(field["name"] + " 不能包含换行")
+            if layout == "delimited" and structure["delimiter"] in value:
+                raise ValueError(field["name"] + " 不能包含分隔符")
     if layout == "delimited":
         sep = structure["delimiter"]
         lines = []
@@ -104,7 +110,10 @@ def render_payload(pack, rows):
         width = sum(f["length"] for f in fields)
         lines = []
         if control["headerMark"]:
-            lines.append(control["headerMark"].ljust(width)[:width])
+            mark = control["headerMark"].encode(encoding)
+            if len(mark) > width:
+                raise ValueError("控制头记录超过定长")
+            lines.append((mark + b" " * (width - len(mark))).decode(encoding))
         for row in cleaned:
             parts = []
             for field in fields:
@@ -116,12 +125,15 @@ def render_payload(pack, rows):
             lines.append(b"".join(parts).decode(encoding))
         if control["trailerMark"]:
             tail = (control["trailerMark"] + str(len(cleaned))).encode(encoding)
-            lines.append((tail + b" " * width)[:width].decode(encoding))
+            if len(tail) > width:
+                raise ValueError("控制尾记录超过定长，不能截断笔数")
+            lines.append((tail + b" " * (width - len(tail))).decode(encoding))
         text = "\n".join(lines) + "\n"
         return text.encode(encoding), cleaned
     if layout == "xml":
         tag = structure["recordTag"]
-        chunks = ['<?xml version="1.0" encoding="UTF-8"?>', "<wire>"]
+        declared = "UTF-8" if encoding == "utf-8" else "GB18030"
+        chunks = [f'<?xml version="1.0" encoding="{declared}"?>', "<wire>"]
         if control["countField"]:
             chunks.append(f"<{control['countField']}>{len(cleaned)}</{control['countField']}>")
         for row in cleaned:
@@ -218,12 +230,14 @@ def generate(service, project, pack, body):
     archive_bytes = buffer.getvalue()
     archive_path = _write_atomic(folder, archive_name, archive_bytes)
     material = None
+    material_note = ""
     if not manifest["encrypted"]:
         stored_name = payload_name if payload_name.endswith((".txt", ".dat", ".xml")) else payload_name + ".txt"
         try:
             material = materials.store(service, project, stored_name, len(payload), io.BytesIO(payload))
-        except ValueError:
+        except (ValueError, OSError, sqlite3.Error):
             material = None
+            material_note = "报文包已生成，但未能写入项目材料"
     return dict(
         file=payload_name,
         archive=archive_name,
@@ -232,5 +246,6 @@ def generate(service, project, pack, body):
         records=len(cleaned),
         manifest=manifest,
         material=material,
+        materialNote=material_note,
         preview=payload.decode(pack["structure"]["encoding"])[:1200] if not manifest["encrypted"] else "",
     )

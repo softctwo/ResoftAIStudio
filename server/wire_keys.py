@@ -6,7 +6,17 @@ import hashlib
 import json
 import os
 import re
+from contextlib import contextmanager
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
 
 from . import keychain, wire_crypto
 from .workbench import checked
@@ -33,6 +43,34 @@ def _folder(service):
 
 def _index_path(service):
     return _folder(service) / "index.json"
+
+
+@contextmanager
+def _locked(service):
+    path = _folder(service) / "index.lock"
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        os.chmod(path, 0o600)
+        if os.fstat(fd).st_size < 1:
+            os.write(fd, b"0")
+        os.lseek(fd, 0, os.SEEK_SET)
+        if os.name == "nt":
+            if msvcrt is None:
+                raise ValueError("当前环境无法锁定本机密钥索引")
+            msvcrt.locking(fd, msvcrt.LK_LOCK, 1)
+        else:
+            if fcntl is None:
+                raise ValueError("当前环境无法锁定本机密钥索引")
+            fcntl.flock(fd, fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            if os.name == "nt" and msvcrt is not None:
+                msvcrt.locking(fd, msvcrt.LK_UNLCK, 1)
+            elif fcntl is not None:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+    finally:
+        os.close(fd)
 
 
 def _read_index(service):
@@ -95,25 +133,26 @@ def create_key(service, project, key_id, kind):
     key_id = checked(key_id, 40)
     kind = checked(kind, 16)
     account = _account(project, key_id)
-    index = _read_index(service)
-    existing = index.setdefault(project, [])
-    if any(item["id"] == key_id for item in existing):
-        raise ValueError("该密钥编号已存在")
-    if kind == "sm2":
-        private = wire_crypto.generate_sm2_private()
-        public = wire_crypto.sm2_public(private).hex()
-        record = dict(id=key_id, kind="sm2", alg="SM2", public=public)
-        secret = private.hex()
-    elif kind == "sm4":
-        secret = os.urandom(16).hex()
-        record = dict(id=key_id, kind="sm4", alg="SM4", public="")
-    else:
-        raise ValueError("只能生成本机 SM2 或 SM4 密钥")
-    where = _store_secret(service, account, secret)
-    record["store"] = where
-    existing.append(record)
-    _write_index(service, index)
-    return {k: record[k] for k in ("id", "kind", "alg", "public")}
+    with _locked(service):
+        index = _read_index(service)
+        existing = index.setdefault(project, [])
+        if any(item["id"] == key_id for item in existing):
+            raise ValueError("该密钥编号已存在")
+        if kind == "sm2":
+            private = wire_crypto.generate_sm2_private()
+            public = wire_crypto.sm2_public(private).hex()
+            record = dict(id=key_id, kind="sm2", alg="SM2", public=public)
+            secret = private.hex()
+        elif kind == "sm4":
+            secret = os.urandom(16).hex()
+            record = dict(id=key_id, kind="sm4", alg="SM4", public="")
+        else:
+            raise ValueError("只能生成本机 SM2 或 SM4 密钥")
+        where = _store_secret(service, account, secret)
+        record["store"] = where
+        existing.append(record)
+        _write_index(service, index)
+        return {k: record[k] for k in ("id", "kind", "alg", "public")}
 
 
 def load_private(service, project, key_id, kind):

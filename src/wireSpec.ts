@@ -55,6 +55,7 @@ export type WireGenerated = {
     disclaimer: string
   }
   material: { id: string; name: string } | null
+  materialNote?: string
 }
 export const wireSpec = <T>(project: string, op: string, data: object = {}) =>
   api<T>('wire-spec', { ...data, project, op })

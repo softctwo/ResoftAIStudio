@@ -6,6 +6,7 @@ import datetime as dt
 import json
 import re
 from pathlib import Path
+from string import Formatter
 
 from .workbench import checked
 
@@ -21,8 +22,12 @@ BUILTINS = (
     "example-fixed",
     "example-signed",
 )
-_TOKEN = re.compile(r"\{([a-z]+)\}")
 _NAME = re.compile(r"[A-Za-z0-9._-]+\.(?:txt|dat|xml|zip)")
+_NAME_FIELDS = {"org", "date", "seq", "pack"}
+_LINE_BREAK = set("\n\r\v\f\x1c\x1d\x1e\x85\u2028\u2029")
+_XML_NAME = re.compile(r"^[:A-Z_a-z\u00C0-\uFFFF][:A-Z_a-z0-9.\u00C0-\uFFFF-]*$")
+_NESTED_QUANT = re.compile(r"\((?:[^()\\]|\\.)*[+*](?:[^()\\]|\\.)*\)\s*[+*{]")
+_ALT_QUANT = re.compile(r"\((?:[^()\\]|\\.)*\|(?:[^()\\]|\\.)*\)\s*[+*{]")
 
 
 def _date(value, title):
@@ -41,6 +46,51 @@ def _flag(value, title):
     raise ValueError(title + "须为是或否")
 
 
+def _pattern(value, title):
+    text = checked(value, 80)
+    if not text:
+        return ""
+    try:
+        re.compile(text)
+    except re.error:
+        raise ValueError(title + " 格式无效") from None
+    if "(?" in text or _NESTED_QUANT.search(text) or _ALT_QUANT.search(text):
+        raise ValueError(title + " 含有可能长时间回溯的写法")
+    return text
+
+
+def matches(pattern, value):
+    """按规范包格式匹配字段。超长值和空格式直接给出结果，避免无界回溯。"""
+    if not pattern:
+        return True
+    if len(value) > 256:
+        return False
+    return re.fullmatch(pattern, value) is not None
+
+
+def _xml_name(value, title):
+    if not _XML_NAME.fullmatch(value):
+        raise ValueError(title + " 不是可用的 XML 元素名")
+    return value
+
+
+def _naming_tokens(pattern):
+    try:
+        parts = list(Formatter().parse(pattern))
+    except ValueError:
+        raise ValueError("文件命名规则无效") from None
+    tokens = []
+    for _literal, field, spec, conv in parts:
+        if field is None:
+            continue
+        if field not in _NAME_FIELDS or spec or conv:
+            raise ValueError("文件命名规则无效")
+        tokens.append(field)
+    if not tokens:
+        raise ValueError("文件命名须包含至少一个占位符")
+    return tokens
+
+
 def _fields(raw, layout):
     if not isinstance(raw, list) or not 2 <= len(raw) <= 64:
         raise ValueError("规范包须声明 2 至 64 个字段")
@@ -56,14 +106,17 @@ def _fields(raw, layout):
             raise ValueError("字段须填写名称和类型")
         if name.casefold() in names:
             raise ValueError("字段名重复")
+        if layout == "xml":
+            _xml_name(name, "字段名")
         names.add(name.casefold())
+        default_scale = 2 if kind == "amount" else 0
         field = dict(
             name=name,
             type=kind,
             required=_flag(item.get("required", True), name + "必填"),
             length=item.get("length", 0),
-            scale=item.get("scale", 0),
-            pattern=checked(item.get("pattern", ""), 80),
+            scale=item.get("scale", default_scale),
+            pattern=_pattern(item.get("pattern", ""), name),
         )
         if type(field["length"]) is not int or not 0 <= field["length"] <= 256:
             raise ValueError(name + " 长度无效")
@@ -133,7 +186,11 @@ def parse(doc):
     delimiter = structure.get("delimiter", "|")
     if layout == "delimited" and (not isinstance(delimiter, str) or not 1 <= len(delimiter) <= 4):
         raise ValueError("分隔报文须声明 1 至 4 字分隔符")
+    if layout == "delimited" and any(ch in _LINE_BREAK for ch in delimiter):
+        raise ValueError("分隔符不能包含换行")
     record_tag = checked(structure.get("recordTag", "record"), 32) or "record"
+    if layout == "xml":
+        _xml_name(record_tag, "记录元素名")
     pack["structure"] = dict(
         layout=layout,
         encoding=encoding,
@@ -149,6 +206,15 @@ def parse(doc):
         trailerMark=checked(control.get("trailerMark", ""), 16),
         countField=checked(control.get("countField", ""), 32),
     )
+    if layout == "delimited":
+        for field in pack["structure"]["fields"]:
+            if delimiter in field["name"]:
+                raise ValueError("字段名不能包含分隔符")
+    if layout == "xml" and pack["structure"]["control"]["countField"]:
+        count_field = pack["structure"]["control"]["countField"]
+        _xml_name(count_field, "笔数元素名")
+        if count_field == record_tag:
+            raise ValueError("笔数元素名不能与记录元素名相同")
     digest = _section(doc.get("digest"), "摘要")
     signature = _section(doc.get("signature"), "签章")
     encryption = _section(doc.get("encryption"), "加密")
@@ -158,6 +224,11 @@ def parse(doc):
         raise ValueError("当前签章接口位只登记 SM2")
     if encryption["alg"] and encryption["alg"] != "SM4":
         raise ValueError("当前加密接口位只登记 SM4")
+    if encryption["alg"]:
+        mode = encryption["mode"] or "CBC"
+        if mode != "CBC":
+            raise ValueError("当前 SM4 只支持 CBC")
+        encryption["mode"] = "CBC"
     if signature["required"] and not signature["alg"]:
         raise ValueError("要求签章时须声明 SM2")
     if encryption["required"] and not encryption["alg"]:
@@ -169,9 +240,7 @@ def parse(doc):
     pattern = checked(naming.get("pattern", "EX_{org}_{date}_{seq}.txt"), 80)
     if not pattern or "/" in pattern or "\\" in pattern:
         raise ValueError("文件命名规则无效")
-    tokens = _TOKEN.findall(pattern)
-    if not tokens:
-        raise ValueError("文件命名须包含至少一个占位符")
+    tokens = _naming_tokens(pattern)
     pack["naming"] = dict(pattern=pattern, tokens=tokens)
     packaging = doc.get("packaging") if isinstance(doc.get("packaging"), dict) else {}
     archive = checked(packaging.get("archive", "zip"), 8) or "zip"

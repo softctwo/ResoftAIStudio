@@ -33,6 +33,7 @@ export default function WireSpecDesk({ project, close }: { project: string; clos
   const [error, setError] = useState('')
   const errorBox = useRef<HTMLDivElement>(null)
   const resultBox = useRef<HTMLDivElement>(null)
+  const epoch = useRef(0)
 
   const packBody = () => (imported ? { text: imported } : { id: pack?.id })
   useEffect(() => {
@@ -69,10 +70,12 @@ export default function WireSpecDesk({ project, close }: { project: string; clos
   }, [project])
 
   async function loadPack(id: string) {
+    const ticket = ++epoch.current
     setBusy('读取规范包')
     setError('')
     try {
       const loaded = await wireSpec<WirePack>(project, 'pack', { id })
+      if (ticket !== epoch.current) return
       setPack(loaded)
       setImported('')
       setCsv(loaded.sampleCsv)
@@ -82,20 +85,22 @@ export default function WireSpecDesk({ project, close }: { project: string; clos
       setCheck(undefined)
       setLanded('')
     } catch (e) {
-      setError((e as Error).message)
+      if (ticket === epoch.current) setError((e as Error).message)
     } finally {
-      setBusy('')
+      if (ticket === epoch.current) setBusy('')
     }
   }
 
   async function importPack(file?: File) {
     if (!file) return
+    const ticket = ++epoch.current
     setBusy('导入规范包')
     setError('')
     try {
       if (!/\.json$/i.test(file.name) || file.size > 512 * 1024) throw Error('请使用 512 KB 以内的规范包 JSON')
       const text = await file.text()
       const loaded = await wireSpec<WirePack>(project, 'importPack', { text })
+      if (ticket !== epoch.current) return
       setPack(loaded)
       setImported(text)
       setCsv(loaded.sampleCsv)
@@ -103,31 +108,35 @@ export default function WireSpecDesk({ project, close }: { project: string; clos
       setCipherKey('')
       setGenerated(undefined)
       setCheck(undefined)
+      setLanded('')
     } catch (e) {
-      setError((e as Error).message)
+      if (ticket === epoch.current) setError((e as Error).message)
     } finally {
-      setBusy('')
+      if (ticket === epoch.current) setBusy('')
     }
   }
 
   async function makeKey(kind: 'sm2' | 'sm4') {
+    const ticket = epoch.current
     const keyId = (kind === 'sm2' ? 'sign-' : 'cipher-') + String(keys.length + 1).padStart(2, '0')
     setBusy('生成本机密钥')
     setError('')
     try {
       await wireSpec(project, 'makeKey', { keyId, kind })
       await refreshKeys()
+      if (ticket !== epoch.current) return
       if (kind === 'sm2' && pack?.signature.alg) setSignKey(keyId)
       if (kind === 'sm4' && pack?.encryption.alg) setCipherKey(keyId)
     } catch (e) {
-      setError((e as Error).message)
+      if (ticket === epoch.current) setError((e as Error).message)
     } finally {
-      setBusy('')
+      if (ticket === epoch.current) setBusy('')
     }
   }
 
   async function generate() {
     if (!pack) throw Error('请先选择规范包')
+    const ticket = epoch.current
     setBusy('按规范包生成')
     setError('')
     try {
@@ -140,18 +149,20 @@ export default function WireSpecDesk({ project, close }: { project: string; clos
         signKey,
         cipherKey,
       })
+      if (ticket !== epoch.current) return
       setGenerated(result)
       setCheck(undefined)
       setLanded('')
     } catch (e) {
-      setError((e as Error).message)
+      if (ticket === epoch.current) setError((e as Error).message)
     } finally {
-      setBusy('')
+      if (ticket === epoch.current) setBusy('')
     }
   }
 
   async function validateArchive(archive?: string, file?: File) {
     if (!pack) throw Error('请先选择规范包')
+    const ticket = epoch.current
     setBusy('按规范包校验')
     setError('')
     try {
@@ -161,16 +172,19 @@ export default function WireSpecDesk({ project, close }: { project: string; clos
         body.name = file.name
         body.encoded = await encodeWireFile(file)
       } else throw Error('请选择要校验的报文')
-      setCheck(await wireSpec<WireCheck>(project, 'validate', body))
+      const result = await wireSpec<WireCheck>(project, 'validate', body)
+      if (ticket !== epoch.current) return
+      setCheck(result)
     } catch (e) {
-      setError((e as Error).message)
+      if (ticket === epoch.current) setError((e as Error).message)
     } finally {
-      setBusy('')
+      if (ticket === epoch.current) setBusy('')
     }
   }
 
   async function land() {
     if (!generated) return
+    const ticket = epoch.current
     setBusy('本机落地')
     setError('')
     try {
@@ -178,11 +192,12 @@ export default function WireSpecDesk({ project, close }: { project: string; clos
         archive: generated.archive,
         protocol: 'file-drop',
       })
+      if (ticket !== epoch.current) return
       setLanded(receipt.note + ' ' + receipt.file)
     } catch (e) {
-      setError((e as Error).message)
+      if (ticket === epoch.current) setError((e as Error).message)
     } finally {
-      setBusy('')
+      if (ticket === epoch.current) setBusy('')
     }
   }
 
@@ -318,7 +333,12 @@ export default function WireSpecDesk({ project, close }: { project: string; clos
               </button>
               {generated && (
                 <>
-                  <button className="secondary" onClick={() => void downloadWire(project, generated.archive)}>
+                  <button
+                    className="secondary"
+                    onClick={() => {
+                      void downloadWire(project, generated.archive).catch((e) => setError((e as Error).message))
+                    }}
+                  >
                     下载报文包
                   </button>
                   <button className="secondary" onClick={() => void validateArchive(generated.archive)}>
@@ -352,6 +372,7 @@ export default function WireSpecDesk({ project, close }: { project: string; clos
                 <small>
                   来源 {generated.manifest.source} · 版本日期 {generated.manifest.sourceDate}
                   {generated.material ? ` · 已写入项目材料 ${generated.material.name}` : ''}
+                  {generated.materialNote ? ` · ${generated.materialNote}` : ''}
                 </small>
                 {generated.manifest.encrypted && <p>报文已加密，不展示明文预览。</p>}
                 {generated.preview && <pre className="ws-preview">{generated.preview}</pre>}
