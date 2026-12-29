@@ -6,6 +6,7 @@ import hashlib
 import io
 import json
 import os
+import re
 from pathlib import Path
 import shutil
 import subprocess
@@ -21,12 +22,63 @@ from server import test_defaults  # noqa: E402
 from server import collection_sql, etl_design, etl_pg_package, extracts, test_composite, test_extracts  # noqa: E402
 
 
+def postgres_major_version(command):
+    try:
+        text = subprocess.check_output([command, "--version"], text=True, stderr=subprocess.STDOUT)
+    except (OSError, subprocess.CalledProcessError):
+        return 0
+    match = re.search(r"PostgreSQL\)?\s+(\d+)", text)
+    return int(match.group(1)) if match else 0
+
+
+def postgres_tools_ready():
+    names = ("initdb", "psql", "pg_ctl")
+    paths = [shutil.which(name) for name in names]
+    return all(paths) and all(postgres_major_version(path) >= 16 for path in paths)
+
+
+def locate_postgres_tools():
+    """把常见安装目录中的 PostgreSQL 16+ 工具补进 PATH。找不到时保持原提示。"""
+    names = ("initdb", "psql", "pg_ctl")
+    if postgres_tools_ready():
+        return
+    candidates = []
+    lib = Path("/usr/lib/postgresql")
+    if lib.is_dir():
+        versions = sorted(
+            (path for path in lib.iterdir() if path.is_dir() and path.name.isdigit()),
+            key=lambda path: int(path.name),
+            reverse=True,
+        )
+        candidates.extend(path / "bin" for path in versions if int(path.name) >= 16)
+    candidates.extend(
+        Path(folder)
+        for folder in (
+            "/usr/local/pgsql/bin",
+            "/opt/homebrew/opt/postgresql@16/bin",
+            "/usr/local/opt/postgresql@16/bin",
+            "/opt/homebrew/opt/postgresql@17/bin",
+            "/usr/local/opt/postgresql@17/bin",
+        )
+    )
+    for folder in candidates:
+        tools = [folder / name for name in names]
+        if all(path.is_file() and os.access(path, os.X_OK) for path in tools) and all(
+            postgres_major_version(path) >= 16 for path in tools
+        ):
+            os.environ["PATH"] = str(folder) + os.pathsep + os.environ.get("PATH", "")
+            return
+
+
 @contextmanager
 def cluster(temp):
     if os.name != "posix":
         raise RuntimeError("此隔离验证脚本需要 Unix 本地套接字")
     names = ["initdb", "psql", "pg_ctl"]
+    locate_postgres_tools()
     if any(not shutil.which(binary) for binary in names):
+        raise RuntimeError("请将 PostgreSQL 16+ 的 initdb、psql 和 pg_ctl 放在 PATH 中")
+    if not postgres_tools_ready():
         raise RuntimeError("请将 PostgreSQL 16+ 的 initdb、psql 和 pg_ctl 放在 PATH 中")
     data = temp / "pg"
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith("PG")}

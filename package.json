@@ -80,6 +80,8 @@
     "test:vault": "npm run build && node scripts/smoke-vault.cjs",
     "test:changes": "npm run build && node scripts/smoke-changes.cjs",
     "test:collection": "npm run build && node scripts/check-collection.cjs && node scripts/smoke-collect.cjs",
+    "test:smoke": "npm run build && node scripts/run-smoke-main.cjs",
+    "setup:postgres-native": "bash scripts/setup-postgres-native.sh",
     "test:postgres": "npm run build && node scripts/smoke-postgres.cjs",
     "test:postgres-native": "python3 scripts/check-postgres.py",
     "test:receipts": "npm run build && python3 scripts/check-postgres.py --browser",
