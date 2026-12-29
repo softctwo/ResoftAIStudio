@@ -13,40 +13,28 @@ import { Worklist, useBadge, type Target } from './Worklist'
 import { Team, TeamLogin, logout } from './Team'
 import { AccessContext } from './Access'
 import type { Ticket, Values, Job } from './domain'
-import { CircleAlert, LibraryBig, ListTodo, ListChecks, FileSearch2, BookOpenCheck } from 'lucide-react'
 import { createRoot } from 'react-dom/client'
 import {
   ArrowRight,
   ArrowUp,
   Bell,
-  BookOpen,
-  Box,
+  BookOpenCheck,
   Check,
   ChevronDown,
   ChevronRight,
   CircleCheck,
-  ClipboardList,
-  CodeXml,
-  FlaskConical,
-  Folder,
   FolderClosed,
-  GitCompareArrows,
-  House,
-  Layers3,
-  MessagesSquare,
   Menu,
   Paperclip,
   Plus,
-  Rocket,
   Search,
   Server,
   Settings,
   ShieldCheck,
-  Cpu,
   Sparkles,
-  UsersRound,
   X,
 } from 'lucide-react'
+import { extraNav, navIcons, pages } from './nav'
 import {
   agents,
   api,
@@ -90,29 +78,6 @@ const AssistantDesk = lazy(() => import('./AssistantDesk'))
 const Batches = lazy(async () => ({ default: (await import('./Batches')).Batches }))
 const Mapping = lazy(async () => ({ default: (await import('./Mapping')).Mapping }))
 
-const navIcons = [
-  House,
-  ClipboardList,
-  Folder,
-  BookOpen,
-  CodeXml,
-  FlaskConical,
-  Layers3,
-  ShieldCheck,
-  Box,
-  Rocket,
-]
-const pages = [
-  '工作台',
-  '任务中心',
-  '项目资产',
-  ...Object.keys(groups),
-  '问题台账',
-  '交付经验库',
-  '产品需求池',
-]
-navIcons.push(CircleAlert, LibraryBig, ListTodo, GitCompareArrows)
-navIcons.push(UsersRound, MessagesSquare, ListChecks, FileSearch2, BookOpenCheck, Cpu)
 const includes = (q: string, ...fields: string[]) =>
   fields.join(' ').toLowerCase().includes(q.trim().toLowerCase())
 function App() {
@@ -779,7 +744,7 @@ function App() {
           </button>
           <nav>
             {nav('工作台', 0)}
-            {nav('交付批次', 13)}
+            {nav(extraNav[0], 13)}
             {nav('任务中心', 1)}
             {nav('项目资产', 2)}
             {nav('问题台账', 10)}
@@ -788,13 +753,13 @@ function App() {
               <i />
             </div>
             {nav(pages[3], 3)}
-            {nav('需求访谈', 15)}
+            {nav(extraNav[1], 15)}
             {nav(pages[4], 4)}
-            {nav('质量规则', 16)}
+            {nav(extraNav[2], 16)}
             {nav(pages[5], 5)}
             {nav(pages[6], 6)}
-            {nav('差异调查', 17)}
-            {nav('补录台账', 18)}
+            {nav(extraNav[3], 17)}
+            {nav(extraNav[4], 18)}
             {pages.slice(7, 10).map((p, i) => nav(p, i + 7))}
             <div className="nav-divider">
               <span>组织协作</span>
@@ -802,8 +767,8 @@ function App() {
             </div>
             {nav('交付经验库', 11)}
             {nav('产品需求池', 12)}
-            {nav('团队与审计', 14)}
-            {nav('模型与语音', 19)}
+            {nav(extraNav[5], 14)}
+            {nav(extraNav[6], 19)}
           </nav>
           <div className="bottom-nav">
             <button
