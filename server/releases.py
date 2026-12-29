@@ -272,7 +272,7 @@ def approve(db, project, key, digest, person=None, details=None):
         if person.id == row["requester"]:
             raise ValueError("需要另一位拥有确认权限的成员审批")
     else:
-        raise ValueError("发布确认须启用团队模式，并由另一位有确认权限的成员审批。单机模式只能做本地沙箱和离线演练。")
+        raise ValueError("发布确认须启用团队模式，并由另一位有确认权限的成员审批。单机模式可做预检、撤回、本地沙箱和离线演练，但不能确认远程发布或切换工程包。")
     if row["mode"] in ("ssh", "package"):
         regime_pack.require_replaced(db, project)
     actor = person.name

@@ -88,7 +88,7 @@ run('release', async ({ p, server, hit, go, dialog, text, fit, close, shot, asse
   await attachProof()
   await hit('只做本地预检', dialog)
   await dialog
-    .getByText('发布确认须启用团队模式，并由另一位有确认权限的成员审批。单机模式只能做本地沙箱和离线演练。')
+    .getByText('发布确认须启用团队模式，并由另一位有确认权限的成员审批。单机模式可做预检、撤回、本地沙箱和离线演练，但不能确认远程发布或切换工程包。')
     .waitFor()
   assert.equal(await dialog.getByRole('button', { name: '核对发布信息', exact: true }).count(), 0)
   await fit()
@@ -105,7 +105,7 @@ run('release', async ({ p, server, hit, go, dialog, text, fit, close, shot, asse
   await attachProof()
   await hit('只做本地预检', dialog)
   await dialog
-    .getByText('发布确认须启用团队模式，并由另一位有确认权限的成员审批。单机模式只能做本地沙箱和离线演练。')
+    .getByText('发布确认须启用团队模式，并由另一位有确认权限的成员审批。单机模式可做预检、撤回、本地沙箱和离线演练，但不能确认远程发布或切换工程包。')
     .waitFor()
   assert.equal(await dialog.getByRole('button', { name: '核对发布信息', exact: true }).count(), 0)
   await close()
