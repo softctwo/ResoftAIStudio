@@ -23,6 +23,12 @@ def installed_label(models):
 
 
 def start():
+    from . import local_runtime
+
+    if os.getenv("RESOFT_MODEL_HUB", "1") != "0":
+        builtin = local_runtime.start()
+        if builtin:
+            return builtin
     if os.getenv("RESOFT_MODEL") or os.getenv("RESOFT_OLLAMA_PORT"):
         return None
     if os.name == "nt":

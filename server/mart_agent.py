@@ -249,6 +249,7 @@ def _prompt(views, text):
             "questions": {"type": "array", "items": {"type": "string"}, "maxItems": 3},
         },
         1450,
+        "query",
     )
 
 

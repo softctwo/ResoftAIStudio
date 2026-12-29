@@ -679,6 +679,11 @@ def guard(service, person, path, body):
     if path == "/api/team":
         # Management checks owner/admin scope independently.
         return None
+    if path == "/api/models":
+        # 模型配置属于本机能力，不绑定单个项目；管理员校验在模型中枢内完成。
+        if person and not (person.admin or person.grants):
+            raise team.Denied("当前账号暂未分配项目")
+        return None
     project = checked(body.get("project", ""), 50)
     right, label = action(path, body)
     if person:

@@ -11,4 +11,6 @@ SPDX-License-Identifier: AGPL-3.0-only
 Electron、Chromium 和 Windows 内嵌 Python 的许可随对应运行时分发。
 PageIndex 及离线 Python 包的许可随各自的 wheel 提供。
 包含 Qwen3 权重的安装包另附 Qwen3-LICENSE.txt。
+FunASR 模型遵循 Apache-2.0 与 FunASR Model License 1.1。sherpa-onnx 运行时遵循 Apache-2.0。Piper 中文 chaowen 语音模型遵循 CC0-1.0。llama.cpp 运行时遵循 MIT。
+edge-tts 为可选在线组件，默认关闭；启用后合成文本会发送到外部服务。
 导入的项目材料、制度原文、厂商字典及产品文档不属于本项目发布内容。

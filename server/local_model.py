@@ -81,6 +81,10 @@ def _model() -> tuple[int, str]:
 
 def status() -> dict:
     """Only probe installed tags. This does not load a model or download weights."""
+    from . import model_hub
+
+    if model_hub.ready():
+        return model_hub.public_status()
     try:
         try:
             _, name = _model()
@@ -93,7 +97,11 @@ def status() -> dict:
         return {"available": False, "model": os.getenv("RESOFT_MODEL", _DEFAULT_MODEL), "reason": str(exc)}
 
 
-def _generate(system: str, user: dict, fields: dict, limit: int) -> dict:
+def _generate(system: str, user: dict, fields: dict, limit: int, capability: str = "chat") -> dict:
+    from . import model_hub
+
+    if model_hub.ready():
+        return model_hub.generate_json(system, user, fields, limit, capability)
     port, model = _model()
     schema = {
         "type": "object",
@@ -291,6 +299,7 @@ def review(prompt: str, agent: str, evidence: dict) -> str:
         {"任务": prompt[:400], "智能体": agent[:60], "证据": evidence, "候选": options},
         {key: {"type": "string", "enum": values} for key, values in options.items()},
         120,
+        "interpret",
     )
     if any(selection[key] not in values for key, values in options.items()):
         raise ValueError("模型选择了证据或候选范围外的内容")
