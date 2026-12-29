@@ -238,7 +238,7 @@ class Quality(unittest.TestCase):
         with self.service.db() as db:
             proof = trace_proof.Proof(db, self.project).one("task", b["id"])
             self.assertTrue(proof["sample"])
-            self.assertIn("合成演练不能作为本项目验收依据", proof["issues"])
+            self.assertEqual(proof["issues"], [])
         raw = ",".join(a["config"]["headers"]) + "\n" + ",".join(demo["preview"]["rows"][0]["values"])
         with self.assertRaisesRegex(ValueError, "合成演练"):
             self.prepare(self.source(raw), parent=b["id"])
@@ -255,6 +255,32 @@ class Quality(unittest.TestCase):
         self.assertNotIn(
             "单表测试", report.run("weekly", dict(start="2000-01-01", end="2000-02-10"), ctx)["content"]
         )
+
+    def test_demo_quality_can_supplement_actual_scope_evidence(self):
+        first = self.start("id,amt\n001,33.3\n002,x\n003,b\n")
+        actual = self.start("id,amt\n001,0\n002,1\n003,2\n", parent=first["id"])
+        self.close(actual)
+        demo = self.call("demo")
+        opened = self.start(demo["preview"]["source"], demo["plan"])
+        closed = self.start(self.call("demo", stage=3)["preview"]["source"], parent=opened["id"])
+        self.close(closed)
+        details = dict(
+            owner="甲",
+            due="2027-01-01",
+            conclusion="已核对实际范围结果",
+            action="复测金额口径",
+            criteria="异常清零",
+            category="数据校验",
+        )
+        with self.service.db() as db:
+            proof = trace_proof.Proof(db, self.project)
+            actual_ev = proof.one("task", actual["id"])
+            demo_ev = proof.one("task", closed["id"])
+            self.assertFalse(actual_ev["sample"])
+            self.assertTrue(demo_ev["sample"])
+            self.assertEqual(proof.check(details, [actual_ev, demo_ev], []), [])
+            only_demo = proof.check(details, [demo_ev], [])
+            self.assertTrue(any("仅可作补充" in item for item in only_demo))
 
     def test_typed_suggestions_and_private_scope(self):
         src = self.source("acct_no,balance_fen,biz_date\n01,1,20261201")

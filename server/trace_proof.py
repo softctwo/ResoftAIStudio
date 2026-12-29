@@ -243,8 +243,6 @@ class Proof:
                     ).fetchone()
                     if newer:
                         notes.append("已有更新的联调结果")
-                    if row["demo"]:
-                        notes.append("合成演练不能作为本项目验收依据")
                 qa = db.execute(
                     "SELECT family,revision,config,summary FROM quality_runs WHERE project=? AND id=? AND state='ready'",
                     (project, key),
@@ -263,8 +261,6 @@ class Proof:
                     config = json.loads(qa["config"])
                     exercise = config["demo"]
                     result = json.loads(qa["summary"])
-                    if exercise:
-                        notes.append("合成演练不能作为本项目验收依据")
                     if reason := rule_conditions.barrier(config["plan"], result):
                         notes.append(reason)
                     if result["unchecked"] and any(not c["checked"] for c in result["counts"]):
@@ -317,8 +313,6 @@ class Proof:
                     notes.append(f"存在 {row['diff']} 项差异，请关联零差异的复测")
                 if row["newer"]:
                     notes.append("已有更新的核对结果")
-                if row["demo"]:
-                    notes.append("合成演练不能作为本项目验收依据")
                 return dict(
                     id=key,
                     kind=kind,
