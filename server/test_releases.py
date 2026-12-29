@@ -193,13 +193,13 @@ class ReleaseManager(unittest.TestCase):
     def test_unknown_status_blocks_duplicate_until_reconciled(self):
         pre = self.plan()
         self.mock(0, False)
-        unclear = self.confirm(pre)
+        unclear = self.confirm(pre, self.reviewer)
         self.assertEqual(unclear["state"], "uncertain")
         self.assertTrue(unclear["ticket"])
         self.assertEqual(self.api("index")["stats"]["uncertain"], 1)
         other = self.plan()
         with self.assertRaisesRegex(ValueError, "待核实"):
-            self.confirm(other)
+            self.confirm(other, self.reviewer)
         self.ssh.assert_called_once()
         data = dict(id=pre["id"], note="在用版本已由值守复核", result="已核实原版本运行")
         self.api("resolve", self.reviewer, **data)
@@ -209,7 +209,7 @@ class ReleaseManager(unittest.TestCase):
         self.assertEqual(ticket["category"], "实施问题")
         self.assertIn("已由值守复核", ticket["note"])
         self.mock(40)
-        self.assertEqual(self.confirm(other)["state"], "recovered")
+        self.assertEqual(self.confirm(other, self.reviewer)["state"], "recovered")
         self.assertEqual(self.api("index")["stats"]["uncertain"], 0)
         self.assertEqual(len(operations.cases(self.s, self.p)), 2)
 
@@ -267,13 +267,13 @@ class ReleaseManager(unittest.TestCase):
         run(b"id,amt\nA,x", first)
         self.assertIn("已有更新", str(self.api("detail", id=pre["id"])["holds"]))
         with self.assertRaisesRegex(ValueError, "已有更新"):
-            self.confirm(pre)
+            self.confirm(pre, self.reviewer)
         self.ssh.assert_not_called()
 
     def test_standalone_self_approve_and_missing_note_are_rejected(self):
-        pre = self.plan()
+        pre = self.plan(member="a")
         self.assertEqual(pre["state"], "waiting")
-        with self.assertRaisesRegex(ValueError, "自审自发"):
+        with self.assertRaisesRegex(ValueError, "团队模式"):
             self.s.confirm(
                 pre["id"],
                 self.p,
@@ -286,14 +286,15 @@ class ReleaseManager(unittest.TestCase):
                 pre["id"],
                 self.p,
                 pre["preflight"]["previewId"],
+                person=self.reviewer,
                 details=dict(actor="确认甲", note=""),
             )
         self.assertEqual(self.api("detail", id=pre["id"])["state"], "waiting")
         self.ssh.assert_not_called()
         self.mock()
-        result = self.confirm(pre)
+        result = self.confirm(pre, self.reviewer)
         self.assertEqual(result["state"], "released")
-        self.assertEqual(result["reviewer"], "确认甲")
+        self.assertEqual(result["reviewer"], "审核乙")
 
     def test_approve_rechecks_sample_catalog(self):
         pre = self.plan()
@@ -303,13 +304,13 @@ class ReleaseManager(unittest.TestCase):
             dict(project=self.p, op="download", kind="standard", catalog="ybt-2.0", tables=["T_1_1"]),
         )
         with self.assertRaisesRegex(ValueError, "示例/非正式口径"):
-            self.confirm(pre)
+            self.confirm(pre, self.reviewer)
         self.ssh.assert_not_called()
 
     def test_plan_drift_and_offline_advice(self):
         pre = self.plan()
         self.jar.write_bytes(b"updated")
-        result = self.confirm(pre)
+        result = self.confirm(pre, self.reviewer)
         self.assertEqual(result["state"], "blocked")
         self.assertIn("摘要", result["summary"])
         self.assertEqual(result["preflight"], pre["preflight"])
@@ -338,7 +339,7 @@ class ReleaseManager(unittest.TestCase):
 
         pre = self.plan()
         self.mock()
-        self.confirm(pre)
+        self.confirm(pre, self.reviewer)
         timeline = releases.report_rows(self.s, self.p)
         self.assertEqual(releases.report_rows(self.s, self.q), [])
         for event in timeline:
@@ -361,6 +362,7 @@ class ReleaseManager(unittest.TestCase):
                 pending["id"],
                 self.p,
                 pending["preflight"]["previewId"],
+                person=self.reviewer,
                 details=dict(actor="确认甲", note="已核对审批单与制品"),
             )
         with self.s.db() as db:
@@ -368,4 +370,44 @@ class ReleaseManager(unittest.TestCase):
         row = self.api("detail", id=pending["id"])
         self.assertEqual((row["state"], len(operations.cases(self.s, self.p))), ("uncertain", 1))
         self.assertIn("未自动重发", row["summary"])
+        self.ssh.assert_not_called()
+
+    def test_standalone_confirm_requires_team_mode(self):
+        pre = self.plan()
+        self.assertEqual(pre["state"], "waiting")
+        with self.assertRaisesRegex(ValueError, "团队模式"):
+            self.confirm(pre)
+        self.assertEqual(self.api("detail", id=pre["id"])["state"], "waiting")
+        self.ssh.assert_not_called()
+        drilled = self.api("exercise", scenario="healthy")["id"]
+        self.assertEqual(self.api("detail", id=drilled)["state"], "drilled")
+        self.target["project"] = "huadong"
+        self.configure()
+        key = self.s.submit(
+            dict(
+                project="huadong",
+                jobs=[dict(kind="ssh", payload=dict(version="1.0.1", target="uat"))],
+                release=dict(change="CHG-HD", actor="实施甲", scope="演练核对", fallback="保留原基线"),
+            )
+        )[0]
+        until = time.monotonic() + 5
+        while time.monotonic() < until:
+            if self.s.task(key, "huadong")["status"] != "running":
+                break
+            time.sleep(0.01)
+        else:
+            self.fail("演练项目预检超时")
+        practice = releases.handle(self.s, dict(project="huadong", op="detail", id=key, actor="签名"))
+        self.assertEqual(practice["state"], "waiting")
+        with self.assertRaisesRegex(ValueError, "团队模式"):
+            self.s.confirm(
+                key,
+                "huadong",
+                practice["preflight"]["previewId"],
+                details=dict(actor="确认甲", note="已核对审批单与制品"),
+            )
+        self.assertEqual(
+            releases.handle(self.s, dict(project="huadong", op="detail", id=key, actor="签名"))["state"],
+            "waiting",
+        )
         self.ssh.assert_not_called()

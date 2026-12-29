@@ -271,16 +271,12 @@ def approve(db, project, key, digest, person=None, details=None):
         person.require(project, "confirm")
         if person.id == row["requester"]:
             raise ValueError("需要另一位拥有确认权限的成员审批")
-    elif row["requester"]:
-        raise ValueError("需要团队成员确认")
+    else:
+        raise ValueError("发布确认须启用团队模式，并由另一位有确认权限的成员审批。单机模式可做预检、撤回、本地沙箱和离线演练，但不能确认远程发布或切换工程包。")
     if row["mode"] in ("ssh", "package"):
         regime_pack.require_replaced(db, project)
-    actor = person.name if person else checked(raw.get("actor", ""), 40)
+    actor = person.name
     note = review_gate.require_note(raw.get("note", ""), "发布必须附带复核意见")
-    if not person:
-        actor = review_gate.require_independent(
-            db, project, "release", key, row["actor"], actor, raw
-        )
     verified = release_proof.verify(db, row)
     if not verified:
         require_proof = True

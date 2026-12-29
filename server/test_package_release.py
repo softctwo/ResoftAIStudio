@@ -136,14 +136,14 @@ class PackageRelease(unittest.TestCase):
         self.assertEqual(pre["mode"], "package")
         self.assertEqual(pre["preflight"]["artifact"]["sha256"], first["sha256"])
         self.ssh.assert_not_called()
-        done = self.confirm(pre)
+        done = self.confirm(pre, self.reviewer)
         self.assertEqual(done["state"], "released")
         self.assertEqual(done["receipt"]["version"], "1.0.0")
         self.assertEqual(self.api("pkgList")["current"], "1.0.0")
         with self.s.db() as db:
             sample = next(item for item in dossier_sources._closing(db, self.p) if item["title"] == "package")
         self.assertTrue(sample["sample"])
-        nxt = self.confirm(self.plan("1.0.1"))
+        nxt = self.confirm(self.plan("1.0.1"), self.reviewer)
         self.assertEqual(nxt["receipt"]["previous"], "1.0.0")
         with self.s.db() as db:
             real = next(item for item in dossier_sources._closing(db, self.p) if item["title"] == "package")
@@ -151,7 +151,7 @@ class PackageRelease(unittest.TestCase):
         pending = self.plan("1.0.1", action="回滚")
         self.assertEqual(pending["state"], "waiting")
         self.assertEqual(pending["version"], "1.0.0")
-        rolled = self.confirm(pending)
+        rolled = self.confirm(pending, self.reviewer)
         self.assertEqual(rolled["receipt"]["version"], "1.0.0")
         self.assertEqual(self.api("pkgList")["current"], "1.0.0")
         self.assertEqual(self.api("pkgList")["previous"], "1.0.1")
@@ -220,14 +220,14 @@ class PackageRelease(unittest.TestCase):
             ),
         )
         self.assertEqual(self.api("pkgList")["current"], "")
-        done = self.confirm(pre)
+        done = self.confirm(pre, self.reviewer)
         self.assertEqual(done["state"], "released")
         self.assertEqual(self.api("pkgList")["current"], "1.0.0")
         self.ssh.assert_not_called()
 
     def test_generation_keeps_ssh_alias_package_apart(self):
         self.register("1.0.0")
-        self.confirm(self.plan("1.0.0"))
+        self.confirm(self.plan("1.0.0"), self.reviewer)
         with self.s.db() as db:
             self.assertGreater(releases._generation(db, self.p, "package", "package"), 0)
             self.assertEqual(releases._generation(db, self.p, "package", "ssh"), 0)
@@ -235,7 +235,7 @@ class PackageRelease(unittest.TestCase):
 
     def test_weekly_report_restores_package_preflight_and_skips_remote_receipts(self):
         self.register("1.0.0")
-        self.confirm(self.plan("1.0.0"))
+        self.confirm(self.plan("1.0.0"), self.reviewer)
         timeline = releases.report_rows(self.s, self.p)
         for event in timeline:
             if event["state"] in ("deploying", "released"):
@@ -251,4 +251,14 @@ class PackageRelease(unittest.TestCase):
         new = report.run("weekly", dict(start=day, end=day), ctx)
         self.assertEqual(new["reportStats"]["releaseHealthy"], 0)
         self.assertIn("取数工程包", new["content"])
+        self.ssh.assert_not_called()
+
+    def test_standalone_package_confirm_requires_team_mode(self):
+        self.register("1.0.0")
+        pre = self.plan("1.0.0")
+        self.assertEqual(pre["state"], "waiting")
+        with self.assertRaisesRegex(ValueError, "团队模式"):
+            self.confirm(pre)
+        self.assertEqual(self.api("detail", id=pre["id"])["state"], "waiting")
+        self.assertEqual(self.api("pkgList")["current"], "")
         self.ssh.assert_not_called()

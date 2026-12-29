@@ -44,8 +44,6 @@ function Decision({
   const [result, select] = useState('')
   const [note, write] = useState('')
   const [confirmed, agree] = useState(false)
-  const [exempt, waive] = useState(false)
-  const [reason, explain] = useState('')
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
   const approve = op === 'approve',
@@ -68,7 +66,6 @@ function Decision({
       actor: name,
       note,
       result,
-      ...(approve && exempt ? { exempt: true, confirmed: true, reason } : {}),
     }
     try {
       if (approve) {
@@ -106,8 +103,7 @@ function Decision({
               !name.trim() ||
               !note.trim() ||
               (resolve && !result) ||
-              (approve && !confirmed) ||
-              (approve && exempt && reason.trim().length < 4)
+              (approve && !confirmed)
             }
             onClick={proceed}
           >
@@ -164,24 +160,8 @@ function Decision({
               : '已获得本次远程变更授权，并核实目标、制品、恢复预案和验证依据。'}
           </label>
         )}
-        {approve && !access.team && (
-          <>
-            <label className="rl-confirm">
-              <input type="checkbox" checked={exempt} onChange={(e) => waive(e.target.checked)} />
-              单机个人豁免：提交人本人复核，须填写理由并留审计。
-            </label>
-            {exempt && (
-              <label>
-                豁免理由
-                <input
-                  value={reason}
-                  maxLength={200}
-                  onChange={(e) => explain(e.target.value)}
-                  placeholder="不少于 4 个字"
-                />
-              </label>
-            )}
-          </>
+        {approve && (
+          <p>团队模式须由另一位有确认权限的成员审批，提交人不能确认自己的预检。</p>
         )}
         {error && <div className="form-error">{error}</div>}
       </div>
@@ -254,7 +234,8 @@ export function ReleaseDetail({
   }
   const row = detail
   const waiting = row?.state === 'waiting'
-  const approve = waiting && access.can('confirm') && (!access.team || !row?.own)
+  const standalone = waiting && !access.team
+  const approve = waiting && access.team && access.can('confirm') && !row?.own
   const proof = row?.plan.proof
   const artifact = row?.preflight.artifact
   const advise = () => action('advise')
@@ -346,6 +327,9 @@ export function ReleaseDetail({
                   预检有效至 {formatTime(row.expires)} 北京时间{' '}
                   {access.team && row.own ? ' · 需另一位有权限的成员确认' : ''}
                 </small>
+              )}
+              {standalone && (
+                <p>发布确认须启用团队模式，并由另一位有确认权限的成员审批。单机模式可做预检、撤回、本地沙箱和离线演练，但不能确认远程发布或切换工程包。</p>
               )}
               {row.receipt.code != null && (
                 <small>
