@@ -12,7 +12,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from . import access, deploy, mapping_excel, package_release, releases, team, workbench
+from . import access, deploy, dossier_sources, mapping_excel, package_release, releases, team, workbench
 
 
 def zipped(files):
@@ -97,6 +97,9 @@ class PackageRelease(unittest.TestCase):
         self.assertNotEqual(first["sha256"], second["sha256"])
         inventory = self.api("pkgList")
         self.assertEqual({item["version"] for item in inventory["items"]}, {"1.0.0", "1.0.1"})
+        flags = {item["version"]: item["sample"] for item in inventory["items"]}
+        self.assertEqual(flags["1.0.0"], 1)
+        self.assertEqual(flags["1.0.1"], 0)
         pre = self.plan("1.0.0")
         self.assertEqual(pre["state"], "waiting")
         self.assertEqual(pre["mode"], "package")
@@ -106,8 +109,14 @@ class PackageRelease(unittest.TestCase):
         self.assertEqual(done["state"], "released")
         self.assertEqual(done["receipt"]["version"], "1.0.0")
         self.assertEqual(self.api("pkgList")["current"], "1.0.0")
+        with self.s.db() as db:
+            sample = next(item for item in dossier_sources._closing(db, self.p) if item["title"] == "package")
+        self.assertTrue(sample["sample"])
         nxt = self.confirm(self.plan("1.0.1"))
         self.assertEqual(nxt["receipt"]["previous"], "1.0.0")
+        with self.s.db() as db:
+            real = next(item for item in dossier_sources._closing(db, self.p) if item["title"] == "package")
+        self.assertFalse(real["sample"])
         rolled = self.confirm(self.plan("1.0.1", action="回滚"))
         self.assertEqual(rolled["receipt"]["version"], "1.0.0")
         self.assertEqual(self.api("pkgList")["current"], "1.0.0")
@@ -120,6 +129,8 @@ class PackageRelease(unittest.TestCase):
     def test_rejects_secrets_digest_drift_and_cross_project(self):
         with self.assertRaisesRegex(ValueError, "口令"):
             self.register("1.0.0", zipped({"db.txt": 'password="secret"'}))
+        with self.assertRaisesRegex(ValueError, "口令"):
+            self.register("1.0.0", zipped({"config.json": '{"password": "synthetic-test-secret"}'}))
         with self.assertRaisesRegex(ValueError, "不安全路径"):
             self.register("1.0.0", zipped({"../escape.txt": "合成"}))
         self.register("1.0.0")

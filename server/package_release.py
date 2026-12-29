@@ -29,7 +29,7 @@ def checked(value, limit):
 MAX_BYTES = 16 * 1024 * 1024
 KINDS = {"extract": "取数工程", "job": "作业包"}
 SECRET = re.compile(
-    r"(?i)(password|passwd|pwd)\s*[:=]\s*\S+"
+    r"(?i)[\"']?(?:password|passwd|pwd)[\"']?\s*[:=]\s*[\"']?\S+"
     r"|-----BEGIN [A-Z ]*PRIVATE KEY-----"
     r"|(?:postgres|mysql|oracle|mongodb)://\S+"
     r"|jdbc:[a-z0-9]+://"
@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS package_artifacts (
  bytes INTEGER NOT NULL,
  created INTEGER NOT NULL,
  actor TEXT NOT NULL,
+ sample INTEGER NOT NULL DEFAULT 0,
  PRIMARY KEY(project, version)
 );
 CREATE TABLE IF NOT EXISTS package_active (
@@ -75,6 +76,9 @@ def templates():
 
 def init(db):
     install(db, SCHEMA)
+    cols = {row[1] for row in db.execute("PRAGMA table_info(package_artifacts)")}
+    if "sample" not in cols:
+        db.execute("ALTER TABLE package_artifacts ADD COLUMN sample INTEGER NOT NULL DEFAULT 0")
 
 
 def _root(service, project):
@@ -89,6 +93,19 @@ def _file(service, project, version):
 
 def _digest(data):
     return hashlib.sha256(data).hexdigest()
+
+
+def _synthetic(data, flagged):
+    if flagged:
+        return 1
+    try:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+        if "MANIFEST.json" not in archive.namelist():
+            return 0
+        meta = json.loads(archive.read("MANIFEST.json"))
+    except (zipfile.BadZipFile, json.JSONDecodeError, UnicodeDecodeError, KeyError):
+        return 0
+    return 1 if isinstance(meta, dict) and meta.get("synthetic") is True else 0
 
 
 def _scan(data):
@@ -140,7 +157,7 @@ def inventory(service, project):
         rows = [
             dict(r)
             for r in db.execute(
-                """SELECT version,kind,name,sha256,bytes,created,actor
+                """SELECT version,kind,name,sha256,bytes,created,actor,sample
                 FROM package_artifacts WHERE project=? ORDER BY created DESC, version DESC""",
                 (project,),
             )
@@ -174,6 +191,7 @@ def register(service, project, body, person=None):
             raise ValueError("工程包内容无法解码") from exc
     _scan(data)
     digest = _digest(data)
+    sample = _synthetic(data, body.get("sample") is True)
     actor = person.name if person else checked(body.get("actor", ""), 40) or "本机用户"
     path = _file(service, project, version)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -192,11 +210,13 @@ def register(service, project, body, person=None):
             return dict(version=version, sha256=digest, existing=True)
         path.write_bytes(data)
         db.execute(
-            """INSERT INTO package_artifacts(project,version,kind,name,sha256,bytes,created,actor)
-            VALUES(?,?,?,?,?,?,?,?)""",
-            (project, version, kind, name, digest, len(data), int(time.time()), actor),
+            """INSERT INTO package_artifacts(project,version,kind,name,sha256,bytes,created,actor,sample)
+            VALUES(?,?,?,?,?,?,?,?,?)""",
+            (project, version, kind, name, digest, len(data), int(time.time()), actor, sample),
         )
-    return dict(version=version, sha256=digest, existing=False, kind=kind, name=name, bytes=len(data))
+    return dict(
+        version=version, sha256=digest, existing=False, kind=kind, name=name, bytes=len(data), sample=sample
+    )
 
 
 def _load(service, project, version):

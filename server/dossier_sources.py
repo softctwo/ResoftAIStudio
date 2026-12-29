@@ -331,6 +331,16 @@ def _runs(db, project, source, proof, *, with_period=False):
         yield item
 
 
+def _package_sample(db, project, row):
+    if row["mode"] != "package":
+        return row["mode"] != "ssh"
+    item = db.execute(
+        "SELECT sample FROM package_artifacts WHERE project=? AND version=?",
+        (project, row["version"]),
+    ).fetchone()
+    return True if item is None else bool(item["sample"])
+
+
 def _closing(db, project):
     for r in db.execute(
         """SELECT * FROM (SELECT *,row_number() over(partition by target,mode order by rowid desc) AS n
@@ -358,7 +368,7 @@ def _closing(db, project):
             r["updated"],
             raw=dict(r),
             blocks=blocks,
-            sample=r["mode"] not in ("ssh", "package"),
+            sample=_package_sample(db, project, r),
         )
     db.create_function("report_fingerprint", 1, lambda s: hashlib.sha256(s.encode()).hexdigest())
     for r in db.execute(

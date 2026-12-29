@@ -223,6 +223,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/interviews",
                     "/api/standards",
                     "/api/regime",
+                    "/api/releases",
                 }
                 else MAX_BODY
             )

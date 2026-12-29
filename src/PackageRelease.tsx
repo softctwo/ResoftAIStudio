@@ -12,6 +12,7 @@ type Item = {
   bytes: number
   created: number
   actor: string
+  sample: number
 }
 type Inventory = {
   items: Item[]
@@ -173,7 +174,10 @@ export function PackageRelease({
                   {data.items.map((item) => (
                     <tr key={item.version}>
                       <td>{item.version}</td>
-                      <td>{data.kinds[item.kind] || item.kind}</td>
+                      <td>
+                        {data.kinds[item.kind] || item.kind}
+                        {item.sample ? ' · 合成' : ''}
+                      </td>
                       <td>
                         <code>{item.sha256.slice(0, 12)}</code>
                       </td>
