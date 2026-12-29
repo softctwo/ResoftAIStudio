@@ -116,7 +116,8 @@ export function ReleasePlan({
       wait(false)
     }
   }
-  const disabled = busy || !name.trim() || (!drill && !selected) || ((ssh || pack) && to?.requireProof !== false && !evidence)
+  const needProof = pack || (ssh && to?.requireProof !== false)
+  const disabled = busy || !name.trim() || (!drill && !selected) || (needProof && !evidence)
   return (
     <Overlay
       title={title}

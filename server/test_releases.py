@@ -20,6 +20,7 @@ from . import (
     operations,
     quality,
     materials,
+    regime,
     releases,
     release_tools,
     team,
@@ -266,6 +267,42 @@ class ReleaseManager(unittest.TestCase):
         run(b"id,amt\nA,x", first)
         self.assertIn("已有更新", str(self.api("detail", id=pre["id"])["holds"]))
         with self.assertRaisesRegex(ValueError, "已有更新"):
+            self.confirm(pre)
+        self.ssh.assert_not_called()
+
+    def test_standalone_self_approve_and_missing_note_are_rejected(self):
+        pre = self.plan()
+        self.assertEqual(pre["state"], "waiting")
+        with self.assertRaisesRegex(ValueError, "自审自发"):
+            self.s.confirm(
+                pre["id"],
+                self.p,
+                pre["preflight"]["previewId"],
+                details=dict(actor="实施甲", note="自行批准"),
+            )
+        self.assertEqual(self.api("detail", id=pre["id"])["state"], "waiting")
+        with self.assertRaisesRegex(ValueError, "复核意见"):
+            self.s.confirm(
+                pre["id"],
+                self.p,
+                pre["preflight"]["previewId"],
+                details=dict(actor="确认甲", note=""),
+            )
+        self.assertEqual(self.api("detail", id=pre["id"])["state"], "waiting")
+        self.ssh.assert_not_called()
+        self.mock()
+        result = self.confirm(pre)
+        self.assertEqual(result["state"], "released")
+        self.assertEqual(result["reviewer"], "确认甲")
+
+    def test_approve_rechecks_sample_catalog(self):
+        pre = self.plan()
+        self.assertEqual(pre["state"], "waiting")
+        regime.handle(
+            self.s,
+            dict(project=self.p, op="download", kind="standard", catalog="ybt-2.0", tables=["T_1_1"]),
+        )
+        with self.assertRaisesRegex(ValueError, "示例/非正式口径"):
             self.confirm(pre)
         self.ssh.assert_not_called()
 

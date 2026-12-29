@@ -358,6 +358,7 @@ def resolve(db, project, body, person, op):
                 review_gate.require_note(note)
             state = "已退回"
             if op == "approve":
+                regime_pack.require_replaced(db, project)
                 data = packet(row)
                 current = fresh(db, project, data["analysis"])
                 plan = rule_decisions.draft(current, data["plan"])

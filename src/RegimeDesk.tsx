@@ -129,27 +129,42 @@ export default function RegimeDesk({ project, close }: Props) {
       <div className="rg-actions">
         <button
           className="secondary"
-          onClick={() => void downloadRegime(project, 'standard', catalog, current ? [current.table] : undefined)}
+          onClick={() =>
+            void downloadRegime(project, 'standard', catalog, current ? [current.table] : undefined).then(() =>
+              reload(),
+            )
+          }
         >
           <Download size={15} />
           下载当前表标准接口
         </button>
-        <button className="secondary" onClick={() => void downloadRegime(project, 'standard', catalog)}>
+        <button
+          className="secondary"
+          onClick={() => void downloadRegime(project, 'standard', catalog).then(() => reload())}
+        >
           下载全量标准接口
         </button>
         <button
           className="secondary"
-          onClick={() => void downloadRegime(project, 'mapping', catalog, current ? [current.table] : undefined)}
+          onClick={() =>
+            void downloadRegime(project, 'mapping', catalog, current ? [current.table] : undefined).then(() =>
+              reload(),
+            )
+          }
         >
           下载 Mapping 模板
         </button>
         <button
           className="secondary"
-          onClick={() => void downloadRegime(project, 'interview', catalog, current ? [current.table] : undefined)}
+          onClick={() =>
+            void downloadRegime(project, 'interview', catalog, current ? [current.table] : undefined).then(() =>
+              reload(),
+            )
+          }
         >
           下载访谈模板
         </button>
-        <button className="secondary" onClick={() => void downloadRegime(project, 'sample')}>
+        <button className="secondary" onClick={() => void downloadRegime(project, 'sample').then(() => reload())}>
           下载合成样例
         </button>
       </div>

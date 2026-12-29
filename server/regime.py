@@ -55,10 +55,31 @@ def handle(service, body, person=None):
             operations._require_project(db, project)
             return regime_pack.import_official(db, project, body)
     if op == "table":
-        return catalog.table(catalog_id, body.get("table")) | dict(label=catalog.SAMPLE_LABEL)
+        return catalog.table(catalog_id, body.get("table")) | dict(sampleLabel=catalog.SAMPLE_LABEL)
     if op == "download":
         kind = checked(body.get("kind"), 20)
         meta = catalog.load(catalog_id) if kind in ("standard", "mapping", "interview") else catalog.load("ybt-2.0")
+        if kind == "standard":
+            result = download(catalog.standard_workbook(catalog_id, names), f"RegPilot-{catalog_id}-standard.xlsx")
+        elif kind == "mapping":
+            result = download(catalog.mapping_workbook(catalog_id, names), f"RegPilot-{catalog_id}-mapping.xlsx")
+        elif kind == "interview":
+            result = download(catalog.interview_workbook(catalog_id, names), f"RegPilot-{catalog_id}-interview.xlsx")
+        elif kind == "sample":
+            pack = check.samples()
+            text = check.csv_text(pack["current"])
+            result = download(text.encode("utf-8"), "RegPilot-T_1_1-sample.csv", "text/csv; charset=utf-8")
+        elif kind == "broken":
+            pack = check.samples()
+            result = download(check.csv_text(pack["broken"]).encode("utf-8"), "RegPilot-T_1_1-broken.csv", "text/csv; charset=utf-8")
+        elif kind == "history":
+            pack = check.samples()
+            result = download(check.csv_text(pack["history"]).encode("utf-8"), "RegPilot-T_1_1-history.csv", "text/csv; charset=utf-8")
+        elif kind == "staff":
+            pack = check.samples()
+            result = download(check.csv_text(pack["staff"]).encode("utf-8"), "RegPilot-T_1_3-sample.csv", "text/csv; charset=utf-8")
+        else:
+            raise ValueError("请选择要下载的样板")
         with service.db() as db:
             db.execute("BEGIN IMMEDIATE")
             regime_pack.mark_sample(
@@ -69,26 +90,7 @@ def handle(service, body, person=None):
                 "；".join(meta["sources"]),
                 meta["version"],
             )
-        if kind == "standard":
-            return download(catalog.standard_workbook(catalog_id, names), f"RegPilot-{catalog_id}-standard.xlsx")
-        if kind == "mapping":
-            return download(catalog.mapping_workbook(catalog_id, names), f"RegPilot-{catalog_id}-mapping.xlsx")
-        if kind == "interview":
-            return download(catalog.interview_workbook(catalog_id, names), f"RegPilot-{catalog_id}-interview.xlsx")
-        if kind == "sample":
-            pack = check.samples()
-            text = check.csv_text(pack["current"])
-            return download(text.encode("utf-8"), "RegPilot-T_1_1-sample.csv", "text/csv; charset=utf-8")
-        if kind == "broken":
-            pack = check.samples()
-            return download(check.csv_text(pack["broken"]).encode("utf-8"), "RegPilot-T_1_1-broken.csv", "text/csv; charset=utf-8")
-        if kind == "history":
-            pack = check.samples()
-            return download(check.csv_text(pack["history"]).encode("utf-8"), "RegPilot-T_1_1-history.csv", "text/csv; charset=utf-8")
-        if kind == "staff":
-            pack = check.samples()
-            return download(check.csv_text(pack["staff"]).encode("utf-8"), "RegPilot-T_1_3-sample.csv", "text/csv; charset=utf-8")
-        raise ValueError("请选择要下载的样板")
+        return result
     if op == "schedule":
         rows = body.get("rows")
         if not isinstance(rows, list) or not rows:

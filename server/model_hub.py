@@ -165,7 +165,7 @@ def handle(body: dict, person=None) -> dict:
         return snapshot()
     if op == "save":
         _require_admin(person)
-        return save(body)
+        return save(body, person)
     if op == "secret":
         _require_admin(person)
         return save_secret(body)
@@ -177,12 +177,17 @@ def handle(body: dict, person=None) -> dict:
     if op == "disableExternal":
         _require_admin(person)
         disable = bool(body.get("disable"))
+        reason = ""
         if not disable:
-            _require_external_enable(body, person)
+            reason = _require_external_enable(body, person)
         cfg = load()
         cfg["disable_external"] = disable
-        store(cfg)
-        _audit_external(person, body, disable)
+        _audit_external(person, body, disable, reason)
+        try:
+            store(cfg)
+        except Exception:
+            _audit_external(person, body, not disable, "配置写入失败，已回退开关")
+            raise
         return snapshot()
     if op == "allowEdgeTts":
         _require_admin(person)
@@ -201,7 +206,7 @@ def handle(body: dict, person=None) -> dict:
     raise ValueError("未知的模型操作")
 
 
-def save(body: dict) -> dict:
+def save(body: dict, person=None) -> dict:
     cfg = load()
     providers = body.get("providers")
     if providers is not None:
@@ -221,13 +226,19 @@ def save(body: dict) -> dict:
         cfg["routes"] = _clean_routes(routes)
     if "disable_external" in body:
         disable = bool(body.get("disable_external"))
+        reason = ""
         if not disable:
-            _require_external_enable(body, None)
+            reason = _require_external_enable(body, person)
         cfg["disable_external"] = disable
-        _audit_external(None, body, disable)
+        _audit_external(person, body, disable, reason)
     if "allow_edge_tts" in body:
         cfg["allow_edge_tts"] = bool(body.get("allow_edge_tts"))
-    store(cfg)
+    try:
+        store(cfg)
+    except Exception:
+        if "disable_external" in body:
+            _audit_external(person, body, not bool(body.get("disable_external")), "配置写入失败，已回退开关")
+        raise
     return snapshot()
 
 
@@ -375,24 +386,29 @@ def load() -> dict:
     return data
 
 
-def _require_external_enable(body: dict, person) -> None:
+def _require_external_enable(body: dict, person) -> str:
     if body.get("confirmed") is not True:
         raise ValueError("打开外部模型前须确认风险：文本会发送到外部服务")
     reason = body.get("reason") or body.get("note") or ""
     if not isinstance(reason, str) or len(reason.strip()) < 4:
         raise ValueError("打开外部模型须填写不少于 4 个字的理由")
+    return reason.strip()
 
 
-def _audit_external(person, body: dict, disable: bool) -> None:
+def _audit_external(person, body: dict, disable: bool, reason: str = "") -> None:
     actor = ""
     if person is not None:
         actor = getattr(person, "name", "") or ""
     actor = actor or (body.get("actor") if isinstance(body.get("actor"), str) else "") or "本机管理员"
+    text = reason.strip() if isinstance(reason, str) else ""
+    if not text:
+        raw = body.get("reason") or body.get("note") or ""
+        text = raw.strip() if isinstance(raw, str) else ""
     record = {
         "created": int(time.time()),
         "actor": actor[:40],
         "action": "禁用外部模型" if disable else "打开外部模型",
-        "reason": (body.get("reason") or body.get("note") or "")[:200],
+        "reason": text[:200],
         "disable_external": disable,
     }
     path = data_dir() / "model-hub-audit.jsonl"

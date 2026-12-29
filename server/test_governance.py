@@ -28,7 +28,8 @@ class CatalogGate(unittest.TestCase):
         self.assertTrue(index["sample"])
         self.assertTrue(all(item["label"] == "示例/非正式口径" for item in index["items"]))
         table = self.run_op("table", catalog="ybt-2.0", table="T_1_1")
-        self.assertEqual(table["label"], "示例/非正式口径")
+        self.assertEqual(table["label"], "机构信息")
+        self.assertEqual(table["sampleLabel"], "示例/非正式口径")
         journey = self.run_op("journey")
         self.assertEqual(journey["label"], "示例/非正式口径")
 
@@ -50,6 +51,11 @@ class CatalogGate(unittest.TestCase):
             self.run_op("import", pack=dict(title="缺来源", versionDate="2026-06-30"))
         with self.assertRaisesRegex(ValueError, "版本日期"):
             self.run_op("import", pack=dict(title="缺日期", source="合成正式口径"))
+        with self.assertRaisesRegex(ValueError, "YYYY-MM-DD"):
+            self.run_op(
+                "import",
+                pack=dict(title="坏日期", source="合成正式口径", versionDate="2026-99-99", catalog="ybt-2.0"),
+            )
         adopted = self.run_op(
             "import",
             pack=dict(
@@ -65,6 +71,31 @@ class CatalogGate(unittest.TestCase):
         self.assertEqual(adopted["versionDate"], "2026-06-30")
         with self.service.db() as db:
             self.assertEqual(regime_pack.require_replaced(db, self.project)["status"], "official")
+
+    def test_failed_download_does_not_mark_sample(self):
+        with self.assertRaisesRegex(ValueError, "口径表"):
+            self.run_op("download", kind="standard", catalog="ybt-2.0", tables=["T_MISSING"])
+        with self.service.db() as db:
+            self.assertEqual(regime_pack.current(db, self.project)["status"], "unused")
+
+    def test_other_catalog_sample_still_blocks_after_partial_official_import(self):
+        self.run_op("download", kind="standard", catalog="ybt-2.0", tables=["T_1_1"])
+        self.run_op(
+            "import",
+            pack=dict(
+                title="合成正式口径",
+                source="项目组确认的合成口径",
+                versionDate="2026-06-30",
+                catalog="ybt-2.0",
+                version="2.0.1",
+            ),
+        )
+        self.run_op("download", kind="standard", catalog="trusted-2.0", tables=["T_CD_LEDGER_DATA"])
+        with self.service.db() as db:
+            state = regime_pack.current(db, self.project)
+            self.assertEqual(state["status"], "sample")
+            with self.assertRaisesRegex(ValueError, "示例/非正式口径"):
+                regime_pack.require_replaced(db, self.project)
 
 
 class ReviewGate(unittest.TestCase):
@@ -212,6 +243,31 @@ class RuleStandalone(test_rulebooks.Workflow):
         )
         self.assertEqual(approved["state"], "已发布")
         self.assertEqual(approved["reviewer"], "复核乙")
+
+    def test_approve_rechecks_sample_catalog_after_submit(self):
+        body = self.base()
+        row = rulebooks.handle(
+            self.service,
+            dict(op="submit", actor="实施人员", project=self.project) | self.confirmed(body),
+        )
+        self.assertEqual(row["state"], "待复核")
+        regime.handle(
+            self.service,
+            dict(project=self.project, op="download", kind="standard", catalog="ybt-2.0", tables=["T_1_1"]),
+        )
+        with self.assertRaisesRegex(ValueError, "示例/非正式口径"):
+            rulebooks.handle(
+                self.service,
+                dict(
+                    op="approve",
+                    actor="复核乙",
+                    project=self.project,
+                    id=row["id"],
+                    digest=row["digest"],
+                    confirmed=True,
+                    note="独立复核通过",
+                ),
+            )
 
 
 class ModelDefault(unittest.TestCase):

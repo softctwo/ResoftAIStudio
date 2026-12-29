@@ -191,6 +191,8 @@ def dispatch(service, project, key, confirmed):
             raise ValueError("远程变更尚未获得有效确认")
         if r["mode"] in ("ssh", "package") and not confirmed and r["state"] != "checking":
             raise ValueError("预检任务状态已变化")
+        if r["mode"] in ("ssh", "package"):
+            regime_pack.require_replaced(db, project)
         return release_proof.verify(db, r, service)
 
 
@@ -271,6 +273,8 @@ def approve(db, project, key, digest, person=None, details=None):
             raise ValueError("需要另一位拥有确认权限的成员审批")
     elif row["requester"]:
         raise ValueError("需要团队成员确认")
+    if row["mode"] in ("ssh", "package"):
+        regime_pack.require_replaced(db, project)
     actor = person.name if person else checked(raw.get("actor", ""), 40)
     note = review_gate.require_note(raw.get("note", ""), "发布必须附带复核意见")
     if not person:

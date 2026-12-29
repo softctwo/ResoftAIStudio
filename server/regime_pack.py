@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import time
+from datetime import date
 
 from .workbench import checked
 
@@ -11,18 +12,17 @@ SAMPLE = "示例/非正式口径"
 OFFICIAL = "正式口径"
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS regime_adoptions(
- project TEXT PRIMARY KEY REFERENCES projects(id),
- status TEXT NOT NULL, catalog TEXT NOT NULL, source TEXT NOT NULL,
+ project TEXT NOT NULL REFERENCES projects(id),
+ catalog TEXT NOT NULL,
+ status TEXT NOT NULL, source TEXT NOT NULL,
  version TEXT NOT NULL, version_date TEXT NOT NULL, title TEXT NOT NULL,
- payload TEXT NOT NULL, updated INTEGER NOT NULL
+ payload TEXT NOT NULL, updated INTEGER NOT NULL,
+ PRIMARY KEY (project, catalog)
 );
 """
 
 
-def current(db, project):
-    row = db.execute("SELECT * FROM regime_adoptions WHERE project=?", (project,)).fetchone()
-    if not row:
-        return dict(status="unused", label="", catalog="", source="", version="", versionDate="", title="")
+def _row(row):
     return dict(
         status=row["status"],
         label=SAMPLE if row["status"] == "sample" else OFFICIAL,
@@ -34,21 +34,52 @@ def current(db, project):
     )
 
 
+def current(db, project):
+    rows = [
+        _row(row)
+        for row in db.execute(
+            "SELECT * FROM regime_adoptions WHERE project=? ORDER BY catalog",
+            (project,),
+        )
+    ]
+    if not rows:
+        return dict(
+            status="unused",
+            label="",
+            catalog="",
+            source="",
+            version="",
+            versionDate="",
+            title="",
+            catalogs=[],
+        )
+    samples = [item for item in rows if item["status"] == "sample"]
+    chosen = samples[0] if samples else rows[-1]
+    return chosen | dict(
+        status="sample" if samples else "official",
+        label=SAMPLE if samples else OFFICIAL,
+        catalogs=rows,
+    )
+
+
 def mark_sample(db, project, catalog_id, title, source, version):
-    existing = current(db, project)
-    if existing["status"] == "official":
-        return existing
+    existing = db.execute(
+        "SELECT status FROM regime_adoptions WHERE project=? AND catalog=?",
+        (project, catalog_id),
+    ).fetchone()
+    if existing and existing["status"] == "official":
+        return current(db, project)
     db.execute(
-        """INSERT INTO regime_adoptions(project,status,catalog,source,version,version_date,title,payload,updated)
+        """INSERT INTO regime_adoptions(project,catalog,status,source,version,version_date,title,payload,updated)
            VALUES(?,?,?,?,?,?,?,?,?)
-           ON CONFLICT(project) DO UPDATE SET
-             status=excluded.status, catalog=excluded.catalog, source=excluded.source,
+           ON CONFLICT(project, catalog) DO UPDATE SET
+             status=excluded.status, source=excluded.source,
              version=excluded.version, version_date=excluded.version_date, title=excluded.title,
              payload=excluded.payload, updated=excluded.updated""",
         (
             project,
-            "sample",
             catalog_id,
+            "sample",
             source,
             version,
             "",
@@ -77,6 +108,10 @@ def import_official(db, project, body):
         raise ValueError("正式口径包必须写明版本日期")
     source = checked(source, 200)
     version_date = checked(version_date, 20)
+    try:
+        date.fromisoformat(version_date)
+    except ValueError:
+        raise ValueError("正式口径包的版本日期须为 YYYY-MM-DD") from None
     title = checked(pack.get("title") or pack.get("id") or "正式口径包", 120)
     version = checked(pack.get("version") or "", 40) or version_date
     catalog_id = checked(pack.get("catalog") or pack.get("id") or "official", 40)
@@ -84,16 +119,16 @@ def import_official(db, project, body):
     if tables is not None and not isinstance(tables, list):
         raise ValueError("正式口径包的表清单格式无效")
     db.execute(
-        """INSERT INTO regime_adoptions(project,status,catalog,source,version,version_date,title,payload,updated)
+        """INSERT INTO regime_adoptions(project,catalog,status,source,version,version_date,title,payload,updated)
            VALUES(?,?,?,?,?,?,?,?,?)
-           ON CONFLICT(project) DO UPDATE SET
-             status=excluded.status, catalog=excluded.catalog, source=excluded.source,
+           ON CONFLICT(project, catalog) DO UPDATE SET
+             status=excluded.status, source=excluded.source,
              version=excluded.version, version_date=excluded.version_date, title=excluded.title,
              payload=excluded.payload, updated=excluded.updated""",
         (
             project,
-            "official",
             catalog_id,
+            "official",
             source,
             version,
             version_date,
@@ -114,5 +149,10 @@ def require_replaced(db, project):
 
 def label_for(catalog, adoption=None):
     if adoption and adoption.get("status") == "official":
-        return OFFICIAL
+        catalogs = adoption.get("catalogs") or []
+        match = next((item for item in catalogs if item.get("catalog") == catalog), None)
+        if match:
+            return OFFICIAL if match.get("status") == "official" else SAMPLE
+        if not catalogs:
+            return OFFICIAL
     return SAMPLE
