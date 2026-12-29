@@ -157,13 +157,30 @@ class DossierTest(unittest.TestCase):
             self.op("submit", **b, token=token)
         self.assertTrue(self.op("detail", id=key)["differences"])
         with self.assertRaisesRegex(ValueError, "更新"):
-            self.op("sign", **self.ref(key), comment="已核实")
+            self.op("sign", self.reviewer, **self.ref(key), comment="已核实")
         self.op("return", **self.ref(key), comment="补复测")
         signed = self.signed(parent=key)
         self.ticket()
         with self.assertRaisesRegex(ValueError, "更新"):
             self.op("client", **self.ref(signed))
         self.assertTrue(self.op("prepare", **self.form())["info"]["blocks"])
+
+    def test_standalone_client_cannot_be_signed(self):
+        self.q.start("id,amt\nX,10\n")
+        form = self.form()
+        plan = self.op("prepare", **form)
+        self.assertEqual(plan["errors"], [])
+        key = self.op("submit", **form, token=plan["token"])["id"]
+        with self.assertRaisesRegex(ValueError, "团队模式"):
+            self.op("sign", **self.ref(key), comment="单机自签")
+        self.assertEqual(self.op("detail", id=key)["state"], "待复核")
+        self.op("return", **self.ref(key), comment="单机可退回")
+        internal = self.form(scope="internal", note="实施组跟进")
+        ready = self.op("prepare", **internal)
+        self.assertEqual(ready["errors"], [])
+        other = self.op("submit", **internal, token=ready["token"])["id"]
+        self.op("sign", **self.ref(other), comment="内部移交可单机复核")
+        self.assertEqual(self.op("detail", id=other)["state"], "已复核")
 
     def test_independent_review_and_authorization(self):
         self.q.start("id,amt\nX,10\n")

@@ -285,6 +285,8 @@ export function DossierReview({ project, actor, labels, current, close, reload, 
   const locked = !!d && (!fresh || d.state !== '已复核')
   const downloading = op === 'client' || op === 'internal'
   const canCheck = access.can('accept') && !d?.mine
+  const clientStandalone = d?.info.scope === 'client' && !access.team
+  const canSign = canCheck && !clientStandalone
   async function perform() {
     if (busy) return
     fail('')
@@ -391,7 +393,7 @@ export function DossierReview({ project, actor, labels, current, close, reload, 
         )}
         {signing && access.can('analysis') && (d.mine || !access.team) && btn('withdraw')}
         {signing && canCheck && btn('return')}
-        {signing && canCheck && fresh && btn('sign', true, <FileCheck2 size={15} />)}
+        {signing && canSign && fresh && btn('sign', true, <FileCheck2 size={15} />)}
         {d.state === '已复核' && access.can('accept') && btn('revoke')}
         {!locked && access.can('internal') && btn('internal', !d.public, <Download size={15} />)}
         {!locked && d.public && access.can('handover') && btn('client', true, <Download size={15} />)}
@@ -466,6 +468,9 @@ export function DossierReview({ project, actor, labels, current, close, reload, 
         )}
         {signing && d?.mine && (
           <div className="qa-note">请由另一位有复核签收权限的成员处理。提交人可以撤回。</div>
+        )}
+        {signing && clientStandalone && (
+          <div className="qa-note">客户范围分册须启用团队模式，并由另一人复核。单机模式不能标记为已复核。</div>
         )}
         {op && (
           <div className="ds-operation qa-stack">
