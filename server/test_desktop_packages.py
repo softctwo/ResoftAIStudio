@@ -36,6 +36,9 @@ class DesktopPackageWorkflow(unittest.TestCase):
         self.assertIn("/api/health", smoke)
         self.assertIn("内置调度 · 13 个智能体", smoke)
         self.assertIn("当前对话模型：未就绪。", smoke)
+        self.assertIn("RESOFT_MODEL_HUB", smoke)
+        self.assertIn("imported-server-app", smoke)
+        self.assertIn("sample", smoke)
 
 
 if __name__ == "__main__":
