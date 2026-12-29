@@ -142,6 +142,49 @@ class StandardsTests(unittest.TestCase):
                 ),
             )
 
+    def pending_sample(self):
+        data = project_sample()
+        data[0]["table"] = spec.PENDING
+        data[0]["fields"][0][0] = spec.PENDING
+        data[1]["table"] = spec.PENDING
+        return data
+
+    def test_chinese_physical_names_are_rejected_and_pending_names_are_transitional(self):
+        rows = list(spec.flat(project_sample()))
+        chinese = copy.deepcopy(rows)
+        chinese[0][0] = "账户余额明细"
+        with self.assertRaisesRegex(ValueError, "中文物理名"):
+            self.run_op("prepare", **self.proposal(source=csv_source(chinese), scope="project", code="CN-TABLE"))
+        chinese = copy.deepcopy(rows)
+        chinese[0][3] = "账户编号"
+        with self.assertRaisesRegex(ValueError, "中文物理名"):
+            self.run_op("prepare", **self.proposal(source=csv_source(chinese), scope="project", code="CN-FIELD"))
+        pending = self.pending_sample()
+        preview = self.run_op(
+            "prepare",
+            **self.proposal(source=upload(pending), scope="project", code="PEND-CN"),
+        )
+        self.assertEqual(preview["definitions"], pending)
+        self.assertTrue(preview["item"]["pending"])
+        self.assertFalse(preview["item"]["readonly"])
+        key = self.publish(source=upload(pending), code="PEND-CN")
+        detail = self.run_op("detail", id=key)
+        self.assertTrue(detail["item"]["pending"])
+        self.assertFalse(detail["item"]["readonly"])
+        self.assertEqual([t["label"] for t in detail["definitions"]], ["账户余额明细", "机构信息"])
+        with self.assertRaisesRegex(ValueError, "物理名待定"):
+            self.run_op("preview", self.b, id=key, base=0, tables=[spec.PENDING])
+        filled = self.publish(
+            parent=key,
+            code="PEND-CN",
+            source=upload(project_sample()),
+        )
+        ready = self.run_op("detail", id=filled)
+        self.assertFalse(ready["item"]["pending"])
+        plan, args = self.preview(filled)
+        self.assertTrue(plan["modified"])
+        self.run_op("apply", self.b, **args)
+
     def test_project_only_default_has_no_external_access(self):
         key = self.publish(scope="project")
         self.assertEqual(self.run_op("index", self.b)["items"], [])

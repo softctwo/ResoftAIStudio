@@ -127,5 +127,25 @@ run('standards', async ({ p, hit, text, button, dialog, close, go, check, shot, 
   await check()
   await hit('保存项目标准')
   await dialog.locator('.std-controls').waitFor()
+  await hit('新建标准')
+  await dialog.getByLabel('标准编号').fill('PEND-A')
+  await dialog.getByLabel('接口名称').fill('物理名待定的合成接口')
+  const pending = [
+    '目标表,表中文名,主题域,目标字段,中文名,数据类型,主键,必填',
+    '待定,账户余额明细,财务,待定,账户编号,VARCHAR(32),Y,Y',
+    '待定,账户余额明细,财务,待定,报送日期,DATE,Y,Y',
+    '待定,机构信息,机构,待定,机构代码,VARCHAR(20),Y,Y',
+  ].join('\r\n')
+  await dialog
+    .getByLabel('接口定义文件')
+    .setInputFiles({ name: 'pending.csv', mimeType: 'text/csv', buffer: Buffer.from(pending) })
+  await hit('预览定义')
+  await dialog.locator('.std-sign').waitFor()
+  await text('当前定义含「待定」物理名，仅保留中文名。可保存和修订，补齐英文物理标识前不能采纳到项目。', dialog)
+  await check()
+  await hit('保存项目标准')
+  await dialog.locator('.std-controls').waitFor()
+  await text('物理名待定', dialog)
+  assert(await button('采纳到项目').isDisabled())
   await close()
 })

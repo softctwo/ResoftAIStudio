@@ -13,6 +13,7 @@ export type Basic = {
   origin?: string
   sample?: boolean
   readonly?: boolean
+  pending?: boolean
 }
 export type Item = Basic & {
   id: string
