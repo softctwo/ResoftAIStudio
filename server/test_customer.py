@@ -79,6 +79,30 @@ class DefinitionTests(unittest.TestCase):
         self.assertIn("第 3 行", info["errors"][-1]["message"])
         self.assertEqual([v["line"] for v in info["errors"]], [4, 5, 6, 7, 9])
 
+    def test_flags_names_over_mapping_limit(self):
+        opts = dict(
+            columns=dict(table="T", field="F", type="D", name="N", nullable="K"),
+            system="系统",
+            fillDown=False,
+            fixed="",
+        )
+        headers = ["T", "F", "D", "N", "K"]
+        long_table = "T" + "A" * 64
+        long_field = "F" + "B" * 64
+        source = [
+            [long_table, "ACCT_NO", "VARCHAR(24)", "账户编号", "N"],
+            ["T_LEDGER", long_field, "DECIMAL(18,2)", "金额", "Y"],
+            ["T_LEDGER", "BIZ_DATE", "DATE", "业务日期", "N"],
+        ]
+        result, info = meta_snapshot.parse(headers, enumerate(source, 2), opts)
+        self.assertEqual(info["invalid"], 0)
+        self.assertEqual(info["fields"], 3)
+        self.assertEqual(info["warnCount"], 2)
+        messages = [item["message"] for item in info["warnings"]]
+        self.assertTrue(all("超过 Mapping 编译上限 64" in text for text in messages))
+        self.assertIn(long_table.casefold() + ".acct_no", result)
+        self.assertIn("t_ledger." + long_field.casefold(), result)
+
     def test_numeric_scale_and_compatible_change(self):
         def col(t):
             return meta_snapshot.Column(2, "T", "AMT", t)

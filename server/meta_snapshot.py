@@ -45,6 +45,8 @@ HEADERS = {
     "precision": "精度",
 }
 NAME = re.compile(r"[\w$#\u4e00-\u9fff]+(?:\.[\w$#\u4e00-\u9fff]+){0,2}")
+# Mapping 编译标识符最长 64；字典仍允许 192，超限名称只告警，便于先建规范化视图。
+MAPPING_NAME_LIMIT = 64
 SIZE = re.compile(r"[0-9]{1,6}")
 # These flags describe the source. A nullable value is not an instruction to relax a target constraint.
 YES = {"Y", "YES", "是", "1", "TRUE"}
@@ -151,6 +153,10 @@ def _identity(value, label, qualified=True):
     return value
 
 
+def _over_mapping_limit(value):
+    return any(len(part) > MAPPING_NAME_LIMIT for part in value.split("."))
+
+
 def resolve(headers, raw):
     if not isinstance(raw, dict) or set(raw) - KEYS:
         raise ValueError("请核实字典列对应")
@@ -229,6 +235,8 @@ def parse(headers, records, config):
                 labels[table_key] = item.tableName
             columns[item.address] = item
             notes = []
+            if _over_mapping_limit(table) or _over_mapping_limit(field):
+                notes.append("物理名称超过 Mapping 编译上限 64，联调前需建立规范化只读视图")
             if not dtype:
                 notes.append("未提供数据类型")
             elif not engine._parse_type(dtype):

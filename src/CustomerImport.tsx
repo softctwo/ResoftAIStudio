@@ -60,7 +60,7 @@ export function Findings({ info }: { info: Preview }) {
       ))}
       {!!s.warnCount && (
         <details className="md-warnings">
-          <summary>有 {count(s.warnCount)} 个字段的类型、含义或约束需核实</summary>
+          <summary>有 {count(s.warnCount)} 个字段的类型、含义、约束或 Mapping 名称上限需核实</summary>
           {info.warnings.map((item, i) => (
             <small key={i}>
               第 {item.line} 行　{item.field}　{item.message}
