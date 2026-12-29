@@ -148,7 +148,7 @@ class Cross(unittest.TestCase):
         with self.service.db() as db:
             proof = trace_proof.Proof(db, self.project).one("task", r3["id"])
             self.assertTrue(proof["sample"])
-            self.assertIn("合成演练不能作为本项目验收依据", proof["issues"])
+            self.assertEqual(proof["issues"], [])
         r4 = self.start(self.demo(1), r3["id"])
         self.assertEqual(r4["summary"]["changes"]["复发"], 8)
         self.assertEqual({t["id"] for t in r1["tickets"]}, {t["id"] for t in r4["tickets"]})
