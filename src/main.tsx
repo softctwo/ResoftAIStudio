@@ -516,6 +516,11 @@ function App() {
       <main className="project-pick">
         <h1>选择实施项目</h1>
         <p>请先选择本次办理的项目。未选择时不会进入练习项目。</p>
+        {error && (
+          <p className="project-pick-error" role="alert">
+            {error}
+          </p>
+        )}
         <div>
           {state.projects.map((item) => (
             <button key={item.id} className="secondary" onClick={() => void load(item.id)}>

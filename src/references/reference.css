@@ -1428,6 +1428,12 @@ button.ref-node:hover {
 .ref-pick p {
   color: #5b6d86;
 }
+.ref-pick > div {
+  flex-direction: column;
+}
+.ref-pick button {
+  white-space: normal;
+}
 
 .ref-account {
   font-size: 12px;

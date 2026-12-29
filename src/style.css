@@ -776,6 +776,13 @@ input::placeholder {
   flex-direction: column;
   gap: 10px;
 }
+.project-pick button {
+  white-space: normal;
+}
+.project-pick .project-pick-error {
+  margin: 0 0 14px;
+  color: #9b3b2f;
+}
 .spin {
   animation: spin 1.2s linear infinite;
 }
