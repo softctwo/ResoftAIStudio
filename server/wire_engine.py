@@ -11,9 +11,9 @@ import json
 import re
 import sqlite3
 
-from . import reconciliation as rec, wire_formats, wire_locations
+from . import reconciliation as rec, volume_limits, wire_formats, wire_locations
 
-MAX_MARKS = 3_000_000
+MAX_MARKS = volume_limits.wire_marks()
 UPPER = str.maketrans("abcdefghijklmnopqrstuvwxyz", "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
 DATE = re.compile(r"([0-9]{4})([-/]?)([0-9]{2})\2([0-9]{2})")
 REASONS = (
@@ -134,7 +134,7 @@ def ingest(db, service, project, cfg, doc, side, progress, stats):
                     stats[n][side + "Bad"] += 1
                     bad.append((identity, line, n))
             if invalid > MAX_MARKS:
-                raise ValueError("单侧无效字段超过 300 万处，请按同一机构或时点拆分")
+                raise ValueError(f"单侧无效字段超过 {MAX_MARKS} 处，请按同一机构或时点拆分")
             blank += missing
             rows.append(
                 (
@@ -265,7 +265,7 @@ def compare(db, cfg, progress, stats):
                 marks.append((left["line"], n, category, reason, diff))
                 total += 1
                 if total > MAX_MARKS:
-                    raise ValueError("报文差异与格式标记超过 300 万处，请按相同报告范围拆分")
+                    raise ValueError(f"报文差异与格式标记超过 {MAX_MARKS} 处，请按相同报告范围拆分")
                 if category == "format":
                     continue
                 if category != "hold":

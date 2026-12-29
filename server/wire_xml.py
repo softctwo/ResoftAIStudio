@@ -181,7 +181,7 @@ class Records:
         if path == self.wanted:
             self.n += 1
             if self.n > materials.MAX_RECORDS:
-                raise ValueError("XML 记录超过 100 万笔")
+                raise ValueError(f"XML 记录超过 {materials.MAX_RECORDS} 笔")
             self.values = [None] * len(self.fields)
             self.start = (line, col)
             self.width = 0

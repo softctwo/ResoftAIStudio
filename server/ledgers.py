@@ -33,7 +33,7 @@ def install(db, project, staged, form, revision):
     """Install only on successful approval in the same transaction as the decision."""
     size = staged.tell()
     if not 0 < size <= materials.MAX_INPUT:
-        raise ValueError("合并表超过 128 MB，请分册编制")
+        raise ValueError(f"合并表超过 {materials.MAX_INPUT // (1024 * 1024)} MB，请分册编制")
     staged.flush()
     os.fsync(staged.fileno())
     staged.seek(0)
@@ -160,7 +160,7 @@ def workflow(service, db, project, body, person):
         with staging as sink:
             data = scan.inspect(service, project, form, doc, rows, baseline, sink=sink)
             if sink and sink.tell() > materials.MAX_INPUT:
-                raise ValueError("合并表超过 128 MB，请分册编制")
+                raise ValueError(f"合并表超过 {materials.MAX_INPUT // (1024 * 1024)} MB，请分册编制")
             data["changes"]["version"] = number
             old = baseline.get("form", {})
             data["changes"]["fields"] = [

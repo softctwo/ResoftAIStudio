@@ -14,12 +14,14 @@ from . import (
     mapping_excel,
     materials,
     quality_cases,
+    quality_core,
     quality_wire,
     quality_direct,
     quality_plan,
     quality_population as population,
     quality_roster,
     rule_conditions,
+    volume_limits,
 )
 from .workbench import checked
 
@@ -74,7 +76,7 @@ def query(parent, body):
 
 def records(service, row, parent, body):
     page = body.get("page", 1)
-    if type(page) is not int or not 1 <= page <= 1_000_000:
+    if type(page) is not int or not 1 <= page <= volume_limits.page_cap(quality_core.MAX_FINDINGS):
         raise ValueError("页码无效")
     size = 25
     head, where, args = query(parent, body)
@@ -201,7 +203,7 @@ def detail(service, row, parent, body, *, show_original=False, trace_context=Fal
             s = json.loads(row["summary"])
             if (
                 type(line) is not int
-                or not 1 <= line <= 2_000_000
+                or not 1 <= line <= materials.MAX_RECORDS
                 or not any(c["id"] == rid for c in s.get("conditions", []))
             ):
                 raise ValueError("请选择本轮条件规则的待核源行")
@@ -217,7 +219,7 @@ def detail(service, row, parent, body, *, show_original=False, trace_context=Fal
             describe(rule, current, previous)
             return result(rule, current, previous, condition=state, held=held)
         ident = body.get("hit")
-        if type(ident) is not int or not 1 <= ident <= 2_000_000:
+        if type(ident) is not int or not 1 <= ident <= quality_core.MAX_FINDINGS:
             raise ValueError("请选择证据行")
         hit = db.execute("SELECT * FROM hits WHERE rowid=?", (ident,)).fetchone()
         if not hit:

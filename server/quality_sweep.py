@@ -9,7 +9,7 @@ from contextlib import closing, ExitStack
 import json
 import sqlite3
 
-from . import compose_proof, etl_design, extracts, materials, quality_members as movement
+from . import compose_proof, etl_design, extracts, materials, quality_members as movement, volume_limits
 from .etl_runtime import dump
 
 
@@ -300,7 +300,7 @@ def listing(service, row, parent, body):
         raise ValueError("请使用可见字符查询业务键")
     page = body.get("page", 1)
     size = 25
-    if type(page) is not int or not 1 <= page <= 1_000_000:
+    if type(page) is not int or not 1 <= page <= volume_limits.page_cap(materials.MAX_RECORDS):
         raise ValueError("页码无效")
     where = []
     args = []

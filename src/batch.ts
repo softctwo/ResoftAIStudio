@@ -2,6 +2,16 @@ import { api, type Ticket, today } from './domain'
 
 export type Side = 'left' | 'right'
 export const sides: Side[] = ['left', 'right']
+/** 与服务端默认材料上限一致；启动后由 /api/state 覆盖为当前进程生效值。 */
+export let TEXT_MAX_MB = 4096
+export let TEXT_MAX_ROWS = 20_000_000
+export function applyVolumeLimits(volume?: { materialBytes?: number; materialRows?: number }) {
+  const bytes = volume?.materialBytes
+  const rows = volume?.materialRows
+  if (typeof bytes === 'number' && Number.isInteger(bytes) && bytes > 0)
+    TEXT_MAX_MB = Math.max(1, Math.floor(bytes / (1024 * 1024)))
+  if (typeof rows === 'number' && Number.isInteger(rows) && rows > 0) TEXT_MAX_ROWS = rows
+}
 export type Pair = Record<Side, string>
 export type Source = {
   id: string
@@ -243,8 +253,8 @@ export const uploadFile = async (
     throw Error(
       allowXml ? '请选择 CSV、TSV、TXT、DAT、XML 或 XLSX 文件' : '请选择 CSV、TSV、TXT、DAT 或 XLSX 文件',
     )
-  if (!file.size || file.size > (excel ? 16 : 128) * 1024 * 1024)
-    throw Error('请选择非空文件。Excel 上限 16 MB，文本上限 128 MB')
+  if (!file.size || file.size > (excel ? 16 : TEXT_MAX_MB) * 1024 * 1024)
+    throw Error(`请选择非空文件。Excel 上限 16 MB，文本上限 ${TEXT_MAX_MB} MB`)
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     xhr.open('POST', '/api/batches/upload?' + new URLSearchParams({ project, name: file.name }))

@@ -134,7 +134,7 @@ def plan(service, db, project, body):
     ]
     total = sum(p["rows"] for p in parts)
     if total > materials.MAX_RECORDS or sum(s["rows"] for s in sources) > 5000000:
-        raise ValueError("合并上限为 100 万笔、主表合计 500 万行，请按日期或机构拆分")
+        raise ValueError(f"合并上限为 {materials.MAX_RECORDS} 笔、主表合计 500 万行，请按日期或机构拆分")
     config = dict(
         group=group,
         version=book.version,
@@ -312,7 +312,7 @@ def use(service, project, row, body):
             for count, (raw,) in enumerate(db.execute("SELECT payload FROM pieces ORDER BY pos"), 1):
                 writer.writerow(json.loads(raw))
                 if count % 1024 == 0 and out.tell() > materials.MAX_INPUT:
-                    raise ValueError("合并结果超过 128 MiB，请拆分机构或日期")
+                    raise ValueError(f"合并结果超过 {materials.MAX_INPUT // (1024 * 1024)} MiB，请拆分机构或日期")
         size = tmp.stat().st_size
         if size > materials.MAX_INPUT or count != config["rows"]:
             raise ValueError("合并结果过大或行数与核对记录不一致")

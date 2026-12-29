@@ -18,13 +18,13 @@ from functools import lru_cache
 from pathlib import Path
 from uuid import uuid4
 
-from . import mapping_excel
+from . import mapping_excel, volume_limits
 from .operations import _require_project
 from .workbench import checked
 
 MIB = 1024 * 1024
-MAX_INPUT = 128 * MIB
-MAX_RECORDS = 1_000_000
+MAX_INPUT = volume_limits.material_bytes()
+MAX_RECORDS = volume_limits.material_rows()
 DELIMITERS = (",", "\t", "|", ";")
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS materials (
@@ -354,7 +354,7 @@ def _normalize(headers, items, excel):
             continue
         count += 1
         if count > MAX_RECORDS:
-            raise ValueError("单表上限为 100 万条，请按机构或日期拆分后分别核对")
+            raise ValueError(f"单表上限为 {MAX_RECORDS} 条，请按机构或日期拆分后分别核对")
         if excel and len(values) > len(headers) and not any(values[len(headers) :]):
             values = values[: len(headers)]
         if len(values) != len(headers):

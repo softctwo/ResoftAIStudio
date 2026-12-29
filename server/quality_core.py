@@ -8,13 +8,14 @@ import sqlite3
 import time
 from contextlib import closing
 from .data_enhanced import validate_rules
-from . import rule_conditions as conditions
 from . import quality_population as population
+from . import rule_conditions as conditions
+from . import volume_limits
 from .etl_runtime import dump
 from .reconciliation import required
 from .workbench import checked
 
-MAX_FINDINGS = 1_000_000
+MAX_FINDINGS = volume_limits.quality_findings()
 MAX_RULES = 96
 STATUS = (
     "首次检出",
@@ -112,7 +113,7 @@ def _dedupe(db, headers, rules, progress, count):
             (rule["id"], left + 1),
         )
         if db.execute("SELECT changes()").fetchone()[0] > left:
-            raise ValueError("异常超过 100 万项，请按业务域或测试主题拆分规则后重跑")
+            raise ValueError(f"异常超过 {MAX_FINDINGS} 项，请按业务域或测试主题拆分规则后重跑")
 
 
 def _align(db, previous, prior, keys, total, unknown):
@@ -247,7 +248,7 @@ def execute(
                     if not good:
                         amount += 1
                         if amount > MAX_FINDINGS:
-                            raise ValueError("异常超过 100 万项，请缩小范围后重跑")
+                            raise ValueError(f"异常超过 {MAX_FINDINGS} 项，请缩小范围后重跑")
                         hits.append((rid, line, value[:600], why[:600]))
                 if len(buffer) >= 1500 or len(hits) >= 4000:
                     flush()

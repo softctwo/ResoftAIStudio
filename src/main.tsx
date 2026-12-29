@@ -7,7 +7,7 @@ import type { Request as QualityRequest } from './quality'
 import { WorkPages } from './WorkPages'
 import { CaseForm } from './Cases'
 import { PublishForm, type Publish } from './Knowledge'
-import type { BatchPreset } from './batch'
+import { applyVolumeLimits, type BatchPreset } from './batch'
 import { Worklist, useBadge, type Target } from './Worklist'
 import { TeamLogin, logout } from './Team'
 import { AccessContext } from './Access'
@@ -200,6 +200,7 @@ function App() {
     try {
       const result = await api<State>('state?project=' + encodeURIComponent(id))
       if (token !== req.current) return
+      applyVolumeLimits(result.volume)
       localStorage.setItem('project', result.project)
       if (result.session?.team && result.session.name) setName(result.session.name)
       setState(result)

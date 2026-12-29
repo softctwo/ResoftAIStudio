@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ClipboardList, ListFilter, Plus, X } from 'lucide-react'
+import { TEXT_MAX_ROWS } from './batch'
 import type { Roster, RosterState, RosterStats } from './quality'
 import './roster.css'
 
@@ -48,15 +49,16 @@ function validate(r: Roster, columns: string[], fixed: boolean) {
       x.codes.some((k) => !k || k.trim() !== k || Array.from(k).length > 64)
     )
       return where + ' · 请核实列数、空码、长度或前后空格'
-    if (typeof x.expected === 'string' || (x.expected ?? 0) > 1000000)
-      return where + ' · 应报行数限 0 至 1,000,000 整数，或留空'
+    if (typeof x.expected === 'string' || (x.expected ?? 0) > TEXT_MAX_ROWS)
+      return where + ' · 应报行数限 0 至 ' + TEXT_MAX_ROWS.toLocaleString('zh-CN') + ' 整数，或留空'
     if (x.expected !== null && !fixed) return where + ' · 指定应报行数需要绑定具体报告日'
     const key = JSON.stringify(x.codes)
     if (seen.has(key)) return where + ' 与第 ' + seen.get(key) + ' 项重复'
     seen.set(key, i + 1)
     minimum += x.expected ?? 1
   }
-  if (minimum < 1 || minimum > 1000000) return '清单的最低参检行数须在 1 至 1,000,000 行之间'
+  if (minimum < 1 || minimum > TEXT_MAX_ROWS)
+    return '清单的最低参检行数须在 1 至 ' + TEXT_MAX_ROWS.toLocaleString('zh-CN') + ' 行之间'
   return ''
 }
 
