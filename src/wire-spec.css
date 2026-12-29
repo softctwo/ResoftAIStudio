@@ -1,0 +1,67 @@
+.ws-desk {
+  display: grid;
+  gap: 14px;
+}
+.ws-desk p,
+.ws-desk small {
+  margin: 0;
+}
+.ws-packs,
+.ws-keys,
+.ws-issues {
+  display: grid;
+  gap: 8px;
+}
+.ws-packs button,
+.ws-key-card {
+  display: grid;
+  justify-items: start;
+  justify-content: start;
+  text-align: left;
+  gap: 4px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid var(--edge, #e1e8f2);
+  border-radius: 9px;
+  background: white;
+}
+.ws-packs button.active {
+  border-color: #87b2f8;
+  background: #f1f6ff;
+}
+.ws-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.ws-grid label,
+.ws-desk label {
+  display: grid;
+  gap: 4px;
+}
+.ws-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ws-preview {
+  white-space: pre-wrap;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12px;
+  background: #f6f8fc;
+  padding: 10px 12px;
+  border-radius: 8px;
+  max-height: 220px;
+  overflow: auto;
+}
+.ws-ok {
+  color: #1f7a4d;
+}
+.ws-bad {
+  color: #b42318;
+}
+@media (max-width: 800px) {
+  .ws-grid {
+    grid-template-columns: 1fr;
+  }
+}

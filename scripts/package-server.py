@@ -40,6 +40,7 @@ with TemporaryDirectory(dir=release) as temp:
         for pattern in (
             "server/*.py",
             "server/cross_packs/*.json",
+            "server/wire_specs/*.json",
             "server/samples/*.csv",
             "server/samples/*.md",
             "server/samples/*.txt",
