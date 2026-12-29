@@ -1175,7 +1175,7 @@ python3 -m server.app --host 127.0.0.1 --port 8765
 | 项目启动 | [实施手册](docs/implementation.md) · [计划和多项目管理](docs/schedule.md) · [报表范围与逐表核验](docs/report-scope.md) · [晨会简报](docs/assistant.md) |
 | 法规分析 | [PDF 原页核对](docs/pdf.md) · [监管要求追踪](docs/requirements.md) · [修订影响](docs/changes.md) |
 | 访谈与业务确认 | [跨场景访谈统筹](docs/brief-survey.md) · [会前提纲和分岗答复](docs/briefings.md) · [跨场分岗发放与补访](docs/brief-dispatch.md) · [批量回收与冲突取舍](docs/brief-returns.md) · [保留原件按场次回收](docs/brief-deferred.md) · [核名和新版衔接](docs/brief-continuity.md) · [换版后继续回收原题](docs/brief-carry.md) · [问答取证与补访](docs/dialogue.md) · [逐项核实](docs/meetings.md) · [Excel 发放回填](docs/interviews.md) |
-| 元数据与取数 | [客户字典](docs/customer.md) · [只读采集](docs/collection.md) · [标准接口](docs/standards.md) · [多场景矩阵](docs/mapping-matrix.md) · [多系统对源](docs/sources.md) · [联调、组合键与离线工程](docs/etl.md) · [批量联调](docs/etl-groups.md) · [跨场景合并与差异行追溯](docs/etl-merge.md) · [合成贷款演练包](docs/RegPilot-Loan-Practice.zip) |
+| 元数据与取数 | [客户字典](docs/customer.md) · [只读采集](docs/collection.md) · [标准接口](docs/standards.md) · [一表通与可信区口径](docs/regime.md) · [多场景矩阵](docs/mapping-matrix.md) · [多系统对源](docs/sources.md) · [联调、组合键与离线工程](docs/etl.md) · [批量联调](docs/etl-groups.md) · [跨场景合并与差异行追溯](docs/etl-merge.md) · [合成贷款演练包](docs/RegPilot-Loan-Practice.zip) |
 | 数据工程 | [PostgreSQL 工程](docs/postgres.md) · [结果回执](docs/pg-receipts.md) |
 | 映射准确性 | [取数范围反例](docs/meeting-boundary.md) · [造数](docs/trial-seed.md) · [业务样例](docs/meeting-trials.md) · [检出能力](docs/trial-probe.md) · [问题和复测](docs/trial-cases.md) |
 | 规则与治理 | [原文与规则](docs/rulebooks.md) · [拆解原文与条款审校](docs/rule-assist.md) · [余额与额度比较](docs/rule-order.md) · [组合条件与例外](docs/compound-rules.md) · [条件复测](docs/conditions.md) · [分组整改](docs/governance.md) |

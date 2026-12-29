@@ -203,6 +203,7 @@ class Handler(BaseHTTPRequestHandler):
                     "/api/dossiers",
                     "/api/interviews",
                     "/api/standards",
+                    "/api/regime",
                 }
                 else MAX_BODY
             )
@@ -317,6 +318,10 @@ class Handler(BaseHTTPRequestHandler):
                 from . import standards
 
                 return standards.handle(service, body, self.person)
+            if path == "/api/regime":
+                from . import regime
+
+                return regime.handle(service, body, self.person)
             if path == "/api/ledgers":
                 from . import ledgers
 

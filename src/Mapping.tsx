@@ -88,6 +88,7 @@ export async function encodeFile(file: File) {
 const getError = (e: unknown) => (e as Error).message
 export function Mapping({
   standards,
+  regimes,
   customer,
   actor,
   compare,
@@ -106,6 +107,7 @@ export function Mapping({
 }: {
   actor: string
   standards: () => void
+  regimes?: () => void
   customer: () => void
   caseRefresh: number
   compare: DeskProps['compare']
@@ -919,6 +921,11 @@ export function Mapping({
             <LibraryBig size={15} />
             标准接口库
           </button>
+          {regimes && (
+            <button onClick={regimes}>
+              监管口径
+            </button>
+          )}
           <button onClick={() => exportBook(true)}>
             <BookOpen size={15} />
             标准模板

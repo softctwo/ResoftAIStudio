@@ -1,0 +1,1682 @@
+{
+  "id": "trusted-2.0",
+  "code": "TZ20",
+  "title": "监管数据可信区建设规范（2.0版）",
+  "version": "2.0",
+  "sources": [
+    "监管数据可信区建设规范（2.0版）",
+    "监管数据可信区建设规范（2.0版）附件2：监管对象机构类型说明",
+    "监管数据可信区建设规范（2.0版）附件3：表结构说明",
+    "监管数据可信区建设规范（2.0版）附件5：资源层校验规则示例"
+  ],
+  "notes": [
+    "资源层表结构与一表通 2.0 资源层一致，表名规则见规范正文。",
+    "管理类表、校验结果表和重点指标表取自附件3。",
+    "校验规则取自附件5示例，覆盖机构信息表示例，不是全量正式规则库。"
+  ],
+  "resourceCatalog": "ybt-2.0",
+  "tables": [
+    {
+      "table": "T_CD_LEDGER_DATA",
+      "label": "可信区台账数据表",
+      "domain": "台账信息表",
+      "fields": [
+        [
+          "org_no",
+          "金融许可证号",
+          "VARCHAR(50)",
+          "Y",
+          "Y"
+        ],
+        [
+          "org_name",
+          "机构名称",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "collecting_code",
+          "采集编号",
+          "VARCHAR(100)",
+          "N",
+          "N"
+        ],
+        [
+          "regulation_id",
+          "制度编号",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "regulation_name",
+          "制度名称",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ],
+        [
+          "regulation_version",
+          "制度版本号",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ],
+        [
+          "data_date",
+          "数据日期",
+          "VARCHAR(25)",
+          "N",
+          "N"
+        ],
+        [
+          "rereport_num",
+          "重报次数",
+          "INTEGER",
+          "N",
+          "N"
+        ],
+        [
+          "report_dt",
+          "报送日期",
+          "VARCHAR(25)",
+          "N",
+          "N"
+        ],
+        [
+          "report_status",
+          "报送状态",
+          "VARCHAR(10)",
+          "N",
+          "N"
+        ],
+        [
+          "tab_level",
+          "二级分类",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "tab_name_en",
+          "表英文名",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "tab_name",
+          "表中文名",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "tab_guid",
+          "表唯一性编号",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ],
+        [
+          "tab_type",
+          "表三级分类",
+          "VARCHAR(10)",
+          "N",
+          "N"
+        ],
+        [
+          "volume",
+          "表数据总量",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "file_path_list",
+          "上报文件存放全路径",
+          "VARCHAR(500)",
+          "N",
+          "N"
+        ],
+        [
+          "update_time",
+          "本条数据创建或更新时间",
+          "VARCHAR(25)",
+          "N",
+          "N"
+        ],
+        [
+          "record_type",
+          "本条数据的记录类型",
+          "VARCHAR(100)",
+          "N",
+          "N"
+        ],
+        [
+          "workflow_id",
+          "任务ID",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ]
+      ]
+    },
+    {
+      "table": "T_CD_TABLE_DATA",
+      "label": "可信区库表信息表",
+      "domain": "库表信息表",
+      "fields": [
+        [
+          "org_type",
+          "机构类型",
+          "VARCHAR(20)",
+          "Y",
+          "Y"
+        ],
+        [
+          "org_name",
+          "机构名称",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "org_no",
+          "机构编号",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ],
+        [
+          "collecting_code",
+          "采集编号",
+          "VARCHAR(100)",
+          "N",
+          "N"
+        ],
+        [
+          "regulation_id",
+          "制度编号",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "regulation_name",
+          "制度名称",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ],
+        [
+          "regulation_version",
+          "制度版本",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ],
+        [
+          "tab_name",
+          "表中文名",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "tab_name_en",
+          "表英文名",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "tab_type",
+          "三级分类",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "volume",
+          "表记录数",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "tab_guid",
+          "表编号",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ],
+        [
+          "report_status",
+          "报送状态",
+          "VARCHAR(100)",
+          "N",
+          "N"
+        ],
+        [
+          "report_dt",
+          "报送日期",
+          "VARCHAR(25)",
+          "N",
+          "N"
+        ],
+        [
+          "data_date",
+          "数据日期",
+          "VARCHAR(25)",
+          "N",
+          "N"
+        ],
+        [
+          "lately_data_dt",
+          "当前表最新的数据日期",
+          "VARCHAR(25)",
+          "N",
+          "N"
+        ],
+        [
+          "tab_belonging",
+          "表一级分类",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "tab_level",
+          "二级分类",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "number_of_periods",
+          "现存数据期数",
+          "INTEGER",
+          "N",
+          "N"
+        ],
+        [
+          "tab_schema",
+          "数据库schema",
+          "VARCHAR(100)",
+          "N",
+          "N"
+        ],
+        [
+          "safety_level",
+          "数据安全等级",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "pre_table_list",
+          "数据来源表GUID列表",
+          "VARCHAR(500)",
+          "N",
+          "N"
+        ],
+        [
+          "department",
+          "该表所属管理部门",
+          "VARCHAR(100)",
+          "N",
+          "N"
+        ],
+        [
+          "database_name",
+          "数据库名称",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "database_type",
+          "数据库类型",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "physics_strategy",
+          "物理化策略",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "data_life_cycle",
+          "数据生命周期",
+          "VARCHAR(100)",
+          "N",
+          "N"
+        ],
+        [
+          "data_type",
+          "数据表分类",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ],
+        [
+          "data_type_no",
+          "数据表分类编号",
+          "VARCHAR(100)",
+          "N",
+          "N"
+        ],
+        [
+          "remark",
+          "备注",
+          "VARCHAR(100)",
+          "N",
+          "N"
+        ],
+        [
+          "update_time",
+          "数据变更日期",
+          "VARCHAR(25)",
+          "N",
+          "N"
+        ],
+        [
+          "record_type",
+          "本条数据的记录类型",
+          "VARCHAR(100)",
+          "N",
+          "N"
+        ]
+      ]
+    },
+    {
+      "table": "T_CD_COLUMN_DATA",
+      "label": "可信区字段信息表",
+      "domain": "字段信息表",
+      "fields": [
+        [
+          "org_no",
+          "金融许可证号",
+          "VARCHAR(50)",
+          "Y",
+          "Y"
+        ],
+        [
+          "org_name",
+          "机构名称",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "collecting_code",
+          "采集编号",
+          "VARCHAR(100)",
+          "N",
+          "N"
+        ],
+        [
+          "regulation_id",
+          "制度编号",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "regulation_name",
+          "制度名称",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ],
+        [
+          "regulation_version",
+          "制度版本",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ],
+        [
+          "tab_name_en",
+          "表英文名",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "tab_name",
+          "表中文名",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "tab_guid",
+          "表编号",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ],
+        [
+          "col_name_en",
+          "数据项代码",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "col_name",
+          "数据项名称",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "is_pk",
+          "是否主键",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "col_no",
+          "数据项编号",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "data_type",
+          "数据类型",
+          "VARCHAR(40)",
+          "N",
+          "N"
+        ],
+        [
+          "data_length",
+          "数据长度",
+          "VARCHAR(40)",
+          "N",
+          "N"
+        ],
+        [
+          "meta_no",
+          "元数据编号",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "meta_name",
+          "元数据名称",
+          "VARCHAR(100)",
+          "N",
+          "N"
+        ],
+        [
+          "pre_meta_list",
+          "关联元数据编号",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "report_dt",
+          "报送日期",
+          "VARCHAR(25)",
+          "N",
+          "N"
+        ],
+        [
+          "data_date",
+          "数据日期",
+          "VARCHAR(25)",
+          "N",
+          "N"
+        ],
+        [
+          "update_time",
+          "数据变更日期",
+          "VARCHAR(25)",
+          "N",
+          "N"
+        ],
+        [
+          "record_type",
+          "本条数据的记录类型",
+          "VARCHAR(100)",
+          "N",
+          "N"
+        ]
+      ]
+    },
+    {
+      "table": "T_CD_LOG_DATA",
+      "label": "操作日志表",
+      "domain": "操作日志表",
+      "fields": [
+        [
+          "org_name",
+          "机构名称",
+          "VARCHAR(200)",
+          "Y",
+          "Y"
+        ],
+        [
+          "org_no",
+          "机构编号",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ],
+        [
+          "log_record_time",
+          "日志记录时间",
+          "VARCHAR(25)",
+          "N",
+          "N"
+        ],
+        [
+          "data_date",
+          "操作日期",
+          "VARCHAR(25)",
+          "N",
+          "N"
+        ],
+        [
+          "operation_time",
+          "操作时间",
+          "VARCHAR(25)",
+          "N",
+          "N"
+        ],
+        [
+          "user_name",
+          "操作账号",
+          "VARCHAR(100)",
+          "N",
+          "N"
+        ],
+        [
+          "user_ip",
+          "操作IP",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "operation_type",
+          "操作类型",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "log_detail",
+          "日志详情",
+          "VARCHAR(2000)",
+          "N",
+          "N"
+        ]
+      ]
+    },
+    {
+      "table": "T_JC_JYJG",
+      "label": "校验结果表",
+      "domain": "基础信息校验表",
+      "fields": [
+        [
+          "data_date",
+          "数据日期",
+          "VARCHAR(10)",
+          "Y",
+          "Y"
+        ],
+        [
+          "org_no",
+          "金融许可证号",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "check_obj",
+          "校验对象",
+          "VARCHAR(10)",
+          "N",
+          "N"
+        ],
+        [
+          "org_name",
+          "机构名称",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "rule_version",
+          "规则版本",
+          "VARCHAR(30)",
+          "N",
+          "N"
+        ],
+        [
+          "rule_no",
+          "校验关系代码",
+          "VARCHAR(30)",
+          "N",
+          "N"
+        ],
+        [
+          "check_prop",
+          "校验性质",
+          "VARCHAR(30)",
+          "N",
+          "N"
+        ],
+        [
+          "check_total_num",
+          "校验总记录数",
+          "BIGINT",
+          "N",
+          "N"
+        ],
+        [
+          "check_pass_num",
+          "校验通过记录数",
+          "BIGINT",
+          "N",
+          "N"
+        ],
+        [
+          "check_pass_per",
+          "通过率（%）",
+          "DECIMAL(10,2)",
+          "N",
+          "N"
+        ],
+        [
+          "check_result",
+          "校验结果值（判断）",
+          "VARCHAR(10)",
+          "N",
+          "N"
+        ],
+        [
+          "check_result_val",
+          "校验结果值（数值）",
+          "DECIMAL(20,2)",
+          "N",
+          "N"
+        ],
+        [
+          "check_pass_result",
+          "校验通过情况",
+          "VARCHAR(10)",
+          "N",
+          "N"
+        ],
+        [
+          "check_ts",
+          "校验时间",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ]
+      ]
+    },
+    {
+      "table": "T_KD_DATA",
+      "label": "关键基础数据表",
+      "domain": "基础信息校验表",
+      "fields": [
+        [
+          "data_date",
+          "数据日期",
+          "VARCHAR(10)",
+          "Y",
+          "Y"
+        ],
+        [
+          "org_no",
+          "金融许可证号",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "dic_code",
+          "关键基础数据编码",
+          "VARCHAR(30)",
+          "N",
+          "N"
+        ],
+        [
+          "dic_col_val_1",
+          "关键基础数据_第一列",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ],
+        [
+          "dic_col_val_2",
+          "关键基础数据_第二列",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ]
+      ]
+    },
+    {
+      "table": "T_JC_KDJG",
+      "label": "关键基础数据校验结果表",
+      "domain": "基础信息校验表",
+      "fields": [
+        [
+          "data_date",
+          "数据日期",
+          "VARCHAR(10)",
+          "Y",
+          "Y"
+        ],
+        [
+          "org_no",
+          "金融许可证号",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "check_obj",
+          "校验对象",
+          "VARCHAR(10)",
+          "N",
+          "N"
+        ],
+        [
+          "org_name",
+          "机构名称",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "dic_code",
+          "关键基础数据编码",
+          "VARCHAR(30)",
+          "N",
+          "N"
+        ],
+        [
+          "check_total_num",
+          "校验总记录数",
+          "BIGINT",
+          "N",
+          "N"
+        ],
+        [
+          "check_pass_num",
+          "校验通过记录数",
+          "BIGINT",
+          "N",
+          "N"
+        ],
+        [
+          "check_pass_per",
+          "通过率（%）",
+          "DECIMAL(10,2)",
+          "N",
+          "N"
+        ],
+        [
+          "check_pass_result",
+          "校验通过情况",
+          "VARCHAR(10)",
+          "N",
+          "N"
+        ],
+        [
+          "check_ts",
+          "校验时间",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ]
+      ]
+    },
+    {
+      "table": "T_JC_KDMX",
+      "label": "关键基础数据校验明细",
+      "domain": "基础信息校验表",
+      "fields": [
+        [
+          "data_date",
+          "数据日期",
+          "VARCHAR(10)",
+          "Y",
+          "Y"
+        ],
+        [
+          "org_no",
+          "金融许可证号",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "dic_code",
+          "关键基础数据编码",
+          "VARCHAR(30)",
+          "N",
+          "N"
+        ],
+        [
+          "failed_data",
+          "失范数据",
+          "VARCHAR(8000)",
+          "N",
+          "N"
+        ],
+        [
+          "check_ts",
+          "校验时间",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ]
+      ]
+    },
+    {
+      "table": "T_INDX_SRS_IPTT_IDX",
+      "label": "监管重要指标表",
+      "domain": "监管重点指标表",
+      "fields": [
+        [
+          "data_date",
+          "数据日期",
+          "VARCHAR(10)",
+          "Y",
+          "Y"
+        ],
+        [
+          "report_dt",
+          "报送日期",
+          "VARCHAR(30)",
+          "N",
+          "N"
+        ],
+        [
+          "org_no",
+          "机构编号",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ],
+        [
+          "org_name",
+          "机构名称",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "tab_name_en",
+          "表英文名",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ],
+        [
+          "tab_name",
+          "表中文名",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "tab_guid",
+          "表编号",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ],
+        [
+          "metrics_code",
+          "指标编号",
+          "VARCHAR(50)",
+          "N",
+          "N"
+        ],
+        [
+          "metrics_name",
+          "指标名称",
+          "VARCHAR(200)",
+          "N",
+          "N"
+        ],
+        [
+          "metrics_frequency",
+          "指标频度",
+          "VARCHAR(10)",
+          "N",
+          "N"
+        ],
+        [
+          "metrics_type",
+          "指标类型",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "metrics_value",
+          "指标值",
+          "VARCHAR(20)",
+          "N",
+          "N"
+        ],
+        [
+          "metrics_unit",
+          "指标单位",
+          "VARCHAR(10)",
+          "N",
+          "N"
+        ],
+        [
+          "report_sp",
+          "报送口径",
+          "VARCHAR(1)",
+          "N",
+          "N"
+        ]
+      ]
+    }
+  ],
+  "orgTypes": [
+    {
+      "code": "1000000",
+      "name": "银行业金融机构",
+      "meaning": "银行业金融机构"
+    },
+    {
+      "code": "1010000",
+      "name": "政策性银行",
+      "meaning": "包含政策性银行和国家开发银行"
+    },
+    {
+      "code": "1020000",
+      "name": "国有大型商业银行",
+      "meaning": "国有大型商业银行（含邮储银行）"
+    },
+    {
+      "code": "1030000",
+      "name": "全国性股份制商业银行",
+      "meaning": "全国性股份制商业银行"
+    },
+    {
+      "code": "1040000",
+      "name": "城市商业银行",
+      "meaning": "城市商业银行"
+    },
+    {
+      "code": "1050000",
+      "name": "民营银行",
+      "meaning": "民营银行"
+    },
+    {
+      "code": "1060000",
+      "name": "外资银行",
+      "meaning": "外资机构"
+    },
+    {
+      "code": "1070000",
+      "name": "农村中小银行机构",
+      "meaning": "农村中小银行机构"
+    },
+    {
+      "code": "1080000",
+      "name": "其他存款类银行机构",
+      "meaning": "其他存款类银行机构"
+    },
+    {
+      "code": "1090000",
+      "name": "非银行金融机构",
+      "meaning": "非银行金融机构"
+    },
+    {
+      "code": "1090100",
+      "name": "信托公司",
+      "meaning": "信托公司"
+    },
+    {
+      "code": "1090200",
+      "name": "企业集团财务公司",
+      "meaning": "企业集团财务公司"
+    },
+    {
+      "code": "1090300",
+      "name": "汽车金融公司",
+      "meaning": "汽车金融公司"
+    },
+    {
+      "code": "1090400",
+      "name": "金融租赁公司",
+      "meaning": "金融租赁公司"
+    },
+    {
+      "code": "1090500",
+      "name": "货币经纪公司",
+      "meaning": "货币经纪公司"
+    },
+    {
+      "code": "1090600",
+      "name": "金融资产管理公司",
+      "meaning": "金融资产管理公司"
+    },
+    {
+      "code": "1090700",
+      "name": "消费金融公司",
+      "meaning": "消费金融公司"
+    },
+    {
+      "code": "1090800",
+      "name": "理财公司",
+      "meaning": "理财公司"
+    },
+    {
+      "code": "1090900",
+      "name": "金融资产投资公司",
+      "meaning": "金融资产投资公司"
+    },
+    {
+      "code": "1099900",
+      "name": "其他非银行金融机构",
+      "meaning": "其他非银行金融机构"
+    },
+    {
+      "code": "2000000",
+      "name": "保险业机构",
+      "meaning": "保险机构"
+    },
+    {
+      "code": "2010000",
+      "name": "保险集团公司及保险控股公司",
+      "meaning": "保险集团公司及保险控股公司"
+    },
+    {
+      "code": "2020000",
+      "name": "政策性保险公司",
+      "meaning": "政策性保险公司"
+    },
+    {
+      "code": "2030000",
+      "name": "财产保险公司",
+      "meaning": "财产保险公司"
+    },
+    {
+      "code": "2040000",
+      "name": "人身保险公司",
+      "meaning": "人身保险公司"
+    },
+    {
+      "code": "2050000",
+      "name": "再保险公司",
+      "meaning": "再保险公司"
+    },
+    {
+      "code": "2060000",
+      "name": "保险资产管理公司",
+      "meaning": "保险资产管理公司"
+    },
+    {
+      "code": "2070000",
+      "name": "保险中介机构",
+      "meaning": "保险中介机构"
+    },
+    {
+      "code": "2080000",
+      "name": "其他保险业机构",
+      "meaning": "其他保险业机构"
+    },
+    {
+      "code": "3000000",
+      "name": "地方金融组织",
+      "meaning": "地方金融组织"
+    },
+    {
+      "code": "3010000",
+      "name": "小额贷款公司",
+      "meaning": "小额贷款公司"
+    },
+    {
+      "code": "3020000",
+      "name": "融资担保公司",
+      "meaning": "经营融资性担保业务的有限责任公司和股份有限公司"
+    },
+    {
+      "code": "3030000",
+      "name": "地方资产管理公司",
+      "meaning": "地方资产管理公司"
+    },
+    {
+      "code": "3040000",
+      "name": "融资租赁公司",
+      "meaning": "融资租赁公司"
+    },
+    {
+      "code": "3050000",
+      "name": "商业保理公司",
+      "meaning": "商业保理公司"
+    },
+    {
+      "code": "3060000",
+      "name": "典当行",
+      "meaning": "典当行"
+    },
+    {
+      "code": "3070000",
+      "name": "其他地方金融组织",
+      "meaning": "其他地方金融组织"
+    },
+    {
+      "code": "4000000",
+      "name": "虚拟机构",
+      "meaning": "虚拟机构"
+    }
+  ],
+  "rules": {
+    "intra": [
+      {
+        "id": "JYA01-1",
+        "table": "机构信息",
+        "field": "A010001",
+        "label": "机构ID",
+        "category": "完整性",
+        "kind": "不为空",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【机构ID】不为空",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-2",
+        "table": "机构信息",
+        "field": "A010001",
+        "label": "机构ID",
+        "category": "规范性",
+        "kind": "格式控制",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【机构ID】长度不超过24位",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-3",
+        "table": "机构信息",
+        "field": "A010001",
+        "label": "机构ID",
+        "category": "准确性",
+        "kind": "唯一性",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【机构ID】唯一",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-4",
+        "table": "机构信息",
+        "field": "A010002",
+        "label": "内部机构号",
+        "category": "完整性",
+        "kind": "不为空",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【内部机构号】非空",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-5",
+        "table": "机构信息",
+        "field": "A010002",
+        "label": "内部机构号",
+        "category": "准确性",
+        "kind": "唯一性",
+        "scope": "表内",
+        "formula": "同一【1.1.机构信息】.【机构ID】下，【1.1机构信息】.【内部机构号】唯一",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-6",
+        "table": "机构信息",
+        "field": "A010003",
+        "label": "金融许可证号",
+        "category": "完整性",
+        "kind": "不为空",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【金融许可证号】非空",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-7",
+        "table": "机构信息",
+        "field": "A010003",
+        "label": "金融许可证号",
+        "category": "规范性",
+        "kind": "格式控制",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【金融许可证号】长度定长15位",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-8",
+        "table": "机构信息",
+        "field": "A010004",
+        "label": "统一社会信用代码",
+        "category": "完整性",
+        "kind": "不为空",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【统一社会信用代码】不为空",
+        "level": "提示性校验"
+      },
+      {
+        "id": "JYA01-9",
+        "table": "机构信息",
+        "field": "A010004",
+        "label": "统一社会信用代码",
+        "category": "规范性",
+        "kind": "格式控制",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【统一社会信用代码】非空时字段长度为18位",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-10",
+        "table": "机构信息",
+        "field": "A010005",
+        "label": "银行机构名称",
+        "category": "完整性",
+        "kind": "不为空",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【银行机构名称】非空",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-11",
+        "table": "机构信息",
+        "field": "A010005",
+        "label": "银行机构名称",
+        "category": "规范性",
+        "kind": "命名规范性",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【银行机构名称】非空时不包含空白字符或特殊字符，其中特殊字符包括~!！@#$%^&[]{}><'‘’“”\\/?？=+￥、《》【】|；...",
+        "level": "提示性校验"
+      },
+      {
+        "id": "JYA01-12",
+        "table": "机构信息",
+        "field": "A010005",
+        "label": "银行机构名称",
+        "category": "准确性",
+        "kind": "唯一性",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【银行机构名称】唯一",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-13",
+        "table": "机构信息",
+        "field": "A010006",
+        "label": "支付行号",
+        "category": "完整性",
+        "kind": "不为空",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【支付行号】非空",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-14",
+        "table": "机构信息",
+        "field": "A010006",
+        "label": "支付行号",
+        "category": "规范性",
+        "kind": "格式控制",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【支付行号】固定12位数字组成 长度不超过12",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-15",
+        "table": "机构信息",
+        "field": "A010007",
+        "label": "机构类型",
+        "category": "完整性",
+        "kind": "不为空",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【机构类型】非空",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-16",
+        "table": "机构信息",
+        "field": "A010007",
+        "label": "机构类型",
+        "category": "规范性",
+        "kind": "值域校验",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【机构类型】需在以下字典值(01,02,03,04,05,06,07,08,09,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26)",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-17",
+        "table": "机构信息",
+        "field": "A010008",
+        "label": "机构类别",
+        "category": "完整性",
+        "kind": "不为空",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【机构类别】非空",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-18",
+        "table": "机构信息",
+        "field": "A010008",
+        "label": "机构类别",
+        "category": "规范性",
+        "kind": "值域校验",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【机构类别】需在以下字典值(01,02,03,04)",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-19",
+        "table": "机构信息",
+        "field": "A010009",
+        "label": "县域机构标识",
+        "category": "完整性",
+        "kind": "不为空",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【县域机构标识】非空",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-20",
+        "table": "机构信息",
+        "field": "A010009",
+        "label": "县域机构标识",
+        "category": "规范性",
+        "kind": "值域校验",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【县域机构标识】非空时需在以下字典值(0,1)",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-21",
+        "table": "机构信息",
+        "field": "A010010",
+        "label": "科技支行标识",
+        "category": "完整性",
+        "kind": "不为空",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【科技支行标识】非空",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-22",
+        "table": "机构信息",
+        "field": "A010010",
+        "label": "科技支行标识",
+        "category": "规范性",
+        "kind": "值域校验",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【科技支行标识】非空时需在以下字典值(0,1)",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-23",
+        "table": "机构信息",
+        "field": "A010011",
+        "label": "科技特色支行标识",
+        "category": "完整性",
+        "kind": "不为空",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【科技特色支行标识】非空",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-24",
+        "table": "机构信息",
+        "field": "A010011",
+        "label": "科技特色支行标识",
+        "category": "规范性",
+        "kind": "值域校验",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【科技特色支行标识】非空时需在以下字典值(0,1)",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-25",
+        "table": "机构信息",
+        "field": "A010012",
+        "label": "科技金融专营机构标识",
+        "category": "完整性",
+        "kind": "不为空",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【科技金融专营机构标识】非空",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-26",
+        "table": "机构信息",
+        "field": "A010012",
+        "label": "科技金融专营机构标识",
+        "category": "规范性",
+        "kind": "值域校验",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【科技金融专营机构标识】非空时需在以下字典值(0,1)",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-27",
+        "table": "机构信息",
+        "field": "A010013",
+        "label": "行政区划",
+        "category": "完整性",
+        "kind": "不为空",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【行政区划】非空",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-28",
+        "table": "机构信息",
+        "field": "A010013",
+        "label": "行政区划",
+        "category": "规范性",
+        "kind": "格式控制",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【行政区划】固定6位数字构成",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-29",
+        "table": "机构信息",
+        "field": "A010014",
+        "label": "运营状态",
+        "category": "完整性",
+        "kind": "不为空",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【运营状态】非空",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-30",
+        "table": "机构信息",
+        "field": "A010014",
+        "label": "运营状态",
+        "category": "规范性",
+        "kind": "值域校验",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【运营状态】需在以下字典值(01,02,03,00)",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-31",
+        "table": "机构信息",
+        "field": "A010015",
+        "label": "成立日期",
+        "category": "完整性",
+        "kind": "不为空",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【成立日期】非空",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-32",
+        "table": "机构信息",
+        "field": "A010015",
+        "label": "成立日期",
+        "category": "规范性",
+        "kind": "格式控制",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【成立日期】格式为YYYY-MM-DD",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-33",
+        "table": "机构信息",
+        "field": "A010015",
+        "label": "成立日期",
+        "category": "时效性",
+        "kind": "时序性",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【成立日期】小于等于【1.1机构信息】.【采集日期】",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-34",
+        "table": "机构信息",
+        "field": "A010016",
+        "label": "机构地址",
+        "category": "规范性",
+        "kind": "命名规范性",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【机构地址】非空时不包含空白字符或特殊字符，其中特殊字符包括~!！@#$%^&[]{}><'‘’“”\\/?？=+￥、《》【】|；...",
+        "level": "提示性校验"
+      },
+      {
+        "id": "JYA01-35",
+        "table": "机构信息",
+        "field": "A010017",
+        "label": "负责人姓名",
+        "category": "规范性",
+        "kind": "命名规范性",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【负责人姓名】非空时不包含空白字符或特殊字符，其中特殊字符包括~!！@#$%^&[]{}><'‘’“”\\/?？=+￥、《》【】|；...",
+        "level": "提示性校验"
+      },
+      {
+        "id": "JYA01-36",
+        "table": "机构信息",
+        "field": "A010020",
+        "label": "采集日期",
+        "category": "完整性",
+        "kind": "不为空",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【采集日期】非空",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-37",
+        "table": "机构信息",
+        "field": "A010020",
+        "label": "采集日期",
+        "category": "规范性",
+        "kind": "格式控制",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【采集日期】格式为YYYY-MM-DD",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-41",
+        "table": "机构信息",
+        "field": "A010015",
+        "label": "成立日期",
+        "category": "准确性",
+        "kind": "数值合理性",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【成立日期】不为9999-12-31",
+        "level": "强制性校验"
+      },
+      {
+        "id": "JYA01-42",
+        "table": "机构信息",
+        "field": "A010020",
+        "label": "采集日期",
+        "category": "准确性",
+        "kind": "数值合理性",
+        "scope": "表内",
+        "formula": "【1.1机构信息】.【采集日期】不为9999-12-31",
+        "level": "强制性校验"
+      }
+    ],
+    "cross": [
+      {
+        "id": "JYA01-38",
+        "sets": [
+          {
+            "table": "机构信息",
+            "field": "A010018",
+            "label": "负责人工号"
+          },
+          {
+            "table": "员工",
+            "field": "A030001",
+            "label": "员工ID"
+          }
+        ]
+      },
+      {
+        "id": "JYA01-39",
+        "sets": [
+          {
+            "table": "机构信息",
+            "field": "A010014",
+            "label": "运营状态"
+          },
+          {
+            "table": "机构信息",
+            "field": "A010008",
+            "label": "机构类别"
+          },
+          {
+            "table": "机构信息",
+            "field": "A010018",
+            "label": "负责人工号"
+          }
+        ]
+      },
+      {
+        "id": "JYA01-40",
+        "sets": [
+          {
+            "table": "机构信息",
+            "field": "A010014",
+            "label": "运营状态"
+          },
+          {
+            "table": "机构信息",
+            "field": "A010008",
+            "label": "机构类别"
+          },
+          {
+            "table": "机构信息",
+            "field": "A010017",
+            "label": "负责人姓名"
+          }
+        ]
+      }
+    ]
+  }
+}

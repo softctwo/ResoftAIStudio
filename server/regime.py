@@ -1,0 +1,102 @@
+"""一表通与可信区口径样板的项目入口。"""
+
+from __future__ import annotations
+
+import base64
+import io
+
+from . import mapping_engine, regime_catalog as catalog, regime_check as check
+from .handover import Download
+from .workbench import checked
+
+MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+def download(data, name, mime=MIME):
+    return Download(io.BytesIO(data), len(data), name, mime)
+
+
+def decode_csv(body, key):
+    source = body.get(key)
+    if isinstance(source, str):
+        return source
+    if isinstance(source, dict) and source.get("encoded"):
+        return base64.b64decode(source["encoded"]).decode("utf-8-sig")
+    return ""
+
+
+def handle(service, body, person=None):
+    project = checked(body.get("project"), 50)
+    op = checked(body.get("op"), 20)
+    if service.team_enabled and person is None:
+        raise ValueError("团队操作需要登录")
+    if person:
+        from .access import REGIME
+
+        person.require(project, REGIME.get(op, ("", ""))[0])
+    with service.db() as db:
+        from . import operations
+
+        operations._require_project(db, project)
+    catalog_id = body.get("catalog") or "ybt-2.0"
+    names = body.get("tables")
+    if names is not None and not isinstance(names, list):
+        raise ValueError("请按列表选择口径表")
+    if op == "index":
+        return catalog.index()
+    if op == "table":
+        return catalog.table(catalog_id, body.get("table"))
+    if op == "download":
+        kind = checked(body.get("kind"), 20)
+        if kind == "standard":
+            return download(catalog.standard_workbook(catalog_id, names), f"RegPilot-{catalog_id}-standard.xlsx")
+        if kind == "mapping":
+            return download(catalog.mapping_workbook(catalog_id, names), f"RegPilot-{catalog_id}-mapping.xlsx")
+        if kind == "interview":
+            return download(catalog.interview_workbook(catalog_id, names), f"RegPilot-{catalog_id}-interview.xlsx")
+        if kind == "sample":
+            pack = check.samples()
+            text = check.csv_text(pack["current"])
+            return download(text.encode("utf-8"), "RegPilot-T_1_1-sample.csv", "text/csv; charset=utf-8")
+        if kind == "broken":
+            pack = check.samples()
+            return download(check.csv_text(pack["broken"]).encode("utf-8"), "RegPilot-T_1_1-broken.csv", "text/csv; charset=utf-8")
+        if kind == "history":
+            pack = check.samples()
+            return download(check.csv_text(pack["history"]).encode("utf-8"), "RegPilot-T_1_1-history.csv", "text/csv; charset=utf-8")
+        if kind == "staff":
+            pack = check.samples()
+            return download(check.csv_text(pack["staff"]).encode("utf-8"), "RegPilot-T_1_3-sample.csv", "text/csv; charset=utf-8")
+        raise ValueError("请选择要下载的样板")
+    if op == "schedule":
+        rows = body.get("rows")
+        if not isinstance(rows, list) or not rows:
+            raise ValueError("请提供待核对的报送安排")
+        return check.schedule_check(rows, body.get("kind") or "全国性银行")
+    if op == "inspect":
+        org = decode_csv(body, "org")
+        staff = decode_csv(body, "staff")
+        if not org:
+            org = check.csv_text(check.samples()["broken"])
+        if not staff:
+            staff = check.csv_text(check.samples()["staff"])
+        return check.inspect_resource(org, staff)
+    if op == "reconcile":
+        current = decode_csv(body, "current") or check.csv_text(check.samples()["current"])
+        history = decode_csv(body, "history") or check.csv_text(check.samples()["history"])
+        return check.reconcile(current, history)
+    if op == "journey":
+        mapped = mapping_engine.run(check.demo_mapping_rows(), 3)
+        inspected = check.inspect_resource(
+            check.csv_text(check.samples()["broken"]), check.csv_text(check.samples()["staff"])
+        )
+        compared = check.reconcile(
+            check.csv_text(check.samples()["current"]), check.csv_text(check.samples()["history"])
+        )
+        return dict(
+            mapping=dict(tables=len(mapped.get("tables", [])), issues=mapped.get("issues", 0), rows=mapped.get("rows", [])[:3]),
+            inspect=dict(issues=inspected["issues"], findings=inspected["findings"][:8]),
+            reconcile=compared,
+            path="源表联调 → 资源层规则检查 → 历史差异回查",
+        )
+    raise ValueError("口径操作无效")

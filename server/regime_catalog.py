@@ -1,0 +1,221 @@
+"""内置一表通与可信区口径目录。只提供公开规范元数据和合成样板。"""
+
+from __future__ import annotations
+
+import json
+from functools import lru_cache
+from pathlib import Path
+
+from . import blueprint, mapping_excel, standard_spec as spec
+
+DATA = Path(__file__).resolve().parent / "regime_data"
+CATALOGS = ("ybt-2.0", "trusted-2.0")
+
+
+@lru_cache(maxsize=4)
+def load(catalog_id):
+    if catalog_id not in CATALOGS:
+        raise ValueError("请选择一表通或可信区口径")
+    path = DATA / f"{catalog_id}.json"
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def summary(catalog):
+    tables = catalog["tables"]
+    return dict(
+        id=catalog["id"],
+        code=catalog["code"],
+        title=catalog["title"],
+        version=catalog["version"],
+        sources=catalog["sources"],
+        notes=catalog["notes"],
+        tables=len(tables),
+        fields=sum(len(t["fields"]) for t in tables),
+        resourceCatalog=catalog.get("resourceCatalog", ""),
+    )
+
+
+def index():
+    items = [summary(load(key)) for key in CATALOGS]
+    ybt = load("ybt-2.0")
+    trusted = load("trusted-2.0")
+    return dict(
+        items=items,
+        tables=[
+            dict(
+                catalog="ybt-2.0",
+                code=t["code"],
+                table=t["table"],
+                label=t["label"],
+                domain=t["domain"],
+                fields=len(t["fields"]),
+                schedule=t["schedule"],
+            )
+            for t in ybt["tables"]
+        ],
+        trustedTables=[
+            dict(table=t["table"], label=t["label"], domain=t["domain"], fields=len(t["fields"]))
+            for t in trusted["tables"]
+        ],
+        orgTypes=trusted["orgTypes"],
+        rules=dict(
+            intra=len(trusted["rules"]["intra"]),
+            cross=len(trusted["rules"]["cross"]),
+        ),
+        crossSample="当前内置跨制度样例仍是 1104 与 EAST。一表通和可信区使用本页的合成接口样板。",
+    )
+
+
+def table(catalog_id, name):
+    catalog = load(catalog_id)
+    key = (name or "").strip()
+    for item in catalog["tables"]:
+        if key in {item["table"], item.get("code", ""), item["label"]}:
+            return item
+    if catalog_id == "trusted-2.0":
+        resource = load("ybt-2.0")
+        for item in resource["tables"]:
+            if key in {item["table"], item.get("code", ""), item["label"]}:
+                return item | dict(catalog="ybt-2.0")
+    raise ValueError("口径目录中找不到这张表")
+
+
+def standard_tables(catalog_id, names=None):
+    catalog = load(catalog_id)
+    chosen = catalog["tables"]
+    if catalog_id == "trusted-2.0" and names:
+        resource = {t["table"]: t for t in load("ybt-2.0")["tables"]}
+        extra = [resource[n] for n in names if n in resource]
+        chosen = catalog["tables"] + extra
+    if names:
+        wanted = {n.strip() for n in names if str(n).strip()}
+        chosen = [t for t in chosen if t["table"] in wanted or t.get("code") in wanted]
+        if not chosen:
+            raise ValueError("请至少选择一张口径表")
+    return [
+        dict(table=t["table"], label=t["label"], domain=t.get("domain", ""), fields=t["fields"])
+        for t in chosen
+    ]
+
+
+def standard_workbook(catalog_id, names=None):
+    return spec.workbook(standard_tables(catalog_id, names))
+
+
+def mapping_workbook(catalog_id, names=None):
+    tables = standard_tables(catalog_id, names)
+    data = blueprint.empty()
+    catalog = load(catalog_id)
+    schedule_rows = [["表号", "目标表", "表中文名", "主题域", "全国性银行报送", "地方法人报送", "说明"]]
+    interview = [["表号", "目标表", "字段", "中文名", "类型", "主键", "必填", "待确认事项"]]
+    for index, item in enumerate(tables, 1):
+        tid = f"T{index:02d}"
+        source = table(catalog_id if catalog_id == "ybt-2.0" else "trusted-2.0", item["table"])
+        data["目标表目录"].append([tid, item["table"], item["label"], item.get("domain", ""), ""])
+        data["取数场景"].append([f"S{index:02d}", tid, item["label"] + "全量", "", ""])
+        plan = source.get("schedule")
+        if plan:
+            schedule_rows.append(
+                [
+                    source.get("code", ""),
+                    item["table"],
+                    item["label"],
+                    item.get("domain", ""),
+                    " / ".join(plan["national"].values()),
+                    " / ".join(plan["local"].values()),
+                    plan.get("note", ""),
+                ]
+            )
+        for n, field in enumerate(item["fields"], 1):
+            fid = f"{tid}-F{n:03d}"
+            data["目标字段"].append([tid, fid, field[0], field[1], field[2], field[3], field[4], "", catalog["title"]])
+            data["字段映射"].append(
+                [f"S{index:02d}", fid, "", "", "", "", "", "", "", "", "", "", "", "", ""]
+            )
+            interview.append(
+                [
+                    source.get("code", ""),
+                    item["table"],
+                    field[0],
+                    field[1],
+                    field[2],
+                    field[3],
+                    field[4],
+                    "确认来源系统、物理字段、码值和过滤条件",
+                ]
+            )
+    sheets = blueprint.sheets(data)
+    sheets.append(
+        dict(
+            name="报送安排",
+            headerRow=1,
+            freeze="C2",
+            rows=schedule_rows
+            if len(schedule_rows) > 1
+            else [["说明"], ["管理类表按可信区服务和台账要求维护，不套用一表通报送频度。"]],
+        )
+    )
+    sheets.append(dict(name="访谈提纲", headerRow=1, freeze="C2", rows=interview))
+    sheets.append(
+        dict(
+            name="口径说明",
+            headerRow=1,
+            freeze="B2",
+            rows=[
+                ["项目", "说明"],
+                ["口径", catalog["title"]],
+                ["来源", "；".join(catalog["sources"])],
+                ["填写", "来源系统、源表、源字段和加工逻辑留空，由项目组按客户字典和访谈补齐。"],
+                ["样例", "本模板不含客户名称、人员或真实业务数据。"],
+            ],
+        )
+    )
+    return mapping_excel.write_workbook(sheets)
+
+
+def interview_workbook(catalog_id, names=None):
+    tables = standard_tables(catalog_id, names)
+    catalog = load(catalog_id)
+    catalog_rows = [["表号", "目标表", "表中文名", "主题域", "报送方式", "频度", "时效", "访谈状态", "待确认事项"]]
+    field_rows = [["目标表", "字段", "中文名", "类型", "主键", "必填", "来源系统", "源表", "源字段", "加工逻辑", "访谈纪要"]]
+    code_rows = [["码表", "代码", "名称", "说明"]]
+    for item in tables:
+        source = table(catalog_id, item["table"])
+        plan = source.get("schedule", {}).get("national", {})
+        catalog_rows.append(
+            [
+                source.get("code", ""),
+                item["table"],
+                item["label"],
+                item.get("domain", ""),
+                plan.get("load", ""),
+                plan.get("freq", ""),
+                plan.get("sla", ""),
+                "待访谈",
+                "确认是否报送、取数范围和责任岗位",
+            ]
+        )
+        for field in item["fields"]:
+            field_rows.append([item["table"], field[0], field[1], field[2], field[3], field[4], "", "", "", "", ""])
+    if catalog_id == "trusted-2.0":
+        for row in load("trusted-2.0")["orgTypes"]:
+            code_rows.append(["监管对象机构类型", row["code"], row["name"], row["meaning"]])
+    return mapping_excel.write_workbook(
+        [
+            dict(name="接口目录", headerRow=1, freeze="C2", rows=catalog_rows),
+            dict(name="字段确认", headerRow=1, freeze="C2", rows=field_rows),
+            dict(name="码表", headerRow=1, freeze="B2", rows=code_rows),
+            dict(
+                name="填写说明",
+                headerRow=1,
+                freeze="B2",
+                rows=[
+                    ["工作表", "填写方法"],
+                    ["接口目录", "按表确认是否报送、频度和访谈状态。不要填写客户人员姓名或联系方式。"],
+                    ["字段确认", "逐字段补来源和加工。空白表示尚未确认。"],
+                    ["码表", "只保留本次口径需要的公开码值。客户内部码表留在项目字典。"],
+                    ["口径", catalog["title"] + " " + catalog["version"]],
+                ],
+            ),
+        ]
+    )
