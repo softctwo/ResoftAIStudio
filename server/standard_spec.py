@@ -56,8 +56,9 @@ def contract(db, rows):
         if not any(row):
             continue
         try:
-            if any(str(v).strip() for v in row[len(HEAD) :]):
-                raise ValueError("移除模板以外的列，禁止提交客户私有内容")
+            extras = [str(v).strip() for v in row[len(HEAD) :]]
+            if any(knowledge.SENSITIVE.search(v) for v in extras if v):
+                raise ValueError("额外列含客户样值或敏感内容，不能写入标准")
             table, label, domain, field, meaning, datatype, pk, required_flag = (
                 cell(row, n) for n in range(len(HEAD))
             )
@@ -104,7 +105,15 @@ def flat(tables):
             yield [t["table"], t["label"], t["domain"], *f]
 
 
-def from_file(db, source):
+def ignored_columns(header, rows):
+    width = max([len(header), *(len(row) for row in rows)], default=len(HEAD))
+    names = []
+    for index in range(len(HEAD), width):
+        names.append(cell(header, index) or f"第{index + 1}列")
+    return names
+
+
+def read_file(db, source):
     if not isinstance(source, dict):
         raise ValueError("请选择模板文件")
     name = checked(source.get("name"), 200)
@@ -121,12 +130,21 @@ def from_file(db, source):
         raise ValueError("多工作表时请指定名称为「标准接口」的工作表")
     rows = sheet["rows"]
     first = next(
-        (i for i, row in enumerate(rows[:6]) if [v.strip() for v in row[:8]] == HEAD and not any(row[8:])),
+        (i for i, row in enumerate(rows[:6]) if [v.strip() for v in row[:8]] == HEAD),
         None,
     )
     if first is None:
         raise ValueError("未找到标准接口表头，请使用下载的八列模板")
-    return contract(db, enumerate(rows[first + 1 :], first + 2))
+    body = rows[first + 1 :]
+    ignored = ignored_columns(rows[first], body)
+    if any(knowledge.SENSITIVE.search(name) for name in ignored):
+        raise ValueError("额外列含客户样值或敏感内容，不能写入标准")
+    return contract(db, enumerate(body, first + 2)), ignored
+
+
+def from_file(db, source):
+    tables, _ignored = read_file(db, source)
+    return tables
 
 
 def workbook(tables):

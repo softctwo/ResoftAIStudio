@@ -31,9 +31,9 @@ def upload(data=None):
     return dict(mode="file", name="标准接口.xlsx", encoded=base64.b64encode(book).decode())
 
 
-def csv_source(rows):
+def csv_source(rows, header=None):
     out = io.StringIO()
-    csv.writer(out).writerows([spec.HEAD, *rows])
+    csv.writer(out).writerows([header or spec.HEAD, *rows])
     return dict(
         mode="file", name="标准.csv", encoded=base64.b64encode(out.getvalue().encode("gb18030")).decode()
     )
@@ -100,8 +100,47 @@ class StandardsTests(unittest.TestCase):
             self.publish(source=csv_source(original + [original[0]]))
         with self.assertRaisesRegex(ValueError, "指明主键"):
             self.publish(source=csv_source([original[3]]))
-        with self.assertRaisesRegex(ValueError, "模板以外"):
-            self.publish(source=csv_source([original[0] + ["extra"]]))
+        with self.assertRaisesRegex(ValueError, "客户样值"):
+            self.publish(source=csv_source([original[0] + ["000000000000"]]))
+
+    def test_extra_columns_are_ignored_and_sample_values_are_rejected(self):
+        rows = list(spec.flat(project_sample()))
+        header = [*spec.HEAD, "版本", "备注"]
+        source = csv_source([row + ["合成说明", "内部备注"] for row in rows], header)
+        preview = self.run_op("prepare", **self.proposal(source=source, scope="project", code="EXTRA-CN"))
+        self.assertEqual(preview["definitions"], project_sample())
+        self.assertEqual(preview["ignoredColumns"], ["版本", "备注"])
+        body = self.proposal(source=source, scope="project", code="EXTRA-CN") | dict(
+            confirmed=True, authorized=True, acceptRemoved=True, token=preview["token"]
+        )
+        with self.assertRaisesRegex(ValueError, "额外列"):
+            self.run_op("propose", **body)
+        key = self.run_op("propose", **(body | dict(acceptIgnored=True)))["id"]
+        detail = self.run_op("detail", id=key)
+        self.assertEqual(detail["definitions"], project_sample())
+        self.assertNotIn("合成说明", json.dumps(detail, ensure_ascii=False))
+        self.assertNotIn("内部备注", json.dumps(detail, ensure_ascii=False))
+        with self.assertRaisesRegex(ValueError, "客户样值"):
+            self.run_op(
+                "prepare",
+                **self.proposal(
+                    source=csv_source([rows[0] + ["000000000000", "内部备注"]], header),
+                    scope="project",
+                    code="EXTRA-BAD",
+                ),
+            )
+        with self.assertRaisesRegex(ValueError, "客户样值"):
+            self.run_op(
+                "prepare",
+                **self.proposal(
+                    source=csv_source(
+                        [rows[0] + ["合成说明", "内部备注"]],
+                        [*spec.HEAD, "版本", "000000000000"],
+                    ),
+                    scope="project",
+                    code="EXTRA-HEAD",
+                ),
+            )
 
     def test_project_only_default_has_no_external_access(self):
         key = self.publish(scope="project")

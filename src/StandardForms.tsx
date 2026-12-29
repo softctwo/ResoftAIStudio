@@ -56,6 +56,7 @@ export function CreateStandard({
   const [preview, show] = useState<Preview>()
   const [ok, setOk] = useState(false)
   const [removed, accept] = useState(false)
+  const [ignored, mapIgnore] = useState(false)
   const shared = scope === 'shared'
   const reviewing = shared && access.team
   const prepared = !!(code.trim() && title.trim() && (source === 'file' ? file : selected.size))
@@ -78,6 +79,7 @@ export function CreateStandard({
           confirmed: ok,
           authorized: shared && ok,
           acceptRemoved: removed,
+          acceptIgnored: ignored,
         }),
       )
     })
@@ -93,6 +95,7 @@ export function CreateStandard({
               show(undefined)
               setOk(false)
               accept(false)
+              mapIgnore(false)
             } else back()
           }}
         >
@@ -134,6 +137,12 @@ export function CreateStandard({
               <p className="std-highlight">
                 当前定义仍含内置样例表。保存后只作只读样例，采纳到项目前须把样例表编号改成项目接口编号。
               </p>
+            )}
+            {!!preview.ignoredColumns?.length && (
+              <label>
+                <input type="checkbox" checked={ignored} onChange={(e) => mapIgnore(e.target.checked)} />
+                已将额外列映射为忽略：{preview.ignoredColumns.join('、')}。这些列不会写入标准。
+              </label>
             )}
             {deletion > 0 && (
               <label>
@@ -290,7 +299,10 @@ export function CreateStandard({
         </button>
         <button
           className="primary"
-          disabled={busy || (preview ? !ok || (!!deletion && !removed) : !prepared)}
+          disabled={
+            busy ||
+            (preview ? !ok || (!!deletion && !removed) || (!!preview.ignoredColumns?.length && !ignored) : !prepared)
+          }
           onClick={submit}
         >
           {preview ? (
