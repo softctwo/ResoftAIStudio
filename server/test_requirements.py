@@ -124,6 +124,11 @@ class RegisterTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     self.direct(target, "submit", details=details | change)
         self.assertEqual(self.direct(target, "check", details=details)["problems"], [])
+        generated = details | dict(evidence=[dict(kind="task", id=self.task("etl")["id"])])
+        blocked = self.direct(target, "check", details=generated)["problems"]
+        self.assertIn("合成或造数结果仅可作补充，请关联实际范围的核对、测试或联调成果", blocked)
+        with self.assertRaises(ValueError):
+            self.direct(target, "submit", details=generated)
         v = self.direct(target, "save", details=details)
         with self.assertRaisesRegex(ValueError, "已更新"):
             self.direct(target, "save", details=details)
