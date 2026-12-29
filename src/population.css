@@ -25,6 +25,16 @@
   margin: 0;
   line-height: 1.65;
 }
+.qp-import {
+  display: grid;
+  gap: 8px;
+  padding: 10px 0 2px;
+}
+.qp-import label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+}
 .qp-box .qp-row,
 .qp-examples > div,
 .qp-reasons > div,

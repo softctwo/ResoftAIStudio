@@ -40,6 +40,7 @@ import {
   type Values,
 } from './domain'
 import { Empty, Icon, Status } from './common'
+import './quality.css'
 
 type Actions = {
   state: State
@@ -160,6 +161,11 @@ export function Overview({
           </button>
         </div>
       </div>
+      {state.project !== 'huadong' && (
+        <p className="qa-note" role="status">
+          尚未绑定制度规则包。质量检查目前使用通用字段规则，演练通过不能写入正式验收结论。
+        </p>
+      )}
       {failure && (
         <div role="alert" className="form-error">
           {failure}

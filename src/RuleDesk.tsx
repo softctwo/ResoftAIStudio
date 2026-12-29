@@ -407,6 +407,7 @@ export default function RuleDesk(props: RuleProps) {
                   {step === 1 && (
                     <Design
                       key={project + '-' + w.series + '-' + w.analysis.stamp}
+                      project={project}
                       work={w}
                       conflict={block?.plan === w.plan ? block.conflict : undefined}
                       edit={edit}

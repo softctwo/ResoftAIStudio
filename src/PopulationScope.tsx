@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { batchApi, type Material } from './batch'
+import { qa } from './quality'
 import {
   ChevronDown,
   FileCheck2,
@@ -18,6 +20,7 @@ type Col = { field: string; name?: string }
 const pretty = (x: Col) => (x.name && x.name !== x.field ? x.field + ' · ' + x.name : x.field)
 const modes = { strict: '整份核对', select: '按范围取数' }
 const blank: Perimeter = { mode: 'strict', field: '', format: 'date8', asOf: '', groups: [] }
+const CODE_LIMIT = 5000
 const n = (v: number) => v.toLocaleString('zh-CN')
 const identify = (x: Col, re: RegExp) => re.test(x.field) || (!!x.name && re.test(x.name))
 const dates =
@@ -35,6 +38,17 @@ function Codes({
 }) {
   const [text, write] = useState(item.codes.join('、'))
   const unique = new Set(item.codes).size
+  useEffect(() => {
+    write((current) => {
+      const parsed = current
+        .split(/[,，、；;\n\t]/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+      return parsed.length === item.codes.length && parsed.every((code, i) => code === item.codes[i])
+        ? current
+        : item.codes.join('、')
+    })
+  }, [item.codes])
   return (
     <div className="qp-codes">
       <label>
@@ -42,7 +56,7 @@ function Codes({
         <textarea
           aria-label={'第 ' + index + ' 组范围代码'}
           rows={2}
-          maxLength={38000}
+          maxLength={400000}
           placeholder="可粘贴 Excel 一列，例如 0001、0002"
           value={text}
           onChange={(e) => {
@@ -58,15 +72,190 @@ function Codes({
         />
       </label>
       <small>
-        {n(unique)} 个代码 · 上限 500　
+        {n(unique)} 个代码 · 上限 {n(CODE_LIMIT)}　
         {item.codes.length !== unique ? '含重复项，请核对' : '保留前导零，区分大小写'}
       </small>
     </div>
   )
 }
 
-type Editor = { value?: Perimeter; fields: Col[]; fromBook?: boolean; update: (p?: Perimeter) => void }
-export function PopulationScope({ value: v, fields, fromBook, update }: Editor) {
+type Editor = {
+  project: string
+  value?: Perimeter
+  fields: Col[]
+  fromBook?: boolean
+  update: (p?: Perimeter) => void
+}
+
+function OrgImport({
+  project,
+  day,
+  format,
+  fromBook,
+  take,
+}: {
+  project: string
+  day: string
+  format: Perimeter['format']
+  fromBook?: boolean
+  take: (codes: string[]) => void
+}) {
+  const [docs, list] = useState<Material[]>([])
+  const [id, pick] = useState('')
+  const [sheet, choose] = useState('')
+  const [headers, names] = useState<string[]>([])
+  const [field, column] = useState('')
+  const [dateField, dateColumn] = useState('')
+  const [importDay, setImportDay] = useState(day)
+  const [importFormat, setImportFormat] = useState<Perimeter['format']>(format)
+  const [error, fail] = useState('')
+  const [note, say] = useState('')
+  const [busy, wait] = useState(false)
+  useEffect(() => {
+    if (day) setImportDay(day)
+  }, [day])
+  const doc = docs.find((item) => item.id === id)
+  useEffect(() => {
+    batchApi<{ items: Material[] }>(project, 'materials')
+      .then((data) => list(data.items.filter((item) => item.format !== 'xml')))
+      .catch((e) => fail(e.message))
+  }, [project])
+  async function heads(next: string, nextSheet: string) {
+    pick(next)
+    choose(nextSheet)
+    names([])
+    column('')
+    dateColumn('')
+    fail('')
+    if (!next) return
+    wait(true)
+    try {
+      const data = await qa<{ headers: string[]; sheet: string }>(project, 'scopeHeads', {
+        source: { id: next, sheet: nextSheet },
+      })
+      names(data.headers)
+      choose(data.sheet)
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  async function load() {
+    fail('')
+    wait(true)
+    try {
+      const data = await qa<{ codes: string[]; count: number; asOf: string; name: string }>(project, 'scopeCodes', {
+        source: { id, sheet },
+        field,
+        dateField,
+        format: importFormat,
+        asOf: importDay,
+      })
+      const bound = data.asOf || (fromBook ? '启动时的报告日' : '未指定报告日')
+      take(data.codes)
+      say(`已从 ${data.name} 导入 ${n(data.count)} 个代码，绑定报告日 ${bound}`)
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
+  return (
+    <div className="qp-import">
+      <strong>从机构表导入</strong>
+      <small>读取本项目已上传的合成或授权机构表。按报告日筛选后去重，保留前导零。</small>
+      <div className="qp-row">
+        <label>
+          机构表
+          <select aria-label="机构表材料" value={id} onChange={(e) => void heads(e.target.value, '')}>
+            <option value="">选择材料</option>
+            {docs.map((item) => (
+              <option key={item.id} value={item.id}>
+                {item.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {doc?.format === 'xlsx' && (
+          <label>
+            工作表
+            <select
+              aria-label="机构表工作表"
+              value={sheet}
+              onChange={(e) => void heads(id, e.target.value)}
+            >
+              <option value="">选择工作表</option>
+              {doc.sheets.map((item) => (
+                <option key={item.name} value={item.name}>
+                  {item.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        <label>
+          代码列
+          <select aria-label="机构表代码列" value={field} onChange={(e) => column(e.target.value)}>
+            <option value="">选择代码列</option>
+            {headers.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          报告日列
+          <select aria-label="机构表报告日列" value={dateField} onChange={(e) => dateColumn(e.target.value)}>
+            <option value="">不按日期筛选</option>
+            {headers.map((name) => (
+              <option key={name} value={name}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
+        {dateField && (
+          <>
+            <label>
+              机构表日期格式
+              <select
+                aria-label="机构表日期格式"
+                value={importFormat}
+                onChange={(e) => setImportFormat(e.target.value as Perimeter['format'])}
+              >
+                <option value="date8">YYYYMMDD</option>
+                <option value="date">YYYY-MM-DD</option>
+              </select>
+            </label>
+            <label>
+              导入报告日
+              <input
+                type="date"
+                aria-label="导入报告日"
+                value={importDay}
+                onChange={(e) => setImportDay(e.target.value)}
+              />
+            </label>
+          </>
+        )}
+        <button className="secondary" disabled={busy || !id || !field} onClick={() => void load()}>
+          导入范围代码
+        </button>
+      </div>
+      {dateField && !importDay && <small>按报告日取码前，请填写导入报告日。该日期只用于筛选机构表，不改写规则版本的执行报告日。</small>}
+      {note && <small>{note}</small>}
+      {error && (
+        <small className="qp-risk" role="alert">
+          {error}
+        </small>
+      )}
+    </div>
+  )
+}
+
+export function PopulationScope({ project, value: v, fields, fromBook, update }: Editor) {
   const rest = fields.filter(
     (x) =>
       x.field !== v?.field &&
@@ -218,6 +407,13 @@ export function PopulationScope({ value: v, fields, fromBook, update }: Editor) 
                     </select>
                   </label>
                   <Codes item={g} index={i + 1} put={(x) => change(i, x)} />
+                  <OrgImport
+                    project={project}
+                    day={v.asOf}
+                    format={v.format}
+                    fromBook={fromBook}
+                    take={(codes) => change(i, { codes })}
+                  />
                   <label>
                     覆盖要求
                     <select

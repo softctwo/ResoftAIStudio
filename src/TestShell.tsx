@@ -337,6 +337,9 @@ export function TestShell<R extends TestRun>({
         </div>
       )}
       {message && <div className="qa-note">{message}</div>}
+      {!matrix && (
+        <p className="qa-note">尚未绑定制度规则包。当前计划使用通用字段规则。演练通过不能写入正式验收结论。</p>
+      )}
       {!runs && !error ? (
         <Spinner />
       ) : runs && !runs.length && !run && !id ? (

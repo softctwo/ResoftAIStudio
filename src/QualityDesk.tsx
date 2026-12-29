@@ -195,6 +195,8 @@ function Outcome({
           </div>
         ))}
       </div>
+      <p className="qa-note">尚未绑定制度规则包。本轮按已选规则执行，不能代替制度规则包。</p>
+      {run.config.demo && <p className="qa-note">本轮为合成演练。演练通过不能写入正式验收结论。</p>}
       <PopulationReview report={s.population} value={plan.population} history />
       {run.parent && (
         <div className="qa-comparison">

@@ -253,7 +253,7 @@ class Audit(TestCase):
             sample(asOf=[]),
             sample(groups=[], field=""),
             sample(predicate="any"),
-            sample(groups=[group("org", *(str(i) for i in range(501)))]),
+            sample(groups=[group("org", *(str(i) for i in range(5001)))]),
         ]:
             with self.subTest(v=str(v)[:60]), self.assertRaises(ValueError):
                 pop.normalize(v, headers)
@@ -293,3 +293,53 @@ class Audit(TestCase):
         )
         with self.assertRaisesRegex(ValueError, "报告日期"):
             bulk.prepare([second, detail], {clean["id"]: other["id"]})
+
+    def test_org_table_import_keeps_report_day_and_accepts_five_thousand_codes(self):
+        rows = ["机构号,报告日"]
+        rows += [f"{n:04d},20261130" for n in range(1, 5001)]
+        rows.append("9001,20261129")
+        source = self.source("\n".join(rows) + "\n")
+        heads = self.call("scopeHeads", source=source)
+        self.assertEqual(heads["headers"], ["机构号", "报告日"])
+        loaded = self.call(
+            "scopeCodes",
+            source=source,
+            field="机构号",
+            dateField="报告日",
+            format="date8",
+            asOf="2026-11-30",
+        )
+        self.assertEqual(loaded["count"], 5000)
+        self.assertEqual(loaded["codes"][0], "0001")
+        self.assertEqual(loaded["codes"][-1], "5000")
+        self.assertEqual(loaded["asOf"], "2026-11-30")
+        self.assertNotIn("9001", loaded["codes"])
+        wide = pop.normalize(
+            dict(mode="select", field="", format="date8", asOf="", groups=[group("org", *loaded["codes"])]),
+            ["id", "asof", "org", "ccy", "amt"],
+        )
+        self.assertEqual(len(wide["groups"][0]["codes"]), 5000)
+        with self.assertRaisesRegex(ValueError, "5000"):
+            pop.normalize(
+                dict(
+                    mode="select",
+                    field="",
+                    format="date8",
+                    asOf="",
+                    groups=[group("org", *[f"{n:04d}" for n in range(1, 5002)])],
+                ),
+                ["id", "asof", "org", "ccy", "amt"],
+            )
+        with self.assertRaisesRegex(ValueError, "报告日"):
+            self.call("scopeCodes", source=source, field="机构号", dateField="报告日", format="date8", asOf="")
+        dashed = self.source("机构号,报告日\n0001,2026-11-30\n0002,2026-11-29\n")
+        picked = self.call(
+            "scopeCodes",
+            source=dashed,
+            field="机构号",
+            dateField="报告日",
+            format="date",
+            asOf="2026-11-30",
+        )
+        self.assertEqual(picked["codes"], ["0001"])
+        self.assertEqual(picked["asOf"], "2026-11-30")

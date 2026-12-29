@@ -29,7 +29,7 @@
 | POST /api/library | 受控知识包、内容核对、离线接收、共享复核衔接与交换记录 |
 | POST /api/cross | 多表勾稽、计划与勾稽包导入、分组核算、来源贡献和复测 |
 | POST /api/wire-spec | 报文规范包导入、按包生成与校验、本机签章加密和文件落地 |
-| POST /api/quality | 单表规则建议、预检执行、逐笔核验、复测和内部底稿 |
+| POST /api/quality | 单表规则建议、预检执行、逐笔核验、复测、机构表范围代码和内部底稿 |
 | POST /api/review、POST /api/confirm | 记录业务复核，或单独提交 SSH 发布确认 |
 | GET /api/preview?project=huadong | 核验并预览活动的本地演示版本 |
 

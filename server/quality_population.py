@@ -14,7 +14,7 @@ from hashlib import sha256
 from . import materials, quality_wire, quality_roster as roster
 from .etl_runtime import dump
 
-LIMIT = 500
+LIMIT = 5000
 MODES = {"strict": "整份核对", "select": "按范围取数"}
 FORMATS = {"date": "YYYY-MM-DD", "date8": "YYYYMMDD"}
 

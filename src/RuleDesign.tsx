@@ -267,7 +267,7 @@ function Bulk({
     </Overlay>
   )
 }
-export function Scope({ work: w, edit }: { work: Work; edit: Update }) {
+export function Scope({ project, work: w, edit }: { project: string; work: Work; edit: Update }) {
   const { plan: p, analysis: a } = w,
     fields = a.target.fields
   const [find, q] = useState('')
@@ -298,11 +298,13 @@ export function Scope({ work: w, edit }: { work: Work; edit: Update }) {
         />
       </label>
       <PopulationScope
+        project={project}
         fields={fields}
         value={p.population}
         fromBook
         update={(population) => edit({ population })}
       />
+      <p className="qa-note">尚未绑定制度规则包。当前规则集使用通用字段规则。演练通过不能写入正式验收结论。</p>
       <details>
         <summary>
           <span>复测业务键 · {p.keys.length}/8</span> {p.keys.join(' + ') || '未配置，无法逐笔核实修复情况'}
@@ -385,6 +387,7 @@ function Citation({ c, a, ask, advice }: { c: Clause; a: Analysis; ask?: () => v
   )
 }
 export function Design({
+  project,
   work: w,
   conflict,
   edit,
@@ -394,6 +397,7 @@ export function Design({
   selected,
   select,
 }: {
+  project: string
   work: Work
   conflict?: RuleConflict
   edit: Update
@@ -709,7 +713,7 @@ export function Design({
           </div>
         </div>
       </div>
-      <Scope work={w} edit={edit} />
+      <Scope project={project} work={w} edit={edit} />
       {audit && (
         <RuleAssist
           work={w}

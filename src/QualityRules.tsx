@@ -225,6 +225,65 @@ function SuggestRules({
   )
 }
 
+const DIGIT_SAMPLES = [
+  ['1234567890123456.12', '16 位整数、2 位小数', '金额、精度 18|2、范围均可通过'],
+  ['12345678901234567', '17 位整数', '金额不通过；精度 20|0 和足够宽的范围可通过'],
+  ['1.234', '3 位小数', '金额不通过；精度 18|3 和范围可通过'],
+]
+
+function DigitLimits() {
+  return (
+    <details className="qa-note">
+      <summary>金额、数值精度和数值范围的位数上限</summary>
+      <table>
+        <thead>
+          <tr>
+            <th>规则</th>
+            <th>整数或总位数</th>
+            <th>小数位</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td>金额、非负金额</td>
+            <td>整数最多 16 位</td>
+            <td>最多 2 位</td>
+          </tr>
+          <tr>
+            <td>数值精度</td>
+            <td>总位数 1 至 38，整数位为总位数减小数位</td>
+            <td>不超过总位数</td>
+          </tr>
+          <tr>
+            <td>数值范围</td>
+            <td>整数最多 18 位</td>
+            <td>最多 8 位</td>
+          </tr>
+        </tbody>
+      </table>
+      <p>同一余额走不同规则时，通过条件可能不同。下面是合成边界样例，不是客户数据。</p>
+      <table>
+        <thead>
+          <tr>
+            <th>合成值</th>
+            <th>位数</th>
+            <th>对照</th>
+          </tr>
+        </thead>
+        <tbody>
+          {DIGIT_SAMPLES.map(([value, size, note]) => (
+            <tr key={value}>
+              <td>{value}</td>
+              <td>{size}</td>
+              <td>{note}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </details>
+  )
+}
+
 export function RuleList({ rules }: { rules: CheckRule[] }) {
   if (!rules.length) return null
   return (
@@ -388,6 +447,7 @@ export function RulesEditor({
       {!keys.length && (
         <small className="qa-warn">未指定业务键时只按规则统计，复测不能逐笔对齐或批量确认关闭。</small>
       )}
+      <DigitLimits />
       <div className="qa-bar">
         <div className="qa-line">
           <b>{rules.length} / 96 条规则</b>
