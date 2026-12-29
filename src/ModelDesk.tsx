@@ -90,6 +90,15 @@ export default function ModelDesk({ message }: Props) {
           {hub.speech.tts_engine_label}
           {hub.speech.edge_notice ? `。${hub.speech.edge_notice}` : '。默认离线合成，文本不离开本机。'}
         </p>
+        <p>
+          支持格式：{(hub.speech.formats || []).map((item) => item.label).join('、') || 'WAV'}
+          。WAV 可直接转写；其余格式需要本机 ffmpeg。
+        </p>
+        {!hub.speech.ffmpeg && hub.speech.ffmpeg_guide && (
+          <div className="model-warn">
+            <pre>{hub.speech.ffmpeg_guide}</pre>
+          </div>
+        )}
         {(!hub.speech.asr.available || hub.speech.tts_engine === 'none') && (
           <div className="model-warn">
             语音识别或合成不可用时，访谈仍可手工录入文字。恢复：执行 python3 scripts/fetch-models.py --all，或用

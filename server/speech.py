@@ -23,6 +23,26 @@ from . import local_runtime, model_catalog, model_hub
 
 EDGE_NOTICE = "文本会发送到外部服务"
 AUDIO_LIMIT = 20_000_000
+FFMPEG_GUIDE = (
+    "本机未找到 ffmpeg，无法转换该录音。请任选一步后重试，访谈仍可手工录入文字。\n"
+    "1. 安装 ffmpeg，并确认终端可执行 ffmpeg -version。\n"
+    "   Debian/Ubuntu：sudo apt-get install ffmpeg\n"
+    "   macOS：brew install ffmpeg\n"
+    "   Windows：winget install ffmpeg\n"
+    "2. 或先在本机把录音转成 WAV 再上传：ffmpeg -y -i 原文件 -ac 1 -ar 16000 录音.wav"
+)
+AUDIO_FORMATS = (
+    {"id": "wav", "label": "WAV", "needs_ffmpeg": False, "extensions": [".wav"], "mimes": ["audio/wav", "audio/wave", "audio/x-wav"]},
+    {"id": "webm", "label": "WebM", "needs_ffmpeg": True, "extensions": [".webm"], "mimes": ["audio/webm", "video/webm"]},
+    {"id": "ogg", "label": "Ogg", "needs_ffmpeg": True, "extensions": [".ogg", ".oga"], "mimes": ["audio/ogg", "application/ogg"]},
+    {"id": "mp3", "label": "MP3", "needs_ffmpeg": True, "extensions": [".mp3"], "mimes": ["audio/mpeg", "audio/mp3", "audio/mpeg3"]},
+    {"id": "m4a", "label": "M4A", "needs_ffmpeg": True, "extensions": [".m4a"], "mimes": ["audio/mp4", "audio/x-m4a", "audio/m4a"]},
+    {"id": "mp4", "label": "MP4", "needs_ffmpeg": True, "extensions": [".mp4"], "mimes": ["video/mp4", "audio/mp4"]},
+    {"id": "aac", "label": "AAC", "needs_ffmpeg": True, "extensions": [".aac"], "mimes": ["audio/aac"]},
+    {"id": "flac", "label": "FLAC", "needs_ffmpeg": True, "extensions": [".flac"], "mimes": ["audio/flac", "audio/x-flac"]},
+)
+_MIME_FORMAT = {mime: item["id"] for item in AUDIO_FORMATS for mime in item["mimes"]}
+_EXT_FORMAT = {ext: item["id"] for item in AUDIO_FORMATS for ext in item["extensions"]}
 _JOB_ID = re.compile(r"[A-Za-z0-9._-]{8,40}")
 _JOBS: dict[str, dict] = {}
 _CANCELLED: dict[str, float] = {}
@@ -48,6 +68,9 @@ def status(project: str = "") -> dict:
         "asr_job_timeout": _job_timeout(),
         "asr_segment_seconds": _segment_seconds(),
         "audio_limit": AUDIO_LIMIT,
+        "ffmpeg": bool(shutil.which("ffmpeg")),
+        "formats": [dict(item) for item in AUDIO_FORMATS],
+        "ffmpeg_guide": FFMPEG_GUIDE,
     }
 
 
@@ -68,7 +91,7 @@ def current_tts_engine(cfg: dict | None = None, project: str = "") -> str:
 
 
 def transcribe(body: dict) -> dict:
-    audio = _decode_audio(body.get("audio"), body.get("mime") or "audio/wav")
+    audio = _decode_audio(body.get("audio"), str(body.get("mime") or ""), str(body.get("filename") or ""))
     engine = _asr_engine()
     if engine is None:
         raise ValueError("未安装 FunASR 运行时或模型，无法转写")
@@ -347,7 +370,42 @@ def _edge_tts(text: str) -> bytes:
         return _mp3_to_wav(out)
 
 
-def _decode_audio(value, mime: str) -> bytes:
+def _supported_format_text() -> str:
+    labels = "、".join(item["label"] for item in AUDIO_FORMATS)
+    return f"当前支持：{labels}。WAV 可直接转写；其余格式需要本机 ffmpeg 转换。"
+
+
+def _magic_format(audio: bytes) -> str:
+    if audio[:4] == b"RIFF" and audio[8:12] == b"WAVE":
+        return "wav"
+    if audio[:4] == b"OggS":
+        return "ogg"
+    if audio[:4] == b"fLaC":
+        return "flac"
+    if audio[:3] == b"ID3" or (len(audio) > 1 and audio[0] == 0xFF and audio[1] & 0xE0 == 0xE0):
+        return "mp3"
+    if len(audio) >= 8 and audio[4:8] == b"ftyp":
+        brand = audio[8:12]
+        return "m4a" if brand in {b"M4A ", b"M4B ", b"mp42", b"isom", b"mp41"} else "mp4"
+    if audio[:4] == b"\x1a\x45\xdf\xa3":
+        return "webm"
+    return ""
+
+
+def _detect_format(audio: bytes, mime: str, filename: str) -> str:
+    magic = _magic_format(audio)
+    if magic:
+        return magic
+    mime = (mime or "").split(";")[0].strip().lower()
+    if mime in _MIME_FORMAT:
+        return _MIME_FORMAT[mime]
+    suffix = Path(filename or "").suffix.lower()
+    if suffix in _EXT_FORMAT:
+        return _EXT_FORMAT[suffix]
+    return ""
+
+
+def _decode_audio(value, mime: str, filename: str = "") -> bytes:
     if not isinstance(value, str) or not value:
         raise ValueError("请提供录音数据")
     try:
@@ -356,17 +414,20 @@ def _decode_audio(value, mime: str) -> bytes:
         raise ValueError("录音数据无效") from None
     if not raw or len(raw) > AUDIO_LIMIT:
         raise ValueError("录音超出大小限制")
-    if mime not in {"audio/wav", "audio/wave", "audio/x-wav", "audio/webm", "audio/ogg"}:
-        raise ValueError("暂只支持 WAV 及浏览器常见录音格式")
+    kind = _detect_format(raw, mime, filename)
+    if not kind:
+        raise ValueError("暂不支持该录音格式。" + _supported_format_text())
+    if kind != "wav" and not shutil.which("ffmpeg"):
+        raise ValueError(FFMPEG_GUIDE)
     return raw
 
 
 def _ensure_wav(audio: bytes) -> bytes:
-    if audio[:4] == b"RIFF":
+    if _magic_format(audio) == "wav" or audio[:4] == b"RIFF":
         return audio
     ffmpeg = shutil.which("ffmpeg")
     if not ffmpeg:
-        raise ValueError("非 WAV 录音需要本机 ffmpeg 转换，或请上传 WAV")
+        raise ValueError(FFMPEG_GUIDE)
     with tempfile.TemporaryDirectory() as temp:
         src = Path(temp) / "in.bin"
         dst = Path(temp) / "out.wav"
@@ -376,7 +437,7 @@ def _ensure_wav(audio: bytes) -> bytes:
             timeout=_remaining_timeout(),
         )
         if code != 0 or not dst.is_file():
-            raise ValueError("无法转换录音格式")
+            raise ValueError("无法转换录音格式。" + _supported_format_text() + "也可先按下面步骤在本机转成 WAV。\n" + FFMPEG_GUIDE)
         return dst.read_bytes()
 
 

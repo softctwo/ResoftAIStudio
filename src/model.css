@@ -28,6 +28,11 @@
   border-radius: 8px;
   padding: 8px 10px;
 }
+.model-warn pre {
+  margin: 0;
+  white-space: pre-wrap;
+  font: inherit;
+}
 .model-ok {
   color: #166534;
 }
