@@ -1,13 +1,43 @@
 """Mapping versions in a disposable workbench, using only synthetic cells."""
 
 import base64
+import io
 import tempfile
 import threading
 import unittest
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
 from server import mapping_store, workbench
+
+
+def mapping_book(data, extra=""):
+    files = {
+        "[Content_Types].xml": "<Types/>",
+        "xl/workbook.xml": '<workbook xmlns:r="urn:rel"><sheets><sheet name="字段" r:id="key"/></sheets></workbook>',
+        "xl/_rels/workbook.xml.rels": '<Relationships><Relationship Id="key" Target="/xl/worksheets/tab.xml"/></Relationships>',
+        "xl/worksheets/tab.xml": f'<worksheet xmlns="urn:test"><sheetData>{data}</sheetData>{extra}</worksheet>',
+    }
+    package = io.BytesIO()
+    with zipfile.ZipFile(package, "w", zipfile.ZIP_DEFLATED) as archive:
+        for key, value in files.items():
+            archive.writestr(key, value)
+    return base64.b64encode(package.getvalue()).decode("ascii")
+
+
+def mapping_excel_hidden_book():
+    return mapping_book(
+        '<row r="1"><c r="A1" t="inlineStr"><is><t>字段名称</t></is></c></row>'
+        '<row r="2" hidden="1"><c r="A2" t="inlineStr"><is><t>旧口径</t></is></c></row>'
+    )
+
+
+def mapping_excel_visible_book():
+    return mapping_book(
+        '<row r="1"><c r="A1" t="inlineStr"><is><t>字段名称</t></is></c></row>'
+        '<row r="2"><c r="A2" t="inlineStr"><is><t>ACCT_NO</t></is></c></row>'
+    )
 
 
 def sample(value="001"):
@@ -125,6 +155,21 @@ class MappingStoreTests(unittest.TestCase):
                 self.call("save", book=sample("002"), base=base)
         self.assertEqual(self.call("load")["book"], sample())
         self.assertEqual(len(self.call("load")["versions"]), 1)
+
+    def test_mapping_import_rejects_hidden_rows_and_columns(self):
+        hidden_row = mapping_excel_hidden_book()
+        with self.assertRaisesRegex(ValueError, "Mapping 工作簿包含隐藏行或列"):
+            self.call("read", name="hidden-row.xlsx", encoded=hidden_row)
+        hidden_col = mapping_book(
+            '<row r="1"><c r="A1" t="inlineStr"><is><t>字段名称</t></is></c>'
+            '<c r="B1" t="inlineStr"><is><t>旧口径</t></is></c></row>',
+            '<cols><col min="2" max="2" hidden="1"/></cols>',
+        )
+        with self.assertRaisesRegex(ValueError, "Mapping 工作簿包含隐藏行或列"):
+            self.call("read", name="hidden-col.xlsx", encoded=hidden_col)
+        visible = mapping_excel_visible_book()
+        imported = self.call("read", name="visible.xlsx", encoded=visible)
+        self.assertEqual(imported["sheets"][0]["rows"][1][0], "ACCT_NO")
 
     def test_import_and_export_are_preview_only_until_saved(self):
         encoded = base64.b64encode("编号,值\n001,测试".encode()).decode()
