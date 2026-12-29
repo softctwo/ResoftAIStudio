@@ -18,6 +18,7 @@ import {
 import { api, formatTime, type Ticket } from './domain'
 import { CompositionProof, Coverage } from './CompositionProof'
 import { useAccess } from './Access'
+import { CLOSE_TEAM, standaloneCloseBlocked } from './issueClose'
 import { pairsLabel } from './MappingJoin'
 import { count } from './batch'
 import { Overlay, Spinner } from './common'
@@ -629,7 +630,8 @@ export function ExtractResult({
                     个主键　·　减少 {count(changes.removed)} 个
                   </span>
                   {!changes.covered && <b>覆盖有缺口，需逐项复核</b>}
-                  {closable && (
+                  {closable && standaloneCloseBlocked(access.team, project) && <b>{CLOSE_TEAM}</b>}
+                  {closable && !standaloneCloseBlocked(access.team, project) && (
                     <button
                       className="link"
                       disabled={busy}

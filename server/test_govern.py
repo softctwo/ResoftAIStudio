@@ -4,7 +4,7 @@ from __future__ import annotations
 from pathlib import Path
 import unittest
 
-from . import team, test_quality as testdata
+from . import team, test_close_support, test_quality as testdata
 
 SOURCE = "id,amt,机构号\n001,x,01\n002,bad,1\n003,0,2\n"
 CLEAN = "id,机构号,amt\n003,2,0\n002,1,9\n001,01,1.2\n"
@@ -267,8 +267,10 @@ class Governance(unittest.TestCase):
         self.assertIn("分组整改未与本轮测试同步", card()["blocks"])
         self.sync(clean)
         ticket = operations.cases(self.service, self.project)[0]
+        test_close_support.enable_team(self.service)
         operations.record(
-            self.service, ticket | dict(project=self.project, status="已关闭", note="已按人工流程处置")
+            self.service,
+            ticket | dict(project=self.project, status="已关闭", note="已按人工流程处置", actor="复核乙"),
         )
         pending = card()
         self.assertIn("分组整改仍有 1 组未核验", pending["blocks"])

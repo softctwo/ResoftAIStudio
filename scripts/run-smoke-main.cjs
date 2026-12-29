@@ -16,6 +16,7 @@ const scripts = [
   'scripts/smoke-folio-chain.cjs',
   'scripts/smoke-dossier.cjs',
   'scripts/smoke-release.cjs',
+  'scripts/smoke-issue-close.cjs',
   'scripts/smoke-acceptance.cjs',
   'scripts/smoke-postgres.cjs',
 ]

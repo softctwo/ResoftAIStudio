@@ -11,7 +11,7 @@ import json
 import time
 from uuid import uuid4
 
-from . import materials, operations, standard_spec as spec, standards, team
+from . import issue_closure, materials, operations, standard_spec as spec, standards, team
 from .reconciliation import required
 from .workbench import checked
 
@@ -423,6 +423,7 @@ def resolve(service, project, body, person):
         db.execute("BEGIN IMMEDIATE")
         info = detail(db, project, ticket, person)
         standards.confirm(body, info["token"])
+        issue_closure.require_team(db, project)
         case = _content(db, project, ticket)
         if case["owner"] == "待分派":
             raise ValueError("请先记录实际处理人")

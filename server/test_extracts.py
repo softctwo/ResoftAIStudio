@@ -25,6 +25,7 @@ from . import (
     mapping_store,
     materials,
     operations,
+    test_close_support,
     workbench,
 )
 
@@ -135,6 +136,9 @@ class ExtractTests(unittest.TestCase):
         mapping_store.save(self.s, self.p, example(), 0, "首版")
 
     def op(self, op, **data):
+        if op == "close":
+            test_close_support.enable_team(self.s)
+            data = dict(actor="复核乙") | data
         return extracts.handle(
             self.s,
             dict(

@@ -28,6 +28,7 @@ import {
 import { api, recordCode, formatTime, today, type State, type Ticket } from './domain'
 import { Overlay, Spinner } from './common'
 import { IssueActions, SourceHistory } from './IssueActions'
+import { CLOSE_TEAM, standaloneCloseBlocked } from './issueClose'
 import type { Publish } from './Knowledge'
 import { dx, shortId, type Suggestion } from './diagnosis'
 import type { Action, Filters } from './issues'
@@ -715,6 +716,7 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const closed = fields.status === '已关闭'
+  const closeBlocked = standaloneCloseBlocked(access.team, state.project)
   const history = [...(item.history || [])].reverse()
   function field(key: keyof typeof fields) {
     return {
@@ -843,13 +845,15 @@ export function CaseForm({ state, item, actor, close, saved, open }: FormProps) 
           <select {...field('status')}>
             <Options
               items={
-                (item.trialRef || item.scopeRef) && item.status !== '已关闭'
+                ((item.trialRef || item.scopeRef) && item.status !== '已关闭') ||
+                (closeBlocked && item.status !== '已关闭')
                   ? statuses.filter((v) => v !== '已关闭')
                   : statuses
               }
             />
           </select>
         </label>
+        {closeBlocked && item.status !== '已关闭' && <p className="cs-full">{CLOSE_TEAM}</p>}
         <label>
           截止日期
           <input type="date" {...field('due')} />

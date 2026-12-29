@@ -21,6 +21,7 @@ from . import (
     quality,
     report,
     team,
+    test_close_support,
     trace_proof,
     workbench,
 )
@@ -79,6 +80,8 @@ class Cross(unittest.TestCase):
         return run
 
     def close(self, r, person=None):
+        test_close_support.enable_team(self.service)
+        extra = {} if person else dict(actor="复核乙")
         return self.call(
             "close",
             person,
@@ -86,6 +89,7 @@ class Cross(unittest.TestCase):
             confirmed=True,
             note="核验完成",
             versions={i["id"]: i["version"] for i in r["tickets"]},
+            **extra,
         )
 
     def test_attachment_uses_uri_for_parent_on_non_default_sqlite(self):

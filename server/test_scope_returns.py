@@ -8,6 +8,7 @@ from . import (
     operations,
     scope_returns as returns,
     team,
+    test_close_support,
     test_quality as qa,
     test_quality_population as base,
 )
@@ -62,6 +63,7 @@ class Returns(TestCase):
         )["id"]
 
     def close(self, d, member=None, **options):
+        test_close_support.enable_team(self.service)
         body = (
             dict(
                 id=d["ticket"]["id"],

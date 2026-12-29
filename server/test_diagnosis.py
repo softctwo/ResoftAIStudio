@@ -16,6 +16,7 @@ from . import (
     mapping_excel,
     operations,
     report,
+    test_close_support,
     workbench,
 )
 
@@ -98,7 +99,8 @@ class RootCauseTests(unittest.TestCase):
 
     def test_dashboard_source_recurrence_and_pruning(self):
         self.assertEqual(self.op("index", scope="new")["total"], 2)
-        self.change(status="已关闭", note="原复测通过")
+        test_close_support.enable_team(self.s)
+        self.change(status="已关闭", note="原复测通过", actor="复核丙")
         self.change(status="修复中", note="跨期再次出现")
         self.assertEqual(self.op("index", scope="reopened")["total"], 1)
         self.assertEqual(self.op("index", theme="重复与粒度")["items"][0]["hints"], ["重复"])

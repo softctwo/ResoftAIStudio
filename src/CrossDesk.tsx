@@ -10,6 +10,7 @@ import {
   Sparkles,
 } from 'lucide-react'
 import { useAccess } from './Access'
+import { CLOSE_TEAM, standaloneCloseBlocked } from './issueClose'
 import { TestShell, TestTickets, type OutcomeProps } from './TestShell'
 import { CrossWizard } from './CrossWizard'
 import { CrossRows, type Scope } from './CrossRows'
@@ -135,10 +136,16 @@ function Outcome({
       )}
       {close && (
         <div className="qa-bar qa-note">
-          <span>本轮分组核对未检出异常。请核实修复依据，并确认逐笔数据范围。</span>
-          <button className="secondary" onClick={() => prompt('close')}>
-            确认复测结论
-          </button>
+          <span>
+            {standaloneCloseBlocked(access.team, project)
+              ? CLOSE_TEAM
+              : '本轮分组核对未检出异常。请核实修复依据，并确认逐笔数据范围。'}
+          </span>
+          {!standaloneCloseBlocked(access.team, project) && (
+            <button className="secondary" onClick={() => prompt('close')}>
+              确认复测结论
+            </button>
+          )}
         </div>
       )}
       <div className="qa-tabs">

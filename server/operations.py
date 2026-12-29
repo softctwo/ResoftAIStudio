@@ -353,8 +353,10 @@ def record(service, body, person=None):
                     raise ValueError("请选择本项目已生成结果的任务")
         log = []
         closure = None
-        if not key and data["status"] == issue_closure.CLOSED and team.enabled(db):
-            raise ValueError("请先登记问题，再由另一位成员核实关闭")
+        if not key and data["status"] == issue_closure.CLOSED:
+            issue_closure.require_team(db, project)
+            if team.enabled(db):
+                raise ValueError("请先登记问题，再由另一位成员核实关闭")
         if key:
             old = db.execute("SELECT * FROM cases WHERE id=? AND project=?", (key, project)).fetchone()
             if not old or type(body.get("version")) is not int or body["version"] != old["version"]:
@@ -379,6 +381,8 @@ def record(service, body, person=None):
                 raise ValueError("原始任务证据不可修改")
             log = before["history"]
             if data["status"] == issue_closure.CLOSED:
+                if before["status"] != issue_closure.CLOSED:
+                    issue_closure.require_team(db, project)
                 closure = (
                     before.get("closure")
                     if before["status"] == issue_closure.CLOSED

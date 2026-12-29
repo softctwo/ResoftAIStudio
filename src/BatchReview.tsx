@@ -2,6 +2,7 @@ import { MergeTrace } from './ExtractMerge'
 import { kinds, spec, type WireSource } from './wire'
 import { description } from './reportGrid'
 import { useAccess } from './Access'
+import { CLOSE_TEAM, standaloneCloseBlocked } from './issueClose'
 import { useState } from 'react'
 import {
   ArrowRight,
@@ -276,11 +277,14 @@ export function Acceptance({ run, project, actor, update, message, edit, current
       <section>
         <div className="bw-actions">
           <h3>关联问题 · {pending.length} 项未关闭</h3>
-          {access.can('issue') && current && !run.reviewed && possible && (
+          {access.can('issue') && current && !run.reviewed && possible && !standaloneCloseBlocked(access.team, project) && (
             <button className="secondary" onClick={() => open('close')}>
               <CheckCheck size={15} />
               批量确认复测
             </button>
+          )}
+          {access.can('issue') && current && !run.reviewed && possible && standaloneCloseBlocked(access.team, project) && (
+            <p className="bc-tip">{CLOSE_TEAM}</p>
           )}
         </div>
         {run.reviewed && (

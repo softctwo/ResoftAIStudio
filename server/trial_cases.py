@@ -9,7 +9,7 @@ import json
 import time
 from uuid import uuid4
 
-from . import operations, standard_spec as spec, standards, team
+from . import issue_closure, operations, standard_spec as spec, standards, team
 from .reconciliation import required
 
 SCHEMA = """
@@ -411,6 +411,7 @@ def handle(db, project, person, body):
         return info
     if body["op"] != "trialResolve":
         raise ValueError("请选择验算问题操作")
+    issue_closure.require_team(db, project)
     if not independent:
         raise team.Denied("经办人不能独立复核验算问题")
     if body.get("token") != token or body.get("confirmed") is not True:

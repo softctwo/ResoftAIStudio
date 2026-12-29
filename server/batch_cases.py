@@ -138,6 +138,7 @@ def revisions(links):
 
 
 def close_verified(db, run, body, summary):
+    issue_closure.require_team(db, run["project"])
     actor = required(body.get("actor"), 40, "请填写复核人")
     note = checked(body.get("note", ""), 1000)
     if not note or body.get("confirmed") is not True:
