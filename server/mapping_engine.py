@@ -15,6 +15,8 @@ from contextlib import closing
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
+from . import volume_limits
+
 _IDENT = re.compile(r"[A-Za-z_\u4e00-\u9fff][A-Za-z0-9_$#\u4e00-\u9fff]{0,63}")
 _RULES = {
     "DICT": ("字典转换", "码值映射", "码值转换", "字典映射", "LOOKUP"),
@@ -803,8 +805,9 @@ def _compile(rows):
                 )
                 continue
             groups.setdefault(group, []).append(f)
-            if len(groups[group]) == 513:
-                issue("targetTable", "单表超过 512 个映射字段", "请按主题拆分后再验证")
+            limit = volume_limits.table_fields()
+            if len(groups[group]) == limit + 1:
+                issue("targetTable", f"单表超过 {limit} 个映射字段", "请按主题拆分后再验证")
     plans = []
     for mappings in groups.values():
         plan = _plan(mappings, issues, groups)

@@ -253,8 +253,10 @@ class BlueprintTests(unittest.TestCase):
             data=output["generatedData"], rules="id,field,check,arg,message\nR,dest_511,required,,末列非空"
         )
         self.assertEqual(analysis_tools.run("test", payload)["issues"], 0)
-        overflow = "\n".join([line + ",extra" for line in output["generatedData"].splitlines()])
-        with self.assertRaisesRegex(ValueError, "512"):
+        overflow = "\n".join(
+            [line + "".join(f",x{n}" for n in range(1600)) for line in output["generatedData"].splitlines()]
+        )
+        with self.assertRaisesRegex(ValueError, "2048"):
             analysis_tools.run("test", payload | dict(data=overflow))
 
 

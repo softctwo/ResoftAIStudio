@@ -14,6 +14,8 @@ import zipfile
 import zlib
 from xml.etree import ElementTree as ET
 
+from . import volume_limits
+
 _LIMIT = 2 * 1024 * 1024
 _FORMULA = "文件含公式或动态字段，请先复制并粘贴为纯值后再导入"
 _ACTIVE = "不支持宏、嵌入程序、脚本或外部链接，请另存为纯值文件"
@@ -188,8 +190,9 @@ def _sheet(sheet, shared):
                 col = 0
                 for a in match[1]:
                     col = col * 26 + ord(a) - 64
-            if col <= len(values) or col > 512:
-                raise ValueError("工作表列顺序错误或超过 512 列")
+            limit = volume_limits.xlsx_cols()
+            if col <= len(values) or col > limit:
+                raise ValueError(f"工作表列顺序错误或超过 {limit} 列")
             value = _cell(c, strings)
             if value.lstrip().startswith(("=", "@")):
                 raise ValueError(_FORMULA)

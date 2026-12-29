@@ -393,10 +393,11 @@ def table(service, project, doc, selection, *, cache=None):
         if excel:
             while headers and not headers[-1]:
                 headers.pop()
-        if not 2 <= len(headers) <= 512 or any(
+        limit = volume_limits.material_cols()
+        if not 2 <= len(headers) <= limit or any(
             not h or len(h) > 128 or "\n" in h or "\r" in h for h in headers
         ):
-            raise ValueError("请指定含 2 至 512 个非空列名的表头行，单列名不超过 128 字")
+            raise ValueError(f"请指定含 2 至 {limit} 个非空列名的表头行，单列名不超过 128 字")
         if len({v.casefold() for v in headers}) != len(headers):
             raise ValueError("表头包含重名列，请调整列名后重试")
         yield headers, _normalize(headers, iterator, excel)

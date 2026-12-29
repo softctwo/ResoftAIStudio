@@ -23,6 +23,10 @@ class VolumeLimits(unittest.TestCase):
         self.assertGreaterEqual(materials.MAX_RECORDS, 10_000_000)
         self.assertGreaterEqual(materials.MAX_INPUT, 1024 * 1024 * 1024)
         self.assertGreaterEqual(quality_core.MAX_FINDINGS, 10_000_000)
+        self.assertGreaterEqual(volume_limits.DEFAULT_TABLE_FIELDS, 2048)
+        self.assertGreaterEqual(volume_limits.DEFAULT_SCENE_FIELDS, 2048)
+        self.assertGreaterEqual(volume_limits.DEFAULT_MATERIAL_COLS, 2048)
+        self.assertGreaterEqual(volume_limits.DEFAULT_XLSX_COLS, 2048)
 
     def test_invalid_environment_is_rejected(self):
         with patch.dict(os.environ, {"RESOFT_MATERIAL_MAX_ROWS": "0"}):
@@ -107,6 +111,10 @@ class VolumeLimits(unittest.TestCase):
         self.assertEqual(snap["materialBytes"], materials.MAX_INPUT)
         self.assertEqual(snap["materialRows"], materials.MAX_RECORDS)
         self.assertEqual(snap["qualityFindings"], quality_core.MAX_FINDINGS)
+        self.assertEqual(snap["tableFields"], volume_limits.table_fields())
+        self.assertEqual(snap["sceneFields"], volume_limits.scene_fields())
+        self.assertEqual(snap["materialCols"], volume_limits.material_cols())
+        self.assertEqual(snap["xlsxCols"], volume_limits.xlsx_cols())
         self.assertGreaterEqual(volume_limits.page_cap(snap["qualityFindings"]), 800_000)
 
     def test_evidence_access_follows_configured_caps(self):

@@ -92,6 +92,10 @@ export type State = {
     crossChecks: number
     crossValues: number
     wireMarks: number
+    tableFields?: number
+    sceneFields?: number
+    materialCols?: number
+    xlsxCols?: number
   }
 }
 export type Plan = { kinds: Kind[]; mode: string; values: Values }

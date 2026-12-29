@@ -9,7 +9,7 @@ import tempfile
 import time
 from uuid import uuid4
 
-from . import extracts, logbook, materials, standard_spec as spec, standards
+from . import extracts, logbook, materials, standard_spec as spec, standards, volume_limits
 from .reconciliation import required
 from .workbench import checked
 
@@ -61,8 +61,9 @@ def design_group(service, project, body):
             refs.append(key)
             for f in src["fields"]:
                 fields[key].setdefault(f.casefold(), f)
-            if len(fields[key]) > 512:
-                raise ValueError(f"{src['table']} 的合并输入超过 512 列，请拆分场景")
+            limit = volume_limits.material_cols()
+            if len(fields[key]) > limit:
+                raise ValueError(f"{src['table']} 的合并输入超过 {limit} 列，请拆分场景")
         issues.extend(i | dict(scene=sid) for i in d.issues)
         scenes.append(d.info | dict(where=d.where, sources=refs, sql=spec.digest(d.sql)))
     for key, x in specs.items():

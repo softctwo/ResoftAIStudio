@@ -5,12 +5,31 @@ export const sides: Side[] = ['left', 'right']
 /** 与服务端默认材料上限一致；启动后由 /api/state 覆盖为当前进程生效值。 */
 export let TEXT_MAX_MB = 4096
 export let TEXT_MAX_ROWS = 20_000_000
-export function applyVolumeLimits(volume?: { materialBytes?: number; materialRows?: number }) {
+export let TEXT_MAX_COLS = 2048
+export let TABLE_MAX_FIELDS = 2048
+export let SCENE_MAX_FIELDS = 2048
+export let XLSX_MAX_COLS = 2048
+export function applyVolumeLimits(volume?: {
+  materialBytes?: number
+  materialRows?: number
+  materialCols?: number
+  tableFields?: number
+  sceneFields?: number
+  xlsxCols?: number
+}) {
   const bytes = volume?.materialBytes
   const rows = volume?.materialRows
   if (typeof bytes === 'number' && Number.isInteger(bytes) && bytes > 0)
     TEXT_MAX_MB = Math.max(1, Math.floor(bytes / (1024 * 1024)))
   if (typeof rows === 'number' && Number.isInteger(rows) && rows > 0) TEXT_MAX_ROWS = rows
+  if (typeof volume?.materialCols === 'number' && Number.isInteger(volume.materialCols) && volume.materialCols > 0)
+    TEXT_MAX_COLS = volume.materialCols
+  if (typeof volume?.tableFields === 'number' && Number.isInteger(volume.tableFields) && volume.tableFields > 0)
+    TABLE_MAX_FIELDS = volume.tableFields
+  if (typeof volume?.sceneFields === 'number' && Number.isInteger(volume.sceneFields) && volume.sceneFields > 0)
+    SCENE_MAX_FIELDS = volume.sceneFields
+  if (typeof volume?.xlsxCols === 'number' && Number.isInteger(volume.xlsxCols) && volume.xlsxCols > 0)
+    XLSX_MAX_COLS = volume.xlsxCols
 }
 export type Pair = Record<Side, string>
 export type Source = {

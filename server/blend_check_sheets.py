@@ -75,7 +75,7 @@ def template(p, full):
     ]
     name = "RegPilot-Assembly-Control"
     if len(headers) > 100:
-        # The general project Excel reader accepts 100 columns. CSV uses the same column names up to 512.
+        # 超过 Excel 材料默认列数时改用 CSV，列上限跟随 volume_limits。
         buf = BytesIO()
         with ZipFile(buf, "w", compression=ZIP_DEFLATED) as z:
             z.writestr("凭据.csv", compose_practice.csv_bytes([headers]))

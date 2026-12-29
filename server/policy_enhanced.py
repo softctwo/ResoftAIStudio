@@ -15,6 +15,7 @@ from collections import defaultdict
 
 from .rule_conditions import BLANK_HINT
 from .analysis_tools import _TRANSFORMS, _md, _report, _sample, _table
+from . import volume_limits
 
 _SIGNALS = (
     ("适用范围", r"适用|覆盖|范围|生效|施行|执行之日", "核对适用机构、起始批次和存量数据范围"),
@@ -102,7 +103,13 @@ def _dictionary(text):
 def _mapping(text):
     if not text.lstrip().startswith("{"):
         return list(
-            _csv_records(text, "IT-Mapping", _MAPPINGS, ("source", "target", "type", "transform"), 512)
+            _csv_records(
+                text,
+                "IT-Mapping",
+                _MAPPINGS,
+                ("source", "target", "type", "transform"),
+                volume_limits.scene_fields(),
+            )
         )
     try:
         data = json.loads(text)

@@ -7,7 +7,7 @@ import json
 import time
 import zlib
 
-from . import blueprint, book_reviews, local_model, mapping_engine, mapping_excel
+from . import blueprint, book_reviews, local_model, mapping_engine, mapping_excel, volume_limits
 from .workbench import checked
 
 
@@ -107,7 +107,7 @@ def prepare(rows):
 
     if (
         not isinstance(rows, list)
-        or not 1 <= len(rows) <= 512
+        or not 1 <= len(rows) <= volume_limits.scene_fields()
         or any(
             not isinstance(r, dict)
             or type(r.get("rowNo")) is not int
@@ -117,7 +117,7 @@ def prepare(rows):
         )
         or len(set(r["rowNo"] for r in rows)) != len(rows)
     ):
-        raise ValueError("请选择同一取数组的 1 至 512 个不重复的字段行")
+        raise ValueError(f"请选择同一取数组的 1 至 {volume_limits.scene_fields()} 个不重复的字段行")
     return normalize(rows)
 
 

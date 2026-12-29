@@ -16,6 +16,7 @@ from . import (
     source_design,
     source_rank,
     standard_spec,
+    volume_limits,
 )
 from .workbench import checked
 from .reconciliation import required
@@ -125,8 +126,9 @@ def document(db, project, source):
 
 
 def columns(raw):
-    if not isinstance(raw, list) or not 1 <= len(raw) <= 512:
-        raise ValueError("请提供 1 到 512 个字段定义")
+    limit = volume_limits.table_fields()
+    if not isinstance(raw, list) or not 1 <= len(raw) <= limit:
+        raise ValueError(f"请提供 1 到 {limit} 个字段定义")
     seen = set()
     fields = []
     for i, values in enumerate(raw, 1):

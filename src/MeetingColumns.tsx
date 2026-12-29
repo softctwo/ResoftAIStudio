@@ -2,6 +2,9 @@ import { useState, type ClipboardEvent } from 'react'
 import { Plus, Trash2, Table2 } from 'lucide-react'
 import { Overlay } from './common'
 import { newTable, type Inputs } from './meeting'
+import { SCENE_MAX_FIELDS, TEXT_MAX_COLS } from './batch'
+import { COL_PAGE, colRange } from './columnWindow'
+import { ColPager } from './ColPager'
 
 export function MeetingColumns({
   value,
@@ -19,7 +22,8 @@ export function MeetingColumns({
   const headers = target
     ? ['目标字段', '中文名', '数据类型', '主键', '必填', '值域说明']
     : ['源字段', '中文名', '源类型', '可空', '主键']
-  const limit = target ? 512 : 1024
+  const limit = target ? SCENE_MAX_FIELDS : TEXT_MAX_COLS
+  const [rowPage, setRowPage] = useState(0)
   const blank = () => headers.map(() => '')
   const [list, set] = useState<string[][]>(() => {
     const values = target ? t.fields : s.columns || []
@@ -145,7 +149,11 @@ export function MeetingColumns({
               </tr>
             </thead>
             <tbody>
-              {list.map((r, i) => (
+              {list
+                .slice(colRange(list.length, rowPage, COL_PAGE).start, colRange(list.length, rowPage, COL_PAGE).end)
+                .map((r, n) => {
+                const i = colRange(list.length, rowPage, COL_PAGE).start + n
+                return (
                 <tr key={i}>
                   <td>{i + 1}</td>
                   {headers.map((h, j) => (
@@ -174,7 +182,8 @@ export function MeetingColumns({
                     </button>
                   </td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         </div>
@@ -186,6 +195,7 @@ export function MeetingColumns({
           <small>
             {list.length} / {limit} 行
           </small>
+          <ColPager count={list.length} page={rowPage} size={COL_PAGE} onPage={setRowPage} />
         </div>
         {error && (
           <div role="alert" className="mt-alert">

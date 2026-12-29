@@ -40,12 +40,12 @@ def wide_row(width, last="尾列"):
 
 
 class MappingImportTests(unittest.TestCase):
-    def test_default_column_limit_accepts_1024_and_rejects_the_next(self):
-        accepted = read_workbook("wide.xlsx", workbook(wide_row(1024)))
-        self.assertEqual(len(accepted["sheets"][0]["rows"][0]), 1024)
+    def test_default_column_limit_accepts_2048_and_rejects_the_next(self):
+        accepted = read_workbook("wide.xlsx", workbook(wide_row(2048)))
+        self.assertEqual(len(accepted["sheets"][0]["rows"][0]), 2048)
         self.assertEqual(accepted["sheets"][0]["rows"][0][-1], "尾列")
-        with self.assertRaisesRegex(ValueError, "1024 列"):
-            read_workbook("wide.xlsx", workbook(wide_row(1025)))
+        with self.assertRaisesRegex(ValueError, "2048 列"):
+            read_workbook("wide.xlsx", workbook(wide_row(2049)))
 
     def test_column_limit_is_configurable(self):
         with patch.dict(os.environ, {"REGPILOT_XLSX_MAX_COLS": "120"}):

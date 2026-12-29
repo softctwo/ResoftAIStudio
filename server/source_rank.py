@@ -7,7 +7,7 @@ from functools import lru_cache
 import re
 import unicodedata
 
-from . import mapping_engine as engine, interview_form as form
+from . import mapping_engine as engine, interview_form as form, volume_limits
 
 # Aliases are suggestions, never authority to turn a missing rule into a projection.
 WORDS = {
@@ -130,8 +130,7 @@ def type_check(target, source):
 
 def table_candidates(db, assets, targets, query="", limit=100, offset=0):
     """Scan each active dictionary once. Aggregate over matched targets, not the Cartesian product."""
-    # One bit per target, at most 512. Repeated names must not multiply the work
-    # for every table in a large dictionary.
+    # 每个目标占一位。重复名称不得按大字典中的每张表成倍放大工作量。
     keys = defaultdict(int)
     constraints = {name: defaultdict(int) for name in ("system", "table", "origin", "type")}
     need = required = 0
@@ -312,8 +311,9 @@ def targets(book, records):
         )
     if not rows:
         raise ValueError("所选场景没有字段映射行，请先建立目标字段和取数映射")
-    if len(rows) > 512:
-        raise ValueError("单场景最多核对 512 条取数，请拆分场景")
+    limit = volume_limits.scene_fields()
+    if len(rows) > limit:
+        raise ValueError(f"单场景最多核对 {limit} 条取数，请拆分场景")
     return rows
 
 

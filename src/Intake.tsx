@@ -3,7 +3,7 @@ import { Database, TriangleAlert, Link2, FileSpreadsheet, ArrowRight, FileCheck2
 import { MaterialSide } from './BatchWizard'
 import { Overlay, Spinner } from './common'
 import { api, formatTime, type Values, type Field, type Job, type InputOrigin } from './domain'
-import { batchApi, blankSource, count, type Material, type Sample } from './batch'
+import { batchApi, blankSource, count, SCENE_MAX_FIELDS, type Material, type Sample } from './batch'
 import './intake.css'
 
 type Book = { version: number; name: string; created: number }
@@ -261,7 +261,7 @@ export default function Intake({ project, job, fields, field, close, apply }: Pr
               locked={saving === 'validate'}
             />
             <small>
-              单项最多 20 万字，数据或字典最多 1,500 行，映射 512 行，规则 48 行。核对大量数据请使用批量工具。
+              单项最多 20 万字，数据或字典最多 1,500 行，映射 {SCENE_MAX_FIELDS} 行，规则 48 行。核对大量数据请使用批量工具。
             </small>
           </>
         )}

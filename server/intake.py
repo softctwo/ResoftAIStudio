@@ -11,7 +11,7 @@ import csv
 import hashlib
 import io
 import json
-from . import customer, etl_design, materials, meta_lineage, operations
+from . import customer, etl_design, materials, meta_lineage, operations, volume_limits
 from .workbench import checked
 
 SCHEMA = """
@@ -93,8 +93,9 @@ def _workbook(db, project, spec):
         raise ValueError("请选择字典来源")
     design = book.scene(key)
     rows = design.rows
-    if not 1 <= len(rows) <= 512 or len(rows) != len(book.links[key]) or len(rows) != design.info["total"]:
-        raise ValueError("请先在工作簿中核对目标字段与取数行，需完整对应且最多 512 个字段")
+    limit = volume_limits.scene_fields()
+    if not 1 <= len(rows) <= limit or len(rows) != len(book.links[key]) or len(rows) != design.info["total"]:
+        raise ValueError(f"请先在工作簿中核对目标字段与取数行，需完整对应且最多 {limit} 个字段")
     if not design.info["target"] or len(
         {r["targetField"].casefold() for r in rows if r["targetField"]}
     ) != len(rows):
@@ -171,7 +172,7 @@ def _material(service, db, project, spec):
         raise ValueError("请选择表格型参数和材料")
     item = materials.get(db, project, checked(spec["source"].get("id"), 50))
     selection = materials.select(item, spec["source"])
-    limit = {"mapping": 512, "rules": 48}.get(field, 1500)
+    limit = {"mapping": volume_limits.scene_fields(), "rules": 48}.get(field, 1500)
     buffer = io.StringIO(newline="")
     writer = csv.writer(buffer, lineterminator="\n")
     count = 0

@@ -24,6 +24,8 @@ import {
 import { agents, api, download, formatTime, getTask, type Details, type Kind, type Task } from './domain'
 import { Icon, Overlay, Spinner, Status } from './common'
 import { DataGrid, parseRows, toCSV } from './DataGrid'
+import { COL_PAGE, colRange } from './columnWindow'
+import { ColPager } from './ColPager'
 import './result.css'
 
 const nextStep: Partial<Record<Kind, Kind>> = {
@@ -668,6 +670,7 @@ function Ledger({
   const [issuesOnly, setIssuesOnly] = useState(false)
   const [sort, setSort] = useState({ col: -1, dir: 1 })
   const [page, setPage] = useState(0)
+  const [colPage, setColPage] = useState(0)
   const [selected, setSelected] = useState(-1)
   const scroll = useRef<HTMLDivElement>(null)
   const statusColumn = columns.reduce(
@@ -699,6 +702,7 @@ function Ledger({
   if (sort.col >= 0) result.sort((a, b) => sort.dir * compare(a.row[sort.col], b.row[sort.col]))
   const pages = Math.max(1, Math.ceil(result.length / pageSize))
   const view = result.slice(page * pageSize, (page + 1) * pageSize)
+  const cols = colRange(columns.length, colPage, COL_PAGE)
   return (
     <div className="res-ledger">
       <div className="res-tools">
@@ -751,7 +755,9 @@ function Ledger({
           <thead>
             <tr>
               <th className="res-no">序号</th>
-              {columns.map((c, j) => (
+              {columns.slice(cols.start, cols.end).map((c, n) => {
+                const j = cols.start + n
+                return (
                 <th
                   key={j}
                   aria-sort={sort.col === j ? (sort.dir === 1 ? 'ascending' : 'descending') : 'none'}
@@ -772,7 +778,8 @@ function Ledger({
                     )}
                   </button>
                 </th>
-              ))}
+                )
+              })}
             </tr>
           </thead>
           <tbody>
@@ -788,7 +795,9 @@ function Ledger({
                         {i + 1}
                       </button>
                     </td>
-                    {row.map((cell, j) => (
+                    {row.slice(cols.start, cols.end).map((cell, n) => {
+                      const j = cols.start + n
+                      return (
                       <td key={j} title={cell}>
                         {j === statusColumn && (
                           <span className={'res-badge ' + (bad ? 'issue' : 'ok')}>
@@ -798,7 +807,8 @@ function Ledger({
                         )}
                         {j !== statusColumn && <span>{cell}</span>}
                       </td>
-                    ))}
+                      )
+                    })}
                   </tr>
                   {open && (
                     <tr className="res-drill">
@@ -834,6 +844,7 @@ function Ledger({
         </table>
         {!view.length && <div className="res-empty">{rows.length ? '没有符合条件的记录' : '无明细记录'}</div>}
       </div>
+      <ColPager count={columns.length} page={cols.current} size={COL_PAGE} onPage={setColPage} />
       <div className="res-pager">
         <span>
           共 {result.length} 条{result.length !== rows.length && ' / ' + rows.length + ' 条'}

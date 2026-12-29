@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections import defaultdict, Counter
 from itertools import groupby
 import re
-from . import customer, source_design, source_rank as rank, standard_spec as spec
+from . import customer, source_design, source_rank as rank, standard_spec as spec, volume_limits
 from .reconciliation import required
 from .workbench import checked
 
@@ -176,8 +176,9 @@ def column(r):
 
 def inputs(book, tid):
     fields = book.fields[tid]
-    if not 1 <= len(fields) <= 512:
-        raise ValueError("单张目标表支持 1 至 512 个字段，请按实际接口粒度核实目标定义")
+    limit = volume_limits.table_fields()
+    if not 1 <= len(fields) <= limit:
+        raise ValueError(f"单张目标表支持 1 至 {limit} 个字段，请按实际接口粒度核实目标定义")
     if any(not k or book.invalid.get((1, (k,))) for k in fields):
         raise ValueError("目标字段ID须唯一且非空，请先检查标准接口表")
     return [
