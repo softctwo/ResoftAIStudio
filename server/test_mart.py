@@ -1182,3 +1182,56 @@ SELECT w.LOAN_ID, w.CURR, w.PRINCIPAL FROM DEMO_ONLINE w"""
             "detailKey",
             self.query("查看前1条明细", scope=dict(self.bounds, orgs=["002"])),
         )
+
+    def test_customer_query_marks_practice_or_snapshot(self):
+        data = self.call("index")
+        self.assertEqual(data["notice"], "当前为演练或快照")
+        bank = next(p for p in data["profiles"] if p["id"] == "bank")
+        self.assertTrue(all(v["engine"] == "sqlite" for v in bank["views"]))
+        practice = next(p for p in data["profiles"] if p["id"] == cx.DEMO)
+        self.assertTrue(practice["demo"])
+        with patch.dict(os.environ):
+            os.environ.pop("RESOFT_DBX_CONFIG", None)
+            bare = self.call("index")
+        self.assertEqual([p["id"] for p in bare["profiles"]], [cx.DEMO])
+        self.assertEqual(bare["notice"], "当前为演练或快照")
+        result = self.execute(bare["drafts"][cx.DEMO])
+        self.assertTrue(result["run"]["demo"])
+        self.assertEqual(self.service.tasks(self.project), [])
+        with self.assertRaisesRegex(ValueError, "演练"):
+            self.call(
+                "ticket",
+                id=result["run"]["id"],
+                digest=result["run"]["digest"],
+                group="missing",
+                confirmed=True,
+            )
+
+    def test_practice_project_keeps_exercise_wording(self):
+        data = mart.handle(
+            self.service, dict(op="index", project="huadong", actor="测试"), None
+        )
+        self.assertEqual(data["notice"], "")
+        self.assertTrue(any(p["demo"] for p in data["profiles"]))
+
+    def test_customer_live_dbx_profile_has_no_fallback_notice(self):
+        live = dict(
+            id="live",
+            demo=False,
+            views=[dict(engine="dbx", dialect="oracle")],
+        )
+        snapshot = dict(
+            id="bank",
+            demo=False,
+            views=[dict(engine="sqlite", dialect="sqlite")],
+        )
+        practice = dict(id=cx.DEMO, demo=True, views=[dict(engine="fixture")])
+        self.assertEqual(cx.query_notice(self.project, [live, practice]), "")
+        self.assertEqual(
+            cx.query_notice(self.project, [snapshot, practice]),
+            "当前为演练或快照",
+        )
+        self.assertEqual(cx.query_notice("huadong", [practice]), "")
+        self.assertTrue(cx.fallback_source(snapshot))
+        self.assertTrue(cx.fallback_source(practice))
+        self.assertFalse(cx.fallback_source(live))

@@ -299,6 +299,28 @@ def public(profile):
     )
 
 
+def fallback_source(profile):
+    """演练库或只读快照都还不是现场 dbx 只读连接。"""
+    if profile.get("demo"):
+        return True
+    views = profile.get("views") or []
+    if not views:
+        return True
+    links = profile.get("links")
+    if links:
+        return any(links[view["link"]]["engine"] != "dbx" for view in views)
+    return any(view.get("engine") != "dbx" for view in views)
+
+
+def query_notice(project, profiles):
+    """客户项目在未接通真实只读连接时，问数页固定提示当前来源。"""
+    if project == "huadong":
+        return ""
+    if any(not fallback_source(profile) for profile in profiles):
+        return ""
+    return "当前为演练或快照"
+
+
 def find(profile, key, layer=None):
     for view in profile["views"]:
         if view["id"] == key and (not layer or view["layer"] == layer):

@@ -124,10 +124,15 @@ export type Catalog = {
   profiles: Profile[]
   drafts: Record<string, Draft>
   error: string
+  notice: string
   books: Ruleset[]
   plans: { id: string; name: string; revision: number; actor: string; created: number; profile: string }[]
   runs: Run[]
   logs: QueryLog[]
+}
+export const practiceNotice = '当前为演练或快照'
+export function practiceOrSnapshot(project: string, profile: Profile) {
+  return project !== 'huadong' && (profile.demo || profile.views.some((view) => view.engine !== 'dbx'))
 }
 export const semanticBinding = (bound: Binding) => ({
   unit: bound.unit,
