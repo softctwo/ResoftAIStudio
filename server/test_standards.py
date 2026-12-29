@@ -227,6 +227,24 @@ class StandardsTests(unittest.TestCase):
         self.assertEqual(repeat["id"], result["id"])
         self.assertEqual(self.run_op("index", self.a)["items"][0]["uses"], 1)
         self.assertEqual(self.run_op("index", self.a)["uses"], [])
+        with self.s.db() as db:
+            summary = json.loads(
+                db.execute("SELECT summary FROM standard_uses WHERE id=?", (result["id"],)).fetchone()[0]
+            )
+            summary.pop("reviewNote")
+            db.execute(
+                "UPDATE standard_uses SET summary=? WHERE id=?",
+                (spec.dump(summary), result["id"]),
+            )
+        self.s.team_enabled = True
+        owner = team.Principal("cc", "组长", False, {self.b: "owner"})
+        kept = self.run_op("usage", self.b, owner, id=result["id"])
+        self.assertEqual(kept["reviewNote"], "未独立复核")
+        self.assertEqual(self.run_op("index", self.b, owner)["uses"][0]["reviewNote"], "未独立复核")
+        with self.run_op("report", self.b, owner, id=result["id"]).stream as stream:
+            book = mapping_excel.read_workbook("legacy.xlsx", base64.b64encode(stream.read()).decode())
+            self.assertIn("未独立复核", str(book["sheets"][0]["rows"]))
+            self.assertNotIn("团队模式采纳", str(book["sheets"][0]["rows"]))
 
     def test_revisions_optimistic_concurrency_scope_and_deleted_fields(self):
         key = self.publish()

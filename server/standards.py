@@ -112,11 +112,10 @@ def previous(db, row):
     return unpack(last[0]) if last else []
 
 
-def review_note(person, summary):
-    stored = summary.get("reviewNote", "")
-    if stored:
-        return stored
-    return "" if person else "未独立复核"
+def review_note(summary):
+    if "reviewNote" in summary:
+        return summary["reviewNote"] or ""
+    return "未独立复核"
 
 
 def history(db, project, person=None):
@@ -131,7 +130,7 @@ def history(db, project, person=None):
         items.append(
             {k: u[k] for k in u.keys() if k != "summary"}
             | summary
-            | dict(reviewNote=review_note(person, summary))
+            | dict(reviewNote=review_note(summary))
         )
     return items
 
@@ -367,7 +366,7 @@ def usage(db, project, person, key):
     item = head(get(db, project, row["edition"]), project, person)
     summary = json.loads(row["summary"])
     return {k: row[k] for k in ("id", "actor", "created", "note", "version")} | dict(
-        item=item, plan=unpack(row["plan"]), reviewNote=review_note(person, summary)
+        item=item, plan=unpack(row["plan"]), reviewNote=review_note(summary)
     )
 
 
