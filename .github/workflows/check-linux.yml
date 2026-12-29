@@ -40,6 +40,8 @@ jobs:
         run: npm run build
       - name: Run the full unit and script tests
         run: npm test
+      - name: Verify the dbx onsite kit without installing dbx
+        run: npm run test:dbx-onsite
       - name: Verify version, source links and packaged notices
         run: npm run check:release -- --built
 
