@@ -13,10 +13,13 @@ ROOT = Path(__file__).resolve().parents[1]
 class MappingInspectSplitTests(unittest.TestCase):
     def test_mapping_entry_uses_extracted_inspector(self):
         text = (ROOT / "src/Mapping.tsx").read_text(encoding="utf-8")
-        self.assertIn("from './MappingInspect'", text)
-        self.assertIn("<MappingInspect", text)
+        design = (ROOT / "src/MappingDesign.tsx").read_text(encoding="utf-8")
+        self.assertIn("from './MappingDesign'", text)
+        self.assertIn("<MappingDesign", text)
+        self.assertIn("from './MappingInspect'", design)
+        self.assertIn("<MappingInspect", design)
         self.assertNotIn("function inspectorPanel", text)
-        self.assertLess(len(text.splitlines()), 1400)
+        self.assertLess(len(text.splitlines()), 1220)
         panel = (ROOT / "src/MappingInspect.tsx").read_text(encoding="utf-8")
         self.assertIn("export function MappingInspect", panel)
         self.assertIn("字段配置", panel)

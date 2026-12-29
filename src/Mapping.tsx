@@ -1,5 +1,4 @@
-import { pairsLabel } from './MappingJoin'
-import { MappingInspect } from './MappingInspect'
+import { MappingDesign } from './MappingDesign'
 import { mappingTests } from './mappingTests'
 import { useAccess } from './Access'
 import { lazy, Suspense, useEffect, useState, useMemo, useRef } from 'react'
@@ -8,31 +7,26 @@ import {
   Grid2X2,
   BrainCircuit,
   BookOpen,
-  CheckCircle2,
   CodeXml,
   ClipboardList,
   Database,
   FileSpreadsheet,
   FileUp,
   History,
-  KeyRound,
   Layers,
   Waypoints,
   LibraryBig,
-  PanelRight,
   Play,
   Plus,
   Save,
-  Search,
   Table2,
-  TriangleAlert,
   Download,
   RotateCcw,
   X,
 } from 'lucide-react'
 import { api, formatTime, today, saveBlob, type State, type Job, initialJob } from './domain'
 import { MappingVersions, type Version } from './MappingVersions'
-import { Overlay, Spinner, Empty } from './common'
+import { Overlay, Spinner } from './common'
 import { SheetGrid } from './SheetGrid'
 import { toCSV } from './DataGrid'
 import type { DeskProps } from './extract'
@@ -442,14 +436,6 @@ export function Mapping({
       )
     })
   }
-  const options = canonical.filter(
-    (c) =>
-      c.t.concat(c.v).join(' ').toLowerCase().includes(search.trim().toLowerCase()) &&
-      (filter === '全部字段' ||
-        (filter === '待完善'
-          ? !check?.eligible.includes(c.row.rowNo)
-          : check?.eligible.includes(c.row.rowNo))),
-  )
   function execute() {
     if (combined) {
       setDialog('')
@@ -835,182 +821,37 @@ export function Mapping({
           </div>
         )}
         {tab === '字段设计' && (scene || items(tables).length > 0) && (
-          <div className="mp-design">
-            <div className="mp-main">
-              <div className="mp-toolbar">
-                <div className="mp-search">
-                  <Search size={15} />
-                  <input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder="查找字段、源表或逻辑"
-                  />
-                </div>
-                <select aria-label="映射状态" value={filter} onChange={(e) => setFilter(e.target.value)}>
-                  {['全部字段', '可执行', '待完善'].map((x) => (
-                    <option key={x}>{x}</option>
-                  ))}
-                </select>
-                <div className="mp-right" />
-                <button disabled={!table} className="link" onClick={add}>
-                  <Plus size={15} />
-                  新增字段
-                </button>
-                <button title="切换字段配置" onClick={() => setInspector(!inspector)}>
-                  <PanelRight size={17} />
-                </button>
-              </div>
-              <div className="mp-results">
-                <table>
-                  <thead>
-                    <tr>
-                      <th>行</th>
-                      <th>目标字段</th>
-                      <th>数据类型</th>
-                      <th>加工逻辑</th>
-                      <th>源字段 / 表</th>
-                      <th>校验</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {options.map((c) => {
-                      const r = c.row,
-                        ok = check?.eligible.includes(r.rowNo),
-                        terms = check?.scope?.terms?.filter((t) => t.mapping === r.rowNo)
-                      return (
-                        <tr
-                          key={c.m.n}
-                          className={selected === c ? 'on' : ''}
-                          tabIndex={0}
-                          onClick={() => {
-                            setSelection(c.m.n)
-                            setInspector(true)
-                          }}
-                          onKeyDown={(e) => {
-                            if (e.key === 'Enter') {
-                              setSelection(c.m.n)
-                              setInspector(true)
-                            }
-                          }}
-                        >
-                          <td>{r.rowNo}</td>
-                          <td>
-                            <strong>
-                              {r.key === 'Y' && <KeyRound size={12} />}
-                              {r.targetName || '未命名字段'}
-                              {r.required === 'Y' && <em>*</em>}
-                            </strong>
-                            <small>{r.targetField || '—'}</small>
-                          </td>
-                          <td>{r.targetType}</td>
-                          <td>
-                            <span
-                              title={r.rule}
-                              className={
-                                'mp-type t' +
-                                (r.rule === '直取'
-                                  ? 1
-                                  : r.rule === '字典转换'
-                                    ? 2
-                                    : r.rule === '常量'
-                                      ? 3
-                                      : r.rule
-                                        ? 4
-                                        : 0)
-                              }
-                            >
-                              {r.rule || '待配置'}
-                            </span>
-                          </td>
-                          <td title={r.sourceTable}>
-                            {r.rule === '组合取值' ? (
-                              <>
-                                <button
-                                  className="link"
-                                  onClick={() => {
-                                    setSelection(c.m.n)
-                                    setTab('组合取数')
-                                  }}
-                                >
-                                  <GitMerge size={13} />
-                                  {terms?.length ? terms.length + ' 项组合' : '核对组成'}
-                                </button>
-                                <small>
-                                  {terms
-                                    ?.map(
-                                      (t, i) =>
-                                        (t.sign < 0 ? '− ' : i ? ' + ' : '') +
-                                        check?.scope?.sources[t.lane]?.table,
-                                    )
-                                    .join('') || '逐项核实来源'}
-                                </small>
-                              </>
-                            ) : (
-                              <>
-                                <b>{r.sourceField || c.v[6] || '—'}</b>
-                                <small>
-                                  {r.sourceTable && combined
-                                    ? c.v[2] + ' / ' + r.sourceTable
-                                    : r.sourceTable || '—'}
-                                </small>
-                              </>
-                            )}
-                            {r.relatedTable && (
-                              <small className="mj-source" title={pairsLabel([r.joinKey, r.relatedKey])}>
-                                ↳ {r.relatedTable} ·{' '}
-                                {r.joinKey ? r.joinKey.split(/[,，、]/).length + ' 键' : '沿用'}
-                              </small>
-                            )}
-                          </td>
-                          <td>
-                            {check ? (
-                              ok ? (
-                                <CheckCircle2 size={16} color="#0ca77a" />
-                              ) : (
-                                <TriangleAlert size={16} color="#d98a23" />
-                              )
-                            ) : (
-                              '—'
-                            )}
-                          </td>
-                        </tr>
-                      )
-                    })}
-                  </tbody>
-                </table>
-                {!options.length && <Empty>没有匹配的字段</Empty>}
-              </div>
-              <div className="mp-foot">
-                共 {canonical.length} 个字段 <b>{eligible} 可执行</b>
-                <button onClick={() => setFilter('待完善')}>{canonical.length - eligible} 待完善</button>
-                <div className="mp-right" />
-                <small>* 必填</small>
-              </div>
-            </div>
-            <MappingInspect
-              selected={selected}
-              inspector={inspector}
-              src={src}
-              codes={codes}
-              book={book}
-              combined={combined}
-              canonical={canonical}
-              issues={issues}
-              candidates={candidates}
-              model={model}
-              ai={ai}
-              edit={edit}
-              work={work}
-              setTab={setTab}
-              setSelection={setSelection}
-              setInspector={setInspector}
-              setAI={setAI}
-              guard={guard}
-              suggest={(target, options) =>
-                call<{ index: number; reason: string; model: string }>('suggest', { target, options })
-              }
-            />
-          </div>
+          <MappingDesign
+            search={search}
+            setSearch={setSearch}
+            filter={filter}
+            setFilter={setFilter}
+            table={table}
+            add={add}
+            inspector={inspector}
+            setInspector={setInspector}
+            canonical={canonical}
+            check={check}
+            selected={selected}
+            setSelection={setSelection}
+            combined={combined}
+            setTab={setTab}
+            eligible={eligible}
+            src={src}
+            codes={codes}
+            book={book}
+            issues={issues}
+            candidates={candidates}
+            model={model}
+            ai={ai}
+            edit={edit}
+            work={work}
+            setAI={setAI}
+            guard={guard}
+            suggest={(target, options) =>
+              call<{ index: number; reason: string; model: string }>('suggest', { target, options })
+            }
+          />
         )}
         {tab === 'SQL 预览' && (
           <div className="mp-scroll">
