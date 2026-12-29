@@ -26,6 +26,7 @@ scenario('mart', async ({ p, hit, text, shot, fit, assert, button }) => {
   assert.equal(await question.inputValue(), '按机构和币种汇总贷款余额')
   assert.equal(await root.locator('.mt-answer,pre').count(), 0)
   await hit('集市与报送联测')
+  await see('尚未配置现场只读连接，可继续使用合成演练库完成找表、汇总和单笔追查。')
   await see('联测链路')
   await fit()
   await shot('mart-design')

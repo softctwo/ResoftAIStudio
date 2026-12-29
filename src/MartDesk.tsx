@@ -222,6 +222,10 @@ function Registration({
           将本地配置文件的绝对路径设为服务环境变量 <code>RESOFT_DBX_CONFIG</code>
           ，再刷新数据源。浏览器不接收数据库口令。
         </li>
+        <li>
+          现场可先运行 <code>python3 -m server.dbx_onsite --doctor</code> 检查 dbx。没有 dbx
+          时，继续使用合成演练库或只读 SQLite 快照，并用 <code>--accept</code> 写出验收记录。
+        </li>
       </ol>
       <small>
         当前项目　{project}　服务端连接指纹工具　<code>python3 -m server.dbx_connector --help</code>
@@ -698,6 +702,11 @@ export default function MartDesk(props: Props) {
         </div>
       )}
       {catalog.error && <div className="mt-warning">{catalog.error}</div>}
+      {catalog.profiles.every((item) => item.demo) && (
+        <div className="mt-note">
+          尚未配置现场只读连接，可继续使用合成演练库完成找表、汇总和单笔追查。
+        </div>
+      )}
       {busy && (
         <div className="mt-busy" role="status">
           <LoaderCircle className="mt-spin" size={15} />

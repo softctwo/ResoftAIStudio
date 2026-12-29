@@ -391,7 +391,7 @@ def _call(link, args, statement=None):
         subprocess.SubprocessError,
     ):
         raise ValueError(
-            "DBX 不可用或返回格式异常，请在服务端核对原生 CLI 和授权"
+            "未安装或无法调用 dbx 原生 CLI。没有 dbx 时请改用合成演练库或只读 SQLite 快照，并在服务端核对授权"
         ) from None
 
 
