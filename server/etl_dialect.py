@@ -220,6 +220,21 @@ def project(dialect, field, source, related, dynamic, report_day):
         value = cents(dialect, source)
     elif op == "DATE8":
         value = date8(dialect, source)
+    elif op == "SUBSTR":
+        span = engine.parse_span(field.constant or "")
+        if not span:
+            raise ValueError(f"字段映射 第 {field.row} 行的截取缺少起点和长度")
+        value = sql.substr(dialect, source, span[0], span[1])
+    elif op == "CONCAT":
+        if field.fallback:
+            other = related
+        elif engine._safe_suffix(field.constant or ""):
+            other = literal(dialect, field.constant)
+        else:
+            raise ValueError(f"字段映射 第 {field.row} 行的拼接缺少后缀或同表字段")
+        if not other:
+            raise ValueError(f"字段映射 第 {field.row} 行的拼接缺少后缀或同表字段")
+        value = f"CASE WHEN {source} IS NULL THEN NULL ELSE {sql.concat(dialect, source, other)} END"
     else:
         raise ValueError(f"字段映射 第 {field.row} 行的规则尚未纳入目标库作业")
     if engine.uses_default(field) and op != "DICT":

@@ -56,6 +56,18 @@ class JobTests(unittest.TestCase):
         self.assertIn("DECIMAL(20,2)", dialect.cents("mysql", "d"))
         upper = type("F", (), {"op": "UPPER", "constant": None, "row": 1})()
         self.assertEqual(dialect.project("sqlite", upper, "s.x", "", False, "2026-11-30"), "UPPER(s.x)")
+        cut = type("F", (), {"op": "SUBSTR", "constant": "1,4", "row": 2, "fallback": ""})()
+        self.assertEqual(dialect.project("oracle", cut, 's."CUST_ID"', "", False, "2026-11-30"), 'SUBSTR(s."CUST_ID", 1, 4)')
+        tagged = type("F", (), {"op": "CONCAT", "constant": " X ", "row": 3, "fallback": ""})()
+        self.assertEqual(
+            dialect.project("mysql", tagged, "s.`CUST_ID`", "", False, "2026-11-30"),
+            "CASE WHEN s.`CUST_ID` IS NULL THEN NULL ELSE CONCAT(s.`CUST_ID`, ' X ') END",
+        )
+        paired = type("F", (), {"op": "CONCAT", "constant": None, "row": 4, "fallback": "ORG_ID"})()
+        self.assertEqual(
+            dialect.project("postgres", paired, 's."CUST_ID"', 's."ORG_ID"', False, "2026-11-30"),
+            'CASE WHEN s."CUST_ID" IS NULL THEN NULL ELSE s."CUST_ID" || s."ORG_ID" END',
+        )
 
     def test_sqlite_job_matches_extract_by_business_key(self):
         preview = self.op("jobPreview", dialect="sqlite", scene="S03")
@@ -244,3 +256,97 @@ class JobTests(unittest.TestCase):
         _, _, files, meta = etl_jobs.build(risky, "S01", "mysql")
         self.assertIn("'DELETE FROM t -- (' AS `cust_name`", files["job.sql"])
         self.assertTrue(meta["checks"]["job.sql"]["ok"])
+
+    def _mark(self, data, scene, field_id, **cells):
+        indexes = {"rule": 5, "defaultValue": 6, "relatedField": 9}
+        for row in data["sheets"][3]["rows"]:
+            if row[0] == scene and row[1] == field_id:
+                while len(row) < 13:
+                    row.append("")
+                for name, value in cells.items():
+                    row[indexes[name]] = value
+                return
+        raise AssertionError((scene, field_id))
+
+    def _substr_concat_book(self):
+        data = test_extracts.example()
+        self._mark(data, "S01", "T01-F11", rule="截取", defaultValue="1,2")
+        self._mark(data, "S01", "T01-F13", rule="拼接", defaultValue="-SYN")
+        self._mark(data, "S01", "T01-F04", rule="拼接", defaultValue="", relatedField="CUST_ID")
+        self._mark(data, "S01", "T01-F12", rule="拼接", defaultValue="-ADDR")
+        return etl_design.Workbook(data, 1, "2026-11-30")
+
+    def test_substr_and_concat_export_for_each_dialect(self):
+        book = self._substr_concat_book()
+        design = book.scene("S01")
+        self.assertTrue(design.info["ready"], design.issues)
+        for name in dialect.DIALECTS:
+            _, _, files, meta = etl_jobs.build(book, "S01", name)
+            sql = files["job.sql"]
+            quoted = dialect.quote_ident(name, "IND_CODE")
+            self.assertIn(f"SUBSTR(", sql)
+            self.assertIn(quoted, sql)
+            self.assertRegex(sql, rf"SUBSTR\([^)]*{quoted[1:-1]}[^)]*,\s*1,\s*2\)")
+            if name in ("mysql", "hive"):
+                self.assertIn("CONCAT(", sql)
+            else:
+                self.assertIn("||", sql)
+            self.assertIn("-SYN", sql)
+            self.assertIn("-ADDR", sql)
+            self.assertIn("CONCAT · id_no", sql)
+            self.assertTrue(meta["checks"]["job.sql"]["ok"], name)
+            self.assertTrue(any(item["op"] == "SUBSTR" for item in meta["rows"]))
+            self.assertTrue(any(item["op"] == "CONCAT" for item in meta["rows"]))
+
+    def test_sqlite_substr_and_concat_match_mapping_values(self):
+        book = self._substr_concat_book()
+        _, job, _, _ = etl_jobs.build(book, "S01", "sqlite")
+        projected = etl_jobs.replay_sqlite(
+            job,
+            {
+                "T_CUST": [
+                    dict(
+                        CUST_ID="C01",
+                        CUST_NAME="合成客户",
+                        ID_TYPE="A",
+                        ID_NO="ID01",
+                        ORG_ID="001",
+                        OPEN_DATE="20240102",
+                        PHONE="SYN-PHONE",
+                        CAP_FEN="125050",
+                        CCY="cny",
+                        IND_CODE="A01",
+                        ADDRESS="合成地址",
+                        RISK_LEVEL="L1",
+                    ),
+                    dict(
+                        CUST_ID="C02",
+                        CUST_NAME="合成客户乙",
+                        ID_TYPE="A",
+                        ID_NO=None,
+                        ORG_ID="001",
+                        OPEN_DATE="20240102",
+                        PHONE="SYN-PHONE",
+                        CAP_FEN="100",
+                        CCY="cny",
+                        IND_CODE=None,
+                        ADDRESS=None,
+                        RISK_LEVEL=None,
+                    ),
+                ],
+                "T_ADDR": [
+                    dict(CUST_ID="C01", MOBILE="SYN-MOBILE"),
+                    dict(CUST_ID="C02", MOBILE="SYN-MOBILE"),
+                ],
+            },
+        )
+        first = projected[("C01", "20261130")]
+        self.assertEqual(first["industry"], "A0")
+        self.assertEqual(first["rating"], "L1-SYN")
+        self.assertEqual(first["id_no"], "ID01C01")
+        self.assertEqual(first["reg_address"], "合成地址-ADDR")
+        second = projected[("C02", "20261130")]
+        self.assertIsNone(second["industry"])
+        self.assertIsNone(second["rating"])
+        self.assertIsNone(second["id_no"])
+        self.assertIsNone(second["reg_address"])

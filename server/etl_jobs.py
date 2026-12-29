@@ -15,7 +15,21 @@ from .handover import Download
 from .mapping_rules import is_period
 from .workbench import checked
 
-SUPPORTED = {"COPY", "TRIM", "UPPER", "LOWER", "CENTS", "DATE8", "DICT", "CONST", "NULL", "PERIOD", "COALESCE"}
+SUPPORTED = {
+    "COPY",
+    "TRIM",
+    "UPPER",
+    "LOWER",
+    "CENTS",
+    "DATE8",
+    "DICT",
+    "CONST",
+    "NULL",
+    "PERIOD",
+    "COALESCE",
+    "SUBSTR",
+    "CONCAT",
+}
 FORBIDDEN = re.compile(
     r"\b(DROP\s+DATABASE|DROP\s+SCHEMA|DELETE\s+FROM|UPDATE\s+\w|INSERT\s+INTO|ALTER\s+|GRANT\s+|TRUNCATE\s+)\b",
     re.I,
@@ -95,6 +109,11 @@ class Job:
             return ""
         return dialect.column(self.dialect, field.related_alias, self.physical(field.related, field.fallback))
 
+    def concat_column(self, field):
+        if field.op != "CONCAT" or not field.fallback:
+            return ""
+        return dialect.column(self.dialect, field.alias, self.physical(field.origin, field.fallback))
+
     def header(self):
         book = self.book
         info = self.design.info
@@ -112,11 +131,12 @@ class Job:
     def select_sql(self):
         columns = []
         for field in self.fields:
+            related = self.concat_column(field) if field.op == "CONCAT" else self.related_column(field)
             value = dialect.project(
                 self.dialect,
                 field,
                 self.source_column(field),
-                self.related_column(field),
+                related,
                 field.row in self.periods,
                 self.book.date,
             )
