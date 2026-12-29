@@ -135,7 +135,7 @@ export function RunHistory({ project, pick }: { project: string; pick: (id: stri
                   </td>
                   <td>{r.date}</td>
                   <td>
-                    <span className={'ex-pill ' + r.state}>{status(r.state)}</span>
+                    <span className={'ex-pill ' + r.state}>{status(r.state, r.demo)}</span>
                   </td>
                   <td>{count(r.rows)}</td>
                   <td>{count(r.issues)}</td>
@@ -518,7 +518,7 @@ export function ExtractResult({
             <div>
               <h3>
                 {run.demo && '演练 · '}
-                {run.target} <span className={'ex-pill ' + run.state}>{status(run.state)}</span>
+                {run.target} <span className={'ex-pill ' + run.state}>{status(run.state, run.demo)}</span>
               </h3>
               <small>
                 {run.scene} · {run.name}　{run.family.slice(0, 8).toUpperCase()} · 第 {run.round} 轮
@@ -599,7 +599,11 @@ export function ExtractResult({
                     行　·　投影 {count(run.rows)} 行
                   </span>
                   <strong>
-                    {run.issues ? count(run.issues) + ' 项异常，已拦截输出' : '核验通过，已归档到项目材料'}
+                    {run.issues
+                      ? count(run.issues) + ' 项异常，已拦截输出'
+                      : run.demo
+                        ? '合成夹具通过，只证明规则形状，不能当作项目材料已核对'
+                        : '项目材料通过，已归档到项目材料'}
                   </strong>
                 </div>
               ) : (

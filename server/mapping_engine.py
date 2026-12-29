@@ -1172,7 +1172,14 @@ def run(rows: list[dict], count: int) -> dict:
         ("合成记录", total),
         ("验证通过", total - failed),
     ]
-    summary = f"SQLite 沙箱已执行 {len(tables)} 张表的 {len(rows)} 项映射，逐字段核验 {total} 条合成数据，{failed} 条异常。"
+    passed = failed == 0
+    summary = (
+        f"合成夹具通过。SQLite 沙箱已执行 {len(tables)} 张表的 {len(rows)} 项映射，"
+        f"逐字段核验 {total} 条合成数据。只证明规则形状，不证明客户码值和精度。"
+        if passed
+        else f"合成夹具未通过。SQLite 沙箱已执行 {len(tables)} 张表的 {len(rows)} 项映射，"
+        f"逐字段核验 {total} 条合成数据，{failed} 条异常。只证明规则形状，不证明客户码值和精度。"
+    )
     if count > 100:
         summary += " 每表预览前 100 条，下载 SQL 可重现全部记录。"
     first = tables[0]
@@ -1190,6 +1197,8 @@ def run(rows: list[dict], count: int) -> dict:
             "独立复算并检查非空、精度、长度与主键唯一性",
         ],
         issues=failed,
+        passKind="fixture",
+        passLabel="合成夹具通过" if passed else "",
         generatedData=first["generatedData"],
         tables=tables,
         verification=verification,

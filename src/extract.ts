@@ -113,6 +113,8 @@ export type RunHead = {
   completed: number
   sha: string
   demo: boolean
+  passKind?: 'fixture' | 'material'
+  passLabel?: string
   reviewNote?: string
 }
 export type Group = { reason: string; origin: string; field: string; count: number; line: number }
@@ -201,10 +203,10 @@ export type DeskProps = {
 }
 export const extract = <T>(project: string, op: string, payload: object = {}) =>
   api<T>('extract', { ...payload, project, op })
-export const status = (key: string) =>
+export const status = (key: string, demo = false) =>
   (
     ({
-      ready: '核验通过',
+      ready: demo ? '合成夹具通过' : '项目材料通过',
       blocked: '异常拦截',
       running: '执行中',
       queued: '排队中',

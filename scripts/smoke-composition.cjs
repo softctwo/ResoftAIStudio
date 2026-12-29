@@ -96,7 +96,7 @@ run('composition', async ({ p, dir, dialog, button, hit, go, text, assert, check
   await text('已核对 5 / 5 张源表', dialog)
   await check()
   await take('开始联调')
-  await text('核验通过，已归档到项目材料')
+  await text('合成夹具通过，只证明规则形状，不能当作项目材料已核对')
   await text('2002.00')
   await hit('分路核对')
   await p.locator('.ex-grid td').filter({ hasText: '登记 · 1 行' }).first().waitFor()

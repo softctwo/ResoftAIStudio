@@ -49,7 +49,7 @@ run('folio-chain', async ({ p, server, hit, dialog, text, go, close, check, asse
   await hit('载入合成总账')
   await ack()
   await hit('开始联调')
-  await text('核验通过，已归档到项目材料')
+  await text('合成夹具通过，只证明规则形状，不能当作项目材料已核对')
   const paused = await index()
   const extract = paused.items.find((x) => x.kind === 'extract')
   assert.match(extract.blocks.join('\n'), /源表联调/)

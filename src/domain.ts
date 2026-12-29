@@ -65,6 +65,7 @@ export type Details = Task &
       content?: string
       filename?: string
       generatedData?: string
+      passLabel?: string
       docxBase64?: string
       canConfirm?: boolean
       previewId?: string

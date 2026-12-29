@@ -389,16 +389,41 @@ class ExtractTests(unittest.TestCase):
                 self.op("submit", **cfg)
         self.op("stop", id=key)
         extracts.execute(self.s, self.p, key)
-        self.done(key, "cancelled")
+        cancelled = self.done(key, "cancelled")
+        self.assertEqual(cancelled["passLabel"], "")
         bad = self.prepare(self.upload("id,currency\n1,CNY"))
         v = self.start("failed", **bad)
         self.assertIn("缺少列", v["step"])
         self.assertFalse(v["output"])
+        self.assertEqual(v["passLabel"], "")
+        self.assertEqual(self.op("runs")[0]["passLabel"], "")
 
     def test_unreviewed_extract_is_marked_and_still_runs(self):
         result = self.start(**self.prepare())
         self.assertIn("待复核", result["reviewNote"])
         self.assertEqual(result["state"], "ready")
+
+    def test_ready_state_distinguishes_fixture_and_project_material(self):
+        fixture = self.start(**self.prepare())
+        self.assertTrue(fixture["demo"])
+        self.assertEqual(fixture["passKind"], "fixture")
+        self.assertEqual(fixture["passLabel"], "合成夹具通过")
+        self.assertEqual(fixture["step"], "合成夹具通过")
+        self.assertIn("合成夹具通过", self.s.task(fixture["id"], self.p)["summary"])
+        self.assertNotIn("项目材料通过", self.s.task(fixture["id"], self.p)["summary"])
+        raw = extracts._sample(False)[0].decode().replace(" AC0001 ", " SY0001 ", 1)
+        material = self.start(**self.prepare(self.upload(raw)))
+        self.assertFalse(material["demo"])
+        self.assertEqual(material["passKind"], "material")
+        self.assertEqual(material["passLabel"], "项目材料通过")
+        self.assertEqual(material["step"], "项目材料通过")
+        self.assertIn("项目材料通过", self.s.task(material["id"], self.p)["summary"])
+        blocked = self.start("blocked", **self.prepare(self.op("demo", invalid=True)["input"]))
+        self.assertEqual(blocked["passLabel"], "")
+        with patch.object(self.s.workers, "submit"):
+            queued = self.op("detail", id=self.op("submit", **self.prepare())["id"])
+        self.assertEqual(queued["state"], "queued")
+        self.assertEqual(queued["passLabel"], "")
 
     def test_package_replays_in_an_isolated_directory_and_does_not_ship_evidence(self):
         mapping_store.handle(

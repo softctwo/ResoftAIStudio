@@ -209,9 +209,19 @@ class MappingEngineTests(unittest.TestCase):
         ]
         report = run(rows, 3)
         self.assertEqual(report["issues"], 3)
+        self.assertEqual(report["passKind"], "fixture")
+        self.assertEqual(report["passLabel"], "")
         self.assertTrue(all(check["failed"] == 3 for check in report["verification"]))
         self.assertEqual(report["verification"][0]["reason"], "主键重复")
         self.assertEqual(report["verification"][-1]["reason"], "必填字段为空")
+
+    def test_sandbox_pass_is_a_synthetic_fixture_not_project_material(self):
+        report = run([field()], 2)
+        self.assertEqual(report["issues"], 0)
+        self.assertEqual(report["passKind"], "fixture")
+        self.assertEqual(report["passLabel"], "合成夹具通过")
+        self.assertIn("合成夹具通过", report["summary"])
+        self.assertNotIn("项目材料通过", report["summary"])
 
     def test_g01_legacy_test_and_compliance(self):
         rows = [

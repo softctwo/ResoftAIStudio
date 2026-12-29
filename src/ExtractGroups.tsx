@@ -215,7 +215,7 @@ function Activity({
                 [
                   ['', '全部场景', records.length],
                   ['active', '排队及执行中', active],
-                  ['ready', '核验通过', passed],
+                  ['ready', '已通过', passed],
                   ['blocked', '异常拦截', blocked],
                   ['other', '失败及停止', failed],
                 ] as const
@@ -276,7 +276,7 @@ function Activity({
                         </details>
                       </td>
                       <td>
-                        <span className={'eg-status ' + r.state}>{status(r.state)}</span>
+                        <span className={'eg-status ' + r.state}>{status(r.state, r.demo)}</span>
                         <small>{r.step}</small>
                       </td>
                       <td>{activeRun(r) ? '—' : count(r.rows)}</td>
