@@ -3,13 +3,25 @@
 from __future__ import annotations
 
 import io
+import json
 import tempfile
 import unittest
 from pathlib import Path
 
 from .test_job_wait import await_job
-from . import issue_scope, materials, operations, quality, test_close_support, workbench
+from . import (
+    extracts,
+    issue_scope,
+    mapping_store,
+    materials,
+    operations,
+    quality,
+    test_close_support,
+    workbench,
+)
+from .test_extracts import example
 from .test_quality_population import GOOD, group, plan
+from .test_quality_roster import plan as roster_plan
 
 
 class ScopeClose(unittest.TestCase):
@@ -119,3 +131,106 @@ class ScopeClose(unittest.TestCase):
         self.assertEqual(len(origin["sha"]), 64)
         self.assertFalse(compared["shrink"])
         self.assertNotEqual(origin["sha"], retest["sha"])
+
+    def test_roster_org_scope_is_compared_on_close(self):
+        first = self.start(GOOD, roster_plan(("0001", "CNY"), ("0002", "CNY")))
+        with self.service.db() as db:
+            origin = issue_scope.snapshot(db, self.project, first["id"])
+        self.assertEqual(origin["orgs"], ["0001", "0002"])
+        narrow = self.start(GOOD.replace("abc", "1.5"), roster_plan(("0001", "CNY")))
+        ticket = self.ticket()
+        with self.assertRaisesRegex(ValueError, "范围"):
+            self.close(ticket, narrow["id"])
+
+    def test_extract_digest_covers_every_source_binding(self):
+        mapping_store.save(self.service, self.project, example(), 0, "首版")
+        plan_info = extracts.handle(
+            self.service,
+            dict(op="plan", project=self.project, actor="实施人员", date="2026-11-30", version=1, scene="S01"),
+        )
+        cols = plan_info["sources"][0]["fields"]
+        demo = dict(ID_TYPE="A", PHONE="", OPEN_DATE="20261129", CAP_FEN="12345", CCY="cny")
+        primary_raw = (
+            ",".join(cols)
+            + "\n"
+            + ",".join(demo.get(c, "01") for c in cols)
+            + "\n"
+            + ",".join((demo | dict(CUST_ID="02", PHONE="first")).get(c, "02") for c in cols)
+        ).encode()
+        primary = materials.store(
+            self.service, self.project, "客户.csv", len(primary_raw), io.BytesIO(primary_raw)
+        )
+        secondary_raw = b"CUST_ID,MOBILE\n01,fallback\n02,secondary"
+        secondary = materials.store(
+            self.service, self.project, "地址.csv", len(secondary_raw), io.BytesIO(secondary_raw)
+        )
+        review = extracts.handle(
+            self.service,
+            dict(op="review", project=self.project, actor="实施人员", date="2026-11-30", version=1, scene="S01"),
+        )
+        submitted = extracts.handle(
+            self.service,
+            dict(
+                op="submit",
+                project=self.project,
+                actor="实施人员",
+                date="2026-11-30",
+                version=1,
+                scene="S01",
+                confirmed=True,
+                digest=review["digest"],
+                bindings=[
+                    dict(key="t_cust", source=dict(id=primary["id"])),
+                    dict(key="t_addr", source=dict(id=secondary["id"])),
+                ],
+            ),
+        )
+        run = await_job(
+            lambda: extracts.handle(
+                self.service, dict(op="detail", project=self.project, id=submitted["id"])
+            ),
+            extracts.ACTIVE,
+        )
+        self.assertEqual(run["state"], "ready", run["step"])
+        with self.service.db() as db:
+            snap = issue_scope.snapshot(db, self.project, run["id"])
+            cfg = json.loads(
+                db.execute("SELECT config FROM extract_runs WHERE id=?", (run["id"],)).fetchone()[0]
+            )
+        self.assertEqual(len(cfg["bindings"]), 2)
+        self.assertNotEqual(snap["sha"], cfg["bindings"][0]["sha"])
+        self.assertEqual(len(snap["sha"]), 64)
+        changed_raw = b"CUST_ID,MOBILE\n01,changed\n02,secondary"
+        changed = materials.store(
+            self.service, self.project, "地址.csv", len(changed_raw), io.BytesIO(changed_raw)
+        )
+        review2 = extracts.handle(
+            self.service,
+            dict(op="review", project=self.project, actor="实施人员", date="2026-11-30", version=1, scene="S01"),
+        )
+        submitted2 = extracts.handle(
+            self.service,
+            dict(
+                op="submit",
+                project=self.project,
+                actor="实施人员",
+                date="2026-11-30",
+                version=1,
+                scene="S01",
+                confirmed=True,
+                digest=review2["digest"],
+                bindings=[
+                    dict(key="t_cust", source=dict(id=primary["id"])),
+                    dict(key="t_addr", source=dict(id=changed["id"])),
+                ],
+            ),
+        )
+        run2 = await_job(
+            lambda: extracts.handle(
+                self.service, dict(op="detail", project=self.project, id=submitted2["id"])
+            ),
+            extracts.ACTIVE,
+        )
+        with self.service.db() as db:
+            later = issue_scope.snapshot(db, self.project, run2["id"])
+        self.assertNotEqual(snap["sha"], later["sha"])

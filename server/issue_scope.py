@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import json
+from hashlib import sha256
 
+from .etl_runtime import dump
 from .workbench import checked
 
 SHRINK = "复测范围小于原轮次，须填写范围缩小理由"
@@ -28,6 +30,21 @@ def _codes(groups):
     return codes
 
 
+def _roster_codes(roster):
+    if not roster:
+        return []
+    fields = roster.get("fields") or []
+    index = next((i for i, name in enumerate(fields) if _org_field(name)), 0 if fields else None)
+    if index is None:
+        return []
+    codes = []
+    for entry in roster.get("entries") or []:
+        values = entry.get("codes") or []
+        if index < len(values) and values[index] not in codes:
+            codes.append(values[index])
+    return codes
+
+
 def _quality(row):
     cfg = json.loads(row["config"])
     plan = cfg.get("plan") or {}
@@ -42,7 +59,7 @@ def _quality(row):
     )
     return dict(
         day=day,
-        orgs=_codes(population.get("groups") or []),
+        orgs=_codes(population.get("groups") or []) or _roster_codes(population.get("roster")),
         sha=cfg.get("sha") or row["sha"] or "",
     )
 
@@ -60,7 +77,8 @@ def _batch(db, row):
 def _extract(row):
     cfg = json.loads(row["config"])
     bindings = cfg.get("bindings") or []
-    sha = bindings[0]["sha"] if bindings and isinstance(bindings[0], dict) else row["sha"] or ""
+    shas = [item["sha"] for item in bindings if isinstance(item, dict) and item.get("sha")]
+    sha = sha256(dump(shas).encode()).hexdigest() if shas else row["sha"] or ""
     return dict(day=cfg.get("date") or "", orgs=[], sha=sha)
 
 
