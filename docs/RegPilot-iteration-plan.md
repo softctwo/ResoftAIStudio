@@ -324,7 +324,7 @@ P0 聚焦安装、构建、测试和打开演练项目。Mapping 算法和新增
 | P1-4 | 为一表通、统一监管数据集市建立可导入的接口与核对样板 | **已完成。** 已提供一表通 2.0 与可信区 2.0 口径目录、可导入标准接口、Mapping/访谈模板、报送频度与时效核对、资源层规则示例、合成样例，以及“源表联调 → 测试 → 差异回查”路径。界面标明内置跨制度样例仍是 1104 与 EAST。未纳入客户原件、真实字典和全量正式规则库 | L | `docs/regime.md`，`server/regime*.py`，`server/regime_data/`，`src/RegimeDesk.tsx`，`server/test_regime.py` |
 | P1-5 | 让部署能力覆盖报送产品的上线物，范围从演示 JAR 扩展到取数工程或作业包 | **已完成。** 已在现有预检、确认、回执模型上增加取数工程或作业包的版本登记、摘要核对和回退记录。工作台不保存客户库口令，预检不连接客户库。真实主机验证仍作为单独的受控试点 | L | `server/package_release.py`，`server/releases.py`，`docs/deployment.md`，`src/ReleaseDesk.tsx`，`src/PackageRelease.tsx` |
 | P1-6 | 把访谈结论稳定送进可联调 Mapping，减少来回誊写 | 从已确认访谈批次生成工作簿修订草稿；未确认项保持待办；保存后能直接进入源表联调预检。用现有合成访谈样例做回归 | M | `server/brief_*.py`，`server/interviews.py`，`server/mapping_store.py`，`src/MeetingDesk.tsx`，`src/Mapping.tsx`，`docs/interviews.md` |
-| P1-7 | 团队现场的最低安全基线 | 团队模式文档给出 HTTPS 网关、凭证轮换和备份恢复的验收步骤；评估并单独立项数据库静态加密、审计日志防篡改和企业身份源。本项先交付可执行的加固说明和缺口清单，加密与单点登录若改存储和登录模型则另开 L 项 | M | `server/team.py`，`server/access.py`，`server/vault.py`，`server/workbench.py`，`docs/team.md`，`docs/vault.md` |
+| P1-7 | 团队现场的最低安全基线 | **已完成。** 已提供 HTTPS 网关、凭证轮换和备份恢复的可执行验收步骤，以及只读核对命令。数据库静态加密、审计日志防篡改和企业身份源已评估并单独立项，本次不改存储和登录模型 | M | `docs/team-hardening.md`，`server/team_hardening.py`，`server/test_team_hardening.py`，`docs/team.md`，`docs/vault.md` |
 
 ### 7.3 P2：锦上添花
 
@@ -337,6 +337,16 @@ P0 聚焦安装、构建、测试和打开演练项目。Mapping 算法和新增
 | P2-5 | 统一安装入口，避免锁文件被本地 npm 改写 | 文档和 CI 只使用 `npm ci`；在说明中记录 `npm install` 可能改写锁文件 | S | `README.md`，`docs/engineering.md`，`package-lock.json` |
 | P2-6 | 为 Windows 与 macOS 打包保留手工验证记录 | 继续使用现有打包脚本；每次准备对外安装包时记录构建命令、校验和与启动结果。本次 Linux 摸底未执行打包 | S | `desktop/package-windows.cjs`，`desktop/package-mac.cjs`，`scripts/package-server.py`，`docs/windows.md` |
 
+### 7.4 由 P1-7 单独立项的后续项
+
+这些项会改变存储或登录模型，须负责人确认后再做。本次只保留缺口说明。
+
+| 编号 | 目标 | 验收标准 | 规模 | 涉及文件或模块 |
+| --- | --- | --- | --- | --- |
+| L-1 | 为团队工作区增加数据库静态加密 | 主库和材料在静止时不可直接读出业务内容；备份、恢复和升级路径有单独验收。未确认前保持现有 SQLite 文件格式 | L | `server/workbench.py`，`server/vault.py`，`docs/vault.md` |
+| L-2 | 为团队审计增加防篡改核验 | 审计记录可检出事后改写；核验失败时明确阻止把该目录当作可信现场记录 | L | `server/team.py`，`docs/team.md` |
+| L-3 | 接入企业身份源 | 团队登录可对接企业身份源，本地凭证仅保留应急通道。未确认前继续使用现有成员凭证 | L | `server/team.py`，`server/access.py`，`docs/team.md` |
+
 ## 8. 建议的接手顺序
 
 1. 先做 P0-1、P0-2、P0-4、P0-5，让主干每次变更都重复本次已经跑通的安装、构建、单测、启动和主路径冒烟。
@@ -344,7 +354,7 @@ P0 聚焦安装、构建、测试和打开演练项目。Mapping 算法和新增
 3. P1-1 与 P1-2 已提供可审阅作业。现场若要把访谈结论稳定送进 Mapping，下一步看 P1-6。
 4. 现场若近期要连项目库查数，优先 P1-3，并单独准备 dbx 与只读视图，不把数据库口令写入仓库。
 5. P1-4 已提供一表通与可信区合成接口样板。后续若要扩展，再单独做报文和指标核对。
-6. 安全加固 P1-7 与功能迭代分开评审。单点登录和库加密会改变部署模型，需要负责人确认后再动。
+6. P1-7 已交付加固说明和缺口清单。单点登录、库加密和防篡改审计见 L-1 至 L-3，会改变部署模型，需要负责人确认后再动。
 
 ## 9. 本次未纳入的事项
 
