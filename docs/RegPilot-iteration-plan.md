@@ -330,7 +330,7 @@ P0 聚焦安装、构建、测试和打开演练项目。Mapping 算法和新增
 
 | 编号 | 目标 | 验收标准 | 规模 | 涉及文件或模块 |
 | --- | --- | --- | --- | --- |
-| P2-1 | 拆分过大的入口文件，降低并行开发冲突 | `src/main.tsx`、`src/Mapping.tsx`、`server/report.py` 按工作台拆出后，现有 `npm test` 与 P0-4 冒烟仍通过；行为与拆分前一致 | L | `src/main.tsx`，`src/Mapping.tsx`，`server/report.py` |
+| P2-1 | 拆分过大的入口文件，降低并行开发冲突 | **进行中。** 已拆出 `server/report.py`：文本与 Word 封装在 `server/report_docx.py`，工作台进度块在 `server/report_blocks.py`，原 `report` 导入路径保持不变。`src/main.tsx` 与 `src/Mapping.tsx` 仍待后续切片。本切片验收：现有 `npm test` 与 P0-4 冒烟仍通过，周报与交付文档行为与拆分前一致 | L | `src/main.tsx`，`src/Mapping.tsx`，`server/report.py`，`server/report_docx.py`，`server/report_blocks.py` |
 | P2-2 | 在负责人明确要求时，再更新五册手册快照 | 仅在明确授权后更新 `manuals/`，并同步 `scripts/manual-snapshot.json` 与发布检查。未授权前，版本差异继续写在根 README | M | `manuals/`，`scripts/manual-snapshot.json`，`scripts/check-release.mjs` |
 | P2-3 | 改善无模型、无 OCR 环境下的说明 | 启动后若模型不可用，界面保持现有可运行状态，并在工程文档写明哪些建议会退回内置规则 | S | `server/local_model.py`，`src/main.tsx`，`docs/engineering.md`，`desktop/README.md` |
 | P2-4 | 把体量基准从人工命令收成可选夜间作业 | **已完成。** 已选定字典、质量和报文三条合成基准，夜间作业记录规模、耗时和失败阈值。百万行基准仍留在人工命令，不进入每次拉取请求 | M | `scripts/nightly-volume.py`，`scripts/bench-quality.py`，`scripts/bench-dictionary.py`，`scripts/bench-wire.py`，`.github/workflows/nightly-volume.yml`，`docs/nightly-volume.md` |
