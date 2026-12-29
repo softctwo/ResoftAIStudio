@@ -122,7 +122,7 @@ def classify(row):
     if row["metadata"]:
         scores["结构与类型"] += 8
         hits["结构与类型"] = ["字典变更"]
-    if row["kind"] in ("deploy", "ssh"):
+    if row["kind"] in ("deploy", "ssh", "package"):
         scores["发布与运行"] += 10
         hits["发布与运行"] = ["发布记录"]
     for theme, entry in GUIDES.items():

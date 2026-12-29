@@ -337,12 +337,12 @@ def _closing(db, project):
            FROM release_jobs WHERE project=?) WHERE n=1 ORDER BY created DESC,id""",
         (project,),
     ):
-        success = r["mode"] == "ssh" and r["state"] == "released"
+        success = r["state"] == "released" and r["mode"] in ("ssh", "package")
         label = releases.LABELS.get(r["state"], r["state"])
         blocks = []
         if not success:
-            blocks.append("缺少远程健康回执")
-        else:
+            blocks.append("缺少工程包回执" if r["mode"] == "package" else "缺少远程健康回执")
+        elif r["mode"] == "ssh":
             try:
                 if not release_proof.verify(db, r):
                     blocks.append("发布未绑定可复核的验证成果")
@@ -358,7 +358,7 @@ def _closing(db, project):
             r["updated"],
             raw=dict(r),
             blocks=blocks,
-            sample=r["mode"] != "ssh",
+            sample=r["mode"] not in ("ssh", "package"),
         )
     db.create_function("report_fingerprint", 1, lambda s: hashlib.sha256(s.encode()).hexdigest())
     for r in db.execute(

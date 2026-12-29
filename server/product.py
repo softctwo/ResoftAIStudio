@@ -258,7 +258,7 @@ def feedback(service, db, project, body):
             ).fetchone()
         elif kind == "task":
             valid = db.execute(
-                """SELECT 1 FROM tasks WHERE project=? AND id=? AND kind NOT IN ('weekly','delivery','ssh','deploy')
+                """SELECT 1 FROM tasks WHERE project=? AND id=? AND kind NOT IN ('weekly','delivery','ssh','deploy','package')
                 AND (status='done' OR (?='未通过' AND status='waiting'))""",
                 (project, ref, state),
             ).fetchone()

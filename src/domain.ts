@@ -13,6 +13,7 @@ export const agents = {
   delivery: ['交付文档', '整理项目交付物与验收记录', 0],
   weekly: ['项目周报', '汇总本周进度与后续计划', 3],
   ssh: ['SSH 远程部署', '预检制品并确认远程发布', 7],
+  package: ['取数工程包', '登记摘要并预检回退', 7],
 } as const
 export type Kind = keyof typeof agents
 export const kinds = Object.keys(agents) as Kind[]
@@ -23,7 +24,7 @@ export const groups: Record<string, Kind[]> = {
   数据比对: ['compare', 'detail', 'cause'],
   合规校验: ['compliance', 'cross'],
   项目交付: ['delivery', 'weekly'],
-  应用部署: ['deploy', 'ssh'],
+  应用部署: ['deploy', 'ssh', 'package'],
 }
 export const statuses = { done: '已完成', waiting: '待确认', running: '进行中', failed: '未通过' }
 export type Task = {

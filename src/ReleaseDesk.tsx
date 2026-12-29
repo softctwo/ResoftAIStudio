@@ -20,6 +20,7 @@ import { useAccess } from './Access'
 import { Overlay, Spinner } from './common'
 import { ReleasePlan } from './ReleasePlan'
 import { ReleaseDetail } from './ReleaseDetail'
+import { PackageRelease } from './PackageRelease'
 import {
   exportRelease,
   releaseApi,
@@ -263,6 +264,13 @@ export default function ReleaseDesk(props: Props) {
               )}
             </section>
           </div>
+          <PackageRelease
+            project={project}
+            actor={actor}
+            reload={reload}
+            launch={(action, version) => launch({ mode: 'package', action, target: version })}
+            tick={tick}
+          />
           <section className="card rl-records">
             <div className="rl-line">
               <h2>
@@ -354,7 +362,7 @@ export default function ReleaseDesk(props: Props) {
                       <tr key={r.id}>
                         <td>
                           <button className="rl-ref" onClick={() => inspect(r.id)}>
-                            {r.mode === 'ssh' ? r.target : stage[r.mode]}
+                            {r.mode === 'ssh' || r.mode === 'package' ? r.target + ' / ' + r.version : stage[r.mode]}
                           </button>
                           <small>{r.change || r.id.slice(0, 8).toUpperCase()}</small>
                         </td>

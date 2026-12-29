@@ -17,7 +17,7 @@ STAGES = {
     "ETL 与造数": ("etl",),
     "测试与数据比对": ("test", "compare", "detail"),
     "归因与合规校验": ("cause", "compliance", "cross"),
-    "部署验证": ("deploy", "ssh"),
+    "部署验证": ("deploy", "ssh", "package"),
 }
 TITLES = {"weekly": "监管报送项目周报", "delivery": "监管报送项目实施交付文档"}
 
@@ -224,7 +224,7 @@ def _release_at(events, start, end):
 def _release_block(latest, blocks, sections, stats):
     if not latest:
         return
-    modes = {"ssh": "远程", "drill": "离线演练", "local": "本地沙箱"}
+    modes = {"ssh": "远程", "drill": "离线演练", "local": "本地沙箱", "package": "取数工程包"}
     rows = []
     signed = 0
     for r in sorted(latest.values(), key=lambda e: e["seq"], reverse=True):
@@ -1033,7 +1033,7 @@ def run(kind, payload, context):
         if t["reviewed"] and t["status"] == "done":
             status = "已复核"
         elif t["status"] == "waiting":
-            status = "待确认" if t["kind"] == "ssh" else "待复核"
+            status = "待确认" if t["kind"] in ("ssh", "package") else "待复核"
         filename = t["filename"] or "—"
         rows.append(
             [

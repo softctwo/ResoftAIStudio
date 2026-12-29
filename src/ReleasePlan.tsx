@@ -28,6 +28,7 @@ export function ReleasePlan({
 }) {
   const { mode, copy } = start
   const ssh = mode === 'ssh',
+    pack = mode === 'package',
     drill = mode === 'drill',
     rollback = !ssh && !drill && start.action === '回滚'
   const access = useAccess()
@@ -36,7 +37,13 @@ export function ReleasePlan({
   const [scope, describe] = useState(copy?.plan.scope || '')
   const [fallback, restore] = useState(copy?.plan.fallback || '')
   const [target, choose] = useState(start.target || copy?.target || '')
-  const [version, deploy] = useState(rollback ? env.local.previous : copy?.version || (ssh ? '' : '1.0.0'))
+  const [version, deploy] = useState(
+    rollback
+      ? pack
+        ? start.target || env.local.previous
+        : env.local.previous
+      : copy?.version || start.target || (ssh ? '' : '1.0.0'),
+  )
   const [q, search] = useState('')
   const [scenario, simulate] = useState(copy?.plan.scenario || drills[0][0])
   const [sources, list] = useState<Proof[]>()
@@ -46,7 +53,17 @@ export function ReleasePlan({
   const to = env.remote.find((r) => r.alias === target) || env.remote[0]
   const selected = ssh ? (to?.versions.includes(version) ? version : to?.versions[0]) : version
   const evidence = sources?.find((v) => v.id === proof)
-  const title = drill ? '离线发布演练' : ssh ? 'SSH 发布预检' : rollback ? '回滚沙箱版本' : '发布本地应用'
+  const title = drill
+    ? '离线发布演练'
+    : ssh
+      ? 'SSH 发布预检'
+      : pack
+        ? rollback
+          ? '回退工程包'
+          : '工程包预检'
+        : rollback
+          ? '回滚沙箱版本'
+          : '发布本地应用'
   useEffect(() => {
     if (!ssh) return
     let active = true
@@ -76,7 +93,9 @@ export function ReleasePlan({
       } else {
         const job = ssh
           ? { kind: 'ssh', payload: { target: to.alias, version: selected } }
-          : { kind: 'deploy', payload: { version: selected, action: rollback ? '回滚' : '发布' } }
+          : pack
+            ? { kind: 'package', payload: { version: selected, action: rollback ? '回滚' : '发布' } }
+            : { kind: 'deploy', payload: { version: selected, action: rollback ? '回滚' : '发布' } }
         const result = await api<{ ids: string[] }>('run', {
           project,
           title: title + ' · ' + (ssh ? to.alias + ' · ' : '') + selected,
@@ -122,7 +141,7 @@ export function ReleasePlan({
             ) : (
               <Play size={16} />
             )}
-            {drill ? '运行演练' : ssh ? '只做本地预检' : rollback ? '确认回滚' : '一键发布'}
+            {drill ? '运行演练' : ssh || pack ? '只做本地预检' : rollback ? '确认回滚' : '一键发布'}
           </button>
         </>
       }
@@ -148,6 +167,22 @@ export function ReleasePlan({
                   </span>
                 </label>
               ))}
+            </div>
+          </>
+        ) : pack ? (
+          <>
+            <div className="rl-note">
+              <LockKeyhole size={15} /> 仅核对本项目已登记的工程包摘要。确认后切换活动版本，不连接客户库。
+            </div>
+            <div className="rl-fields">
+              <label>
+                工程包版本
+                <input disabled value={selected || '尚未选择'} />
+              </label>
+              <label>
+                操作
+                <input disabled value={rollback ? '回滚' : '发布'} />
+              </label>
             </div>
           </>
         ) : ssh ? (
@@ -229,37 +264,39 @@ export function ReleasePlan({
             </label>
           )}
         </div>
-        {ssh && (
+        {(ssh || pack) && (
           <>
-            <div className="rl-proof">
-              <label>验证依据{to?.requireProof ? ' · 该环境必选' : ' · 可选'}</label>
-              <div className="rl-fields">
-                <input
-                  value={q}
-                  placeholder="搜索已通过的测试或批次"
-                  onChange={(e) => {
-                    search(e.target.value)
-                    select('')
-                    list(undefined)
-                  }}
-                />
-                <select aria-label="关联验证依据" value={proof} onChange={(e) => select(e.target.value)}>
-                  <option value="">
-                    {sources ? (sources.length ? '选择已通过的证据' : '暂无可引用的验证依据') : '查找中…'}
-                  </option>
-                  {sources?.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.title} · {formatTime(s.time)}
+            {ssh && (
+              <div className="rl-proof">
+                <label>验证依据{to?.requireProof ? ' · 该环境必选' : ' · 可选'}</label>
+                <div className="rl-fields">
+                  <input
+                    value={q}
+                    placeholder="搜索已通过的测试或批次"
+                    onChange={(e) => {
+                      search(e.target.value)
+                      select('')
+                      list(undefined)
+                    }}
+                  />
+                  <select aria-label="关联验证依据" value={proof} onChange={(e) => select(e.target.value)}>
+                    <option value="">
+                      {sources ? (sources.length ? '选择已通过的证据' : '暂无可引用的验证依据') : '查找中…'}
                     </option>
-                  ))}
-                </select>
+                    {sources?.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.title} · {formatTime(s.time)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <small>
+                  {evidence
+                    ? evidence.detail + ' · SHA-256 ' + evidence.sha.slice(0, 16)
+                    : '已通过的测试或已签收的零差异批次，排除已识别的合成演练。'}
+                </small>
               </div>
-              <small>
-                {evidence
-                  ? evidence.detail + ' · SHA-256 ' + evidence.sha.slice(0, 16)
-                  : '已通过的测试或已签收的零差异批次，排除已识别的合成演练。'}
-              </small>
-            </div>
+            )}
             <label>
               变更说明
               <textarea

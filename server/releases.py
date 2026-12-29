@@ -7,7 +7,7 @@ import json
 import time
 from uuid import uuid4
 from .bootstrap import install
-from . import deploy, handover, mapping_excel, operations, release_drill, release_proof
+from . import deploy, handover, mapping_excel, operations, package_release, release_drill, release_proof
 from .etl_runtime import dump
 from .workbench import checked
 
@@ -89,6 +89,7 @@ def expire(db, now, project=None):
 
 def init(db):
     install(db, SCHEMA)
+    package_release.init(db)
     now = int(time.time())
     for r in db.execute("SELECT * FROM release_jobs WHERE state IN ('deploying','checking')").fetchall():
         unknown = r["mode"] == "ssh" and r["state"] == "deploying"
@@ -108,7 +109,7 @@ def _generation(db, project, target):
     # Row ids are a strictly increasing target-local guard within this append-only event table.
     row = db.execute(
         """SELECT coalesce(max(e.seq),0) FROM release_events e JOIN release_jobs j ON j.id=e.job
-        WHERE j.project=? AND j.target=? AND j.mode='ssh' AND e.state='deploying'""",
+        WHERE j.project=? AND j.target=? AND j.mode IN ('ssh','package') AND e.state='deploying'""",
         (project, target),
     ).fetchone()
     return row[0]
@@ -124,14 +125,18 @@ def _identity(db, person, raw):
 
 
 def register(db, project, key, kind, fields, raw, member, created):
-    if kind not in ("deploy", "ssh"):
+    if kind not in ("deploy", "ssh", "package"):
         return
     if not isinstance(raw, dict):
         raise ValueError("请检查变更计划格式")
     actor = _identity(db, member, raw)
-    mode = "local" if kind == "deploy" else "ssh"
+    mode = "local" if kind == "deploy" else kind
     target = (
-        "sandbox" if mode == "local" else deploy._checked(fields.get("target", ""), deploy.ALIAS, "目标别名")
+        "sandbox"
+        if mode == "local"
+        else "package"
+        if mode == "package"
+        else deploy._checked(fields.get("target", ""), deploy.ALIAS, "目标别名")
     )
     version = deploy._checked(fields.get("version", ""), deploy.VERSION, "版本号")
     action = checked(fields.get("action", "发布"), 12)
@@ -141,8 +146,8 @@ def register(db, project, key, kind, fields, raw, member, created):
         k: checked(raw.get(k, ""), limit) for k, limit in (("change", 80), ("scope", 800), ("fallback", 800))
     }
     plan["proof"] = release_proof.snapshot(db, project, raw.get("proof"))
-    state = "checking" if mode == "ssh" else "deploying"
-    generation = _generation(db, project, target) if mode == "ssh" else 0
+    state = "checking" if mode in ("ssh", "package") else "deploying"
+    generation = _generation(db, project, target) if mode in ("ssh", "package") else 0
     db.execute(
         """INSERT INTO release_jobs(id,project,mode,target,version,action,created,updated,actor,requester,state,summary,plan,generation)
         VALUES(?,?,?,?,?,?,?,?,?,?,?,'',?,?)""",
@@ -162,15 +167,26 @@ def register(db, project, key, kind, fields, raw, member, created):
             generation,
         ),
     )
-    _event(db, key, actor, state, "提交 SSH 离线预检" if mode == "ssh" else "提交本地沙箱" + action, created)
+    _event(
+        db,
+        key,
+        actor,
+        state,
+        "提交 SSH 离线预检"
+        if mode == "ssh"
+        else "提交工程包预检"
+        if mode == "package"
+        else "提交本地沙箱" + action,
+        created,
+    )
 
 
 def dispatch(service, project, key, confirmed):
     with service.db() as db:
         r = _get(db, project, key)
-        if confirmed and (r["mode"] != "ssh" or r["state"] != "deploying" or not r["approved"]):
+        if confirmed and (r["mode"] not in ("ssh", "package") or r["state"] != "deploying" or not r["approved"]):
             raise ValueError("远程变更尚未获得有效确认")
-        if r["mode"] == "ssh" and not confirmed and r["state"] != "checking":
+        if r["mode"] in ("ssh", "package") and not confirmed and r["state"] != "checking":
             raise ValueError("预检任务状态已变化")
         return release_proof.verify(db, r, service)
 
@@ -224,7 +240,7 @@ def finish(db, project, key, result, now):
         state = "waiting" if ready else "blocked"
     else:
         receipt = result["receipt"]
-        state = "released" if r["mode"] == "ssh" else "verified"
+        state = "released" if r["mode"] in ("ssh", "package") else "verified"
         db.execute(
             "UPDATE release_jobs SET receipt=?,version=? WHERE id=?", (dump(receipt), receipt["version"], key)
         )
@@ -236,7 +252,7 @@ def approve(db, project, key, digest, person=None, details=None):
     now = int(time.time())
     raw = details or {}
     preview = json.loads(row["preflight"])
-    if row["mode"] != "ssh" or row["state"] != "waiting" or not digest or preview.get("previewId") != digest:
+    if row["mode"] not in ("ssh", "package") or row["state"] != "waiting" or not digest or preview.get("previewId") != digest:
         raise ValueError("预检已失效或摘要不匹配，请重新核验")
     if row["expires"] <= now:
         raise ValueError("预检已过期，请重新核验")
@@ -252,8 +268,8 @@ def approve(db, project, key, digest, person=None, details=None):
     if row["generation"] != _generation(db, project, row["target"]):
         raise ValueError("目标已有其他变更，请重新预检")
     for other in db.execute(
-        """SELECT * FROM release_jobs WHERE project=? AND mode='ssh' AND target=? AND id!=?""",
-        (project, row["target"], key),
+        """SELECT * FROM release_jobs WHERE project=? AND mode=? AND target=? AND id!=?""",
+        (project, row["mode"], row["target"], key),
     ).fetchall():
         if other["state"] == "deploying":
             raise ValueError("目标正进行其他变更，稍后请重新预检")
@@ -392,9 +408,9 @@ def _details(db, row, person):
         except ValueError as exc:
             changes.append(str(exc))
         for other in db.execute(
-            """SELECT state FROM release_jobs WHERE project=? AND mode='ssh' AND target=? AND id!=? AND
+            """SELECT state FROM release_jobs WHERE project=? AND mode=? AND target=? AND id!=? AND
               (state='deploying' OR (state='uncertain' AND resolution=''))""",
-            (row["project"], row["target"], row["id"]),
+            (row["project"], row["mode"], row["target"], row["id"]),
         ):
             changes.append(
                 "目标正进行其他变更" if other["state"] == "deploying" else "同环境存在待核实的远程变更"
@@ -455,7 +471,7 @@ def export(detail):
     fields = [
         ("记录编号", detail["id"]),
         ("环境", detail["target"]),
-        ("类型", dict(local="本地沙箱", ssh="受控 SSH", drill="离线演练")[detail["mode"]]),
+        ("类型", dict(local="本地沙箱", ssh="受控 SSH", drill="离线演练", package="取数工程包")[detail["mode"]]),
         ("版本", detail["version"]),
         ("结果", detail["label"]),
         ("摘要", detail["summary"]),
@@ -537,6 +553,10 @@ def handle(service, body, person=None):
             return rehearse(db, project, body, person)
         if op == "proofs":
             return release_proof.choices(db, project, body.get("q", ""))
+        if op == "pkgList":
+            return package_release.inventory(service, project)
+        if op == "pkgReg":
+            return package_release.register(service, project, body, person)
         if op in ("index", "detail", "export", "withdraw", "reject"):
             expire(db, int(time.time()), project)
         if op == "index":

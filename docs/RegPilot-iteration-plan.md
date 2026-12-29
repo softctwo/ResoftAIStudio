@@ -322,7 +322,7 @@ P0 聚焦安装、构建、测试和打开演练项目。Mapping 算法和新增
 | P1-2 | 把 Oracle、MySQL 从字典采集延伸到取数工程 | 同一份已确认 Mapping 可导出对应方言的只读核对工程；标识符、日期、空值和金额转换有单测；不支持的规则明确列出，不生成任意 SQL | L | `server/collection_sql.py`（已有方言表），新增或扩展 ETL 渲染模块，`docs/etl.md` |
 | P1-3 | 把 dbx 问数从“可选且需另装”做成现场可验收的接入包 | **已完成。** 已提供安装检查、只读配置样例、连通性自检和验收记录；没有 dbx 时明确提示并退回合成演练库或只读 SQLite 快照，仍可完成找表、汇总和单笔追查。安装 dbx 后，同一问句仍先返回预览 SQL，确认后取数。口令不进入样例、界面或验收记录 | M | `server/dbx_onsite.py`，`docs/dbx-onsite.md`，`server/dbx_connector.py`，`src/MartDesk.tsx`，`README.md` 接入说明 |
 | P1-4 | 为一表通、统一监管数据集市建立可导入的接口与核对样板 | **已完成。** 已提供一表通 2.0 与可信区 2.0 口径目录、可导入标准接口、Mapping/访谈模板、报送频度与时效核对、资源层规则示例、合成样例，以及“源表联调 → 测试 → 差异回查”路径。界面标明内置跨制度样例仍是 1104 与 EAST。未纳入客户原件、真实字典和全量正式规则库 | L | `docs/regime.md`，`server/regime*.py`，`server/regime_data/`，`src/RegimeDesk.tsx`，`server/test_regime.py` |
-| P1-5 | 让部署能力覆盖报送产品的上线物，范围从演示 JAR 扩展到取数工程或作业包 | 在现有预检、确认、回执模型上，增加对“已生成取数工程或作业包”的版本登记、摘要核对和回退记录；仍不在工作台保存客户库口令。真实主机验证作为单独的受控试点，不在开发默认路径里自动连接 | L | `server/deploy.py`，`server/release_tools.py`，`docs/deployment.md`，`src/ReleaseDesk.tsx` |
+| P1-5 | 让部署能力覆盖报送产品的上线物，范围从演示 JAR 扩展到取数工程或作业包 | **已完成。** 已在现有预检、确认、回执模型上增加取数工程或作业包的版本登记、摘要核对和回退记录。工作台不保存客户库口令，预检不连接客户库。真实主机验证仍作为单独的受控试点 | L | `server/package_release.py`，`server/releases.py`，`docs/deployment.md`，`src/ReleaseDesk.tsx`，`src/PackageRelease.tsx` |
 | P1-6 | 把访谈结论稳定送进可联调 Mapping，减少来回誊写 | 从已确认访谈批次生成工作簿修订草稿；未确认项保持待办；保存后能直接进入源表联调预检。用现有合成访谈样例做回归 | M | `server/brief_*.py`，`server/interviews.py`，`server/mapping_store.py`，`src/MeetingDesk.tsx`，`src/Mapping.tsx`，`docs/interviews.md` |
 | P1-7 | 团队现场的最低安全基线 | 团队模式文档给出 HTTPS 网关、凭证轮换和备份恢复的验收步骤；评估并单独立项数据库静态加密、审计日志防篡改和企业身份源。本项先交付可执行的加固说明和缺口清单，加密与单点登录若改存储和登录模型则另开 L 项 | M | `server/team.py`，`server/access.py`，`server/vault.py`，`server/workbench.py`，`docs/team.md`，`docs/vault.md` |
 

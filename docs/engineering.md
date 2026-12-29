@@ -114,6 +114,7 @@ npm run test:diagnosis
 npm run test:issues
 npm run test:issue-volume
 npm run test:release
+python3 -m unittest server.test_package_release
 npm run test:quality
 npm run test:quality-wire
 npm run test:quality-twins

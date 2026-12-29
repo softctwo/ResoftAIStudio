@@ -59,7 +59,7 @@ class ProjectInputTests(unittest.TestCase):
         self.assertEqual(trial, workbench.templates())
         for kind, fields in real.items():
             for f in fields:
-                if f["key"] in intake.ASSET_KEYS or kind == "ssh":
+                if f["key"] in intake.ASSET_KEYS or kind in ("ssh", "package"):
                     self.assertEqual(f["value"], "")
         task = self.submit("policy", dict(document=DOC))
         self.service.workers.shutdown()
