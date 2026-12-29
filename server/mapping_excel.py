@@ -32,7 +32,17 @@ _DEFAULT_MAX_COLS = volume_limits.DEFAULT_XLSX_COLS
 _ABS_MAX_COLS = volume_limits.ABS_COLS
 _MAX_SHEETS, _MAX_TEXT = 200, 9_000_000
 _MIN_CELLS, _MAX_CELLS = 2_000_000, 8_000_000
-_ACTIVE = "工作簿包含宏、脚本或嵌入程序，请另存为仅含数据的 XLSX"
+_SAVE_AS = (
+    "请另存为未加密、不含宏的 XLSX，并核对："
+    "取消打开密码；删除宏和嵌入程序；"
+    "机构号、账号等前导零列改为文本；"
+    "超过 15 位的长数字改为文本；"
+    "取消隐藏行和隐藏列。"
+)
+_ACTIVE = "工作簿包含宏、脚本或嵌入程序，请另存为仅含数据的 XLSX。" + _SAVE_AS
+_LEADING_ZERO = re.compile(r"^0\d+$")
+_LONG_NUMBER = re.compile(r"^(?:\d{16,}|\d+(?:\.\d+)?[eE][+-]?(?:1[5-9]|[2-9]\d|\d{3,}))$")
+_SAMPLE_LIMIT = 5
 _BAD_CHARS = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\ud800-\udfff\ufffe\uffff]")
 _WARNING_LINKS = "已忽略外部链接和超链接，只保留单元格文字。"
 _WARNING_VALUES = "导出会重建标准选项，不保留原批注、图片、自定义数据验证或条件格式。"
@@ -192,7 +202,7 @@ def _directory(archive, warnings):
     for part in entries:
         key = part.filename.casefold()
         if part.flag_bits & 1:
-            raise ValueError("无法读取加密的工作簿")
+            raise ValueError("无法读取加密的工作簿。" + _SAVE_AS)
         if part.file_size > 24 * _MB or part.compress_type not in (
             zipfile.ZIP_STORED,
             zipfile.ZIP_DEFLATED,
@@ -549,13 +559,14 @@ def read_workbook(
     fill_merges=False,
     formula_cache=False,
     hidden_error="反馈表包含隐藏行或列，请取消隐藏后核对并重新提交",
+    sample_identifiers=False,
 ) -> dict:
     """按流式方式读取 base64 XLSX，不把工作表整页展开成 DOM。"""
     if not isinstance(name, str) or not name.lower().endswith(".xlsx"):
-        raise ValueError("请选择 XLSX 文件，旧版 XLS 和含宏文件请先另存为 XLSX")
+        raise ValueError("请选择 XLSX 文件，旧版 XLS、宏簿和加密簿请先另存。" + _SAVE_AS)
     data = _decode_file(encoded, _MAX_FILE)
     if not data.startswith(b"PK\x03\x04"):
-        raise ValueError("Mapping 文件格式无效或已加密")
+        raise ValueError("Mapping 文件格式无效或已加密。" + _SAVE_AS)
     sheets, warnings, names, limits = [], set(), set(), _Limits(max_cols)
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
@@ -612,10 +623,38 @@ def read_workbook(
         LookupError,
         OverflowError,
     ) as exc:
-        raise ValueError("工作簿损坏或 XML 结构不支持，请另存为标准 XLSX") from exc
+        raise ValueError("工作簿损坏或 XML 结构不支持，请另存为标准 XLSX。" + _SAVE_AS) from exc
     if not any(not s["hidden"] for s in sheets):
         raise ValueError("没有可见的数据工作表")
-    return dict(sheets=sheets, warnings=sorted(warnings))
+    book = dict(sheets=sheets, warnings=sorted(warnings))
+    if sample_identifiers:
+        sample_mapping_identifiers(book)
+    return book
+
+
+def sample_mapping_identifiers(book):
+    """导入后抽查前导零与长数字，列出最多各 5 个单元格供核对原文。"""
+    zeros, longs = [], []
+    for sheet in book.get("sheets") or []:
+        name = sheet.get("name") or "工作表"
+        for row_no, row in enumerate(sheet.get("rows") or [], 1):
+            for col_no, value in enumerate(row, 1):
+                text = value if isinstance(value, str) else ""
+                ref = f"{name}!{_label(col_no)}{row_no}={text}"
+                if _LEADING_ZERO.fullmatch(text) and len(zeros) < _SAMPLE_LIMIT:
+                    zeros.append(ref)
+                elif _LONG_NUMBER.fullmatch(text) and len(longs) < _SAMPLE_LIMIT:
+                    longs.append(ref)
+    notes = ["导入后请抽查前导零与长数字是否仍为原文。"]
+    if zeros:
+        notes.append("已保留前导零：" + "、".join(zeros) + "。请对照原文件确认未被另存改写。")
+    if longs:
+        notes.append("发现长数字或科学计数：" + "、".join(longs) + "。请改回文本原文后再导入。")
+    warnings = book.setdefault("warnings", [])
+    for note in notes:
+        if note not in warnings:
+            warnings.append(note)
+    return book
 
 
 def _styles():

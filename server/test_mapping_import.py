@@ -174,6 +174,60 @@ class MappingImportTests(unittest.TestCase):
         shown = read_workbook("visible.xlsx", visible, visible_only=True)
         self.assertEqual(shown["sheets"][0]["rows"][1], ["ACCT_NO"])
 
+    def test_rejects_legacy_or_encrypted_books_with_save_as_checklist(self):
+        encoded = workbook(
+            '<row r="1"><c r="A1" t="inlineStr"><is><t>字段名称</t></is></c></row>'
+        )
+        for name in ("mapping.xls", "mapping.xlsm", "mapping.xlsb"):
+            with self.subTest(name=name), self.assertRaises(ValueError) as raised:
+                read_workbook(name, encoded)
+            message = str(raised.exception)
+            self.assertIn("另存", message)
+            self.assertIn("打开密码", message)
+            self.assertIn("前导零", message)
+            self.assertIn("长数字", message)
+            self.assertIn("隐藏", message)
+        with self.assertRaises(ValueError) as encrypted:
+            read_workbook("mapping.xlsx", encode(b"\xd0\xcf\x11\xe0encrypted"))
+        text = str(encrypted.exception)
+        self.assertIn("加密", text)
+        self.assertIn("前导零", text)
+        self.assertIn("长数字", text)
+
+    def test_mapping_import_samples_leading_zeros_and_long_numbers(self):
+        encoded = workbook(
+            '<row r="1">'
+            '<c r="A1" t="inlineStr"><is><t>机构号</t></is></c>'
+            '<c r="B1" t="inlineStr"><is><t>账号</t></is></c>'
+            '<c r="C1" t="inlineStr"><is><t>金额</t></is></c>'
+            "</row>"
+            '<row r="2">'
+            '<c r="A2" t="inlineStr"><is><t>0012</t></is></c>'
+            '<c r="B2" t="inlineStr"><is><t>1234567890123456</t></is></c>'
+            '<c r="C2"><v>12.5</v></c>'
+            "</row>"
+        )
+        plain = read_workbook("codes.xlsx", encoded)
+        self.assertEqual(plain["sheets"][0]["rows"][1], ["0012", "1234567890123456", "12.5"])
+        self.assertFalse(any("抽查" in item for item in plain["warnings"]))
+        sampled = read_workbook("codes.xlsx", encoded, sample_identifiers=True)
+        joined = "".join(sampled["warnings"])
+        self.assertIn("抽查前导零与长数字", joined)
+        self.assertIn("字段!A2=0012", joined)
+        self.assertIn("字段!B2=1234567890123456", joined)
+        scientific = read_workbook(
+            "sci.xlsx",
+            workbook('<row r="1"><c r="A1" t="inlineStr"><is><t>1.23456789012346E+15</t></is></c></row>'),
+            sample_identifiers=True,
+        )
+        self.assertIn("字段!A1=1.23456789012346E+15", "".join(scientific["warnings"]))
+        small = read_workbook(
+            "small.xlsx",
+            workbook('<row r="1"><c r="A1" t="inlineStr"><is><t>1e2</t></is></c></row>'),
+            sample_identifiers=True,
+        )
+        self.assertNotIn("科学计数", "".join(small["warnings"]))
+
     def test_worksheet_xml_is_read_without_loading_the_whole_tree(self):
         rows = [["字段名称", "中文名称"]] + [[f"F{i}", f"名称{i}"] for i in range(1, 2500)]
         encoded = encode(write_workbook([{"name": "大表", "rows": rows, "headerRow": 1}]))

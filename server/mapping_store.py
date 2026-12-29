@@ -232,6 +232,7 @@ def handle(service, operation, body, person=None):
     if operation == "read":
         if "files" in body:
             raw = mapping_excel.read_csv_sheets(body["files"])
+            mapping_excel.sample_mapping_identifiers(raw)
         else:
             raw = mapping_excel.read_workbook(
                 body.get("name"),
@@ -240,6 +241,7 @@ def handle(service, operation, body, person=None):
                 formula_cache=True,
                 visible_only=True,
                 hidden_error="Mapping 工作簿包含隐藏行或列，请取消隐藏后核对并重新导入",
+                sample_identifiers=True,
             )
         return blueprint.convert(raw)
     if operation == "export":

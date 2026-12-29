@@ -170,6 +170,19 @@ class MappingStoreTests(unittest.TestCase):
         visible = mapping_excel_visible_book()
         imported = self.call("read", name="visible.xlsx", encoded=visible)
         self.assertEqual(imported["sheets"][0]["rows"][1][0], "ACCT_NO")
+        codes = mapping_book(
+            '<row r="1"><c r="A1" t="inlineStr"><is><t>机构号</t></is></c>'
+            '<c r="B1" t="inlineStr"><is><t>账号</t></is></c></row>'
+            '<row r="2"><c r="A2" t="inlineStr"><is><t>0012</t></is></c>'
+            '<c r="B2" t="inlineStr"><is><t>1234567890123456</t></is></c></row>'
+        )
+        sampled = self.call("read", name="codes.xlsx", encoded=codes)
+        joined = "".join(sampled["warnings"])
+        self.assertIn("抽查前导零与长数字", joined)
+        self.assertIn("0012", joined)
+        self.assertIn("1234567890123456", joined)
+        with self.assertRaisesRegex(ValueError, "前导零"):
+            self.call("read", name="legacy.xls", encoded=visible)
 
     def test_import_and_export_are_preview_only_until_saved(self):
         encoded = base64.b64encode("编号,值\n001,测试".encode()).decode()

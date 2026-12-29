@@ -223,7 +223,9 @@ export function Mapping({
         files.some((f) => !f.name.match(/\.(csv|xlsx)$/i)) ||
         (files.length > 1 && files.some((f) => !/\.csv$/i.test(f.name)))
       )
-        throw Error('请选择一份 XLSX 或多份 CSV')
+        throw Error(
+          '请选择一份 XLSX 或多份 CSV。旧版 XLS、宏簿和加密簿请先另存为未加密、不含宏的 XLSX，并把前导零和超过 15 位的长数字改为文本。',
+        )
       if (files.reduce((s, f) => s + f.size, 0) > 16777216) throw Error('导入文件合计不能超过 16 MiB')
       const payload = files[0].name.match(/\.xlsx$/i)
         ? await encodeFile(files[0])
