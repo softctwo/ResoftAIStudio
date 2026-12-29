@@ -166,7 +166,9 @@ export function FolioEditor({ project, actor, model, data, initial, finish }: Pr
         const pick = await ask<Suggestion>('advise', { stage: form.stage, model: false })
         selected = pick.selected
         if (!selected.length)
-          throw Error('当前阶段缺少正式成果。返回候选成果列表手动选择，演练材料需单独勾选。')
+          throw Error(
+            '当前阶段缺少正式成果。返回候选成果列表手动选择。演练项目请勾选已闭环的联调和测试成果；本地沙箱和离线演练不能当作正式部署回执。',
+          )
       }
       const p = await ask<Recommendation>('volumePlan', { selected, model })
       const choices = p.items.filter((o) => o.amount > 0)

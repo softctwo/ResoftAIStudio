@@ -115,13 +115,20 @@ def _outline(stage, items, counts):
     coverage = Counter(i["kind"] for i in items)
     for group in PROFILES[stage]:
         if not any(coverage[k] for k in group):
-            blocks.append("尚缺" + "或".join(sources.TYPES[k] for k in group))
+            blocks.append(
+                "尚缺" + "或".join(sources.TYPES[k] for k in group) + "。请回到交接清单勾选对应成果。"
+            )
     if stage == "专项交接" and not any(k != "report" for k in coverage):
-        blocks.append("专项交接须至少包含一项业务成果")
+        blocks.append("专项交接须至少包含一项业务成果。请回到交接清单勾选业务成果。")
     if counts["high"]:
-        blocks.append(f"项目仍有 {counts['high']} 项高优先级问题")
+        blocks.append(
+            f"项目仍有 {counts['high']} 项高优先级问题。请到「问题台账」复测关闭；"
+            "没有合格复测时，由有复核权限的成员填写例外关闭理由。"
+        )
     if counts["open"]:
-        warnings.append(f"项目共有 {counts['open']} 项未关闭，含 {counts['unassigned']} 项待分派")
+        warnings.append(
+            f"项目共有 {counts['open']} 项未关闭，含 {counts['unassigned']} 项待分派。请到「问题台账」分派或关闭。"
+        )
     for x in items:
         blocks.extend(x["title"] + " · " + v for v in x["blocks"])
         warnings.extend(x["title"] + " · " + v for v in x["warnings"])
@@ -204,7 +211,7 @@ def _prepare(db, project, body):
     errors = []
     if scope == "client":
         if checks["blocks"]:
-            errors.append("请处理阻断项或改用内部移交")
+            errors.append("请按阻断项补齐后再提交客户摘要，或改用内部移交")
         if checks["warnings"] and not outward:
             errors.append("请单独填写客户可见的遗留风险和处置安排")
     if (checks["blocks"] or checks["warnings"]) and not note:

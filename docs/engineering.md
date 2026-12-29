@@ -73,7 +73,7 @@ npx playwright install chromium
 npm run test:smoke
 ```
 
-该集合覆盖材料导入、访谈、会前提纲、多场景 Mapping、源表联调、单表质量、报文比对、问数合成路径、成套交付、交接、部署演练、产品验收和 PostgreSQL 工程界面。任一脚本失败则整组失败。
+该集合覆盖材料导入、访谈、会前提纲、多场景 Mapping、源表联调、单表质量、报文比对、问数合成路径、成套交付、同一演练项目的取数到交付文档、交接、部署演练、产品验收和 PostgreSQL 工程界面。任一脚本失败则整组失败。
 
 本机回环地址且未配置团队或 `RESOFT_TOKEN` 时，本机其他进程可以调用 API。启动日志会写明这一点。团队试点必须先按 [团队说明](team.md) 初始化。单机演练仍按上文命令启动。团队现场的 HTTPS 网关、凭证轮换和备份恢复验收见 [团队现场最低安全基线](team-hardening.md)，可用 `python3 -m server.team_hardening --data` 做只读核对。
 
