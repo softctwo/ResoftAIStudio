@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
+import json
 import time
 from uuid import uuid4
 import zlib
@@ -43,7 +44,7 @@ def _book_after(latest, raw, plan, selected):
     return book, summary
 
 
-def _todos(book, ids, plan):
+def _reply_todos(plan):
     items = []
     seen = set()
     for item in plan.rows:
@@ -60,11 +61,31 @@ def _todos(book, ids, plan):
                     reason=item["status"] + " · " + item["reason"],
                 )
             )
+    return items
+
+
+def _gap_todos(book, ids):
+    items = []
+    seen = set()
+    tables = set()
     for key in ids:
         scene = book.scenes.get(key)
         if not scene:
             continue
-        fields = book.fields.get(scene[1][1], {})
+        table_id = scene[1][1]
+        if table_id not in tables:
+            tables.add(table_id)
+            table = book.tables.get(table_id)
+            if not table or not table[1]:
+                items.append(
+                    dict(
+                        sheet="目标表目录",
+                        row=book.table_lines.get(table_id, 0),
+                        subject=table_id,
+                        reason="仍缺：目标表",
+                    )
+                )
+        fields = book.fields.get(table_id, {})
         for row_no, link in book.links.get(key, []):
             field = fields.get(link[1])
             missing = form.gaps(book, link, field[1] if field else ["", "", "", "", "", "", ""])
@@ -78,6 +99,10 @@ def _todos(book, ids, plan):
             seen.add(mark)
             items.append(dict(sheet="字段映射", row=row_no, subject=subject, reason=reason))
     return items
+
+
+def _todos(book, ids, plan):
+    return _reply_todos(plan) + _gap_todos(book, ids)
 
 
 def _precheck(book):
@@ -108,18 +133,40 @@ def list_todos(db, project, body):
     form_id = body.get("id")
     if form_id:
         interviews._find(db, project, body)
-        rows = db.execute(
-            """SELECT form,sheet,row,subject,reason,created FROM interview_todos
+        rows = [
+            dict(r)
+            for r in db.execute(
+                """SELECT form,sheet,row,subject,reason,created FROM interview_todos
             WHERE project=? AND form=? ORDER BY created DESC, row""",
-            (project, checked(form_id, 40)),
-        )
+                (project, checked(form_id, 40)),
+            )
+        ]
     else:
-        rows = db.execute(
-            """SELECT form,sheet,row,subject,reason,created FROM interview_todos
+        rows = [
+            dict(r)
+            for r in db.execute(
+                """SELECT form,sheet,row,subject,reason,created FROM interview_todos
             WHERE project=? ORDER BY created DESC, row LIMIT 500""",
-            (project,),
-        )
-    return [dict(r) for r in rows]
+                (project,),
+            )
+        ]
+    if not rows:
+        return []
+    latest, _ = interviews._load(db, project)
+    grouped = {}
+    for item in rows:
+        grouped.setdefault(item["form"], []).append(item)
+    refreshed = []
+    for key, items in grouped.items():
+        form_row = db.execute("SELECT scenes FROM interviews WHERE project=? AND id=?", (project, key)).fetchone()
+        ids = json.loads(form_row["scenes"]) if form_row else []
+        kept = [item for item in items if not item["reason"].startswith("仍缺")]
+        created = items[0]["created"]
+        current = kept + [
+            dict(form=key, created=created, **gap) for gap in _gap_todos(latest, ids)
+        ]
+        refreshed.extend(current)
+    return refreshed
 
 
 def preview(db, project, body):

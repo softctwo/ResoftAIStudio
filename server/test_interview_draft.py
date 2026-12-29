@@ -10,6 +10,8 @@ class InterviewDraftTest(unittest.TestCase):
     save = test_interviews.InterviewTest.save
     op = test_interviews.InterviewTest.op
     form = test_interviews.InterviewTest.form
+    answer = test_interviews.InterviewTest.answer
+    verify = test_interviews.InterviewTest.verify
 
     def fill_one(self):
         sheet = self.form()
@@ -86,6 +88,50 @@ class InterviewDraftTest(unittest.TestCase):
             self.op("draftPreview", **body)
         self.assertEqual(access.INTERVIEWS["draftSave"][0], "mapping")
         self.assertEqual(access.INTERVIEWS["todos"][0], "read")
+
+    def test_blank_target_table_stays_todo_after_mappings_are_filled(self):
+        sheet = self.form()
+        test_interviews.assign(
+            sheet, 4, 1, 源系统="核心", 源表="T_LEDGER", 源字段="acct_no", 源类型="VARCHAR(60)", 加工逻辑="直取"
+        )
+        test_interviews.assign(
+            sheet,
+            4,
+            2,
+            源系统="核心",
+            源表="T_LEDGER",
+            源字段="balance_fen",
+            源类型="NUMBER(18)",
+            加工逻辑="直取",
+        )
+        preview = self.op("draftPreview", **self.draft_body(sheet))
+        self.assertTrue(any(item["reason"] == "仍缺：目标表" for item in preview["todos"]))
+        self.assertEqual(preview["precheck"]["ready"], 0)
+
+    def test_later_apply_clears_resolved_gap_todos(self):
+        sheet = self.fill_one()
+        body = self.draft_body(sheet)
+        preview = self.op("draftPreview", **body)
+        self.op("draftSave", **body, token=preview["token"], note="先确认账户来源")
+        self.assertTrue(any(item["subject"].endswith("F2") for item in self.op("todos", id=self.id)))
+        self.args["version"] = 2
+        sheet = self.op("download", id=self.id)
+        with sheet.stream:
+            self.sheet = test_interviews.mapping_excel.read_workbook(
+                sheet.filename, test_interviews.encoded(sheet.stream.read())
+            )["sheets"]
+        test_interviews.assign(
+            self.sheet,
+            4,
+            2,
+            源系统="核心",
+            源表="T_LEDGER",
+            源字段="balance_fen",
+            源类型="NUMBER(18)",
+            加工逻辑="直取",
+        )
+        self.op("apply", **self.verify(self.answer()))
+        self.assertFalse(any(item["subject"].endswith("F2") for item in self.op("todos", id=self.id)))
 
 
 if __name__ == "__main__":
