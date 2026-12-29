@@ -19,6 +19,7 @@ import {
   downloadForm,
   inText,
   resel,
+  type Draft,
   type Event,
   type Index,
   type Preview,
@@ -39,6 +40,7 @@ type Props = {
   reload: () => void
   locate: (sheet: string, row: number) => void
   link: () => void
+  precheck: () => void
   start?: string
   consumed: () => void
 }
@@ -54,6 +56,7 @@ export default function InterviewDesk({
   reload,
   locate,
   link,
+  precheck,
   start,
   consumed,
 }: Props) {
@@ -76,6 +79,11 @@ export default function InterviewDesk({
   const [history, view] = useState<{ round: Round; events: Event[] }>()
   const [note, why] = useState('')
   const [fileFor, pick] = useState<Round>()
+  const [draftMode, setDraftMode] = useState(false)
+  const [draft, showDraft] = useState<{ round: Round; encoded: string; view: Draft }>()
+  const [draftNote, setDraftNote] = useState('')
+  const [draftOk, setDraftOk] = useState(false)
+  const [draftImpact, setDraftImpact] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const service = <T,>(op: string, data: object = {}) => askInterview<T>(project, op, { actor, ...data })
   const can = access.can('mapping')
@@ -151,7 +159,16 @@ export default function InterviewDesk({
     if (!fileFor) return
     void run(async () => {
       if (!/\.xlsx$/i.test(file.name)) throw Error('请选择该批次的 .xlsx 答复')
-      await check({ method: 'answer', id: fileFor.id, encoded: (await encodeFile(file)).encoded })
+      const encoded = (await encodeFile(file)).encoded
+      if (draftMode) {
+        const view = await service<Draft>('draftPreview', { id: fileFor.id, encoded })
+        setDraftNote('')
+        setDraftOk(false)
+        setDraftImpact(false)
+        showDraft({ round: fileFor, encoded, view })
+        return
+      }
+      await check({ method: 'answer', id: fileFor.id, encoded })
     })
   }
   const errorLine = error && (
@@ -513,12 +530,25 @@ export default function InterviewDesk({
                                   className="link"
                                   disabled={disabled}
                                   onClick={() => {
+                                    setDraftMode(false)
                                     pick(r)
                                     input.current?.click()
                                   }}
                                 >
                                   <Upload size={14} />
                                   导入答复
+                                </button>
+                                <button
+                                  className="link"
+                                  disabled={disabled}
+                                  onClick={() => {
+                                    setDraftMode(true)
+                                    pick(r)
+                                    input.current?.click()
+                                  }}
+                                >
+                                  <ClipboardList size={14} />
+                                  生成修订草稿
                                 </button>
                               </>
                             )}
@@ -713,6 +743,102 @@ export default function InterviewDesk({
             )}
             {errorLine}
           </div>
+        </Overlay>
+      )}
+      {!!info?.todos.length && tab === 1 && (
+        <div className="iv-action">
+          <b>未确认待办</b>
+          <p>保存修订草稿后，空白、待核实和冲突项仍留在这里，确认前不会写入工作簿。</p>
+          <ul>
+            {info.todos.slice(0, 12).map((item) => (
+              <li key={item.form + item.sheet + item.row + item.reason}>
+                <button className="link" onClick={() => locate(item.sheet, item.row)}>
+                  {item.sheet} 第 {item.row} 行
+                </button>
+                　{item.subject} · {item.reason}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {draft && (
+        <Overlay
+          title={'修订草稿 · ' + draft.round.title}
+          onClose={() => showDraft(undefined)}
+          footer={
+            <>
+              <button className="secondary" onClick={() => showDraft(undefined)}>
+                取消
+              </button>
+              <button
+                disabled={
+                  busy ||
+                  !draftOk ||
+                  !draftNote.trim() ||
+                  (!!draft.view.summary?.regressions.length && !draftImpact)
+                }
+                onClick={() =>
+                  void run(async () => {
+                    const saved = await service<{ version: number; saved: boolean }>('draftSave', {
+                      id: draft.round.id,
+                      encoded: draft.encoded,
+                      token: draft.view.token,
+                      note: draftNote,
+                      confirmed: true,
+                      acceptImpact: draftImpact,
+                    })
+                    showDraft(undefined)
+                    message(
+                      saved.saved
+                        ? '已保存修订草稿 V' + saved.version + '，正在进入源表联调预检'
+                        : '没有可写入的已确认行，未确认项已记为待办',
+                    )
+                    precheck()
+                  })
+                }
+              >
+                {draft.view.confirmed.length ? '保存并进入源表联调' : '记下待办'}
+              </button>
+            </>
+          }
+        >
+          <p>
+            已确认 {draft.view.confirmed.length} 行将写入新版本。未确认 {draft.view.todos.length}{' '}
+            项保持待办。预检将核对 {draft.view.precheck.scenes} 个场景、{draft.view.precheck.fields} 个字段。
+          </p>
+          {!!draft.view.confirmed.length && (
+            <ul>
+              {draft.view.confirmed.slice(0, 8).map((item) => (
+                <li key={item.id}>
+                  {item.subject} · {item.changes.map((c) => c.field).join('、')}
+                </li>
+              ))}
+            </ul>
+          )}
+          {!!draft.view.todos.length && (
+            <ul>
+              {draft.view.todos.slice(0, 8).map((item) => (
+                <li key={item.sheet + item.row + item.reason}>
+                  {item.subject} · {item.reason}
+                </li>
+              ))}
+            </ul>
+          )}
+          <label>
+            采纳依据
+            <textarea value={draftNote} maxLength={500} onChange={(e) => setDraftNote(e.target.value)} />
+          </label>
+          <label>
+            <input type="checkbox" checked={draftOk} onChange={(e) => setDraftOk(e.target.checked)} />
+            已核实已确认行和仍待办的未确认项
+          </label>
+          {!!draft.view.summary?.regressions.length && (
+            <label>
+              <input type="checkbox" checked={draftImpact} onChange={(e) => setDraftImpact(e.target.checked)} />
+              接受回填后需要重新修正的场景
+            </label>
+          )}
+          {errorLine}
         </Overlay>
       )}
       {review && (
