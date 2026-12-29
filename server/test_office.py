@@ -32,10 +32,10 @@ def book(rows, **parts):
 
 class OfficeTests(unittest.TestCase):
     def test_sparse_width_and_serialized_text_limits(self):
-        text = convert("wide.xlsx", book('<row><c r="SR1"><v>512</v></c></row>'))
-        self.assertEqual(next(csv.reader(io.StringIO(text))), [""] * 511 + ["512"])
-        with self.assertRaisesRegex(ValueError, "512"):
-            convert("wide.xlsx", book('<row><c r="SS1"><v>513</v></c></row>'))
+        text = convert("wide.xlsx", book('<row><c r="BZT1"><v>2048</v></c></row>'))
+        self.assertEqual(next(csv.reader(io.StringIO(text))), [""] * 2047 + ["2048"])
+        with self.assertRaisesRegex(ValueError, "2048"):
+            convert("wide.xlsx", book('<row><c r="BZU1"><v>2049</v></c></row>'))
         with self.assertRaisesRegex(ValueError, "200000"):
             convert(
                 "wide.xlsx", book("".join(f'<row><c r="SR{i}"><v>1</v></c></row>' for i in range(1, 420)))

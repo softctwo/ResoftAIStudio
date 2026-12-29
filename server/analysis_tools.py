@@ -16,7 +16,7 @@ from decimal import Decimal
 from functools import lru_cache
 from pathlib import Path
 
-from . import data_enhanced as enhanced
+from . import data_enhanced as enhanced, volume_limits
 
 
 @lru_cache(maxsize=None)
@@ -137,8 +137,9 @@ def _table(text, name, required=(), max_rows=1500):
     reader = csv.reader(io.StringIO(text.lstrip("\ufeff"), newline=""), strict=True)
     try:
         fields = [s.strip() for s in next(reader, [])]
-        if not fields or len(fields) > 512 or any(not k or len(k) > 64 for k in fields):
-            raise ValueError(f"{name} 需要 1 到 512 个非空列名，每列名不超过 64 个字符")
+        limit = volume_limits.material_cols()
+        if not fields or len(fields) > limit or any(not k or len(k) > 64 for k in fields):
+            raise ValueError(f"{name} 需要 1 到 {limit} 个非空列名，每列名不超过 64 个字符")
         if len(set(fields)) != len(fields):
             raise ValueError(f"{name} 包含重复列名")
         missing = [k for k in required if k not in fields]

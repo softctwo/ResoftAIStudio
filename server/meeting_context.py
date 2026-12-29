@@ -6,7 +6,7 @@ import datetime as dt
 import re
 
 from . import meeting_links as links
-from . import etl_design, interview_form as form, meta_lineage, source_design, source_rank
+from . import etl_design, interview_form as form, meta_lineage, source_design, source_rank, volume_limits
 from . import meeting_notes as notes, standard_plan, standard_spec, blueprint, mapping_store
 from .workbench import checked
 from .reconciliation import required
@@ -100,8 +100,9 @@ def new_table(table):
         sceneName=required(table.get("sceneName"), 100, "请填写取数场景名称"),
     )
     fields = table.get("fields")
-    if not isinstance(fields, list) or not 2 <= len(fields) <= 512:
-        raise ValueError("一次访谈需定义 2 至 512 个目标字段")
+    limit = volume_limits.scene_fields()
+    if not isinstance(fields, list) or not 2 <= len(fields) <= limit:
+        raise ValueError(f"一次访谈需定义 2 至 {limit} 个目标字段")
     names = set()
     clean = []
     for i, row in enumerate(fields, 1):
@@ -199,8 +200,9 @@ def _catalogue(db, project, source):
     system = required(source.get("system"), 64, "请填写来源系统")
     form.validate_value("源系统", system)
     data = source.get("columns")
-    if not isinstance(data, list) or not 1 <= len(data) <= 1024:
-        raise ValueError("请提供 1 到 1,024 行访谈源字段，或清空手工来源后仅整理追问")
+    limit = volume_limits.material_cols()
+    if not isinstance(data, list) or not 1 <= len(data) <= limit:
+        raise ValueError(f"请提供 1 到 {limit} 行访谈源字段，或清空手工来源后仅整理追问")
     cols = []
     cache = set()
     for n, col in enumerate(data, 1):
@@ -273,8 +275,9 @@ def build(db, project, inputs, *, require_current=True, preparing=False, preview
     tid = s[1]
     target = book.tables[tid]
     rows = list(book.fields.get(tid, {}).items())
-    if not 2 <= len(rows) <= 512:
-        raise ValueError("访谈范围限 2 至 512 个目标字段")
+    limit = volume_limits.scene_fields()
+    if not 2 <= len(rows) <= limit:
+        raise ValueError(f"访谈范围限 2 至 {limit} 个目标字段")
     old = {v[1]: v for _, v in book.links.get(scene, [])}
     fields = [_field(i, n, f, old.get(ident)) for i, (ident, (n, f)) in enumerate(rows)]
     cols_names = [f["field"].casefold() for f in fields]

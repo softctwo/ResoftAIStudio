@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
 import { ChevronDown, ChevronUp, Columns2, Rows2, X } from 'lucide-react'
 import { parseRows, toCSV } from './DataGrid'
+import { XLSX_MAX_COLS } from './batch'
 import './sheet-grid.css'
 
 type Props = {
@@ -15,7 +16,7 @@ const ROW = 34
 const LETTER = 27
 const INDEX = 47
 const MAX_ROWS = 25000
-const MAX_COLS = 1024
+const MAX_COLS = () => XLSX_MAX_COLS
 const first = { r: 0, c: 0 }
 
 function letters(column: number) {
@@ -44,7 +45,7 @@ function rangesByRow(merges?: string[]) {
     const [a, b] = ref.split(':')
     const start = position(a)
     const end = position(b || '')
-    if (!start || !end || end.r >= MAX_ROWS || end.c >= MAX_COLS) continue
+    if (!start || !end || end.r >= MAX_ROWS || end.c >= MAX_COLS()) continue
     const range = { ...start, end: end.r, right: end.c }
     for (let i = range.r; i <= range.end; i++) {
       if (!byRow.has(i)) byRow.set(i, [])
@@ -66,6 +67,7 @@ function Sheet({ sheet, change, headerRow, focusRow }: Props) {
   const viewport = useRef<HTMLDivElement>(null)
   const [bounds, setBounds] = useState({ height: 400, width: 900 })
   const [top, setTop] = useState(0)
+  const [left, setLeft] = useState(0)
   const [start, setStart] = useState(first)
   const [end, setEnd] = useState(first)
   const [expanded, setExpanded] = useState(false)
@@ -142,8 +144,8 @@ function Sheet({ sheet, change, headerRow, focusRow }: Props) {
   function write(block: string[][]) {
     const last = active.r + block.length
     const right = active.c + block[0].length
-    if (last > MAX_ROWS || right > MAX_COLS) {
-      setNotice('区域超出工作表上限，每表最多 25000 行、1024 列。')
+    if (last > MAX_ROWS || right > MAX_COLS()) {
+      setNotice(`区域超出工作表上限，每表最多 25000 行、${MAX_COLS()} 列。`)
       return false
     }
     const next = rows.slice()
@@ -270,6 +272,20 @@ function Sheet({ sheet, change, headerRow, focusRow }: Props) {
     if (next) select(region(next), shift && key.startsWith('Arrow'))
   }
 
+  const overscan = 160
+  const colOnScreen = (c: number) =>
+    c < pinnedCols ||
+    (c >= area.c && c <= area.right) ||
+    (xs[c + 1] >= left - overscan && xs[c] <= left + bounds.width + overscan)
+  const visibleCols: number[] = []
+  for (let c = 0; c < width; c++) if (colOnScreen(c)) visibleCols.push(c)
+  for (const r of visible) {
+    for (const merge of merges.get(r) || []) {
+      const spanOn = xs[merge.right + 1] >= left - overscan && xs[merge.c] <= left + bounds.width + overscan
+      if (spanOn && !visibleCols.includes(merge.c)) visibleCols.push(merge.c)
+    }
+  }
+  visibleCols.sort((a, b) => a - b)
   const template = [INDEX, ...widths].map((w) => w + 'px').join(' ')
   return (
     <div className="sg-root">
@@ -320,7 +336,7 @@ function Sheet({ sheet, change, headerRow, focusRow }: Props) {
           <Rows2 size={15} />
           <span>新增行</span>
         </button>
-        <button type="button" aria-label="新增列" disabled={width >= MAX_COLS} onClick={() => add(false)}>
+        <button type="button" aria-label="新增列" disabled={width >= MAX_COLS()} onClick={() => add(false)}>
           <Columns2 size={15} />
           <span>新增列</span>
         </button>
@@ -341,7 +357,10 @@ function Sheet({ sheet, change, headerRow, focusRow }: Props) {
         aria-rowcount={height + 1}
         aria-colcount={width + 1}
         aria-label={sheet.name}
-        onScroll={(e) => setTop(Math.floor(e.currentTarget.scrollTop / ROW))}
+        onScroll={(e) => {
+          setTop(Math.floor(e.currentTarget.scrollTop / ROW))
+          setLeft(e.currentTarget.scrollLeft)
+        }}
         onCopy={copy}
         onPaste={paste}
         onKeyDown={keydown}
@@ -353,12 +372,15 @@ function Sheet({ sheet, change, headerRow, focusRow }: Props) {
             style={{ height: LETTER, gridTemplateColumns: template }}
           >
             <div className="sg-corner" role="columnheader" />
-            {columns.map((c) => (
+            {visibleCols.map((c) => (
               <div
                 key={c}
                 role="columnheader"
                 className={c >= area.c && c <= area.right ? 'sg-mark' : ''}
-                style={c < pinnedCols ? { position: 'sticky', left: xs[c], zIndex: 3 } : undefined}
+                style={{
+                  gridColumn: c + 2,
+                  ...(c < pinnedCols ? { position: 'sticky', left: xs[c], zIndex: 3 } : {}),
+                }}
               >
                 {letters(c)}
               </div>
@@ -394,7 +416,7 @@ function Sheet({ sheet, change, headerRow, focusRow }: Props) {
                   >
                     {r + 1}
                   </div>
-                  {columns.map((c) => {
+                  {visibleCols.map((c) => {
                     const merge = merges.get(r)?.find((m) => m.c <= c && c <= m.right)
                     if (merge && (merge.r !== r || merge.c !== c)) return null
                     const right = merge?.right ?? c

@@ -3,6 +3,8 @@ import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import { Overlay, Spinner } from './common'
 import { cross, type Result, type Page, type RecordPage, type CrossRun } from './cross'
 import { count } from './batch'
+import { COL_PAGE, colRange } from './columnWindow'
+import { ColPager } from './ColPager'
 
 function Pages({ data, turn }: { data: Page<unknown>; turn: (n: number) => void }) {
   const pages = Math.ceil(data.total / data.size) || 1
@@ -58,6 +60,7 @@ function Inspect({
   const [page, turn] = useState(1)
   const [data, fill] = useState<RecordPage>()
   const [error, fail] = useState('')
+  const [colPage, setColPage] = useState(0)
   useEffect(() => {
     let active = true
     fill(undefined)
@@ -222,7 +225,9 @@ function Inspect({
                     <tr>
                       <th>源行</th>
                       <th>指标贡献</th>
-                      {data.headers.map((h) => (
+                      {data.headers
+                        .slice(colRange(data.headers.length, colPage).start, colRange(data.headers.length, colPage).end)
+                        .map((h) => (
                         <th key={h}>{h}</th>
                       ))}
                     </tr>
@@ -239,8 +244,10 @@ function Inspect({
                           ))}
                           {!Object.keys(r.matched).length && '未纳入'}
                         </td>
-                        {r.cells.map((v, i) => (
-                          <td key={i}>{v}</td>
+                        {r.cells
+                          .slice(colRange(data.headers.length, colPage).start, colRange(data.headers.length, colPage).end)
+                          .map((v, i) => (
+                          <td key={colRange(data.headers.length, colPage).start + i}>{v}</td>
                         ))}
                       </tr>
                     ))}
@@ -252,6 +259,7 @@ function Inspect({
                 {metric ? '没有匹配该指标的明细，请检查筛选条件或切回全部行。' : '本组在所选来源中没有记录。'}
               </div>
             )}
+            <ColPager count={data.headers.length} page={colPage} size={COL_PAGE} onPage={setColPage} />
             <Pages data={data} turn={turn} />
           </>
         )}

@@ -10,6 +10,9 @@ import {
   Trash2,
   Undo2,
 } from 'lucide-react'
+import { TEXT_MAX_COLS } from './batch'
+import { COL_PAGE, colRange } from './columnWindow'
+import { ColPager } from './ColPager'
 import './data-grid.css'
 
 type DataGridProps = { value: string; label: string; onChange?: (value: string) => void; id?: string }
@@ -100,7 +103,7 @@ function readTable(value: string) {
       eol,
     } = parseRows(value)
     if (!columns) throw new Error('请在首行填写列名，或粘贴包含表头的 Excel 数据')
-    if (columns.length > 512) throw new Error('列数超过 512，请检查分隔符')
+    if (columns.length > TEXT_MAX_COLS) throw new Error(`列数超过 ${TEXT_MAX_COLS}，请检查分隔符`)
     const names = columns.map((c) => c.trim())
     if (names.includes('')) throw new Error(`第 ${names.indexOf('') + 1} 列缺少列名`)
     const duplicate = names.find((c, i) => names.indexOf(c) !== i)
@@ -116,6 +119,7 @@ export function DataGrid({ value, label, onChange, id }: DataGridProps) {
   const [raw, setRaw] = useState(false)
   const [filter, setFilter] = useState('')
   const [page, setPage] = useState(0)
+  const [colPage, setColPage] = useState(0)
   const [editing, setEditing] = useState(-1)
   const [notice, setNotice] = useState('')
   const [undo, setUndo] = useState<{ before: string; after: string } | null>(null)
@@ -127,6 +131,7 @@ export function DataGrid({ value, label, onChange, id }: DataGridProps) {
   const pages = Math.max(1, Math.ceil(matched.length / PAGE_SIZE))
   const current = Math.min(page, pages - 1)
   const visible = matched.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE)
+  const cols = colRange(columns.length, colPage, COL_PAGE)
   const showRaw = raw || !!error
 
   function goToPage(index: number) {
@@ -135,6 +140,7 @@ export function DataGrid({ value, label, onChange, id }: DataGridProps) {
   }
 
   function focusCell(i: number, j: number) {
+    if (j < cols.start || j >= cols.end) setColPage(Math.floor(j / COL_PAGE))
     requestAnimationFrame(() => {
       const cell = body.current?.querySelector<HTMLTextAreaElement>(`[data-cell="${i}-${j}"]`)
       cell?.focus()
@@ -307,8 +313,8 @@ export function DataGrid({ value, label, onChange, id }: DataGridProps) {
                   <th className="dg-index" scope="col">
                     #
                   </th>
-                  {columns.map((column, j) => (
-                    <th scope="col" key={j}>
+                  {columns.slice(cols.start, cols.end).map((column, n) => (
+                    <th scope="col" key={cols.start + n}>
                       {column}
                     </th>
                   ))}
@@ -321,7 +327,9 @@ export function DataGrid({ value, label, onChange, id }: DataGridProps) {
                     <th className="dg-index" scope="row">
                       {i + 1}
                     </th>
-                    {rows[i].map((cell, j) => (
+                    {rows[i].slice(cols.start, cols.end).map((cell, n) => {
+                      const j = cols.start + n
+                      return (
                       <td key={j}>
                         {onChange ? (
                           <textarea
@@ -347,7 +355,8 @@ export function DataGrid({ value, label, onChange, id }: DataGridProps) {
                           <div className="dg-value">{cell}</div>
                         )}
                       </td>
-                    ))}
+                      )
+                    })}
                     {onChange && (
                       <td className="dg-option">
                         <button
@@ -374,7 +383,7 @@ export function DataGrid({ value, label, onChange, id }: DataGridProps) {
               </div>
             )}
           </div>
-          {(onChange || pages > 1) && (
+          {(onChange || pages > 1 || cols.pages > 1) && (
             <div className="dg-footer">
               {onChange &&
                 (undo?.after === value ? (
@@ -392,6 +401,7 @@ export function DataGrid({ value, label, onChange, id }: DataGridProps) {
                 ) : (
                   <span>可直接粘贴 Excel 区域，回车移至下一行</span>
                 ))}
+              <ColPager count={columns.length} page={cols.current} size={COL_PAGE} onPage={setColPage} />
               {pages > 1 && (
                 <div className="dg-pages">
                   <button

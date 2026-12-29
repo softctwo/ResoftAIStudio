@@ -25,6 +25,7 @@ if __package__:
         etl_runtime as runtime,
         mapping_engine as engine,
         mapping_rules as rules,
+        volume_limits,
     )
 else:
     sys.dont_write_bytecode = True
@@ -33,6 +34,7 @@ else:
         etl_runtime as runtime,
         mapping_engine as engine,
         mapping_rules as rules,
+        volume_limits,
     )
 
 FILES = (
@@ -47,7 +49,10 @@ FILES = (
 CODE = (
     "run.py",
     "engine/__init__.py",
-    *("engine/" + m + ".py" for m in ("etl_offline", "etl_runtime", "mapping_engine", "mapping_rules")),
+    *(
+        "engine/" + m + ".py"
+        for m in ("etl_offline", "etl_runtime", "mapping_engine", "mapping_rules", "volume_limits")
+    ),
 )
 
 
@@ -103,7 +108,7 @@ def compile_design(config, raw):
     if date.isoformat() != raw or date.year < 1000:
         raise ValueError("报告日请使用有效的 YYYY-MM-DD 日期，年份至少为 1000")
     rows = config["rows"]
-    if not isinstance(rows, list) or not 2 <= len(rows) <= 512:
+    if not isinstance(rows, list) or not 2 <= len(rows) <= volume_limits.scene_fields():
         raise ValueError("映射行数不适用")
     for row in rows:
         if row["rowNo"] in config["periodRows"]:

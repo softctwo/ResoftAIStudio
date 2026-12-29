@@ -92,6 +92,7 @@ def package(book):
                 "etl_runtime.py",
                 "mapping_rules.py",
                 "mapping_engine.py",
+                "volume_limits.py",
                 "compose_contract.py",
                 "compose_sql.py",
                 "compose_stage.py",

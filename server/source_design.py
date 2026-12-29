@@ -16,6 +16,7 @@ from . import (
     mapping_store,
     meta_lineage,
     source_rank as rank,
+    volume_limits,
 )
 from .etl_runtime import dump
 from .reconciliation import required
@@ -88,8 +89,11 @@ def compare(db, project, body):
 
 def selections(match, book, src, body, allow_empty=False):
     options = body.get("choices", [])
-    if not isinstance(options, list) or len(options) > 512 or (not options and not allow_empty):
+    limit = volume_limits.scene_fields()
+    if not isinstance(options, list) or (not options and not allow_empty):
         raise ValueError("请选择本场景至少一项来源")
+    if len(options) > limit:
+        raise ValueError(f"一次最多选择 {limit} 项来源")
     rows = {t["id"]: t for t in match["rows"]}
     columns = {c["field"]: c for c in match["columns"]}
     selections = {}

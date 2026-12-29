@@ -14,9 +14,9 @@ from pathlib import Path
 from types import SimpleNamespace
 
 if __package__:
-    from . import etl_runtime as runtime, mapping_engine as engine, mapping_rules as rules
+    from . import etl_runtime as runtime, mapping_engine as engine, mapping_rules as rules, volume_limits
 else:
-    from engine import etl_runtime as runtime, mapping_engine as engine, mapping_rules as rules
+    from engine import etl_runtime as runtime, mapping_engine as engine, mapping_rules as rules, volume_limits
 
 
 def digest(path):
@@ -36,12 +36,13 @@ def read(binding):
     with path.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.reader(stream, strict=True)
         header = [h.strip() for h in next(reader, [])]
+        limit = volume_limits.material_cols() + (1 if binding.get("view") else 0)
         if (
-            not 1 <= len(header) <= (513 if binding.get("view") else 512)
+            not 1 <= len(header) <= limit
             or not all(header)
             or len({h.casefold() for h in header}) != len(header)
         ):
-            raise ValueError("每个源文件第一行须为 1 至 512 个非空且不重名的列")
+            raise ValueError(f"每个源文件第一行须为 1 至 {limit} 个非空且不重名的列")
 
         def records():
             count = 0
@@ -107,7 +108,7 @@ def process(root, args):
     config = json.loads(params.read_text(encoding="utf-8"))
     date = dt.date.fromisoformat(config["date"]).isoformat()
     rows = config["rows"]
-    if not isinstance(rows, list) or not 2 <= len(rows) <= 512:
+    if not isinstance(rows, list) or not 2 <= len(rows) <= volume_limits.scene_fields():
         raise ValueError("字段数不符合要求")
     if config.get("composition"):
         design = composition(config, rows, date)

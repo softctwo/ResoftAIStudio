@@ -8,7 +8,7 @@ from time import perf_counter
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from server import test_meeting_trials as fixture, test_trial_seed as case, local_model  # noqa:E402
+from server import test_meeting_trials as fixture, test_trial_seed as case, local_model, volume_limits  # noqa:E402
 
 
 def wide(n):
@@ -72,8 +72,9 @@ if __name__ == "__main__":
     parser.add_argument("--fields", type=int, default=96)
     parser.add_argument("--model", action="store_true")
     a = parser.parse_args()
-    if not 20 <= a.fields <= 512:
-        parser.error("请指定 20 至 512 列")
+    limit = volume_limits.scene_fields()
+    if not 20 <= a.fields <= limit:
+        parser.error(f"请指定 20 至 {limit} 列")
     proc = None
     try:
         wide(a.fields)

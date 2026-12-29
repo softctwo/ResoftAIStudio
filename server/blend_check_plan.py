@@ -10,6 +10,7 @@ from . import (
     mapping_store,
     probe_design,
     standard_spec as spec,
+    volume_limits,
 )
 
 
@@ -123,7 +124,7 @@ def describe(design, data, branch, scope, day):
         metrics.append(dict(field=f.target, unit=f.parts[0]["targetUnit"], parts=parts))
     headings = keys + [m["field"] for m in metrics] + [t["key"] for m in metrics for t in m["parts"]]
     if (
-        len(headings) > 512
+        len(headings) > volume_limits.material_cols()
         or len({h.casefold() for h in headings}) != len(headings)
         or any(len(h) > 128 for h in headings)
     ):

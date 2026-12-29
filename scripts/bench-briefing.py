@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from server import workbench, meetings, mapping_excel
+from server import workbench, meetings, mapping_excel, volume_limits
 
 
 def measure(service, n):
@@ -93,8 +93,9 @@ if __name__ == "__main__":
     cli = argparse.ArgumentParser()
     cli.add_argument("--fields", type=int, default=512)
     args = cli.parse_args()
-    if not 2 <= args.fields <= 512:
-        cli.error("Use 2–512 target fields")
+    limit = volume_limits.scene_fields()
+    if not 2 <= args.fields <= limit:
+        cli.error(f"Use 2–{limit} target fields")
     os.environ["RESOFT_OLLAMA_PORT"] = "0"
     with tempfile.TemporaryDirectory() as tmp:
         service = workbench.Workbench(tmp)

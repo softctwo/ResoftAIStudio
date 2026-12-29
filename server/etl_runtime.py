@@ -13,6 +13,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from . import mapping_engine as engine
+from . import volume_limits
 
 MAX_OUTPUT = 128 * 1024 * 1024
 
@@ -186,6 +187,10 @@ def _indexes(binding, headers):
 def _stage(conn, reader, binding, spec, line_field, progress):
     table = spec["table"]
     fields = spec["fields"]
+    if len(fields) + 1 > volume_limits.sqlite_columns():
+        raise ValueError(
+            f"{table} 装载列数超过 SQLite 执行上限 {volume_limits.sqlite_columns()}，请减少联调字段"
+        )
     types = ", ".join('"' + name + '" TEXT' for name in fields)
     conn.execute(f'CREATE TABLE "{table}" ("{line_field}" INTEGER PRIMARY KEY, {types})')
     sql = f'INSERT INTO "{table}" VALUES (' + ",".join(["?"] * (len(fields) + 1)) + ")"
@@ -399,6 +404,11 @@ def _project(reader, staging, result, design, bindings, output, progress, stage=
         "(" + _join_missing([f's."{k}"' for k in left.split(",")]) + ")" for left, _ in plan.joins.values()
     ]
     columns = refs + missing_flags + [f'{f.alias}."{f.source}"' for i, f in checked_fields]
+    width = len(headers) + len(columns)
+    if width > volume_limits.sqlite_columns():
+        raise ValueError(
+            f"联调投影 {width} 列超过 SQLite 执行上限 {volume_limits.sqlite_columns()}，请减少转换字段或拆分场景"
+        )
     sql = engine.select_sql(plan, columns, "" if composed else design.where)
     key_indexes = [i for i, f in enumerate(plan.fields) if f.key]
     count = len(headers)

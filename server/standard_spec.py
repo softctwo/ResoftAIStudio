@@ -8,7 +8,7 @@ import json
 import re
 import unicodedata
 
-from . import blueprint, knowledge, mapping_engine, mapping_excel, meta_lineage
+from . import blueprint, knowledge, mapping_engine, mapping_excel, meta_lineage, volume_limits
 from .reconciliation import required
 from .workbench import checked
 
@@ -16,7 +16,7 @@ HEAD = ["目标表", "表中文名", "主题域", "目标字段", "中文名", "
 SCHEMA = "标准接口"
 MAX_FIELDS = 10000
 MAX_TABLES = 500
-MAX_COLUMNS = 512
+MAX_COLUMNS = volume_limits.DEFAULT_TABLE_FIELDS
 ID = re.compile(r"[a-zA-Z_][a-zA-Z0-9_]{0,62}")
 CODE = re.compile(r"[A-Za-z][A-Za-z0-9_-]{1,39}")
 TITLE = re.compile(r"[\w\u3400-\u9fff][\w\u3400-\u9fff \-·、.（）()/%+%，,《》]+|[\w\u3400-\u9fff]")
@@ -73,8 +73,9 @@ def contract(db, rows):
             entry = tables.setdefault(table.upper(), info | {"fields": []})
             if any(entry[k] != v for k, v in info.items()):
                 raise ValueError("同一表的物理名、中文名或主题不一致")
-            if len(tables) > MAX_TABLES or len(entry["fields"]) >= MAX_COLUMNS:
-                raise ValueError(f"最多 {MAX_TABLES} 张表，每表最多 {MAX_COLUMNS} 个字段")
+            col_limit = volume_limits.table_fields()
+            if len(tables) > MAX_TABLES or len(entry["fields"]) >= col_limit:
+                raise ValueError(f"最多 {MAX_TABLES} 张表，每表最多 {col_limit} 个字段")
             datatype = checked(datatype, 60).upper()
             if not mapping_engine._parse_type(datatype) or not re.fullmatch(r"[A-Z0-9 (),_]+", datatype):
                 raise ValueError("数据类型不受支持，请核实长度和精度")

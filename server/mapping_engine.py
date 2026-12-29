@@ -15,6 +15,8 @@ from contextlib import closing
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 
+from . import volume_limits
+
 _IDENT = re.compile(r"[A-Za-z_\u4e00-\u9fff][A-Za-z0-9_$#\u4e00-\u9fff]{0,63}")
 _RULES = {
     "DICT": ("字典转换", "码值映射", "码值转换", "字典映射", "LOOKUP"),
@@ -297,6 +299,17 @@ DEFAULTABLE = {"COPY", "CENTS", "DATE8", "TRIM", "UPPER", "LOWER"}
 
 def uses_default(f):
     return f.op in DEFAULTABLE and f.constant is not None
+
+
+def projection_width(plan):
+    """联调投影会同时取出目标值、行号和待核验原值，列数可能接近映射字段的两倍。"""
+    checked = sum(
+        1
+        for f in plan.fields
+        if f.op in ("DATE8", "CENTS", "DICT", "TRIM", "UPPER", "LOWER", "COALESCE") or uses_default(f)
+    )
+    sources = 1 + len(plan.joins)
+    return len(plan.fields) + sources + len(plan.joins) + checked
 
 
 def _expression(f):
@@ -803,12 +816,38 @@ def _compile(rows):
                 )
                 continue
             groups.setdefault(group, []).append(f)
-            if len(groups[group]) == 513:
-                issue("targetTable", "单表超过 512 个映射字段", "请按主题拆分后再验证")
+            limit = volume_limits.table_fields()
+            if len(groups[group]) == limit + 1:
+                issue("targetTable", f"单表超过 {limit} 个映射字段", "请按主题拆分后再验证")
     plans = []
+    sqlite_limit = volume_limits.sqlite_columns()
     for mappings in groups.values():
         plan = _plan(mappings, issues, groups)
         if plan:
+            if len(mappings) > sqlite_limit:
+                issues.append(
+                    dict(
+                        sheet=mappings[0].sheet,
+                        rowNo=mappings[0].row,
+                        field="targetTable",
+                        severity="error",
+                        message=f"单表 {len(mappings)} 个映射字段超过 SQLite 执行上限 {sqlite_limit} 列",
+                        suggestion="请按主题拆分后再做沙箱验证",
+                    )
+                )
+            specs, _, _ = _fixtures(plan, 1)
+            wide = [name for name, cols in specs.items() if len(cols) > sqlite_limit]
+            if wide:
+                issues.append(
+                    dict(
+                        sheet=mappings[0].sheet,
+                        rowNo=mappings[0].row,
+                        field="sourceTable",
+                        severity="error",
+                        message="源表列数超过 SQLite 执行上限 " + str(sqlite_limit),
+                        suggestion="请减少该源表参与验证的字段后再执行",
+                    )
+                )
             plans.append(plan)
             fields.extend(
                 dict(sheet=f.sheet, rowNo=f.row, transform=f.op, expression=_expression(f)) for f in mappings

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 from collections import Counter, defaultdict
-from . import etl_design, mapping_store, meta_lineage
+from . import etl_design, mapping_store, meta_lineage, volume_limits
 from .standard_spec import digest, cell, layout, selection
 from .workbench import checked
 
@@ -211,8 +211,9 @@ def plan(db, project, series, tables, body):
             all_scopes[sid] = 1
             counts["scenes"] += 1
             log(name, "", "新增场景", "", sid)
-        if len(sets[tid]) > 512:
-            raise ValueError(name + " 在合并后将超过每场景 512 个字段")
+        limit = volume_limits.scene_fields()
+        if len(sets[tid]) > limit:
+            raise ValueError(name + f" 在合并后将超过每场景 {limit} 个字段")
         for sid in scenarios[tid]:
             if not sid or all_scopes[sid] != 1:
                 raise ValueError(name + " 的场景 ID 为空或重复")

@@ -8,6 +8,7 @@ from . import (
     mart_agent,
     mart_fixture,
     materials,
+    volume_limits,
     wire_formats,
 )
 from .workbench import checked
@@ -74,7 +75,7 @@ def peek(service, profile, bounds, layer, source):
                 service, project, doc, source, date=bounds["day"]
             )
             spec, headers = result["source"], result["headers"]
-    if len(headers) > 512:
+    if len(headers) > volume_limits.material_cols():
         raise ValueError("历史材料字段过多")
     hints = mart_agent.hints(dict(layer=layer, columns=headers))
     return dict(name=name, sha=sha, headers=headers, source=spec, unit=unit, **hints)

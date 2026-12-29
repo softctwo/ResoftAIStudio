@@ -12,13 +12,14 @@ import csv
 import datetime as dt
 import io
 import math
-import os
 import re
 import unicodedata
 import zipfile
 import zlib
 from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape, quoteattr
+
+from . import volume_limits
 
 _MAIN = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
 _DOC = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
@@ -27,8 +28,8 @@ _XML = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
 _MB = 1024 * 1024
 _MAX_FILE = 16 * _MB
 _MAX_ROWS = 25_000
-_DEFAULT_MAX_COLS = 1024
-_ABS_MAX_COLS = 16384
+_DEFAULT_MAX_COLS = volume_limits.DEFAULT_XLSX_COLS
+_ABS_MAX_COLS = volume_limits.ABS_COLS
 _MAX_SHEETS, _MAX_TEXT = 200, 9_000_000
 _MIN_CELLS, _MAX_CELLS = 2_000_000, 8_000_000
 _ACTIVE = "工作簿包含宏、脚本或嵌入程序，请另存为仅含数据的 XLSX"
@@ -43,15 +44,9 @@ _MAX_COLS = _DEFAULT_MAX_COLS
 
 
 def column_limit(value=None):
-    """解析可配置列上限，默认 1024，环境变量 REGPILOT_XLSX_MAX_COLS 可覆盖。"""
+    """解析可配置列上限，默认与 volume_limits 一致，可用 RESOFT_XLSX_MAX_COLS 或 REGPILOT_XLSX_MAX_COLS 覆盖。"""
     if value is None:
-        raw = os.environ.get("REGPILOT_XLSX_MAX_COLS", "").strip()
-        if raw:
-            if not re.fullmatch(r"[0-9]{1,5}", raw):
-                raise ValueError("列上限须为 1 至 16384 的整数")
-            value = int(raw)
-        else:
-            value = _DEFAULT_MAX_COLS
+        return volume_limits.xlsx_cols()
     if type(value) is not int or not 1 <= value <= _ABS_MAX_COLS:
         raise ValueError("列上限须为 1 至 16384 的整数")
     return value

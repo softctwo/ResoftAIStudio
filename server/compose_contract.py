@@ -6,7 +6,7 @@ from collections import defaultdict
 import re
 from types import SimpleNamespace
 
-from . import etl_runtime, mapping_engine as engine, mapping_rules
+from . import etl_runtime, mapping_engine as engine, mapping_rules, volume_limits
 
 LANES = "取数来源"
 TERMS = "字段组成"
@@ -285,10 +285,12 @@ def compile_scene(data, fields, mappings, definitions, scene, day):
     require(confirmed == set(by_target), TERMS, 1, "有组成项缺少字段映射")
     for i, s in enumerate(lanes):
         require(i in used, LANES, s["row"], "存在未使用的来源。请核对关联角色和取法")
-        require(len(needed[i]) <= 512, LANES, s["row"], "每张源表最多 512 列")
+        col_limit = volume_limits.material_cols()
+        require(len(needed[i]) <= col_limit, LANES, s["row"], f"每张源表最多 {col_limit} 列")
         s["fields"] = list(needed[i].values())
         s["join"] = [",".join(s["left"]), ",".join(s["right"])] if i else []
-    require(2 <= len(synthetic) <= 512, LANES, 1, "每场需映射 2 至 512 项")
+    scene_limit = volume_limits.scene_fields()
+    require(2 <= len(synthetic) <= scene_limit, LANES, 1, f"每场需映射 2 至 {scene_limit} 项")
     issues, plans = engine._compile(mapping_rules.normalize(synthetic))
     if len(plans) != 1 or issues["summary"]["errorCount"]:
         return None, issues["issues"]

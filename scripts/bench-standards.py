@@ -8,7 +8,7 @@ from time import perf_counter
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from server import standards, standard_spec as spec, workbench, mapping_store  # noqa: E402
+from server import standards, standard_spec as spec, workbench, mapping_store, volume_limits  # noqa: E402
 
 
 def run(tables, columns):
@@ -67,6 +67,7 @@ if __name__ == "__main__":
     parser.add_argument("--tables", type=int, default=200)
     parser.add_argument("--columns", type=int, default=50)
     args = parser.parse_args()
-    if not 1 <= args.tables <= 500 or not 1 <= args.columns <= 512 or args.tables * args.columns > 10000:
-        parser.error("最多 500 张表，每表最多 512 字段，共计不超过 10000 个字段")
+    limit = volume_limits.table_fields()
+    if not 1 <= args.tables <= 500 or not 1 <= args.columns <= limit or args.tables * args.columns > 10000:
+        parser.error(f"最多 500 张表，每表最多 {limit} 字段，共计不超过 10000 个字段")
     run(args.tables, args.columns)

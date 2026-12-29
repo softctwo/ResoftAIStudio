@@ -24,6 +24,8 @@ import {
 import { Overlay, Spinner } from './common'
 import { api, formatTime } from './domain'
 import { parseRows } from './DataGrid'
+import { COL_PAGE, colRange } from './columnWindow'
+import { ColPager } from './ColPager'
 import {
   batchApi,
   blankConfig,
@@ -155,6 +157,7 @@ export function MaterialSide({
   const [choose, browse] = useState(false)
   const [percentage, progress] = useState(-1)
   const [error, fail] = useState('')
+  const [colPage, setColPage] = useState(0)
   const picker = useRef<HTMLInputElement>(null)
   const uploading = percentage >= 0
   function set(v: Partial<Source>) {
@@ -362,7 +365,7 @@ export function MaterialSide({
                   <thead>
                     <tr>
                       <th>行</th>
-                      {sample.headers.map((x) => (
+                      {sample.headers.slice(colRange(sample.headers.length, colPage).start, colRange(sample.headers.length, colPage).end).map((x) => (
                         <th key={x}>{x}</th>
                       ))}
                     </tr>
@@ -371,7 +374,9 @@ export function MaterialSide({
                     {sample.rows.map((r) => (
                       <tr key={r.line}>
                         <td>{r.line}</td>
-                        {r.values.map((v, i) => (
+                        {r.values
+                          .slice(colRange(sample.headers.length, colPage).start, colRange(sample.headers.length, colPage).end)
+                          .map((v, i) => (
                           <td key={i} title={v}>
                             {v || '∅'}
                           </td>
@@ -381,6 +386,12 @@ export function MaterialSide({
                   </tbody>
                 </table>
               </div>
+              <ColPager
+                count={sample.headers.length}
+                page={colPage}
+                size={COL_PAGE}
+                onPage={setColPage}
+              />
             </>
           ) : (
             !error && (

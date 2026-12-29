@@ -12,7 +12,7 @@ import json
 from collections import defaultdict
 from dataclasses import dataclass
 
-from . import compose_contract, blueprint, etl_actions, mapping_engine as engine, mapping_store
+from . import compose_contract, blueprint, etl_actions, mapping_engine as engine, mapping_store, volume_limits
 from .workbench import checked
 from .mapping_rules import is_period
 from .etl_runtime import predicate, dependencies
@@ -210,8 +210,11 @@ class Workbook:
         rows = []
         if not table[1] or not fields:
             issues.append(_issue("取数场景", n, "未连接有效的目标表和字段", "核实目标表目录及目标字段表"))
-        if not 2 <= len(fields) <= 512:
-            issues.append(_issue("取数场景", n, "联调要求 2 至 512 个目标字段", "检查映射范围并按主题拆分"))
+        scene_limit = volume_limits.scene_fields()
+        if not 2 <= len(fields) <= scene_limit:
+            issues.append(
+                _issue("取数场景", n, f"联调要求 2 至 {scene_limit} 个目标字段", "检查映射范围并按主题拆分")
+            )
         if self.interview_blocks:
             for fid, (_, field) in fields.items():
                 line = self.interview_blocks.get(interview_question(key, fid))
@@ -295,8 +298,8 @@ class Workbook:
         plan = None
         where = sql = ""
         checked_rows = None
-        if len(rows) > 512:
-            issues.append(_issue("取数场景", n, "映射行超过 512 条", "请核对重复映射并拆分场景"))
+        if len(rows) > scene_limit:
+            issues.append(_issue("取数场景", n, f"映射行超过 {scene_limit} 条", "请核对重复映射并拆分场景"))
         if combined and not any(i["severity"] == "error" for i in issues):
             try:
                 compiled, diagnostics = compose_contract.for_workbook(self, key, rows)
@@ -310,7 +313,7 @@ class Workbook:
                     eligible = len(rows)
             except compose_contract.Invalid as e:
                 issues.append(e.detail)
-        elif not combined and 0 < len(rows) <= 512:
+        elif not combined and 0 < len(rows) <= scene_limit:
             checked_rows = mapping_store.inspect(rows)
             issues += checked_rows["issues"]
             eligible = len(checked_rows["eligible"])
@@ -333,9 +336,32 @@ class Workbook:
                         "取数场景", n, "未声明目标主键", "至少标记一个目标主键，联调会按组合键检查重复及缺失"
                     )
                 )
+            col_limit = volume_limits.material_cols()
+            sqlite_limit = volume_limits.sqlite_columns()
             for r in sources:
-                if len(r["fields"]) > 512:
-                    issues.append(_issue("取数场景", n, "源字段超过材料上限", "每个源表最多使用 512 列"))
+                if len(r["fields"]) > col_limit:
+                    issues.append(
+                        _issue("取数场景", n, "源字段超过材料上限", f"每个源表最多使用 {col_limit} 列")
+                    )
+                if len(r["fields"]) + 1 > sqlite_limit:
+                    issues.append(
+                        _issue(
+                            "取数场景",
+                            n,
+                            f"{r['table']} 装载列数超过 SQLite 执行上限 {sqlite_limit}",
+                            "请减少联调字段或拆分场景",
+                        )
+                    )
+            width = engine.projection_width(plan)
+            if width > sqlite_limit:
+                issues.append(
+                    _issue(
+                        "取数场景",
+                        n,
+                        f"联调投影 {width} 列超过 SQLite 执行上限 {sqlite_limit}",
+                        "请减少转换字段或拆分场景",
+                    )
+                )
         elif not any(i["severity"] == "error" for i in issues):
             issues.append(
                 _issue("取数场景", n, "没有唯一的主取数表", "请至少配置一列主表字段，并检查关联关系")

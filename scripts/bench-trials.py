@@ -10,7 +10,7 @@ import time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from server import workbench, meetings, mapping_excel
+from server import workbench, meetings, mapping_excel, volume_limits
 
 
 def bench(service, n, probes=False, all_pages=False, supplement=False):
@@ -170,8 +170,9 @@ if __name__ == "__main__":
         "--supplement", action="store_true", help="核实缺值补测、保留原输入预期和新样例检出结果"
     )
     args = options.parse_args()
-    if not 2 <= args.fields <= 512:
-        options.error("Use 2–512 target fields")
+    limit = volume_limits.scene_fields()
+    if not 2 <= args.fields <= limit:
+        options.error(f"Use 2–{limit} target fields")
     os.environ["RESOFT_OLLAMA_PORT"] = "0"
     with tempfile.TemporaryDirectory() as tmp:
         s = workbench.Workbench(tmp)

@@ -14,6 +14,7 @@ from . import (
     meta_lineage,
     mapping_store,
     standard_spec as spec,
+    volume_limits,
 )
 
 DEFINITION = "目标定义不同"
@@ -118,8 +119,9 @@ def check_scene(book, sid, row):
         if len(sid) > 96:
             return "场景编号超过 96 字，请在工作簿中缩短"
         form.collect(book, [sid])
-        if not 2 <= len(book.fields.get(row[1], {})) <= 512:
-            return "访谈范围限 2 至 512 个目标字段"
+        limit = volume_limits.scene_fields()
+        if not 2 <= len(book.fields.get(row[1], {})) <= limit:
+            return f"访谈范围限 2 至 {limit} 个目标字段"
     except ValueError as e:
         return str(e)
     return ""
