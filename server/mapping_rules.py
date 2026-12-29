@@ -7,6 +7,8 @@ compiler as an unsupported rule, never as SQL. Row filters stay attached for rev
 import re
 from collections import defaultdict
 
+from .mapping_engine import parse_concat, parse_substr
+
 _ID = r"[A-Za-z_\u4e00-\u9fff][A-Za-z0-9_$#\u4e00-\u9fff]{0,63}"
 _TABLE = re.compile(rf"({_ID}(?:\.{_ID}){{0,2}})(?:[ \t]+(?:AS[ \t]+)?({_ID}))?", re.I)
 _REF = rf"(?:{_ID}\.)?{_ID}"
@@ -128,6 +130,13 @@ def _normalize(row, aliases):
     elif function := _SIMPLE.fullmatch(raw):
         if matches(function[2]):
             row["rule"] = function[1].upper()
+    elif span := parse_substr(raw, row.get("sourceField", ""), row.get("sourceTable", "")):
+        row.update(rule="截取", defaultValue=span)
+    elif parsed := parse_concat(raw, row.get("sourceField", "")):
+        if parsed[0] == "lit":
+            row.update(rule="拼接", defaultValue=parsed[1])
+        else:
+            row.update(rule="拼接", relatedField=parsed[1])
     elif re.fullmatch(_REF, raw) and matches(raw):
         row["rule"] = "COPY"
 
@@ -160,6 +169,8 @@ def normalize(rows: list[dict]) -> list[dict]:
         elif rule in ("DATE8", "日期转换", "日期格式化", "日期标准化") or rule.startswith("YYYYMMDD"):
             inferred = "CHAR(8)"
         elif rule in ("字典转换", "DICT", "LOOKUP", "字典映射", "码值映射", "码值转换"):
+            inferred = "TEXT"
+        elif rule in ("截取", "拼接", "SUBSTR", "SUBSTRING", "CONCAT"):
             inferred = "TEXT"
         else:
             inferred = row.get("targetType", "")
