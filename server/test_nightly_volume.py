@@ -57,9 +57,40 @@ class NightlyVolume(unittest.TestCase):
         self.assertFalse(result["ok"])
         self.assertGreater(result["seconds"], 0)
 
+    def test_timeout_and_stderr_are_kept_in_the_report(self):
+        spec = importlib.util.spec_from_file_location("nightly_volume", ROOT / "scripts/nightly-volume.py")
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        timed = module.run_one(
+            dict(
+                name="quality",
+                rows=20,
+                limit=30,
+                command=["-c", "import time; time.sleep(2)"],
+            ),
+            0.2,
+        )
+        self.assertTrue(timed["timedOut"])
+        self.assertFalse(timed["ok"])
+        failed = module.run_one(
+            dict(
+                name="quality",
+                rows=20,
+                limit=30,
+                command=["-c", "import sys; print('progress'); print('boom', file=sys.stderr); raise SystemExit(1)"],
+            ),
+            10,
+        )
+        self.assertEqual(failed["exitCode"], 1)
+        self.assertIn("progress", failed["output"])
+        self.assertIn("boom", failed["output"])
+
     def test_workflow_is_optional_and_not_on_pull_requests(self):
         text = (ROOT / ".github/workflows/nightly-volume.yml").read_text(encoding="utf-8")
         self.assertIn("workflow_dispatch", text)
         self.assertIn("schedule", text)
         self.assertNotIn("pull_request", text)
         self.assertIn("scripts/nightly-volume.py", text)
+        doc = (ROOT / "docs/nightly-volume.md").read_text(encoding="utf-8")
+        self.assertIn("字典基准最多支持 100000 个字段", doc)
+        self.assertNotIn("百万行字典", doc)

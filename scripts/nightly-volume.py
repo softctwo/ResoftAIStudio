@@ -32,15 +32,35 @@ PROFILES = {
 }
 
 
+def combined_output(stdout, stderr):
+    parts = [part for part in (stdout, stderr) if part]
+    return "\n".join(parts)[-2000:]
+
+
 def run_one(item, timeout):
     start = time.monotonic()
-    proc = subprocess.run(
-        [sys.executable, *item["command"]],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        timeout=timeout,
-    )
+    try:
+        proc = subprocess.run(
+            [sys.executable, *item["command"]],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        elapsed = round(time.monotonic() - start, 2)
+        stdout = exc.stdout.decode() if isinstance(exc.stdout, bytes) else (exc.stdout or "")
+        stderr = exc.stderr.decode() if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+        return dict(
+            name=item["name"],
+            rows=item["rows"],
+            seconds=elapsed,
+            limitSeconds=item["limit"],
+            ok=False,
+            exitCode=None,
+            timedOut=True,
+            output=combined_output(stdout, stderr),
+        )
     elapsed = round(time.monotonic() - start, 2)
     ok = proc.returncode == 0 and elapsed <= item["limit"]
     return dict(
@@ -50,7 +70,8 @@ def run_one(item, timeout):
         limitSeconds=item["limit"],
         ok=ok,
         exitCode=proc.returncode,
-        output=(proc.stdout or proc.stderr)[-2000:],
+        timedOut=False,
+        output=combined_output(proc.stdout, proc.stderr),
     )
 
 
@@ -68,7 +89,7 @@ def main():
     args = parser.parse_args()
     try:
         report = run_profile(args.profile)
-    except (ValueError, subprocess.TimeoutExpired) as exc:
+    except ValueError as exc:
         print("夜间体量基准失败", str(exc), file=sys.stderr)
         return 1
     text = json.dumps(report, ensure_ascii=False, indent=2)
