@@ -75,7 +75,7 @@ npm run test:smoke
 
 该集合覆盖材料导入、访谈、会前提纲、多场景 Mapping、源表联调、单表质量、报文比对、问数合成路径、成套交付、交接、部署演练、产品验收和 PostgreSQL 工程界面。任一脚本失败则整组失败。
 
-本机回环地址且未配置团队或 `RESOFT_TOKEN` 时，本机其他进程可以调用 API。启动日志会写明这一点。团队试点必须先按 [团队说明](team.md) 初始化。单机演练仍按上文命令启动。
+本机回环地址且未配置团队或 `RESOFT_TOKEN` 时，本机其他进程可以调用 API。启动日志会写明这一点。团队试点必须先按 [团队说明](team.md) 初始化。单机演练仍按上文命令启动。团队现场的 HTTPS 网关、凭证轮换和备份恢复验收见 [团队现场最低安全基线](team-hardening.md)，可用 `python3 -m server.team_hardening --data` 做只读核对。
 
 Linux 持续集成见 `.github/workflows/check-linux.yml`：推送到 `main` 或打开拉取请求后，自动执行安装、构建、全量测试、发布检查、界面冒烟和 PostgreSQL 原生检查。Windows 校验仍只通过手工工作流触发。
 
@@ -218,6 +218,7 @@ npm run test:axis  # 含项目口径归档、复用、原档导出
 python3 scripts/bench-grid-axis.py --rows 1000000
 python3 scripts/bench-grid-breakdown.py --rows 1000000
 npm run test:team
+python3 -m unittest server.test_team_hardening
 npm run test:volume
 npm run desktop:smoke
 npm run desktop:restart
