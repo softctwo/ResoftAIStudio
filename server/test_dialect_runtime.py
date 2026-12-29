@@ -72,6 +72,11 @@ class Runtime(TestCase):
         profile = _profile(self.db, 1000)
         with self.assertRaisesRegex(ValueError, "超过 1000 行"):
             cx.read(profile, profile["views"][0], self.bounds)
+        kept = self.root / "kept.csv"
+        kept.write_text("prior\n", encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, "超过 1000 行"):
+            cx.export_csv(profile, profile["views"][0], self.bounds, kept)
+        self.assertEqual(kept.read_text(encoding="utf-8"), "prior\n")
 
     def test_postgres_pagination_when_local_instance_exists(self):
         psql = shutil.which("psql")

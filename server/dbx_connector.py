@@ -783,16 +783,24 @@ def export_csv(profile, view, bounds, dest, columns=None, *, exact=()):
     columns = list(dict.fromkeys([*view["scope"].values(), *columns]))
     sql = select(profile, view, bounds, columns, exact=exact)
     written = 0
-    with open(dest, "w", encoding="utf-8", newline="") as out:
-        writer = csv.DictWriter(out, fieldnames=columns)
-        writer.writeheader()
+    dest = Path(dest)
+    fd, tmp = tempfile.mkstemp(dir=dest.parent, prefix=".export-", suffix=".csv")
+    tmp_path = Path(tmp)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8", newline="") as out:
+            writer = csv.DictWriter(out, fieldnames=columns)
+            writer.writeheader()
 
-        def sink(row):
-            nonlocal written
-            writer.writerow(row)
-            written += 1
+            def sink(row):
+                nonlocal written
+                writer.writerow(row)
+                written += 1
 
-        _guard(_read, profile, view, bounds, columns, sql, exact, sink)
+            _guard(_read, profile, view, bounds, columns, sql, exact, sink)
+        tmp_path.replace(dest)
+    except Exception:
+        tmp_path.unlink(missing_ok=True)
+        raise
     return written
 
 

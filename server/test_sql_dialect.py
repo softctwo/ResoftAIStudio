@@ -5,7 +5,7 @@ from __future__ import annotations
 from unittest import TestCase
 from unittest.mock import patch
 
-from . import collection_sql, dbx_connector as cx, etl_dialect, sql_dialect as sql
+from . import collection_sql, dbx_amount, dbx_connector as cx, etl_dialect, sql_dialect as sql
 
 
 class DialectSql(TestCase):
@@ -29,7 +29,11 @@ class DialectSql(TestCase):
                 self.assertIn(page.split()[0], paged)
                 self.assertIn(cut, sql.substr(name, "code", 1, 4))
                 self.assertIn(join, sql.concat(name, "a", "b"))
-                self.assertIn("OFFSET", sql.paginate(name, "SELECT 1", 20, 40))
+                paged_offset = sql.paginate(name, "SELECT 1", 20, 40)
+                if name == "hive":
+                    self.assertIn("LIMIT 40,20", paged_offset)
+                else:
+                    self.assertIn("OFFSET", paged_offset)
                 cents = etl_dialect.cents(name, "src.amt")
                 day = etl_dialect.date8(name, "src.day")
                 self.assertIn("CASE WHEN", cents)
@@ -46,6 +50,20 @@ class DialectSql(TestCase):
             with self.assertRaisesRegex(ValueError, "oracledb"):
                 cx.require_driver("oracle")
         self.assertTrue(sql.driver_status("sqlite")["available"])
+
+    def test_oracle_aliases_and_ordered_amount_pages(self):
+        sql_text = dbx_amount.select(
+            "oracle",
+            ['"ORG_ID"'],
+            '"LOAN_BAL"',
+            'FROM "LOANS"',
+            10,
+        )
+        self.assertNotIn(") AS rp_values", sql_text)
+        self.assertIn(") rp_values", sql_text)
+        self.assertIn("ORDER BY 1", sql_text)
+        hive = sql.paginate("hive", "SELECT 1", 20, 40)
+        self.assertEqual(hive.splitlines()[-1], "LIMIT 40,20")
 
     def test_unknown_dialect_is_rejected(self):
         with self.assertRaises(ValueError):

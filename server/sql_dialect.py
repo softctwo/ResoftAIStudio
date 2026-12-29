@@ -35,7 +35,7 @@ DRIVERS = {
 IDENT = re.compile(r"[^\W\d]\w{0,95}")
 BACKTICK = {"mysql", "hive"}
 CONCAT_FN = {"mysql", "hive"}
-LIMIT_OFFSET = {"sqlite", "postgres", "mysql", "gauss", "hive"}
+LIMIT_OFFSET = {"sqlite", "postgres", "mysql", "gauss"}
 ORACLE_LIKE = {"oracle", "dameng"}
 
 
@@ -107,6 +107,10 @@ def paginate(dialect, sql, limit, offset=0):
     if type(offset) is not int or offset < 0:
         raise ValueError("分页偏移无效")
     text = sql.rstrip().rstrip(";")
+    if dialect == "hive":
+        if offset:
+            return text + f"\nLIMIT {offset},{limit}"
+        return text + f"\nLIMIT {limit}"
     if dialect in LIMIT_OFFSET:
         clause = f"LIMIT {limit}"
         if offset:
@@ -125,6 +129,13 @@ def batch_size(limit, page=2000):
     if type(limit) is not int or limit < 1:
         raise ValueError("批量取数上限无效")
     return min(limit, page)
+
+
+def table_alias(dialect, name):
+    require(dialect)
+    if dialect in ("oracle", "dameng"):
+        return " " + name
+    return " AS " + name
 
 
 def text_cast(dialect):

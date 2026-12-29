@@ -108,7 +108,7 @@ def _source(dialect, fields, value, scoped_from):
     source = "(\n        SELECT " + ",\n               ".join(projection)
     return char, source + "\n        " + scoped_from.replace(
         "\n", "\n        "
-    ) + "\n      ) AS rp_values"
+    ) + "\n      )" + dialects.table_alias(dialect, "rp_values")
 
 
 def exceptions(dialect, fields, value, scoped_from, limit, check):
@@ -128,7 +128,9 @@ def exceptions(dialect, fields, value, scoped_from, limit, check):
         f"FROM (\n  SELECT {names},\n"
         f"         CAST(COUNT(*) OVER () AS {char}) AS rp_{len(fields)},\n"
         f"         CASE WHEN {valid} THEN 0 ELSE 1 END AS rp_issue\n"
-        f"  FROM {relation}\n) AS rp_audit\nWHERE rp_issue = {match}"
+        f"  FROM {relation}\n)" + dialects.table_alias(dialect, "rp_audit") + f"\nWHERE rp_issue = {match}"
+        + "\nORDER BY "
+        + ", ".join(str(i + 1) for i in range(len(fields) + 1))
     )
     return dialects.paginate(dialect, body, limit + 1)
 
@@ -151,6 +153,8 @@ def select(dialect, dimensions, amount, scoped_from, limit, *, audit=False):
         + "\nFROM "
         + relation
         + "\nGROUP BY "
+        + ", ".join(str(i + 1) for i in range(len(dimensions)))
+        + "\nORDER BY "
         + ", ".join(str(i + 1) for i in range(len(dimensions)))
     )
     return dialects.paginate(dialect, body, limit + 1)
