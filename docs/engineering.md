@@ -77,7 +77,7 @@ npm run test:smoke
 
 本机回环地址且未配置团队或 `RESOFT_TOKEN` 时，本机其他进程可以调用 API。启动日志会写明这一点。团队试点必须先按 [团队说明](team.md) 初始化。单机演练仍按上文命令启动。团队现场的 HTTPS 网关、凭证轮换和备份恢复验收见 [团队现场最低安全基线](team-hardening.md)，可用 `python3 -m server.team_hardening --data` 做只读核对。
 
-Linux 持续集成见 `.github/workflows/check-linux.yml`：推送到 `main` 或打开拉取请求后，自动执行安装、构建、全量测试、发布检查、界面冒烟和 PostgreSQL 原生检查。Windows 校验仍只通过手工工作流触发。
+Linux 持续集成见 `.github/workflows/check-linux.yml`：推送到 `main` 或打开拉取请求后，自动执行安装、构建、全量测试、发布检查、界面冒烟和 PostgreSQL 原生检查。Windows 校验仍只通过手工工作流触发。字典、质量和报文的合成体量基准见 [可选夜间体量基准](nightly-volume.md)，只在定时或手工触发时运行，不进入每次拉取请求。
 
 ## 从源码开发
 
@@ -220,6 +220,8 @@ python3 scripts/bench-grid-breakdown.py --rows 1000000
 npm run test:team
 python3 -m unittest server.test_team_hardening
 npm run test:volume
+python3 -m unittest server.test_nightly_volume
+python3 scripts/nightly-volume.py --profile smoke
 npm run desktop:smoke
 npm run desktop:restart
 # 离线构建前在联网机预取锁定的 PageIndex 依赖，详见专业知识库手册

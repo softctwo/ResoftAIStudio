@@ -1156,7 +1156,7 @@ python3 -m scripts.mapping_lab /path/to/mapping.xlsx --dictionary /path/to/dicti
 
 ## 第一次使用
 
-**从公开源码试用**　需要 Node.js 22.13+、npm、Python 3.10+ 和支持 JSON 函数的 SQLite。在项目根目录运行以下命令，然后访问[本机工作台](http://127.0.0.1:8765/)。首次运行使用合成演练数据。安装请使用 `npm ci`。启动后可用 `/api/health` 和演练项目 `huadong` 核对。接手后的最小验证步骤见[接手后最小必跑集合](docs/engineering.md#接手后最小必跑集合)。本地模型可按需安装，详见[开发环境](docs/engineering.md#从源码开发)和[模型、语音与供应商](docs/models.md)。
+**从公开源码试用**　需要 Node.js 22.13+、npm、Python 3.10+ 和支持 JSON 函数的 SQLite。在项目根目录运行以下命令，然后访问[本机工作台](http://127.0.0.1:8765/)。首次运行使用合成演练数据。安装请使用 `npm ci`，不要用 `npm install`，后者可能改写 `package-lock.json`。启动后可用 `/api/health` 和演练项目 `huadong` 核对。接手后的最小验证步骤见[接手后最小必跑集合](docs/engineering.md#接手后最小必跑集合)。本地模型可按需安装，详见[开发环境](docs/engineering.md#从源码开发)和[模型、语音与供应商](docs/models.md)。
 
 ```sh
 npm ci

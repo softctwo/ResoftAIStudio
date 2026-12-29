@@ -323,7 +323,7 @@ P0 聚焦安装、构建、测试和打开演练项目。Mapping 算法和新增
 | P1-3 | 把 dbx 问数从“可选且需另装”做成现场可验收的接入包 | **已完成。** 已提供安装检查、只读配置样例、连通性自检和验收记录；没有 dbx 时明确提示并退回合成演练库或只读 SQLite 快照，仍可完成找表、汇总和单笔追查。安装 dbx 后，同一问句仍先返回预览 SQL，确认后取数。口令不进入样例、界面或验收记录 | M | `server/dbx_onsite.py`，`docs/dbx-onsite.md`，`server/dbx_connector.py`，`src/MartDesk.tsx`，`README.md` 接入说明 |
 | P1-4 | 为一表通、统一监管数据集市建立可导入的接口与核对样板 | **已完成。** 已提供一表通 2.0 与可信区 2.0 口径目录、可导入标准接口、Mapping/访谈模板、报送频度与时效核对、资源层规则示例、合成样例，以及“源表联调 → 测试 → 差异回查”路径。界面标明内置跨制度样例仍是 1104 与 EAST。未纳入客户原件、真实字典和全量正式规则库 | L | `docs/regime.md`，`server/regime*.py`，`server/regime_data/`，`src/RegimeDesk.tsx`，`server/test_regime.py` |
 | P1-5 | 让部署能力覆盖报送产品的上线物，范围从演示 JAR 扩展到取数工程或作业包 | **已完成。** 已在现有预检、确认、回执模型上增加取数工程或作业包的版本登记、摘要核对和回退记录。工作台不保存客户库口令，预检不连接客户库。真实主机验证仍作为单独的受控试点 | L | `server/package_release.py`，`server/releases.py`，`docs/deployment.md`，`src/ReleaseDesk.tsx`，`src/PackageRelease.tsx` |
-| P1-6 | 把访谈结论稳定送进可联调 Mapping，减少来回誊写 | 从已确认访谈批次生成工作簿修订草稿；未确认项保持待办；保存后能直接进入源表联调预检。用现有合成访谈样例做回归 | M | `server/brief_*.py`，`server/interviews.py`，`server/mapping_store.py`，`src/MeetingDesk.tsx`，`src/Mapping.tsx`，`docs/interviews.md` |
+| P1-6 | 把访谈结论稳定送进可联调 Mapping，减少来回誊写 | **已完成。** 已确认访谈批次可生成工作簿修订草稿；未确认项保持待办；保存后直接进入源表联调预检。合成访谈样例已回归 | M | `server/interview_draft.py`，`server/interviews.py`，`src/InterviewDesk.tsx`，`src/Mapping.tsx`，`docs/interviews.md`，`server/test_interview_draft.py` |
 | P1-7 | 团队现场的最低安全基线 | **已完成。** 已提供 HTTPS 网关、凭证轮换和备份恢复的可执行验收步骤，以及只读核对命令。数据库静态加密、审计日志防篡改和企业身份源已评估并单独立项，本次不改存储和登录模型 | M | `docs/team-hardening.md`，`server/team_hardening.py`，`server/test_team_hardening.py`，`docs/team.md`，`docs/vault.md` |
 
 ### 7.3 P2：锦上添花
@@ -333,8 +333,8 @@ P0 聚焦安装、构建、测试和打开演练项目。Mapping 算法和新增
 | P2-1 | 拆分过大的入口文件，降低并行开发冲突 | `src/main.tsx`、`src/Mapping.tsx`、`server/report.py` 按工作台拆出后，现有 `npm test` 与 P0-4 冒烟仍通过；行为与拆分前一致 | L | `src/main.tsx`，`src/Mapping.tsx`，`server/report.py` |
 | P2-2 | 在负责人明确要求时，再更新五册手册快照 | 仅在明确授权后更新 `manuals/`，并同步 `scripts/manual-snapshot.json` 与发布检查。未授权前，版本差异继续写在根 README | M | `manuals/`，`scripts/manual-snapshot.json`，`scripts/check-release.mjs` |
 | P2-3 | 改善无模型、无 OCR 环境下的说明 | 启动后若模型不可用，界面保持现有可运行状态，并在工程文档写明哪些建议会退回内置规则 | S | `server/local_model.py`，`src/main.tsx`，`docs/engineering.md`，`desktop/README.md` |
-| P2-4 | 把体量基准从人工命令收成可选夜间作业 | 选定 2 至 3 个基准，例如字典、质量和报文，记录行数、耗时和失败阈值；不把百万行基准放进每次拉取请求 | M | `scripts/bench-quality.py`，`scripts/bench-dictionary.py`，`scripts/bench-wire.py`，CI 可选工作流 |
-| P2-5 | 统一安装入口，避免锁文件被本地 npm 改写 | 文档和 CI 只使用 `npm ci`；在说明中记录 `npm install` 可能改写锁文件 | S | `README.md`，`docs/engineering.md`，`package-lock.json` |
+| P2-4 | 把体量基准从人工命令收成可选夜间作业 | **已完成。** 已选定字典、质量和报文三条合成基准，夜间作业记录规模、耗时和失败阈值。百万行基准仍留在人工命令，不进入每次拉取请求 | M | `scripts/nightly-volume.py`，`scripts/bench-quality.py`，`scripts/bench-dictionary.py`，`scripts/bench-wire.py`，`.github/workflows/nightly-volume.yml`，`docs/nightly-volume.md` |
+| P2-5 | 统一安装入口，避免锁文件被本地 npm 改写 | **已完成。** 文档和 CI 只使用 `npm ci`；README 与工程手册写明 `npm install` 可能改写 `package-lock.json`。回归测试核对工作流和安装说明 | S | `README.md`，`docs/engineering.md`，`server/test_npm_ci.py`，`.github/workflows/check-linux.yml`，`.github/workflows/check-windows.yml` |
 | P2-6 | 为 Windows 与 macOS 打包保留手工验证记录 | 继续使用现有打包脚本；每次准备对外安装包时记录构建命令、校验和与启动结果。本次 Linux 摸底未执行打包 | S | `desktop/package-windows.cjs`，`desktop/package-mac.cjs`，`scripts/package-server.py`，`docs/windows.md` |
 
 ### 7.4 由 P1-7 单独立项的后续项
@@ -357,7 +357,7 @@ P0 聚焦安装、构建、测试和打开演练项目。Mapping 算法和新增
 
 1. 先做 P0-1、P0-2、P0-4、P0-5，让主干每次变更都重复本次已经跑通的安装、构建、单测、启动和主路径冒烟。
 2. 同时准备一台带 PostgreSQL 16+ 的验证机，完成 P0-3，确认客户侧工程能在真实数据库工具链上执行。
-3. P1-1 与 P1-2 已提供可审阅作业。现场若要把访谈结论稳定送进 Mapping，下一步看 P1-6。
+3. P1-1 与 P1-2 已提供可审阅作业。P1-5 已能登记取数工程或作业包。P1-6 已能从已确认访谈批次生成修订草稿并进入源表联调预检。P1-7 已交付加固说明和缺口清单。
 4. 现场若近期要连项目库查数，优先 P1-3，并单独准备 dbx 与只读视图，不把数据库口令写入仓库。
 5. P1-4 已提供一表通与可信区合成接口样板。后续若要扩展，再单独做报文和指标核对。
 6. P1-7 已交付加固说明和缺口清单。单点登录、库加密和防篡改审计见 L-1 至 L-3，会改变部署模型，需要负责人确认后再动。
