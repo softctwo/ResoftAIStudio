@@ -215,7 +215,11 @@ def _restore_keys(db, headers, keys):
         identity = [cells[n] for n in columns]
         key = dump(identity) if identity and all(v.strip() for v in identity) else None
         updates.append((key, line))
-    db.executemany("UPDATE records SET k=? WHERE line=?", updates)
+        if len(updates) >= 1500:
+            db.executemany("UPDATE records SET k=? WHERE line=?", updates)
+            updates.clear()
+    if updates:
+        db.executemany("UPDATE records SET k=? WHERE line=?", updates)
 
 
 def _reset_derived(db, rules):
@@ -229,7 +233,7 @@ def _reset_derived(db, rules):
     unique = [r["id"] for r in rules if r["check"] in UNIQUE]
     if unique:
         db.execute(f"DELETE FROM hits WHERE rule IN ({','.join('?' * len(unique))})", unique)
-    db.execute("DELETE FROM hits WHERE line IS NULL OR change != '首次检出'")
+    db.execute("DELETE FROM hits WHERE line IS NULL")
     db.execute("UPDATE hits SET change='首次检出', prior=NULL")
 
 
@@ -319,6 +323,8 @@ def execute(
             )
             buffer.clear()
             hits.clear()
+            if guard:
+                guard.stash(db)
             _mark(db, "scan", seen_line, total, amount, skipped, extra())
 
         try:
@@ -350,6 +356,8 @@ def execute(
                     if len(buffer) >= 1500 or len(hits) >= 4000:
                         flush()
                 flush()
+                if guard:
+                    guard.stash(db)
                 if guard and expected and population.proof(guard.summary()) != expected:
                     raise ValueError("实际范围与预检摘要不符，请核实材料")
                 if not total:

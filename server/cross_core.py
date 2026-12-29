@@ -60,6 +60,7 @@ def ingest(db, service, project, cfg, progress):
             rows = []
             size = 0
             excluded = 0
+            skipped = 0
             progress("归集 " + alias + " · " + s["name"], total)
             for line, cells in records:
                 size += 1
@@ -96,6 +97,9 @@ def ingest(db, service, project, cfg, progress):
                 if not matched:
                     excluded += 1
                 if line <= held.get(alias, 0):
+                    skipped += 1
+                    if skipped % 1500 == 0:
+                        progress("归集 " + alias + " · " + s["name"], total)
                     continue
                 rows.append((alias, line, dump(group), dump(cells), dump(matched)))
                 if len(rows) >= 1500:

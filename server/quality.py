@@ -272,11 +272,11 @@ def submit(service, project, body, cfg, person, *, inline=None):
             """SELECT fingerprint FROM quality_runs WHERE state IN ('queued','running','stopping')
                ORDER BY created, rowid"""
         ).fetchall()
-        if len(busy) >= 6:
-            raise ValueError("测试队列已满，请稍后重试")
         for place, item in enumerate(busy, 1):
             if item["fingerprint"] == fingerprint:
                 raise ValueError(f"同一测试已在执行，当前排队第 {place} 位")
+        if len(busy) >= 6:
+            raise ValueError("测试队列已满，请稍后重试")
         parent = checked(body.get("parent", ""), 40)
         family = key if not parent else _get(db, project, parent)["family"]
         rev = db.execute(
@@ -448,6 +448,8 @@ def execute(service, project, key):
                     cfg.get("populationProof", ""),
                     locations,
                 )
+                for _ in records:
+                    pass
             if profile is not None:
                 result["singleReport"] = profile
         if cfg.get("sweep") and not matrix:
