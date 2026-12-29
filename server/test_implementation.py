@@ -144,6 +144,7 @@ class Delivery(TestCase):
             outward="按既定方案移交",
             selected=[x["key"]],
             publicConfirmed=True,
+            projectConfirmed=True,
         )
         check = dossiers.handle(c.s, cfg)
         public = check["public"]

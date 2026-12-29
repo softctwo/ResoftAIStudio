@@ -5,6 +5,7 @@ const { mkdtempSync, rmSync } = require('node:fs')
 const { join } = require('node:path')
 const { tmpdir } = require('node:os')
 const { startServer, stopServer } = require('./browser-harness.cjs')
+const { enterWorkbench } = require('./enter-workbench.cjs')
 const assert = require('node:assert/strict')
 
 async function run() {
@@ -52,6 +53,7 @@ async function run() {
       assert(d.suggestedFilename().endsWith('.zip'))
     }
     await p.goto(service.url)
+    await enterWorkbench(p, '华东银行监管报送项目')
     await text('项目总览')
     await go('交付批次')
     await hit('运行合成演练')

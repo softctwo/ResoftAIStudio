@@ -755,6 +755,34 @@ input::placeholder {
 .initial {
   min-height: 100vh;
 }
+.project-pick {
+  width: min(520px, 92%);
+  margin: 16vh auto;
+  padding: 28px;
+  border: 1px solid #dbe5f1;
+  border-radius: 14px;
+  background: #fff;
+}
+.project-pick h1 {
+  margin: 0 0 10px;
+  font-size: 22px;
+}
+.project-pick p {
+  margin: 0 0 18px;
+  color: #5b6d86;
+}
+.project-pick div {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.project-pick button {
+  white-space: normal;
+}
+.project-pick .project-pick-error {
+  margin: 0 0 14px;
+  color: #9b3b2f;
+}
 .spin {
   animation: spin 1.2s linear infinite;
 }

@@ -54,6 +54,7 @@ class DossierTest(unittest.TestCase):
                 outward="按确认范围移交",
                 selected=[i["key"] for i in self.op("index")["items"]],
                 publicConfirmed=True,
+                projectConfirmed=True,
             )
             | params
         )
@@ -192,7 +193,11 @@ class DossierTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "重复"):
             self.op("prepare", **self.form(selected=["test:0"] * 2))
         b = self.form()
+        with self.assertRaisesRegex(ValueError, "所属项目"):
+            self.op("prepare", **(b | dict(projectConfirmed=False)))
         plan = self.op("prepare", **b)
+        with self.assertRaisesRegex(ValueError, "所属项目"):
+            self.op("submit", **(b | dict(token=plan["token"], projectConfirmed=False)))
         with self.assertRaisesRegex(ValueError, "可见"):
             self.op("submit", **(b | dict(token=plan["token"], publicConfirmed=False)))
         key = self.signed()

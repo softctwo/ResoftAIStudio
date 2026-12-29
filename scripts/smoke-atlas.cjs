@@ -1,6 +1,8 @@
 const run = require('./scenario.cjs')
 run('atlas', async ({ p, dialog, button, hit, text, assert, check, close, shot, fit }) => {
   await p.goto(new URL('/references.html', p.url()).href)
+  const { enterLibrary } = require('./enter-workbench.cjs')
+  await enterLibrary(p, '华东银行监管报送项目')
   const root = p.locator('.ref-root')
   const find = p.getByLabel('知识查证内容')
   const upload = p.getByLabel('选择知识原件')

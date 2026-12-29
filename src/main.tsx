@@ -151,7 +151,7 @@ function App() {
   const promptRef = useRef<HTMLTextAreaElement>(null)
   const req = useRef(0)
   const planRequest = useRef(0)
-  const project = state?.project || localStorage.getItem('project') || 'huadong'
+  const project = state?.project || localStorage.getItem('project') || ''
   const model = !!(modelOn && state?.model.available)
   const running = state?.tasks.some((t) => t.status === 'running') || !!state?.batchStats?.running
   function message(s: string) {
@@ -198,10 +198,11 @@ function App() {
   async function load(id: string) {
     const token = ++req.current
     try {
-      const result = await api<State>('state?project=' + encodeURIComponent(id))
+      const result = await api<State>(id ? 'state?project=' + encodeURIComponent(id) : 'state')
       if (token !== req.current) return
       applyVolumeLimits(result.volume)
-      localStorage.setItem('project', result.project)
+      if (result.project) localStorage.setItem('project', result.project)
+      else localStorage.removeItem('project')
       if (result.session?.team && result.session.name) setName(result.session.name)
       setState(result)
       setError('')
@@ -219,7 +220,7 @@ function App() {
   useEffect(() => {
     const expire = () => lock(true)
     window.addEventListener('regpilot-login', expire)
-    void load(project)
+    void load(localStorage.getItem('project') || '')
     return () => window.removeEventListener('regpilot-login', expire)
   }, [])
   useEffect(() => {
@@ -509,6 +510,25 @@ function App() {
           </>
         )}
       </div>
+    )
+  if (!state.project)
+    return (
+      <main className="project-pick">
+        <h1>选择实施项目</h1>
+        <p>请先选择本次办理的项目。未选择时不会进入练习项目。</p>
+        {error && (
+          <p className="project-pick-error" role="alert">
+            {error}
+          </p>
+        )}
+        <div>
+          {state.projects.map((item) => (
+            <button key={item.id} className="secondary" onClick={() => void load(item.id)}>
+              {item.name}
+            </button>
+          ))}
+        </div>
+      </main>
     )
   const current = state.projects.find((p) => p.id === project)!
   const scoped = groups[page] || kinds

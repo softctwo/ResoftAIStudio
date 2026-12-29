@@ -39,6 +39,8 @@ async function run() {
       dialog.showOpenDialog = async () => ({ filePaths: [file], canceled: false })
       dialog.showMessageBox = async () => ({ response: 1 })
     }, file)
+    const { enterWorkbench } = require('./enter-workbench.cjs')
+    await enterWorkbench(page, '华东银行监管报送项目')
     await ready('项目总览')
   }
   const vault = async () => {

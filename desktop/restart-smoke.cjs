@@ -30,7 +30,10 @@ async function check() {
     })
     const page = await app.firstWindow()
     await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().forEach((w) => w.hide()))
-    await page.getByText('工作台', { exact: true }).first().waitFor({ timeout: 10000, state: 'attached' })
+    await Promise.race([
+      page.getByText('工作台', { exact: true }).first().waitFor({ timeout: 10000, state: 'attached' }),
+      page.getByRole('heading', { name: '选择实施项目' }).waitFor({ timeout: 10000 }),
+    ])
     return page
   }
   try {
@@ -46,7 +49,7 @@ async function check() {
         return response.json()
       }
       const { id } = await post('projects', { name: '桌面设置联调' })
-      const { templates } = await (await fetch('/api/state')).json()
+      const { templates } = await (await fetch('/api/state?project=huadong')).json()
       const payload = Object.fromEntries(templates.deploy.map((f) => [f.key, f.value]))
       await post('run', {
         project: id,

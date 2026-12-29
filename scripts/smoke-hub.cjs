@@ -9,6 +9,7 @@ const { once } = require('node:events')
 const assert = require('node:assert/strict')
 const { _electron } = require('playwright')
 const { startServer, stopServer } = require('./browser-harness.cjs')
+const { enterWorkbench, enterLibrary } = require('./enter-workbench.cjs')
 const packaged = process.argv.includes('--packaged')
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'regpilot-teams-desktop-'))
 
@@ -194,6 +195,7 @@ async function run() {
     service = await startServer(directory)
     front = await gateway(service, requests)
     let local = await launch()
+    await enterWorkbench(local, '华东银行监管报送项目')
     await text(local, '项目总览')
     await local.locator('aside button[title="服务端沙箱"]').click()
     let hub = await pageAfter(() => hit(local, '连接中心'))
@@ -258,11 +260,13 @@ async function run() {
       }
     }
     local = await pageAfter(() => hit(hub, '打开本机'))
+    await enterWorkbench(local, '华东银行监管报送项目')
     await text(local, '项目总览')
     hub = await fromMenu()
     const remote = await connect(hub)
     await remote.locator('input[type=password]').fill(admin)
     await hit(remote, '登录')
+    await enterWorkbench(remote)
     await text(remote, '项目总览')
     assert(await remote.evaluate(async () => !!(await (await fetch('/api/state')).json()).session.team))
     assert(await local.evaluate(async () => !(await (await fetch('/api/state')).json()).session?.team))
@@ -384,6 +388,7 @@ async function run() {
     hub = await launch()
     await text(hub, '还没有保存团队地址')
     const work = await pageAfter(() => hit(hub, '打开本机'))
+    await enterWorkbench(work, '华东银行监管报送项目')
     await text(work, '项目总览')
     assert.deepEqual(errors, [])
     console.log(
