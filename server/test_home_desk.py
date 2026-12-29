@@ -13,10 +13,13 @@ ROOT = Path(__file__).resolve().parents[1]
 class HomeDeskSplitTests(unittest.TestCase):
     def test_main_entry_uses_extracted_home_desk(self):
         text = (ROOT / "src/main.tsx").read_text(encoding="utf-8")
-        self.assertIn("from './HomeDesk'", text)
-        self.assertIn("<HomeDesk", text)
+        pages = (ROOT / "src/WorkPages.tsx").read_text(encoding="utf-8")
+        self.assertIn("from './WorkPages'", text)
+        self.assertIn("<WorkPages", text)
+        self.assertIn("from './HomeDesk'", pages)
+        self.assertIn("<HomeDesk", pages)
         self.assertNotIn("AI 实施助手", text)
-        self.assertLess(len(text.splitlines()), 1700)
+        self.assertLess(len(text.splitlines()), 1400)
         home = (ROOT / "src/HomeDesk.tsx").read_text(encoding="utf-8")
         self.assertIn("export function HomeDesk", home)
         self.assertIn("AI 实施助手", home)

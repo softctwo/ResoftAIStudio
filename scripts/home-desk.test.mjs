@@ -46,9 +46,11 @@ test('home attachments keep the original pdf, mapping, batch and limit routes', 
 
 test('workbench entry renders the extracted home desk with the original labels', () => {
   const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8')
+  const pages = readFileSync(new URL('../src/WorkPages.tsx', import.meta.url), 'utf8')
   const home = readFileSync(new URL('../src/HomeDesk.tsx', import.meta.url), 'utf8')
-  assert.match(main, /from '\.\/HomeDesk'/)
-  assert.match(main, /<HomeDesk/)
+  assert.match(main, /from '\.\/WorkPages'/)
+  assert.match(pages, /from '\.\/HomeDesk'/)
+  assert.match(pages, /<HomeDesk/)
   assert.doesNotMatch(main, /AI 实施助手/)
   for (const label of ['AI 实施助手', '项目研判', '交付缺口', '经验检索', '实施工具', '智能调度'])
     assert.match(home, new RegExp(label))

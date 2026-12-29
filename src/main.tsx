@@ -4,13 +4,12 @@ import { ReadNotice } from './NoticeLink'
 import { mappingTests } from './mappingTests'
 import { queryAssistant, type Answer, type Ask, type Destination } from './assistant'
 import type { Request as QualityRequest } from './quality'
-import { ModuleDesk } from './Project'
-import { HomeDesk } from './HomeDesk'
-import { CaseDesk, CaseForm } from './Cases'
-import { PublishForm, Library, type Publish } from './Knowledge'
+import { WorkPages } from './WorkPages'
+import { CaseForm } from './Cases'
+import { PublishForm, type Publish } from './Knowledge'
 import type { BatchPreset } from './batch'
 import { Worklist, useBadge, type Target } from './Worklist'
-import { Team, TeamLogin, logout } from './Team'
+import { TeamLogin, logout } from './Team'
 import { AccessContext } from './Access'
 import type { Ticket, Values, Job } from './domain'
 import { createRoot } from 'react-dom/client'
@@ -51,27 +50,17 @@ import {
   type State,
   type Task,
 } from './domain'
-import { Empty, Filter, Grid, GroupList, Overlay, Spinner, TaskTable } from './common'
+import { Empty, Filter, GroupList, Overlay, Spinner, TaskTable } from './common'
 import { bindInputs, Run } from './Run'
 import { Result } from './Result'
 import './batches.css'
 import './style.css'
 import './studio.css'
 
-const LedgerDesk = lazy(() => import('./LedgerDesk'))
-const DeltaDesk = lazy(() => import('./DeltaDesk'))
-const RuleDesk = lazy(() => import('./RuleDesk'))
-const MeetingDesk = lazy(() => import('./MeetingDesk'))
-const ModelDesk = lazy(() => import('./ModelDesk'))
 const StandardsDesk = lazy(() => import('./StandardsDesk'))
 const RegimeDesk = lazy(() => import('./RegimeDesk'))
 const VaultDesk = lazy(() => import('./VaultDesk'))
-const ReleaseDesk = lazy(() => import('./ReleaseDesk'))
-const Assets = lazy(async () => ({ default: (await import('./Assets')).Assets }))
-const ProductDesk = lazy(async () => ({ default: (await import('./ProductDesk')).ProductDesk }))
 const AssistantDesk = lazy(() => import('./AssistantDesk'))
-const Batches = lazy(async () => ({ default: (await import('./Batches')).Batches }))
-const Mapping = lazy(async () => ({ default: (await import('./Mapping')).Mapping }))
 
 const includes = (q: string, ...fields: string[]) =>
   fields.join(' ').toLowerCase().includes(q.trim().toLowerCase())
@@ -567,7 +556,6 @@ function App() {
       </button>
     )
   }
-  const projectProps = { state, goto, open, choose, flow }
   const repeat = (id: string) => {
     const t = state.tasks.find((t) => t.id === id)
     if (t) void more(t, '复用参数')
@@ -853,471 +841,86 @@ function App() {
                 </div>
               }
             >
-              {error && !modal && (
-                <div className="form-error">
-                  {error}
-                  <button className="link" onClick={() => load(project)}>
-                    重新连接
-                  </button>
-                </div>
-              )}
-              {ledgerMounted && (
-                <div hidden={page !== '补录台账'}>
-                  <LedgerDesk
-                    project={project}
-                    actor={name}
-                    model={model}
-                    active={page === '补录台账'}
-                    focus={ledgerFocus}
-                    changed={markLedger}
-                    message={message}
-                    investigate={(id) => (id ? deltaLink({ id }) : goto('差异调查'))}
-                    batch={(preset, id) => {
-                      sendBatch({ id, preset })
-                      goto('交付批次')
-                    }}
-                    quality={(source) => {
-                      goto('数据测试')
-                      sendQuality({ source })
-                      bumpQuality((n) => n + 1)
-                    }}
-                  />
-                </div>
-              )}
-              {deltaMounted && (
-                <div hidden={page !== '差异调查'}>
-                  <DeltaDesk
-                    project={project}
-                    actor={name}
-                    active={page === '差异调查'}
-                    model={model}
-                    ledger={ledgerLink}
-                    focus={deltaFocus}
-                    extract={(extractId) => {
-                      sendMapping({ extractId })
-                      goto('ETL 开发')
-                    }}
-                    reuse={(kind, id) => void locateTarget({ kind, id }).catch((e) => message(e.message))}
-                    changed={markDelta}
-                    message={message}
-                    refresh={refresh}
-                    issue={(id) => void locateTarget({ kind: 'case', id }).catch((e) => message(e.message))}
-                    batch={(id) => {
-                      sendBatch(id ? { id } : undefined)
-                      goto('交付批次')
-                    }}
-                  />
-                </div>
-              )}
-              {ruleMounted && (
-                <div hidden={page !== '质量规则'}>
-                  <RuleDesk
-                    project={project}
-                    actor={name}
-                    active={page === '质量规则'}
-                    model={model}
-                    focus={ruleFocus}
-                    changed={markRule}
-                    message={message}
-                    sourceTask={(id) => void open(id)}
-                    openIssue={(id) =>
-                      void locateTarget({ kind: 'case', id }).catch((e) => message(e.message))
-                    }
-                    test={(request) => {
-                      goto('合规校验')
-                      sendQuality(request)
-                      bumpQuality((v) => v + 1)
-                    }}
-                  />
-                </div>
-              )}
-              {meetingMounted && (
-                <div hidden={page !== '需求访谈'}>
-                  <MeetingDesk
-                    project={project}
-                    name={name}
-                    active={page === '需求访谈'}
-                    focus={meetingFocus}
-                    model={model}
-                    message={message}
-                    dirty={dirty}
-                    changed={markMeeting}
-                    refresh={refresh}
-                    open={(kind, id = '') => void followAdvice({ kind, id })}
-                  />
-                </div>
-              )}
-              {mappingMounted && (
-                <div hidden={page !== 'ETL 开发'}>
-                  <Mapping
-                    customer={() => void locateTarget({ kind: 'customer', id: '' })}
-                    standards={standards}
-                    regimes={regimes}
-                    key={state.project + ':' + mappingKey}
-                    actor={name}
-                    caseRefresh={caseRefresh}
-                    edit={edit}
-                    refresh={refresh}
-                    test={(source) => {
-                      goto('数据测试')
-                      sendQuality({ source })
-                      bumpQuality((v) => v + 1)
-                    }}
-                    compare={(preset) => {
-                      sendBatch({ preset })
-                      goto('交付批次')
-                    }}
-                    analyze={(mapping, dictionary) =>
-                      flow(['metadata'], '工作簿字段影响分析', { mapping, dictionary })
-                    }
-                    state={state}
-                    model={model}
-                    message={message}
-                    submit={launch}
-                    changed={setDirty}
-                    request={request}
-                    consumed={() => sendMapping(undefined)}
-                  />
-                </div>
-              )}
-              {page === '工作台' ? (
-                <HomeDesk
-                  project={project}
-                  state={state}
-                  goto={goto}
-                  open={open}
-                  choose={choose}
-                  flow={flow}
-                  locateTarget={locateTarget}
-                  show={show}
-                  switchProject={switchProject}
-                  actor={name}
-                  focus={focus}
-                  locate={locate}
-                  message={message}
-                  edit={edit}
-                  outputs={outputs.length}
-                  model={model}
-                  files={files}
-                  setFiles={setFiles}
-                  planning={planning}
-                  reading={reading}
-                  setReading={setReading}
-                  prompt={prompt}
-                  setPrompt={setPrompt}
-                  promptRef={promptRef}
-                  agent={agent}
-                  send={send}
-                  brief={brief}
-                  readNotice={readNotice}
-                  sendMapping={sendMapping}
-                  sendBatch={sendBatch}
-                  planRequest={planRequest}
-                />
-              ) : page === '团队与审计' ? (
-                <Team state={state} message={message} />
-              ) : page === '模型与语音' ? (
-                <ModelDesk message={message} />
-              ) : page === '交付批次' ? (
-                <Batches
-                  testWire={(run) => {
-                    goto('数据测试')
-                    sendQuality({ wire: { run, side: 'left' } })
-                    bumpQuality((v) => v + 1)
-                  }}
-                  investigate={deltaLink}
-                  key={project}
-                  openCheck={(kind, id) => {
-                    goto(kind === 'test' ? '数据测试' : '合规校验')
-                    sendQuality({ id, matrix: kind === 'cross' })
-                    bumpQuality((v) => v + 1)
-                  }}
-                  openExtract={(extractId) => {
-                    sendMapping({ extractId })
-                    goto('ETL 开发')
-                  }}
-                  project={project}
-                  actor={name}
-                  message={message}
-                  edit={edit}
-                  refresh={refresh}
-                  model={model}
-                  request={batchRequest}
-                  consumed={() => sendBatch(undefined)}
-                  caseRefresh={caseRefresh}
-                />
-              ) : page === 'ETL 开发' ||
-                page === '需求访谈' ||
-                page === '质量规则' ||
-                page === '补录台账' ||
-                page === '差异调查' ? null : page === '项目资产' ? (
-                <Assets
-                  key={libraryRevision}
-                  focus={focus?.kind === 'field' ? focus : undefined}
-                  customerProps={{
-                    project,
-                    actor: name,
-                    dirty,
-                    edit,
-                    refresh,
-                    caseRefresh,
-                    message,
-                    focus: focus?.kind === 'customer' ? focus : undefined,
-                    visit: (version, sheet, row) => {
-                      if (dirty) {
-                        message('请先保存工作簿修改')
-                        return
-                      }
-                      sendMapping({ version, location: { sheet, row } })
-                      goto('ETL 开发')
-                    },
-                  }}
-                  state={state}
-                  open={open}
-                  workbook={(version) => {
-                    sendMapping({ version })
-                    goto('ETL 开发')
-                  }}
-                  reuse={repeat}
-                  share={(task) => share({ task })}
-                />
-              ) : page === '问题台账' ? (
-                <CaseDesk
-                  meeting={(id) => void followAdvice({ kind: 'meeting', id })}
-                  inquiry={deltaLink}
-                  key={focus?.kind === 'diagnosis' ? focus.id + libraryRevision : project}
-                  focus={focus?.kind === 'diagnosis' ? focus.id : undefined}
-                  actor={name}
-                  publish={share}
-                  message={message}
-                  model={model}
-                  revision={caseRefresh}
-                  changed={(s) => {
-                    message(s)
-                    void refresh()
-                    updatedIssue((n) => n + 1)
-                  }}
-                  pg={(id) => {
-                    sendMapping({ extractId: 'pg:' + id })
-                    goto('ETL 开发')
-                  }}
-                  policy={(ref) =>
-                    void locateTarget({
-                      kind: 'requirement',
-                      id: '',
-                      term: ref.current,
-                      baseline: ref.baseline,
-                      group: ref.group,
-                    })
-                  }
-                  customer={(ref) =>
-                    void locateTarget({
-                      kind: 'customer',
-                      id: ref.id,
-                      term: ref.term,
-                      removed: ref.status === '移除',
-                      collection: ref.collection,
-                    })
-                  }
-                  batch={(id) => {
-                    sendBatch({ id })
-                    goto('交付批次')
-                  }}
-                  state={state}
-                  open={open}
-                  edit={edit}
-                  reuse={repeat}
-                  share={(t, kind) => share({ ticket: t.id, task: t.task, kind })}
-                />
-              ) : page === '产品需求池' ? (
-                <ProductDesk
-                  investigate={(id) => deltaLink({ id })}
-                  key={page + libraryRevision}
-                  initial={focus?.kind === 'product' ? focus.id : ''}
-                  state={state}
-                  message={message}
-                  edit={share}
-                  source={edit}
-                  open={open}
-                  cases={() => goto('问题台账')}
-                  batch={(id) => {
-                    sendBatch({ id })
-                    goto('交付批次')
-                  }}
-                />
-              ) : page === '交付经验库' ? (
-                <Library
-                  investigate={(id) => deltaLink({ id })}
-                  standards={standards}
-                  regimes={regimes}
-                  initial={focus?.kind === 'knowledge' ? focus.id : ''}
-                  review={focus?.kind === 'review' ? focus.id : ''}
-                  key={page + libraryRevision}
-                  state={state}
-                  message={message}
-                  edit={share}
-                  open={open}
-                  source={edit}
-                  apply={(rules) => flow(['test'], '复用公司测试规则', { rules })}
-                />
-              ) : page === '全部智能体' ? (
-                <>
-                  <div className="rp-title">
-                    <h1>全部智能体</h1>
-                  </div>
-                  {Object.entries(groups).map(([group, list]) => (
-                    <section className="agent-section" key={group}>
-                      <h3>{group}</h3>
-                      <Grid list={list} choose={choose} />
-                    </section>
-                  ))}
-                </>
-              ) : page === '任务中心' ? (
-                <>
-                  <div className="rp-title">
-                    <h1>任务中心</h1>
-                    <button className="primary" onClick={() => show('新建任务')}>
-                      <Plus size={16} />
-                      新建任务
-                    </button>
-                  </div>
-                  <div className="rp-bar">
-                    {filterTasks}
-                    <small>共 {rows.length} 项任务</small>
-                  </div>
-                  {table(false)}
-                </>
-              ) : page === '应用部署' ? (
-                <ReleaseDesk
-                  key={project + qualityKey}
-                  actor={name}
-                  project={project}
-                  model={model}
-                  focus={releaseFocus}
-                  changed={() => {
-                    refresh().catch((e) => message(e.message))
-                  }}
-                  visit={(kind, id) => {
-                    locateTarget({ kind, id }).catch((e) => message(e.message))
-                  }}
-                />
-              ) : (
-                <ModuleDesk
-                  readNotice={(file) => readNotice({ file })}
-                  key={project + page + (focus?.kind === 'requirement' ? libraryRevision : qualityKey)}
-                  dossierProps={
-                    page === '项目交付'
-                      ? {
-                          project,
-                          actor: name,
-                          model,
-                          goto,
-                          message,
-                          focus: focus?.kind === 'dossier' ? focus.id : undefined,
-                          register: focus?.kind === 'register' ? focus.id : undefined,
-                          visit: ({ kind, id }) => {
-                            switch (kind) {
-                              case 'scope':
-                                goto('项目交付')
-                                break
-                              case 'release':
-                                goto('应用部署')
-                                beginRelease(id)
-                                break
-                              case 'pg':
-                              case 'extract':
-                                sendMapping({ extractId: kind === 'pg' ? 'pg:' + id : id })
-                                goto('ETL 开发')
-                                break
-                              case 'mapping':
-                                goto('ETL 开发')
-                                break
-                              case 'test':
-                              case 'cross':
-                              case 'compliance':
-                                goto(kind === 'test' ? '数据测试' : '合规校验')
-                                sendQuality({ id, matrix: kind === 'cross' })
-                                bumpQuality((v) => v + 1)
-                                break
-                              case 'policy':
-                                void locateTarget({
-                                  kind: 'requirement',
-                                  id: id.split(':')[1] || '',
-                                  term: id.split(':')[0],
-                                })
-                                break
-                              case 'dictionary':
-                                void locateTarget({ kind: 'customer', id })
-                                break
-                              case 'report':
-                                void open(id)
-                                break
-                              default:
-                                locateTarget({ kind, id }).catch((e) => message(e.message))
-                            }
-                          },
-                        }
-                      : undefined
-                  }
-                  qualityProps={
-                    page === '数据测试' || page === '合规校验'
-                      ? {
-                          project,
-                          actor: name,
-                          kind: page === '数据测试' ? 'test' : 'compliance',
-                          focus: qualityFocus,
-                          investigate: deltaLink,
-                          showWire: (id) => {
-                            sendBatch({ id })
-                            goto('交付批次')
-                          },
-                          showRulebook: (id) => ruleLink({ id }),
-                          model,
-                          revision: caseRefresh,
-                          open,
-                          changed: () => {
-                            refresh().catch((e) => message(e.message))
-                          },
-                          visit: (id) => {
-                            locateTarget({ kind: 'case', id }).catch((e) => message(e.message))
-                          },
-                        }
-                      : undefined
-                  }
-                  {...projectProps}
-                  page={page}
-                  more={more}
-                  traceProps={
-                    page === '法规与需求'
-                      ? {
-                          project,
-                          actor: name,
-                          tasks: state.tasks,
-                          open,
-                          model,
-                          designRules: (asset) => ruleLink({ asset }),
-                          focus: focus?.kind === 'requirement' ? focus : undefined,
-                          changed: () => {
-                            refresh().catch((e) => message(e.message))
-                          },
-                          visit: (version, row) => {
-                            if (dirty) {
-                              message('请先保存工作簿修改')
-                              return
-                            }
-                            sendMapping({ version, location: { sheet: '字段映射', row } })
-                            goto('ETL 开发')
-                          },
-                          follow: async (kind, id) =>
-                            locateTarget({
-                              kind: kind === 'case' ? 'case' : kind === 'batch' ? 'batch' : 'task',
-                              id,
-                            }),
-                        }
-                      : undefined
-                  }
-                />
-              )}
+              <WorkPages
+                project={project}
+                state={state}
+                page={page}
+                error={error}
+                modal={modal}
+                load={load}
+                name={name}
+                model={model}
+                dirty={dirty}
+                message={message}
+                ledgerMounted={ledgerMounted}
+                ledgerFocus={ledgerFocus}
+                markLedger={markLedger}
+                deltaMounted={deltaMounted}
+                deltaFocus={deltaFocus}
+                markDelta={markDelta}
+                ruleMounted={ruleMounted}
+                ruleFocus={ruleFocus}
+                markRule={markRule}
+                meetingMounted={meetingMounted}
+                meetingFocus={meetingFocus}
+                markMeeting={markMeeting}
+                mappingMounted={mappingMounted}
+                mappingKey={mappingKey}
+                setDirty={setDirty}
+                caseRefresh={caseRefresh}
+                request={request}
+                consumedMapping={() => sendMapping(undefined)}
+                libraryRevision={libraryRevision}
+                focus={focus}
+                locate={locate}
+                qualityFocus={qualityFocus}
+                qualityKey={qualityKey}
+                releaseFocus={releaseFocus}
+                batchRequest={batchRequest}
+                consumedBatch={() => sendBatch(undefined)}
+                goto={goto}
+                open={open}
+                choose={choose}
+                flow={flow}
+                locateTarget={locateTarget}
+                show={show}
+                switchProject={switchProject}
+                edit={edit}
+                share={share}
+                repeat={repeat}
+                more={more}
+                launch={launch}
+                sendMapping={sendMapping}
+                sendBatch={sendBatch}
+                sendQuality={sendQuality}
+                bumpQuality={bumpQuality}
+                beginRelease={beginRelease}
+                updatedIssue={updatedIssue}
+                refresh={refresh}
+                followAdvice={followAdvice}
+                ledgerLink={ledgerLink}
+                deltaLink={deltaLink}
+                ruleLink={ruleLink}
+                standards={standards}
+                regimes={regimes}
+                files={files}
+                setFiles={setFiles}
+                planning={planning}
+                reading={reading}
+                setReading={setReading}
+                prompt={prompt}
+                setPrompt={setPrompt}
+                promptRef={promptRef}
+                agent={agent}
+                send={send}
+                brief={brief}
+                readNotice={readNotice}
+                planRequest={planRequest}
+                outputs={outputs.length}
+                filters={filterTasks}
+                taskCount={rows.length}
+                taskTable={table(false)}
+              />
             </Suspense>
           </main>
         </div>
