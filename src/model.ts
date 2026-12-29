@@ -43,6 +43,7 @@ export type Hub = {
     tts_engine_label: string
     edge_notice: string
     allow_edge_tts: boolean
+    project_edge_tts?: boolean
   }
   keychain: { backend: string; ready: boolean }
   status: { available: boolean; model: string; reason: string; external?: boolean }

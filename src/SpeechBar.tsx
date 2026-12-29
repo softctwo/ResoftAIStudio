@@ -1,35 +1,47 @@
 import { useEffect, useState } from 'react'
 import { api } from './domain'
+import { type Hub } from './model'
 
 type Props = {
   project: string
   message: (text: string) => void
   onText?: (text: string) => void
+  active?: boolean
 }
 
-export function SpeechBar({ project, message, onText }: Props) {
+export function SpeechBar({ project, message, onText, active = true }: Props) {
   const [busy, setBusy] = useState(false)
   const [note, setNote] = useState('录音只在本机转写。默认使用离线语音合成，文本不会发送到外部服务。')
   const [engine, setEngine] = useState('')
   const [transcript, setTranscript] = useState('')
   const [speechHint, setSpeechHint] = useState('')
+  const [allowEdge, setAllowEdge] = useState(false)
+  const [projectEdge, setProjectEdge] = useState(false)
+  const [edgeReason, setEdgeReason] = useState('')
+  const [edgeAck, setEdgeAck] = useState(false)
+
+  const applyHub = (hub: Hub) => {
+    const missing = []
+    if (!hub.speech.asr.available) missing.push(hub.speech.asr.reason || '语音识别不可用')
+    if (hub.speech.tts_engine === 'none') missing.push(hub.speech.tts_engine_label || '语音合成不可用')
+    setSpeechHint(
+      missing.length
+        ? missing.join('。') + '。访谈仍可手工录入文字。恢复：执行 python3 scripts/fetch-models.py --all。'
+        : '',
+    )
+    setAllowEdge(Boolean(hub.allow_edge_tts && !hub.disable_external))
+    setProjectEdge(Boolean(hub.speech.project_edge_tts))
+  }
+
+  const loadSpeech = () =>
+    api<Hub>('models', { op: 'status', project })
+      .then(applyHub)
+      .catch(() => setSpeechHint(''))
 
   useEffect(() => {
-    void api<{
-      speech: { asr: { available: boolean; reason: string }; tts_engine: string; tts_engine_label: string }
-    }>('models', { op: 'status' })
-      .then((hub) => {
-        const missing = []
-        if (!hub.speech.asr.available) missing.push(hub.speech.asr.reason || '语音识别不可用')
-        if (hub.speech.tts_engine === 'none') missing.push(hub.speech.tts_engine_label || '语音合成不可用')
-        setSpeechHint(
-          missing.length
-            ? missing.join('。') + '。访谈仍可手工录入文字。恢复：执行 python3 scripts/fetch-models.py --all。'
-            : '',
-        )
-      })
-      .catch(() => setSpeechHint(''))
-  }, [])
+    if (!active) return
+    void loadSpeech()
+  }, [project, active])
 
   const send = async (body: Record<string, unknown>) => {
     setBusy(true)
@@ -49,6 +61,65 @@ export function SpeechBar({ project, message, onText }: Props) {
         <p>{note}</p>
         {speechHint && <div className="model-warn">{speechHint}</div>}
         {engine === 'edge-tts' && <div className="model-warn">文本会发送到外部服务</div>}
+        {allowEdge && !projectEdge && (
+          <div className="model-warn">
+            <p>本项目尚未确认外部播报。确认前文本不会发送到外部服务。</p>
+            <label>
+              确认理由
+              <input
+                value={edgeReason}
+                maxLength={200}
+                onChange={(e) => setEdgeReason(e.target.value)}
+                placeholder="不少于 4 个字"
+              />
+            </label>
+            <label className="model-check">
+              <input type="checkbox" checked={edgeAck} onChange={(e) => setEdgeAck(e.target.checked)} />
+              确认本项目播报文本会发送到外部服务，并写入审计。
+            </label>
+            <button
+              className="primary"
+              disabled={busy || !edgeAck || edgeReason.trim().length < 4}
+              onClick={() =>
+                void api<Hub>('models', {
+                  op: 'confirmProjectEdgeTts',
+                  project,
+                  confirmed: true,
+                  reason: edgeReason.trim(),
+                })
+                  .then((hub) => {
+                    applyHub(hub)
+                    setEdgeAck(false)
+                    setEdgeReason('')
+                    message('已确认本项目外部播报')
+                    return loadSpeech()
+                  })
+                  .catch((e) => message(e instanceof Error ? e.message : '确认外部播报失败'))
+              }
+            >
+              确认本项目外部播报
+            </button>
+          </div>
+        )}
+        {allowEdge && projectEdge && (
+          <div className="model-warn">
+            本项目已确认外部播报。文本会发送到外部服务。
+            <button
+              disabled={busy}
+              onClick={() =>
+                void api<Hub>('models', { op: 'revokeProjectEdgeTts', project })
+                  .then((hub) => {
+                    applyHub(hub)
+                    message('已关闭本项目外部播报')
+                    return loadSpeech()
+                  })
+                  .catch((e) => message(e instanceof Error ? e.message : '关闭外部播报失败'))
+              }
+            >
+              关闭本项目外部播报
+            </button>
+          </div>
+        )}
         {transcript && (
           <label>
             本机转写结果

@@ -471,7 +471,7 @@ export default function MeetingDesk({
         )}
         <small>项目内部　·　{data.team ? '团队独立复核' : '本机工作区'}</small>
       </div>
-      <SpeechBar project={project} message={message} />
+      <SpeechBar project={project} message={message} active={active} />
       {drafting && (
         <BriefDrafts
           project={project}

@@ -1,4 +1,4 @@
-"""访谈录音转写与语音合成。默认离线 FunASR / sherpa-onnx，edge-tts 需显式开启。"""
+"""访谈录音转写与语音合成。默认离线 FunASR / sherpa-onnx，edge-tts 需管理员允许且项目确认。"""
 
 from __future__ import annotations
 
@@ -20,11 +20,11 @@ from . import local_runtime, model_catalog, model_hub
 EDGE_NOTICE = "文本会发送到外部服务"
 
 
-def status() -> dict:
+def status(project: str = "") -> dict:
     cfg = model_hub.load()
     asr = _asr_ready()
     tts = _tts_ready()
-    engine = current_tts_engine(cfg)
+    engine = current_tts_engine(cfg, project)
     return {
         "asr": asr,
         "tts": tts,
@@ -32,21 +32,23 @@ def status() -> dict:
         "tts_engine_label": _tts_label(engine),
         "edge_notice": EDGE_NOTICE if engine == "edge-tts" else "",
         "allow_edge_tts": bool(cfg.get("allow_edge_tts")),
+        "project_edge_tts": model_hub.project_edge_tts(cfg, project),
         "offline_default": True,
     }
 
 
-def current_tts_engine(cfg: dict | None = None) -> str:
+def current_tts_engine(cfg: dict | None = None, project: str = "") -> str:
     cfg = cfg or model_hub.load()
     if cfg.get("disable_external"):
         return "sherpa-tts" if _tts_ready()["available"] else "none"
     route = (cfg.get("routes") or {}).get("tts") or {}
     primary = route.get("primary") or "sherpa-tts"
-    if primary == "edge-tts" and cfg.get("allow_edge_tts") and _online():
+    allowed = model_hub.project_edge_tts(cfg, project)
+    if primary == "edge-tts" and allowed and _online():
         return "edge-tts"
     if _tts_ready()["available"]:
         return "sherpa-tts"
-    if primary == "edge-tts" and cfg.get("allow_edge_tts"):
+    if primary == "edge-tts" and allowed:
         return "edge-tts"
     return "none"
 
@@ -71,18 +73,19 @@ def speak(body: dict) -> dict:
     if not text or len(text) > 500:
         raise ValueError("请提供 1 至 500 字的合成文本")
     cfg = model_hub.load()
+    project = str(body.get("project") or "")
     requested = str(body.get("engine") or "")
-    engine = requested or current_tts_engine(cfg)
+    engine = requested or current_tts_engine(cfg, project)
     fallback = False
     if engine == "edge-tts":
-        if cfg.get("disable_external") or not cfg.get("allow_edge_tts"):
+        if not model_hub.project_edge_tts(cfg, project):
             engine = "sherpa-tts"
             fallback = True
         else:
             try:
                 wav = _edge_tts(text)
                 return _speech_result(wav, "edge-tts", external=True, fallback=False)
-            except ValueError:
+            except Exception:
                 engine = "sherpa-tts"
                 fallback = True
     if engine != "sherpa-tts" or not _tts_ready()["available"]:
