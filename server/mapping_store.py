@@ -238,6 +238,8 @@ def handle(service, operation, body, person=None):
                 body.get("encoded"),
                 fill_merges=True,
                 formula_cache=True,
+                visible_only=True,
+                hidden_error="Mapping 工作簿包含隐藏行或列，请取消隐藏后核对并重新导入",
             )
         return blueprint.convert(raw)
     if operation == "export":

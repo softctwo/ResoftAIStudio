@@ -419,6 +419,7 @@ def _read_sheet(
     sheet_name="",
     fill_merges=False,
     formula_cache=False,
+    hidden_error="反馈表包含隐藏行或列，请取消隐藏后核对并重新提交",
 ):
     """流式读取单张工作表，处理完一行即释放该行节点。"""
     percent = {}
@@ -442,7 +443,7 @@ def _read_sheet(
             continue
         if name == "row":
             if visible_only and _hidden(elem):
-                raise ValueError("反馈表包含隐藏行或列，请取消隐藏后核对并重新提交")
+                raise ValueError(hidden_error)
             cells = [child for child in elem if _local(child.tag) == "c"]
             first = cells[0].get("r") if cells else None
             number = int(elem.get("r") or (_position(first)[0] if first else prev + 1))
@@ -482,7 +483,7 @@ def _read_sheet(
             elem.clear()
         elif name == "col":
             if visible_only and _hidden(elem):
-                raise ValueError("反馈表包含隐藏行或列，请取消隐藏后核对并重新提交")
+                raise ValueError(hidden_error)
             colspecs.append(
                 (elem.get("width", "0"), elem.get("min", "1"), elem.get("max", "1"))
             )
@@ -547,6 +548,7 @@ def read_workbook(
     max_cols=None,
     fill_merges=False,
     formula_cache=False,
+    hidden_error="反馈表包含隐藏行或列，请取消隐藏后核对并重新提交",
 ) -> dict:
     """按流式方式读取 base64 XLSX，不把工作表整页展开成 DOM。"""
     if not isinstance(name, str) or not name.lower().endswith(".xlsx"):
@@ -594,6 +596,7 @@ def read_workbook(
                     key,
                     fill_merges,
                     formula_cache,
+                    hidden_error,
                 )
                 result.update(name=key, hidden=item.get("state", "visible") != "visible")
                 sheets.append(result)

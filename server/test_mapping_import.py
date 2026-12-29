@@ -148,6 +148,32 @@ class MappingImportTests(unittest.TestCase):
         self.assertEqual(head[1][:3], ["字段名称", "中文名称", "源字段"])
         self.assertEqual(blueprint.combined_headers(sheet, head[0], scan=40)[:3], ["字段名称", "中文名称", "源字段"])
 
+    def test_mapping_import_rejects_hidden_rows_and_columns(self):
+        hidden_row = workbook(
+            '<row r="1"><c r="A1" t="inlineStr"><is><t>字段名称</t></is></c></row>'
+            '<row r="2" hidden="1"><c r="A2" t="inlineStr"><is><t>旧口径</t></is></c></row>'
+        )
+        hidden_col = workbook(
+            '<row r="1"><c r="A1" t="inlineStr"><is><t>字段名称</t></is></c>'
+            '<c r="B1" t="inlineStr"><is><t>旧口径</t></is></c></row>',
+            '<cols><col min="2" max="2" hidden="1"/></cols>',
+        )
+        visible = workbook(
+            '<row r="1"><c r="A1" t="inlineStr"><is><t>字段名称</t></is></c></row>'
+            '<row r="2"><c r="A2" t="inlineStr"><is><t>ACCT_NO</t></is></c></row>'
+        )
+        hint = "Mapping 工作簿包含隐藏行或列，请取消隐藏后核对并重新导入"
+        with self.assertRaisesRegex(ValueError, "Mapping 工作簿包含隐藏行或列"):
+            read_workbook("hidden-row.xlsx", hidden_row, visible_only=True, hidden_error=hint)
+        with self.assertRaisesRegex(ValueError, "Mapping 工作簿包含隐藏行或列"):
+            read_workbook("hidden-col.xlsx", hidden_col, visible_only=True, hidden_error=hint)
+        with self.assertRaisesRegex(ValueError, "反馈表包含隐藏行或列"):
+            read_workbook("hidden-row.xlsx", hidden_row, visible_only=True)
+        kept = read_workbook("hidden-row.xlsx", hidden_row)
+        self.assertEqual(kept["sheets"][0]["rows"][1], ["旧口径"])
+        shown = read_workbook("visible.xlsx", visible, visible_only=True)
+        self.assertEqual(shown["sheets"][0]["rows"][1], ["ACCT_NO"])
+
     def test_worksheet_xml_is_read_without_loading_the_whole_tree(self):
         rows = [["字段名称", "中文名称"]] + [[f"F{i}", f"名称{i}"] for i in range(1, 2500)]
         encoded = encode(write_workbook([{"name": "大表", "rows": rows, "headerRow": 1}]))
