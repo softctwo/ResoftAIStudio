@@ -9,7 +9,7 @@ from collections import Counter
 from uuid import uuid4
 
 from .bootstrap import install
-from . import catalog, operations, review_gate
+from . import catalog, notice_pages, operations, review_gate
 from .intake import encode
 from .reconciliation import required
 from .report import CST
@@ -177,6 +177,11 @@ def _effective(proof, row, *, detail=False):
     fields = proof.refresh(data["fields"]) if data["fields"] else []
     evidence = proof.bind(data["evidence"]) if data["evidence"] else []
     problems = proof.check(data, evidence, fields)
+    if clause.get("pdf"):
+        try:
+            notice_pages.cite(proof.db, proof.project, clause["pdf"])
+        except ValueError as err:
+            problems.append(str(err))
     if stored in ("待验收", "已验收"):
         for old, new in zip(data["evidence"], evidence, strict=True):
             if old.get("caseVersion") and new["caseVersion"] != old["caseVersion"]:
@@ -258,6 +263,9 @@ def _history(db, key):
 
 def detail(db, row, proof, person):
     current = _effective(proof, row, detail=True)
+    clause = json.loads(row["clause"])
+    if clause.get("pdf"):
+        notice_pages.cite(db, proof.project, clause["pdf"])
     current["history"] = _history(db, row["id"])
     current["canReview"] = not person or (
         person.id != row["maker"] and "accept" in person.rights(proof.project)

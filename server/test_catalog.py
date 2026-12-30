@@ -83,7 +83,7 @@ class CatalogTests(unittest.TestCase):
         other = self.service.new_project("隔离项目")["id"]
         with self.service.db() as db:
             catalog.register(db, other, key, "policy", self.payload)
-        self.assertEqual(catalog.handle(self.service, other), {"assets": [], "fields": []})
+        self.assertEqual(catalog.handle(self.service, other), {"assets": [], "fields": [], "notices": []})
         with self.assertRaises(ValueError):
             catalog.handle(self.service, "missing")
         payload = {f["key"]: f["value"] for f in workbench.templates()["policy"]}

@@ -11,6 +11,7 @@ import {
   ShieldCheck,
 } from 'lucide-react'
 import { Overlay, Spinner } from './common'
+import { api } from './domain'
 import {
   clean,
   methodTitle,
@@ -19,6 +20,7 @@ import {
   textLength,
   verifyPages,
   type DraftPage,
+  type NoticeCover,
   type ReadProps,
 } from './notice'
 import { drawPage, extract, readPdf, scanPage, tidy, type Pdf } from './pdf'
@@ -52,7 +54,7 @@ function PageImage({ pdf, number, zoom }: { pdf: Pdf; number: number; zoom: numb
   )
 }
 
-export default function NoticeReader({ file, apply, proof, close }: ReadProps) {
+export default function NoticeReader({ file, apply, proof, close, project }: ReadProps) {
   const [pdf, doc] = useState<Pdf>()
   const [sha, hash] = useState('')
   const [drafts, write] = useState<Record<number, DraftPage>>({})
@@ -63,6 +65,7 @@ export default function NoticeReader({ file, apply, proof, close }: ReadProps) {
   const [busy, doing] = useState('校验文件')
   const [agreed, confirm] = useState(false)
   const [zoom, scale] = useState(100)
+  const [cover, setCover] = useState<NoticeCover>()
   const current = drafts[number]
   const total = pdf?.numPages || 0
   const ocr = !!window.regpilotOCR
@@ -126,13 +129,24 @@ export default function NoticeReader({ file, apply, proof, close }: ReadProps) {
           doing('')
           return
         }
+        let initial = Array.from({ length: Math.min(20, pdf.numPages) }, (_, i) => i + 1)
+        if (project) {
+          try {
+            const listed = await api<{ notices?: NoticeCover[] }>(
+              'catalog?project=' + encodeURIComponent(project),
+            )
+            const found = listed.notices?.find((item) => item.sha === sha)
+            if (found) {
+              setCover(found)
+              if (found.remaining.length) initial = found.remaining.slice(0, 20)
+            }
+          } catch {
+            /* 目录暂不可用时仍按本批选页 */
+          }
+        }
+        if (signal.aborted) return
         work.current = new AbortController()
-        await load(
-          pdf,
-          Array.from({ length: Math.min(20, pdf.numPages) }, (_, i) => i + 1),
-          {},
-          work.current.signal,
-        )
+        await load(pdf, initial, {}, work.current.signal)
       })
       .catch((e) => {
         if (!signal.aborted) {
@@ -144,7 +158,7 @@ export default function NoticeReader({ file, apply, proof, close }: ReadProps) {
       controller.abort()
       work.current?.abort()
     }
-  }, [file, proof?.mark.sha])
+  }, [file, proof?.mark.sha, project])
   function revise(numbers?: number[]) {
     try {
       const next = numbers ?? parsePages(range, total)
@@ -299,6 +313,11 @@ export default function NoticeReader({ file, apply, proof, close }: ReadProps) {
                 <strong>{pages.length} 页</strong>
                 <span>
                   {chars.toLocaleString()} 字　·　{clauses} 个片段
+                  {cover
+                    ? cover.remaining.length
+                      ? '　·　已归档 ' + cover.covered.length + ' 页，剩余可续做'
+                      : '　·　原件页已全部归档'
+                    : ''}
                 </span>
               </div>
             )}
@@ -480,7 +499,13 @@ export default function NoticeReader({ file, apply, proof, close }: ReadProps) {
             {proof
               ? '复核在本地完成，原件不会发送给沙箱。'
               : 'PDF 留在本机。执行时保存文件名、摘要、所选页码和核对文字。' +
-                (total > 20 ? '默认仅选前 20 页。' : '') +
+                (cover
+                  ? '同一原件可按剩余页续做；缺页或摘要不一致时不能引用条款。已记录 ' +
+                    cover.slices.length +
+                    ' 次选页。'
+                  : total > 20
+                    ? '默认仅选前 20 页。'
+                    : '') +
                 '每次最多 200 页、5 万字、500 个片段。' +
                 (ocr ? '' : '当前环境没有本机识别。无文字页请人工录入，或改用打包的 Mac 客户端。')}
           </div>

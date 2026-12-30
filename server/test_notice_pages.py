@@ -1,6 +1,7 @@
 """PDF capture stores a reviewed text index, not arbitrary file bytes or editable provenance claims."""
 
 import hashlib
+import json
 import tempfile
 import unittest
 import time
@@ -150,3 +151,228 @@ class Pages(unittest.TestCase):
         obj = notice_pages.normalize(self.info | dict(data="unwanted", path="/fake/path"), self.doc)
         self.assertNotIn("data", obj)
         self.assertNotIn("path", obj)
+
+    def slice_notice(self, texts, numbers):
+        document = "\n".join(texts)
+        return document, dict(
+            name="演练.pdf",
+            total=8,
+            confirmed=True,
+            sha=digest("synthetic-pdf"),
+            textSha=digest(document),
+            pages=[
+                dict(
+                    number=number,
+                    method="text",
+                    lines=len(text.splitlines()),
+                    edited=False,
+                    sha=digest(text),
+                )
+                for number, text in zip(numbers, texts)
+            ],
+        )
+
+    def test_resume_slice_merges_same_original_and_keeps_page_audit(self):
+        first = self.result(self.submit())
+        with self.s.db() as db:
+            cover = notice_pages.coverage(db, self.p, self.info["sha"])
+        self.assertEqual(cover["covered"], [2, 4])
+        self.assertEqual(cover["remaining"], [1, 3, 5, 6, 7, 8])
+        self.assertEqual(cover["slices"][0]["pages"], [2, 4])
+        extra = "第四条 合成续页只作演练。"
+        document, raw = self.slice_notice([extra], [6])
+        later = self.result(
+            self.s.submit(
+                dict(
+                    title="续做发文",
+                    project=self.p,
+                    jobs=[
+                        dict(
+                            kind="policy",
+                            payload=dict(document=document, mapping="", dictionary=""),
+                            pdfSource=raw,
+                        )
+                    ],
+                )
+            )[0]
+        )
+        self.assertEqual(later["pdfSource"]["pages"][0]["number"], 6)
+        with self.s.db() as db:
+            cover = notice_pages.coverage(db, self.p, self.info["sha"])
+            audits = notice_pages.audits(db, self.p, self.info["sha"])
+        self.assertEqual(cover["covered"], [2, 4, 6])
+        self.assertNotIn(6, cover["remaining"])
+        self.assertEqual([row["pages"] for row in audits], [[2, 4], [6]])
+        self.assertEqual(audits[0]["skipped"], [1, 3, 5, 6, 7, 8])
+        self.assertEqual(first["pdfSource"]["sha"], later["pdfSource"]["sha"])
+
+    def test_missing_page_or_hash_mismatch_blocks_citation(self):
+        task = self.result(self.submit())
+        mark = task["result"]["clauses"][0]["pdf"]
+        with self.s.db() as db:
+            notice_pages.cite(db, self.p, mark)
+            with self.assertRaises(ValueError) as missing:
+                notice_pages.cite(db, self.p, mark | dict(number=3))
+            self.assertIn("缺页", str(missing.exception))
+            with self.assertRaises(ValueError) as hashed:
+                notice_pages.cite(db, self.p, mark | dict(sha=digest("other-synthetic-pdf")))
+            self.assertIn("摘要", str(hashed.exception))
+        req = self.register("matrix", asset=self.register("index")["items"][0]["id"])["items"][0]
+        with self.s.db() as db:
+            db.execute(
+                "UPDATE notice_sources SET sha=?, manifest=? WHERE task=?",
+                (
+                    digest("tampered-synthetic-pdf"),
+                    json.dumps(
+                        task["pdfSource"] | dict(sha=digest("tampered-synthetic-pdf")),
+                        ensure_ascii=False,
+                    ),
+                    task["id"],
+                ),
+            )
+        with self.assertRaises(ValueError) as blocked:
+            self.register("detail", id=req["id"])
+        self.assertTrue("缺页" in str(blocked.exception) or "摘要" in str(blocked.exception))
+
+    def test_resume_rejects_total_or_page_text_mismatch(self):
+        self.result(self.submit())
+        document, raw = self.slice_notice(["第四条 合成续页只作演练。"], [6])
+        with self.assertRaises(ValueError):
+            self.s.submit(
+                dict(
+                    title="页数不符",
+                    project=self.p,
+                    jobs=[
+                        dict(
+                            kind="policy",
+                            payload=dict(document=document, mapping="", dictionary=""),
+                            pdfSource=raw | dict(total=9),
+                        )
+                    ],
+                )
+            )
+        changed, altered = self.slice_notice(["核对说明\n第一条 余额改按万元统计。"], [2])
+        with self.assertRaises(ValueError) as conflict:
+            self.s.submit(
+                dict(
+                    title="同页改写",
+                    project=self.p,
+                    jobs=[
+                        dict(
+                            kind="policy",
+                            payload=dict(document=changed, mapping="", dictionary=""),
+                            pdfSource=altered,
+                        )
+                    ],
+                )
+            )
+        self.assertIn("不一致", str(conflict.exception))
+
+    def test_legacy_sources_keep_archived_pages_when_resuming(self):
+        self.result(self.submit())
+        with self.s.db() as db:
+            db.execute("DELETE FROM notice_files WHERE project=?", (self.p,))
+            db.execute("DELETE FROM notice_slice_audits WHERE project=?", (self.p,))
+            cover = notice_pages.coverage(db, self.p, self.info["sha"])
+            listed = notice_pages.files(db, self.p)
+        self.assertEqual(cover["covered"], [2, 4])
+        self.assertEqual(listed[0]["covered"], [2, 4])
+        extra = "第四条 合成续页只作演练。"
+        document, raw = self.slice_notice([extra], [6])
+        self.result(
+            self.s.submit(
+                dict(
+                    title="旧档续做",
+                    project=self.p,
+                    jobs=[
+                        dict(
+                            kind="policy",
+                            payload=dict(document=document, mapping="", dictionary=""),
+                            pdfSource=raw,
+                        )
+                    ],
+                )
+            )[0]
+        )
+        with self.s.db() as db:
+            cover = notice_pages.coverage(db, self.p, self.info["sha"])
+        self.assertEqual(cover["covered"], [2, 4, 6])
+        self.assertNotIn(2, cover["remaining"])
+
+    def test_failed_analysis_keeps_pages_resumable(self):
+        mapping = "source,target,type,transform,sourceTable,targetTable\ncust_id,client_code,TEXT,COPY,CORE,RPT"
+        key = self.s.submit(
+            dict(
+                title="缺字典失败",
+                project=self.p,
+                jobs=[
+                    dict(
+                        kind="policy",
+                        payload=dict(document=self.doc, mapping=mapping, dictionary=""),
+                        pdfSource=self.info,
+                    )
+                ],
+            )
+        )[0]
+        task = self.s.task(key, self.p)
+        for _ in range(200):
+            if task["status"] != "running":
+                break
+            time.sleep(0.01)
+            task = self.s.task(key, self.p)
+        self.assertEqual(task["status"], "failed")
+        with self.s.db() as db:
+            cover = notice_pages.coverage(db, self.p, self.info["sha"])
+            audits = notice_pages.audits(db, self.p, self.info["sha"])
+        self.assertEqual(cover["covered"], [])
+        self.assertEqual(cover["remaining"], [1, 2, 3, 4, 5, 6, 7, 8])
+        self.assertEqual(audits[0]["pages"], [2, 4])
+        retry = self.result(self.submit())
+        self.assertIn(retry["status"], ("waiting", "done"))
+        with self.s.db() as db:
+            cover = notice_pages.coverage(db, self.p, self.info["sha"])
+        self.assertEqual(cover["covered"], [2, 4])
+
+    def test_legacy_conflicting_slices_block_citation(self):
+        task = self.result(self.submit())
+        changed = "核对说明\n第一条 余额改按万元统计。不得为空。"
+        document = changed + "\n" + self.parts[1]
+        altered = self.info | dict(
+            textSha=digest(document),
+            pages=[
+                dict(number=2, method="text", lines=2, edited=False, sha=digest(changed)),
+                self.info["pages"][1],
+            ],
+        )
+        with self.s.db() as db:
+            db.execute("DELETE FROM notice_files WHERE project=?", (self.p,))
+            db.execute(
+                """INSERT INTO tasks(id,project,batch,kind,title,created,status,prompt,payload)
+                   VALUES(?,?,?,?,?,?,?,?,?)""",
+                (
+                    "legacy-conflict",
+                    self.p,
+                    "legacy",
+                    "policy",
+                    "旧冲突切片",
+                    1,
+                    "done",
+                    "",
+                    json.dumps(dict(document=document, mapping="", dictionary="")),
+                ),
+            )
+            db.execute(
+                "INSERT INTO notice_sources VALUES(?,?,?,?,?)",
+                (
+                    "legacy-conflict",
+                    self.p,
+                    altered["sha"],
+                    altered["textSha"],
+                    json.dumps(altered, ensure_ascii=False),
+                ),
+            )
+            cover = notice_pages.coverage(db, self.p, self.info["sha"])
+            with self.assertRaises(ValueError) as blocked:
+                notice_pages.cite(db, self.p, task["result"]["clauses"][0]["pdf"])
+        self.assertEqual(cover["covered"], [])
+        self.assertIn("不一致", str(blocked.exception))

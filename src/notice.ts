@@ -26,7 +26,21 @@ export type NoticeSource = {
 }
 export type ApplyNotice = (text: string, source: NoticeSource) => void
 export type Proof = { mark: NoticeMark; text: string }
-export type ReadProps = { file: File; close: () => void } & (
+export type NoticeCover = {
+  sha: string
+  name: string
+  total: number
+  covered: number[]
+  remaining: number[]
+  slices: Array<{
+    task: string
+    pages: number[]
+    skipped: number[]
+    actor: string
+    created: number
+  }>
+}
+export type ReadProps = { file: File; close: () => void; project?: string } & (
   | { proof: Proof; apply?: never }
   | { apply: ApplyNotice; proof?: never }
 )

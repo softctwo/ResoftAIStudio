@@ -471,6 +471,7 @@ export function Run({
       {notice && (
         <ReadNotice
           file={notice}
+          project={state.project}
           close={() => readNotice(undefined)}
           apply={(text, source) => {
             setField('document', text, undefined, source)
