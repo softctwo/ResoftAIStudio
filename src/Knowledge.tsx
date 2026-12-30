@@ -107,6 +107,10 @@ export function PublishForm({
   const [ok, confirm] = useState(false)
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
+  const [words, setWords] = useState('')
+  const [hits, setHits] = useState<{ kind: string; snippet: string; hard: boolean }[]>([])
+  const [reason, setReason] = useState('')
+  const [exempt, setExempt] = useState(false)
   const product = draft.kind === '产品需求'
   const input = (
     key: 'title' | 'area' | 'context' | 'solution' | 'acceptance' | 'release',
@@ -138,17 +142,47 @@ export function PublishForm({
       )}
     </label>
   )
+  const scanBody = {
+    ...draft,
+    actor: session.name || memberName(),
+    confirmed: ok,
+    screenExempt: exempt,
+    screenReason: reason,
+  }
+  const scan = async (save = false) => {
+    const payload = save
+      ? { saveWords: true, words: words.split(/[\n,，]/).map((item) => item.trim()).filter(Boolean) }
+      : { ...scanBody, preview: true }
+    return queued || session.team
+      ? collab<{ hits?: { kind: string; snippet: string; hard: boolean }[]; words: string[] }>(
+          state.project,
+          'submit',
+          payload,
+        )
+      : api<{ hits?: { kind: string; snippet: string; hard: boolean }[]; words: string[] }>('knowledge', {
+          ...payload,
+          project: state.project,
+          op: 'publish',
+        })
+  }
+  useEffect(() => {
+    void scan()
+      .then((result) => setWords((result.words || []).join('\n')))
+      .catch(() => undefined)
+  }, [])
   const submit = async () => {
     try {
       wait(true)
       fail('')
+      const preview = await scan()
+      setHits(preview.hits || [])
+      if ((preview.hits || []).length && !(exempt && reason.trim().length >= 4 && preview.hits!.every((item) => !item.hard))) {
+        fail('共享前请先处理命中片段。硬命中须脱敏；其余命中可填写误报理由后放行。')
+        return
+      }
       if (queued)
-        await collab(state.project, 'submit', {
-          ...draft,
-          actor: session.name || memberName(),
-          confirmed: ok,
-        })
-      else await apiCall(state.project, { ...draft, op: 'publish', confirmed: ok })
+        await collab(state.project, 'submit', scanBody)
+      else await apiCall(state.project, { ...scanBody, op: 'publish' })
       saved(draft.kind || '', queued ? '已提交本项目复核，尚未共享' : '已发布至内部知识库')
     } catch (e) {
       fail((e as Error).message)
@@ -231,6 +265,69 @@ export function PublishForm({
           <input type="checkbox" checked={queued} onChange={(e) => queue(e.target.checked)} />
           先提交项目复核，由另一位成员确认后再共享
         </label>
+      )}
+      <label className="field">
+        <b>项目禁止词</b>
+        <textarea
+          rows={2}
+          value={words}
+          placeholder="每行一个客户简称或账号片段，仅本项目共享前使用"
+          onChange={(e) => setWords(e.target.value)}
+        />
+      </label>
+      <div className="rp-buttons">
+        <button
+          className="secondary"
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            void scan(true)
+              .then((result) => {
+                setWords((result.words || []).join('\n'))
+                fail('')
+              })
+              .catch((e: Error) => fail(e.message))
+          }
+        >
+          保存禁止词
+        </button>
+        <button
+          className="secondary"
+          type="button"
+          disabled={busy}
+          onClick={() =>
+            void scan()
+              .then((result) => {
+                setHits(result.hits || [])
+                setWords((result.words || []).join('\n') || words)
+                fail(result.hits?.length ? '共享前发现命中片段，请核对后再发布。' : '')
+              })
+              .catch((e: Error) => fail(e.message))
+          }
+        >
+          扫描共享内容
+        </button>
+      </div>
+      {!!hits.length && (
+        <ul className="rg-findings">
+          {hits.map((item) => (
+            <li key={item.kind + item.snippet}>
+              {item.hard ? '阻断' : '可说明后放行'} · {item.kind} · {item.snippet}
+            </li>
+          ))}
+        </ul>
+      )}
+      {hits.some((item) => !item.hard) && !hits.some((item) => item.hard) && (
+        <>
+          <label className="mp-option">
+            <input type="checkbox" checked={exempt} onChange={(e) => setExempt(e.target.checked)} />
+            以上命中为误报，说明理由后放行
+          </label>
+          <label className="field">
+            <b>误报理由</b>
+            <input value={reason} maxLength={200} onChange={(e) => setReason(e.target.value)} />
+          </label>
+        </>
       )}
       <label className="mp-option">
         <input type="checkbox" checked={ok} onChange={(e) => confirm(e.target.checked)} />

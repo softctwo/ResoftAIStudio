@@ -7,7 +7,7 @@ import re
 import time
 from uuid import uuid4
 
-from . import knowledge, product, operations
+from . import knowledge, knowledge_screen, product, operations
 from .reconciliation import TIPS, required
 from .workbench import checked, NAMES
 
@@ -151,7 +151,7 @@ def related(db, body):
 
 
 def _submit(db, project, body, person):
-    old, data, sources = knowledge.validate(db, project, body)
+    old, data, sources, hits, reason = knowledge.validate(db, project, body)
     if data["kind"] == "产品需求":
         if old:
             before = json.loads(old["content"])
@@ -166,7 +166,13 @@ def _submit(db, project, body, person):
             ).fetchone()
             if existing and (not old or old["id"] != existing["item"]):
                 raise ValueError("来源问题已关联需求，请查看需求池")
-    content = data | sources | dict(id=old["id"] if old else "", version=old["version"] if old else 0)
+    content = data | sources | dict(
+        id=old["id"] if old else "",
+        version=old["version"] if old else 0,
+        screenExempt=body.get("screenExempt") is True,
+        screenReason=body.get("screenReason") or "",
+        actor=person.name if person else body.get("actor") or "",
+    )
     if db.execute(
         """SELECT 1 FROM knowledge_inbox WHERE project=? AND state='待复核'
         AND (json_extract(content,'$.title')=? OR (?<>'' AND json_extract(content,'$.id')=?))""",
@@ -186,6 +192,7 @@ def _submit(db, project, body, person):
             json.dumps(content, ensure_ascii=False),
         ),
     )
+    knowledge.record_override(db, project, body | dict(actor=actor), data, hits, reason)
     return dict(id=key)
 
 
@@ -303,6 +310,10 @@ def handle(service, body, person=None):
             return product.export(db, project)
         db.execute("BEGIN IMMEDIATE")
         if op == "submit":
+            if body.get("preview") is True:
+                return knowledge_screen.preview(db, project, body, knowledge.SENSITIVE)
+            if body.get("saveWords") is True:
+                return dict(words=knowledge_screen.save_words(db, project, body.get("words")))
             return _submit(db, project, body, person)
         if op in ("resolve", "withdraw"):
             if (op == "withdraw") != (body.get("decision") == "撤回"):

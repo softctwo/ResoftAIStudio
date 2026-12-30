@@ -40,7 +40,8 @@ def start(db, key, cycle, release, body):
         criteria = [checked(item, 400) for item in data]
         if not all(criteria) or len(set(criteria)) != len(criteria):
             raise ValueError("验收条件不能为空或重复")
-        knowledge.screen(db, "\n".join(criteria))
+        row = db.execute("SELECT project FROM knowledge WHERE id=?", (key,)).fetchone()
+        knowledge.screen(db, "\n".join(criteria), row["project"] if row else None)
         # The run tables are append-only. Timestamps alone cannot distinguish two
         # operations in the same second. These counters never leave the server.
         floors = {
