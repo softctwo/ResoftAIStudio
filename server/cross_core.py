@@ -16,13 +16,13 @@ MAX_KEYS = volume_limits.cross_keys()
 MAX_CHECKS = volume_limits.cross_checks()
 MAX_VALUES = volume_limits.cross_values()
 SCHEMA = """
-PRAGMA journal_mode=OFF;
-PRAGMA synchronous=OFF;
+PRAGMA journal_mode=WAL;
+PRAGMA synchronous=NORMAL;
 PRAGMA temp_store=FILE;
 PRAGMA cache_size=-16384;
-CREATE TABLE raw(src TEXT,line INTEGER,g TEXT,cells TEXT,matched TEXT,PRIMARY KEY(src,line)) WITHOUT ROWID;
-CREATE TABLE buckets(g TEXT PRIMARY KEY,totals TEXT,missing INTEGER) WITHOUT ROWID;
-CREATE TABLE checks(g TEXT,rule TEXT,lv TEXT,rv TEXT,delta TEXT,reason TEXT,problem TEXT,flag INTEGER,change TEXT,
+CREATE TABLE IF NOT EXISTS raw(src TEXT,line INTEGER,g TEXT,cells TEXT,matched TEXT,PRIMARY KEY(src,line)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS buckets(g TEXT PRIMARY KEY,totals TEXT,missing INTEGER) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS checks(g TEXT,rule TEXT,lv TEXT,rv TEXT,delta TEXT,reason TEXT,problem TEXT,flag INTEGER,change TEXT,
                    prior TEXT,ever INTEGER,PRIMARY KEY(g,rule)) WITHOUT ROWID;
 """
 
@@ -33,6 +33,7 @@ def ingest(db, service, project, cfg, progress):
     count = 0
     profiles = {}
     metrics = {m["id"]: Counter() for m in plan["metrics"]}
+    held = {row[0]: row[1] for row in db.execute("SELECT src, max(line) FROM raw GROUP BY src")}
     for s in plan["sources"]:
         alias = s["id"]
         info = cfg["inputs"][alias]
@@ -59,6 +60,7 @@ def ingest(db, service, project, cfg, progress):
             rows = []
             size = 0
             excluded = 0
+            skipped = 0
             progress("归集 " + alias + " · " + s["name"], total)
             for line, cells in records:
                 size += 1
@@ -94,15 +96,22 @@ def ingest(db, service, project, cfg, progress):
                     stat["matched"] += 1
                 if not matched:
                     excluded += 1
+                if line <= held.get(alias, 0):
+                    skipped += 1
+                    if skipped % 1500 == 0:
+                        progress("归集 " + alias + " · " + s["name"], total)
+                    continue
                 rows.append((alias, line, dump(group), dump(cells), dump(matched)))
                 if len(rows) >= 1500:
                     db.executemany("INSERT INTO raw VALUES(?,?,?,?,?)", rows)
                     rows = []
+                    db.commit()
                     progress("归集 " + alias + " · " + s["name"], total)
             db.executemany("INSERT INTO raw VALUES(?,?,?,?,?)", rows)
+            db.commit()
             profiles[alias] = dict(rows=size, excluded=excluded)
-    db.commit()
     progress("建立分组和原行索引", total)
+    db.execute("DROP INDEX IF EXISTS raw_by_group")
     db.execute("CREATE INDEX raw_by_group ON raw(g,src,line)")
     return total, profiles, metrics
 
@@ -239,8 +248,8 @@ def check(db, plan, total, progress, prior):
             progress(f"执行跨表勾稽 · {groups:,} 组", total)
     if not groups:
         raise ValueError("没有可核验的分组")
-    db.execute("CREATE INDEX checked_by_issue ON checks(flag DESC,rule,g)")
-    db.execute("CREATE INDEX checked_by_rule ON checks(rule,flag DESC,g)")
+    db.execute("CREATE INDEX IF NOT EXISTS checked_by_issue ON checks(flag DESC,rule,g)")
+    db.execute("CREATE INDEX IF NOT EXISTS checked_by_rule ON checks(rule,flag DESC,g)")
     db.commit()
     return dict(
         rows=total,
@@ -264,6 +273,13 @@ def execute(path, service, project, cfg, progress, prior):
         ctx.prec = 64
         db.row_factory = sqlite3.Row
         db.executescript(SCHEMA)
+        db.execute("DELETE FROM buckets")
+        db.execute("DELETE FROM checks")
+        db.execute("DROP INDEX IF EXISTS checked_by_issue")
+        db.execute("DROP INDEX IF EXISTS checked_by_rule")
         total, profiles, metrics = ingest(db, service, project, cfg, progress)
         result = check(db, cfg["plan"], total, progress, prior)
+        db.commit()
+        db.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        db.execute("PRAGMA journal_mode=DELETE")
         return result | dict(profiles=profiles, metrics=metrics)

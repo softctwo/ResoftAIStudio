@@ -16,11 +16,15 @@ class Writer:
                    PRIMARY KEY(side,first)) WITHOUT ROWID""")
         self.db = db
         self.side = side
-        self.first = 1
+        held = db.execute("SELECT coalesce(max(last),0) FROM xml_locations WHERE side=?", (side,)).fetchone()[0]
+        self.kept = held
+        self.first = held + 1
         self.entries = []
         self.size = 0
 
     def add(self, number, start, col, end, fields):
+        if number <= self.kept:
+            return
         if number != self.first + len(self.entries):
             raise ValueError("XML 记录序号不连续")
         record = json.dumps([start, col, end, fields], ensure_ascii=False, separators=(",", ":")).encode()

@@ -133,6 +133,12 @@ class Population:
         self.examples = {"outside": [], "invalid": []}
         self.conditions = Counter()
         self.last_error = ""
+        self.pending = []
+
+    def stash(self, conn):
+        if self.pending:
+            conn.executemany("INSERT OR IGNORE INTO excluded VALUES(?,?)", self.pending)
+            self.pending.clear()
 
     def check(self, line, cells):
         self.total += 1
@@ -209,22 +215,25 @@ class Population:
             examples=self.examples,
         )
 
-    def rows(self, records, conn, progress):
-        conn.execute("CREATE TABLE excluded(line INTEGER PRIMARY KEY,mask INTEGER NOT NULL)")
-        outside = []
+    def rows(self, records, conn, progress, resume_until=0, on_line=None):
+        conn.execute("CREATE TABLE IF NOT EXISTS excluded(line INTEGER PRIMARY KEY,mask INTEGER NOT NULL)")
+        if resume_until:
+            conn.execute("DELETE FROM excluded WHERE line>?", (resume_until,))
         for line, cells in records:
             result = self.check(line, cells)
+            if on_line:
+                on_line(line)
+            if resume_until and line <= resume_until:
+                continue
             if result == 0:
                 yield line, cells
             elif result > 0:
-                outside.append((line, result))
-            if len(outside) >= 4000:
-                conn.executemany("INSERT INTO excluded VALUES(?,?)", outside)
-                outside.clear()
+                self.pending.append((line, result))
+                if len(self.pending) >= 4000:
+                    self.stash(conn)
             if self.total % 8000 == 0:
                 progress("执行范围核对", self.total)
-        if outside:
-            conn.executemany("INSERT INTO excluded VALUES(?,?)", outside)
+        self.stash(conn)
         blockers = self.summary()["blocks"]
         if blockers:
             raise ValueError("送测范围未通过 · " + "；".join(blockers))

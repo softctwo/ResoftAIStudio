@@ -232,10 +232,11 @@ class Returns(TestCase):
             quality.init(db)
         held = self.detail(key)
         self.assertEqual(held["runs"][0]["id"], ident)
-        self.assertEqual(held["runs"][0]["state"], "failed")
+        self.assertEqual(held["runs"][0]["state"], "queued")
         self.assertEqual(held["ticket"]["status"], "待处理")
         self.assertFalse(held["verified"])
-        self.assertEqual(self.finish(self.submit(self.args(held)))["state"], "ready")
+        quality.resume(self.service)
+        self.assertEqual(self.finish(ident)["state"], "ready")
         self.assertEqual(self.detail(key)["decision"], returns.PASS)
 
     def test_revocation_is_a_distinct_resolution_with_immutable_history(self):
