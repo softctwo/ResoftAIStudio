@@ -37,6 +37,7 @@ type Props = {
   back: () => void
   visit: (id: string) => void
   reuse: () => void
+  split: (orgs: string[]) => void
   changed: () => void
 }
 function Evidence({
@@ -89,7 +90,7 @@ function Evidence({
               <ChevronRight size={14} />
             </button>
           )}
-          {!run.demo && can('issue') && ticket?.last !== run.id && (
+          {!run.demo && !data.overflow && can('issue') && ticket?.last !== run.id && (
             <button className="secondary" onClick={() => toggle(!form)}>
               <TicketCheck size={15} />
               {ticket ? '追加复测记录' : '转为项目问题'}
@@ -210,7 +211,7 @@ function Evidence({
 }
 
 export default function MartOutcome(props: Props) {
-  const { project, data: base, act, request, back, reuse } = props
+  const { project, data: base, act, request, back, reuse, split } = props
   const { can } = useAccess()
   const [updated, show] = useState<Result>()
   const data = updated || base
@@ -281,7 +282,8 @@ export default function MartOutcome(props: Props) {
             <b>{num(run.groups)}</b>组待核
           </span>
           <span>
-            <b>{num(run.issues)}</b>项异常
+            <b>{num(run.issues)}</b>
+            {data.overflow ? '项抽样' : '项异常'}
           </span>
           <span>
             <b>{num(data.books)}</b>版制度依据
@@ -304,6 +306,24 @@ export default function MartOutcome(props: Props) {
           </button>
         ))}
       </div>
+      {data.overflow && (
+        <div className="mt-warning" role="status">
+          <strong>本轮只保存了抽样，不能作为完整联测结论。</strong>
+          <span>
+            已保存 {num(data.overflow.saved)} 项抽样，另有 {num(data.overflow.extra)} 项未写入明细。各阶段计数仍保留。
+          </span>
+          {can('batch') && data.overflow.splits.length > 0 && (
+            <div className="mt-line">
+              {data.overflow.splits.map((orgs) => (
+                <button key={orgs.join(',')} className="secondary" onClick={() => split(orgs)}>
+                  按机构 {orgs.join('、')} 续跑
+                </button>
+              ))}
+            </div>
+          )}
+          {data.overflow.splits.length === 0 && <span>当前仅一家机构，请缩小规则或批次后重跑。</span>}
+        </div>
+      )}
       {run.parent && (
         <div className="mt-note">
           同口径复测　{changes.map(([label, n]) => label + ' ' + n + ' 组').join('　')}

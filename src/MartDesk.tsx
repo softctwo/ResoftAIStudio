@@ -764,6 +764,14 @@ export default function MartDesk(props: Props) {
               reset(result.draft)
               tell('已载入上轮口径，请核实 ETL 批次并重新预检。')
             }}
+            split={(orgs) => {
+              if (catalog.profiles.find((x) => x.id === result.draft.profile)?.stamp !== result.draft.stamp) {
+                fail('授权配置已变更，请重新建立方案')
+                return
+              }
+              reset({ ...result.draft, scope: { ...result.draft.scope, orgs } })
+              tell('已载入机构 ' + orgs.join('、') + ' 的续跑口径，请重新预检。')
+            }}
           />
         ) : history && mode === 'test' ? (
           <div className="mt-content">
@@ -828,7 +836,11 @@ export default function MartDesk(props: Props) {
                         {r.actor}
                         <small>{formatTime(r.created)}</small>
                       </td>
-                      <td>{r.state === 'done' ? r.groups + ' 组 / ' + r.issues + ' 项' : '—'}</td>
+                      <td>
+                        {r.state === 'done'
+                          ? r.groups + ' 组 / ' + r.issues + (r.step.includes('抽样') ? ' 项抽样' : ' 项')
+                          : '—'}
+                      </td>
                       <td>
                         {r.state === 'done' ? (
                           <button
@@ -841,7 +853,7 @@ export default function MartDesk(props: Props) {
                               })
                             }
                           >
-                            查看结果
+                            {r.step.includes('抽样') ? '查看抽样' : '查看结果'}
                             <ChevronRight size={14} />
                           </button>
                         ) : running(r) ? (

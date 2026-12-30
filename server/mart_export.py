@@ -63,6 +63,21 @@ def export(row, structured):
             ["异常项", len(r["issues"])],
             ["归并组数", len(r["traces"])],
             ["阻断项", r["blockers"]],
+            *(
+                [
+                    [
+                        "证据抽样",
+                        f"已保存 {r['overflow']['saved']} 项抽样，另有 {r['overflow']['extra']} 项未写入明细，"
+                        + (
+                            "须按机构拆分续跑。"
+                            if r["overflow"].get("splits")
+                            else "请缩小规则或批次后重跑。"
+                        ),
+                    ]
+                ]
+                if r.get("overflow")
+                else []
+            ),
             ["复测变化", "、".join(f"{k} {n}" for k, n in r["changes"].items())],
             ["结果 SHA-256", row["digest"]],
             ["快照 SHA-256", r["fingerprint"]],

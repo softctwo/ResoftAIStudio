@@ -334,6 +334,13 @@ export type Result = {
   books: number
   events: string[]
   fingerprint: string
+  overflow?: {
+    saved: number
+    extra: number
+    limit: number
+    orgs: string[]
+    splits: string[][]
+  } | null
   changes: Record<string, number>
   ruleCount: number
   metricCount: number
