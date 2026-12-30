@@ -107,12 +107,14 @@ class CrossEdition(unittest.TestCase):
     def test_review_clears_pending_until_next_upgrade(self):
         run = self.start(self.bound())
         self.adopt(PACK_R2)
+        current = self.call("detail", id=run["id"])["regime"]["current"]
         reviewed = self.call(
             "reviewEdition",
             id=run["id"],
             confirmed=True,
             note="已按合成制度示例的示例-R2 核对原计划规则仍适用",
             actor="张测试",
+            edition=current,
         )
         self.assertEqual(reviewed["regime"]["state"], "已复核")
         self.assertFalse(any("待复核" in block for block in self.cross_item()["blocks"]))
@@ -171,12 +173,50 @@ class CrossEdition(unittest.TestCase):
                 "示例-样板-2",
             )
         self.assertEqual(self.call("detail", id=run["id"])["regime"]["state"], "待复核")
+        current = self.call("detail", id=run["id"])["regime"]["current"]
         reviewed = self.call(
             "reviewEdition",
             id=run["id"],
             confirmed=True,
             note="已按合成制度示例的示例-样板-2 核对原计划规则仍适用",
             actor="张测试",
+            edition=current,
         )
         self.assertEqual(reviewed["regime"]["state"], "示例")
         self.assertTrue(any("示例" in block for block in self.cross_item()["blocks"]))
+
+    def test_review_rejects_edition_changed_after_display(self):
+        run = self.start(self.bound())
+        self.adopt(PACK_R2)
+        shown = self.call("detail", id=run["id"])["regime"]["current"]
+        self.adopt(PACK_R3)
+        with self.assertRaisesRegex(ValueError, "制度版本已变化"):
+            self.call(
+                "reviewEdition",
+                id=run["id"],
+                confirmed=True,
+                note="已按合成制度示例的示例-R2 核对原计划规则仍适用",
+                actor="张测试",
+                edition=shown,
+            )
+        self.assertEqual(self.call("detail", id=run["id"])["regime"]["state"], "待复核")
+        self.assertTrue(any("待复核" in block for block in self.cross_item()["blocks"]))
+
+    def test_delivery_fingerprint_tracks_edition_review(self):
+        run = self.start(self.bound())
+        bound = self.cross_item()["digest"]
+        self.adopt(PACK_R2)
+        stale = self.cross_item()["digest"]
+        self.assertNotEqual(bound, stale)
+        current = self.call("detail", id=run["id"])["regime"]["current"]
+        self.call(
+            "reviewEdition",
+            id=run["id"],
+            confirmed=True,
+            note="已按合成制度示例的示例-R2 核对原计划规则仍适用",
+            actor="张测试",
+            edition=current,
+        )
+        reviewed = self.cross_item()["digest"]
+        self.assertNotEqual(stale, reviewed)
+        self.assertFalse(any("待复核" in block for block in self.cross_item()["blocks"]))

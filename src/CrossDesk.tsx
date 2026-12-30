@@ -77,6 +77,7 @@ function Outcome({
         confirmed: true,
         note,
         actor: run.actor,
+        edition: regime?.current,
       })
       choose(run.id)
     } catch (e) {

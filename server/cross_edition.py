@@ -181,6 +181,18 @@ def confirm(service, project, body, person=None):
         current = info["current"]
         if not current:
             raise ValueError("请先重新登记制度版本后再复核")
+        expected = body.get("edition")
+        if not isinstance(expected, dict):
+            raise ValueError("请提交本次核对的制度版本")
+        if (
+            checked(expected.get("catalog"), 40) != current["catalog"]
+            or checked(expected.get("version"), 40) != current["version"]
+            or checked(expected.get("versionDate"), 20) != current["versionDate"]
+            or checked(expected.get("source"), 200) != current["source"]
+            or checked(expected.get("title"), 120) != current["title"]
+            or checked(expected.get("status"), 20) != current["status"]
+        ):
+            raise ValueError("制度版本已变化，请重新核对后再复核")
         db.execute(
             """INSERT INTO cross_edition_reviews(run,catalog,version,version_date,source,title,actor,note,created)
                VALUES(?,?,?,?,?,?,?,?,?)
