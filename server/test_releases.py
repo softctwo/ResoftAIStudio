@@ -158,7 +158,7 @@ class ReleaseManager(unittest.TestCase):
         self.assertEqual(self.api("index", project=self.q)["items"], [])
         with self.assertRaisesRegex(ValueError, "当前项目"):
             self.api("detail", project=self.q, id=row["id"])
-        for op in ("reject", "withdraw", "resolve", "exercise", "kit", "export"):
+        for op in ("reject", "withdraw", "collect", "resolve", "exercise", "kit", "export"):
             with self.assertRaises(team.Denied):
                 self.api(op, self.reader, id=row["id"])
         detail = self.api("detail", self.reader, id=row["id"])
@@ -201,6 +201,15 @@ class ReleaseManager(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "待核实"):
             self.confirm(other, self.reviewer)
         self.ssh.assert_called_once()
+        self.api(
+            "collect",
+            self.reviewer,
+            id=pre["id"],
+            observedVersion="1.0.0",
+            health="UP",
+            sha256="",
+            note="只读核对当前链接与健康端点",
+        )
         data = dict(id=pre["id"], note="在用版本已由值守复核", result="已核实原版本运行")
         self.api("resolve", self.reviewer, **data)
         with self.assertRaises(ValueError):
@@ -212,6 +221,132 @@ class ReleaseManager(unittest.TestCase):
         self.assertEqual(self.confirm(other, self.reviewer)["state"], "recovered")
         self.assertEqual(self.api("index")["stats"]["uncertain"], 0)
         self.assertEqual(len(operations.cases(self.s, self.p)), 2)
+
+    def test_uncertain_detail_lists_readonly_verify_steps(self):
+        pre = self.plan()
+        self.mock(0, False)
+        unclear = self.confirm(pre, self.reviewer)
+        self.assertEqual(unclear["state"], "uncertain")
+        steps = unclear["verify"]["steps"]
+        self.assertGreaterEqual(len(steps), 4)
+        self.assertTrue(all("只读" in step for step in steps))
+        self.assertIn("不要切换或重启", "".join(steps))
+        self.assertEqual(unclear["verify"]["candidate"], "1.0.1")
+        self.assertEqual(unclear["verify"]["collected"], {})
+        labels = self.api("index")["labels"]
+        self.assertNotIn("inspected", labels)
+        self.assertNotIn("核实回执", labels.values())
+        self.ssh.assert_called_once()
+
+    def test_resolve_requires_collected_receipt(self):
+        pre = self.plan()
+        self.mock(0, False)
+        self.confirm(pre, self.reviewer)
+        with self.assertRaisesRegex(ValueError, "核实回执"):
+            self.api(
+                "resolve",
+                self.reviewer,
+                id=pre["id"],
+                note="尚未采集现场观察",
+                result="已核实原版本运行",
+            )
+        other = self.plan()
+        with self.assertRaisesRegex(ValueError, "待核实"):
+            self.confirm(other, self.reviewer)
+        self.ssh.assert_called_once()
+
+    def test_collected_receipt_must_match_conclusion(self):
+        jar0 = self.root / "synthetic-100.jar"
+        jar0.write_bytes(b"registered synthetic jar 1.0.0")
+        jar0.chmod(0o600)
+        sha0 = hashlib.sha256(jar0.read_bytes()).hexdigest()
+        self.target["artifacts"]["1.0.0"] = dict(file=str(jar0), sha256=sha0)
+        self.configure()
+        first = self.plan(version="1.0.0")
+        self.mock()
+        self.ssh.return_value = subprocess.CompletedProcess(
+            [], 0, stdout=json.dumps({"status": "healthy", "version": "1.0.0", "sha256": sha0}).encode()
+        )
+        released = self.confirm(first, self.reviewer)
+        self.assertEqual(released["state"], "released")
+        pre = self.plan()
+        self.mock(0, False)
+        self.confirm(pre, self.reviewer)
+        self.api(
+            "collect",
+            self.reviewer,
+            id=pre["id"],
+            observedVersion="1.0.1",
+            health="UP",
+            sha256=self.sha,
+            note="只读看到新版本健康",
+        )
+        with self.assertRaisesRegex(ValueError, "原版本"):
+            self.api(
+                "resolve",
+                self.reviewer,
+                id=pre["id"],
+                note="结论与观察不一致",
+                result="已核实原版本运行",
+            )
+        self.api(
+            "resolve",
+            self.reviewer,
+            id=pre["id"],
+            note="现场确认新版本仍在运行",
+            result="已核实新版本运行",
+        )
+        detail = self.api("detail", id=pre["id"])
+        self.assertEqual(detail["verify"]["collected"]["observedVersion"], "1.0.1")
+        self.assertEqual(detail["verify"]["collected"]["health"], "UP")
+        self.assertIn("已核实新版本运行", detail["resolution"])
+        self.ssh.assert_called()
+
+    def test_verify_receipt_written_to_export(self):
+        pre = self.plan()
+        self.mock(0, False)
+        self.confirm(pre, self.reviewer)
+        self.api(
+            "collect",
+            self.reviewer,
+            id=pre["id"],
+            observedVersion="1.0.0",
+            health="UP",
+            sha256="",
+            note="只读核对后登记观察",
+        )
+        self.api(
+            "resolve",
+            self.reviewer,
+            id=pre["id"],
+            note="值守确认仍为原版本",
+            result="已核实原版本运行",
+        )
+        export = self.api("export", self.reviewer, id=pre["id"])
+        xlsx = mapping_excel.read_workbook("release.xlsx", base64.b64encode(export.stream.read()).decode())
+        text = str(xlsx)
+        self.assertIn("核实回执", text)
+        self.assertIn("1.0.0", text)
+        self.assertIn("只读核对后登记观察", text)
+        self.assertNotIn(self.target["host"], text)
+        timeline = releases.report_rows(self.s, self.p)
+        self.assertTrue(any(event["label"] == "核实回执" for event in timeline))
+        self.assertTrue(any(event["label"] == "已人工核实" for event in timeline))
+
+    def test_recovered_also_requires_verify_receipt(self):
+        pre = self.plan()
+        self.mock(40)
+        recovered = self.confirm(pre, self.reviewer)
+        self.assertEqual(recovered["state"], "recovered")
+        self.assertTrue(recovered["verify"]["steps"])
+        with self.assertRaisesRegex(ValueError, "核实回执"):
+            self.api(
+                "resolve",
+                self.reviewer,
+                id=pre["id"],
+                note="回退后未采集观察",
+                result="已核实原版本运行",
+            )
 
     def test_rehearsal_real_receiver_and_offline_kit(self):
         for scenario, code in [("healthy", 0), ("rollback", 40), ("unknown", 41)]:

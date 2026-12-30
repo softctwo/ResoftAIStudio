@@ -43,20 +43,26 @@ function Decision({
   const [name, sign] = useState(actor)
   const [result, select] = useState('')
   const [note, write] = useState('')
+  const [observed, setObserved] = useState(row.verify?.collected.observedVersion || '')
+  const [health, setHealth] = useState(row.verify?.collected.health || '')
+  const [digest, setDigest] = useState(row.verify?.collected.sha256 || '')
   const [confirmed, agree] = useState(false)
   const [busy, wait] = useState(false)
   const [error, fail] = useState('')
   const approve = op === 'approve',
-    resolve = op === 'resolve'
+    resolve = op === 'resolve',
+    collect = op === 'collect'
   const label = approve
     ? row.mode === 'package'
       ? '确认工程包版本'
       : '确认远程发布'
-    : resolve
-      ? '登记核实结果'
-      : op === 'reject'
-        ? '退回预检'
-        : '撤回预检'
+    : collect
+      ? '采集核实回执'
+      : resolve
+        ? '登记核实结果'
+        : op === 'reject'
+          ? '退回预检'
+          : '撤回预检'
   async function proceed() {
     wait(true)
     fail('')
@@ -66,6 +72,9 @@ function Decision({
       actor: name,
       note,
       result,
+      observedVersion: observed,
+      health,
+      sha256: digest,
     }
     try {
       if (approve) {
@@ -103,6 +112,7 @@ function Decision({
               !name.trim() ||
               !note.trim() ||
               (resolve && !result) ||
+              (collect && (!observed.trim() || !health)) ||
               (approve && !confirmed)
             }
             onClick={proceed}
@@ -130,26 +140,65 @@ function Decision({
               <small>预检有效至 {formatTime(row.expires)} 北京时间</small>
             </>
           )}
+          {collect && (
+            <p>按只读步骤核对当前版本、健康端点和制品摘要。本次不会连接服务器，也不会切换或重启。</p>
+          )}
           {resolve && <p>人工记录仅用于标注现场核实结果，不会再次连接服务器。关联问题继续由责任人跟进。</p>}
-          {!resolve && !approve && <p>该预检将失效，不会连接服务器。修改后可重新提交。</p>}
+          {!resolve && !collect && !approve && <p>该预检将失效，不会连接服务器。修改后可重新提交。</p>}
         </div>
+        {collect && (
+          <>
+            <ol className="rl-steps">
+              {(row.verify?.steps || []).map((step) => (
+                <li key={step}>{step}</li>
+              ))}
+            </ol>
+            <p>
+              本次目标版本 {row.verify?.candidate || row.version}
+              {row.verify?.previous ? `　·　上次成功版本 ${row.verify.previous}` : '　·　尚无上次成功版本'}
+            </p>
+            <label>
+              观察到的版本
+              <input value={observed} maxLength={40} onChange={(e) => setObserved(e.target.value)} />
+            </label>
+            <label>
+              健康检查
+              <select value={health} onChange={(e) => setHealth(e.target.value)}>
+                <option value="">请选择</option>
+                <option>UP</option>
+                <option>DOWN</option>
+                <option>无法确认</option>
+              </select>
+            </label>
+            <label>
+              制品摘要 · 可选
+              <input value={digest} maxLength={64} onChange={(e) => setDigest(e.target.value)} />
+            </label>
+          </>
+        )}
         {resolve && (
-          <label>
-            现场结果
-            <select value={result} onChange={(e) => select(e.target.value)}>
-              <option value="">请选择</option>
-              <option>已核实原版本运行</option>
-              <option>已核实新版本运行</option>
-              <option>已隔离服务并转人工处理</option>
-            </select>
-          </label>
+          <>
+            <p>
+              核实回执　{row.verify?.collected.observedVersion}　·　{row.verify?.collected.health}
+              {row.verify?.collected.sha256 ? `　·　${row.verify.collected.sha256}` : ''}
+            </p>
+            <label>
+              现场结果
+              <select value={result} onChange={(e) => select(e.target.value)}>
+                <option value="">请选择</option>
+                <option>已核实原版本运行</option>
+                <option>已核实新版本运行</option>
+                <option>已隔离服务并转人工处理</option>
+              </select>
+            </label>
+          </>
         )}
         <label>
           操作人
           <input value={name} disabled={access.team} maxLength={40} onChange={(e) => sign(e.target.value)} />
         </label>
         <label>
-          {approve ? '审批意见' : resolve ? '核实依据' : '处理原因'}
+          {approve ? '审批意见' : collect ? '只读核实说明' : resolve ? '核实依据' : '处理原因'}
           <textarea value={note} rows={3} maxLength={800} onChange={(e) => write(e.target.value)} />
         </label>
         {approve && (
@@ -245,7 +294,7 @@ export function ReleaseDetail({
         row ? (
           <>
             {stage[row.mode]} · {row.target} / {row.version}{' '}
-            <span className={'rl-state ' + styleFor(row.state)}>{row.label}</span>
+            <span className={'rl-state ' + styleFor(row.state)}>{row.resolution ? '已人工核实' : row.label}</span>
           </>
         ) : (
           '发布记录'
@@ -276,8 +325,11 @@ export function ReleaseDetail({
               </button>
             )}
             {access.can('confirm') && !row.resolution && ['uncertain', 'recovered'].includes(row.state) && (
-              <button className="primary" onClick={() => prompt('resolve')}>
-                登记核实结果
+              <button
+                className="primary"
+                onClick={() => prompt(row.verify?.collected.observedVersion ? 'resolve' : 'collect')}
+              >
+                {row.verify?.collected.observedVersion ? '登记核实结果' : '采集核实回执'}
               </button>
             )}
             {access.can('deploy') && !waiting && !running(row.state) && row.mode !== 'local' && (
@@ -335,6 +387,23 @@ export function ReleaseDetail({
                 <small>
                   模拟接收端返回码 {row.receipt.code}　·　模拟在用版本 {row.receipt.version || '未知'}
                 </small>
+              )}
+              {!!row.verify?.steps.length && !row.resolution && (
+                <div className="rl-verify">
+                  <b>只读核实步骤</b>
+                  <ol className="rl-steps">
+                    {row.verify.steps.map((step) => (
+                      <li key={step}>{step}</li>
+                    ))}
+                  </ol>
+                  {row.verify.collected.observedVersion ? (
+                    <p>
+                      已采集回执　{row.verify.collected.observedVersion}　·　{row.verify.collected.health}
+                    </p>
+                  ) : (
+                    <p>核实前须先采集观察版本和健康状态。工作台不会据此自动改写远程结论。</p>
+                  )}
+                </div>
               )}
               {row.resolution && <p>人工核实　{row.resolution}</p>}
               {row.holds.map((s) => (
