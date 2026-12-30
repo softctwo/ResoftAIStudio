@@ -1,9 +1,10 @@
 """Isolated test fixtures. Project-style examples are still entirely synthetic."""
 
 from copy import deepcopy
+import json
 from unittest import TestCase
 from unittest.mock import patch
-from . import team, operations, test_close_support, test_meeting_trials as t, trial_cases
+from . import dossier_sources, project_board, team, operations, test_close_support, test_meeting_trials as t, trial_cases
 
 
 class Issues(TestCase):
@@ -114,6 +115,25 @@ class Issues(TestCase):
         with self.assertRaisesRegex(ValueError, "预检结果"):
             self.op("submit", self.eng, **pending)
         self.assertEqual(self.list()[0]["status"], "已关闭")
+        closed = operations.case_list(self.s, dict(project=self.p, q=key))["items"][0]
+        self.assertEqual(closed["closure"]["kind"], "验算复核")
+        overview = operations.overview(self.s, self.p)
+        with self.s.db() as db:
+            opened = dossier_sources.ledger(db, self.p)[1]
+            board = project_board.indicators(db, self.p)
+        self.assertFalse(any(row["id"] == key for row in opened))
+        self.assertEqual(overview["caseStats"]["high"], 0)
+        self.assertEqual(board["high"], 0)
+        with self.s.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            raw = json.loads(db.execute("SELECT content FROM cases WHERE id=?", (key,)).fetchone()[0])
+            raw.pop("closure", None)
+            db.execute("UPDATE cases SET content=? WHERE id=?", (json.dumps(raw, ensure_ascii=False), key))
+            opened = dossier_sources.ledger(db, self.p)[1]
+            board = project_board.indicators(db, self.p)
+        self.assertFalse(any(row["id"] == key for row in opened))
+        self.assertEqual(board["high"], 0)
+        self.assertEqual(operations.overview(self.s, self.p)["caseStats"]["high"], 0)
         self.switch(d)
         fourth = self.run_case(d, **t.encode(data))
         (case,) = self.list()

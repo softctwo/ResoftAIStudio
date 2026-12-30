@@ -467,6 +467,7 @@ def handle(db, project, person, body):
         actor=actor,
         retest="",
         note=f"业务验算 · {decision} · 第 {candidate['number']} 轮 · 依据 {basis} · {note}",
+        closure=dict(kind="验算复核", reason=basis, approver=actor),
     )
     d.update(owner=owner, category=category)
     operations.write_ticket(db, key, d, now, trial_review=ident)

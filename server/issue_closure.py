@@ -9,6 +9,7 @@ from .workbench import checked
 
 CLOSED = "已关闭"
 WAITING = "待复测"
+REVIEW = "待复核"
 PRACTICE = "huadong"
 TEAM_CLOSE = (
     "客户项目关闭正式问题须启用团队模式，并由未参与本次处理和复测提交的另一位成员核实。"
@@ -146,3 +147,76 @@ def assess(db, project, key, old, data, person, exception, scope_reason=""):
 
 def exceptions(links):
     return sum(x["ticket"].get("closure", {}).get("kind") == "例外关闭" for x in links)
+
+
+SETTLED_SQL = (
+    "(json_extract(content,'$.status')='已关闭' AND ("
+    "ifnull(json_extract(content,'$.closure.kind'),'')!=''"
+    " OR EXISTS (SELECT 1 FROM trial_case_reviews review WHERE review.ticket=cases.id)))"
+)
+
+
+def settled(ticket):
+    """只有带关闭依据的已关闭记录才算闭环。"""
+    closure = ticket.get("closure") or {}
+    return ticket.get("status") == CLOSED and bool(closure.get("kind"))
+
+
+def settled_in(db, key, ticket):
+    """交接统计同时承认验算复核记录，兼容尚未写入 closure 的已关闭验算问题。"""
+    if settled(ticket):
+        return True
+    if ticket.get("status") != CLOSED:
+        return False
+    return bool(db.execute("SELECT 1 FROM trial_case_reviews WHERE ticket=?", (key,)).fetchone())
+
+
+def allow_import_close(db, project, person):
+    """客户项目导入关闭须团队模式且当前成员有复核权限。"""
+    if project == PRACTICE:
+        return True
+    if not team.enabled(db) or person is None:
+        return False
+    try:
+        person.require(project, "accept")
+    except team.Denied:
+        return False
+    return True
+
+
+def import_close(db, project, data, person, actor, retest_round="", exception=""):
+    """外部导入关闭：绑定复测轮次或例外理由后才关闭，否则保持待复核。"""
+    if settled(data):
+        return data
+    if data.get("status") not in (CLOSED, REVIEW):
+        return data
+    retest_round = checked(retest_round, 60)
+    exception = checked(exception, 1000)
+    pending = dict(data)
+    pending["status"] = REVIEW
+    pending.pop("closure", None)
+    if not allow_import_close(db, project, person):
+        return pending
+    if exception:
+        return dict(
+            data,
+            status=CLOSED,
+            closure=dict(
+                kind="例外关闭",
+                reason=exception,
+                approver=actor,
+                retestRound=retest_round,
+            ),
+        )
+    if retest_round:
+        return dict(
+            data,
+            status=CLOSED,
+            closure=dict(
+                kind="外部复测",
+                reason=retest_round,
+                approver=actor,
+                retestRound=retest_round,
+            ),
+        )
+    return pending

@@ -37,7 +37,7 @@ import './cases.css'
 const ScopeRecord = lazy(() => import('./ScopeRecord'))
 const DiagnosisDesk = lazy(() => import('./DiagnosisDesk'))
 const categories = ['数据问题', '产品问题', '口径问题', '实施问题']
-const statuses = ['待处理', '修复中', '待复测', '已关闭']
+const statuses = ['待处理', '修复中', '待复测', '待复核', '已关闭']
 const priorities = ['高', '中', '低']
 const pageSize = 25
 const blankFilters: Filters = {

@@ -282,7 +282,7 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/issues":
                 from . import issues
 
-                return issues.handle(service, body)
+                return issues.handle(service, body, self.person)
             if path == "/api/customer":
                 from . import customer
 
