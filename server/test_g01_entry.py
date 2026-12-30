@@ -2,7 +2,7 @@
 
 import unittest
 
-from . import access, dossier_sources, dossiers, g01_entry, regime, regime_pack, test_batches, test_cross
+from . import access, dossier_sources, dossiers, g01_entry, quality_evidence, regime, regime_pack, test_batches, test_cross
 from .test_cross_edition import PACK_R1, PACK_R2
 
 
@@ -29,7 +29,7 @@ class G01Entry(unittest.TestCase):
 
     def status(self):
         with self.service.db() as db:
-            return g01_entry.status(db, self.project)
+            return g01_entry.status(self.service, db, self.project)
 
     def adopt(self, pack=PACK_R1):
         body = dict(op="import", project=self.project, actor="张测试", pack=pack)
@@ -106,6 +106,16 @@ class G01Entry(unittest.TestCase):
         self.assertFalse(self.status()["verified"])
         self.assertNotEqual(self.listing()["g01"]["label"], "G01 一致性已核对")
 
+    def test_missing_evidence_does_not_claim_verified(self):
+        run = self.start_g01()
+        with self.service.db() as db:
+            row = db.execute("SELECT * FROM quality_runs WHERE id=?", (run["id"],)).fetchone()
+            path = quality_evidence.path_for(self.service, row)
+        path.unlink()
+        info = self.status()
+        self.assertFalse(info["verified"])
+        self.assertNotEqual(self.listing()["g01"]["label"], "G01 一致性已核对")
+
     def test_passing_g01_cross_plan_marks_delivery_verified(self):
         run = self.start_g01()
         self.assertEqual(run["issues"], 0)
@@ -142,7 +152,7 @@ class G01Entry(unittest.TestCase):
         self.addCleanup(batch.doCleanups)
         batch.start(batch.config("A,1\n", "A,1\n", name="合成 G01 初始化与历史报送比对"))
         with batch.s.db() as db:
-            info = g01_entry.status(db, batch.p)
+            info = g01_entry.status(batch.s, db, batch.p)
         self.assertFalse(info["verified"])
         self.assertNotEqual(info["label"], "G01 一致性已核对")
 

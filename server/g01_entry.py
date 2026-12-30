@@ -27,14 +27,26 @@ def covers_g01(plan):
     return any(isinstance(name, str) and TOKEN.search(name) for name in names)
 
 
-def status(db, project):
+def _deliverable(service, db, project, item):
+    try:
+        dossier_sources.check_files(service, db, project, [item])
+    except ValueError:
+        return False
+    return True
+
+
+def status(service, db, project):
     chosen = None
     for item in dossier_sources.inventory(db, project).values():
         if item["kind"] != "cross" or item["blocks"] or item.get("sample"):
             continue
         row = quality._get(db, project, item["id"])
         plan = json.loads(row["config"]).get("plan")
-        if covers_g01(plan) and (chosen is None or item["updated"] >= chosen["updated"]):
+        if (
+            covers_g01(plan)
+            and _deliverable(service, db, project, item)
+            and (chosen is None or item["updated"] >= chosen["updated"])
+        ):
             chosen = item
     if chosen:
         return dict(
