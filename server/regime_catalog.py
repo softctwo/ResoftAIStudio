@@ -74,17 +74,51 @@ def index():
     )
 
 
+@lru_cache(maxsize=1)
+def _not_null_fields():
+    """附件 5 示例里写明不为空的字段。只使用仓库已收录的样板规则。"""
+    found = set()
+    for rule in load("trusted-2.0")["rules"]["intra"]:
+        if rule.get("kind") == "不为空" and rule.get("table") and rule.get("field"):
+            found.add((rule["table"], rule["field"]))
+    return found
+
+
+def effective_fields(item):
+    """样板必填：示例规则已写不为空的升为 Y；缺声明或条件必填缺触发条件时保持待核实。"""
+    rules = _not_null_fields()
+    label = item.get("label", "")
+    rows = []
+    for field in item.get("fields", []):
+        row = list(field)
+        while len(row) < 5:
+            row.append("")
+        flag = str(row[4] or "").strip().upper()
+        if (label, row[0]) in rules:
+            row[4] = "Y"
+        elif flag in ("Y", "N", "C"):
+            row[4] = flag
+        else:
+            row[4] = "C"
+        rows.append(row[:5])
+    return rows
+
+
+def pending_required(field):
+    return str(field[4] if len(field) > 4 else "").upper() == "C"
+
+
 def table(catalog_id, name):
     catalog = load(catalog_id)
     key = (name or "").strip()
     for item in catalog["tables"]:
         if key in {item["table"], item.get("code", ""), item["label"]}:
-            return item
+            return item | dict(fields=effective_fields(item))
     if catalog_id == "trusted-2.0":
         resource = load("ybt-2.0")
         for item in resource["tables"]:
             if key in {item["table"], item.get("code", ""), item["label"]}:
-                return item | dict(catalog="ybt-2.0")
+                return item | dict(catalog="ybt-2.0", fields=effective_fields(item))
     raise ValueError("口径目录中找不到这张表")
 
 
@@ -101,7 +135,7 @@ def standard_tables(catalog_id, names=None):
         if not chosen:
             raise ValueError("请至少选择一张口径表")
     return [
-        dict(table=t["table"], label=t["label"], domain=t.get("domain", ""), fields=t["fields"])
+        dict(table=t["table"], label=t["label"], domain=t.get("domain", ""), fields=effective_fields(t))
         for t in chosen
     ]
 
@@ -152,7 +186,12 @@ def mapping_workbook(catalog_id, names=None):
             )
         for n, field in enumerate(item["fields"], 1):
             fid = f"{tid}-F{n:03d}"
-            data["目标字段"].append([tid, fid, field[0], field[1], field[2], field[3], field[4], "", catalog["title"]])
+            note = (
+                "条件必填尚未配置触发条件，保持待核实"
+                if pending_required(field)
+                else catalog["title"]
+            )
+            data["目标字段"].append([tid, fid, field[0], field[1], field[2], field[3], field[4], "", note])
             data["字段映射"].append(
                 [f"S{index:02d}", fid, "", "", "", "", "", "", "", "", "", "", "", "", ""]
             )
@@ -165,7 +204,11 @@ def mapping_workbook(catalog_id, names=None):
                     field[2],
                     field[3],
                     field[4],
-                    "确认来源系统、物理字段、码值和过滤条件",
+                    (
+                        "条件必填尚未配置触发条件，保持待核实"
+                        if pending_required(field)
+                        else "确认来源系统、物理字段、码值和过滤条件"
+                    ),
                 ]
             )
     sheets = blueprint.sheets(data)
@@ -221,7 +264,21 @@ def interview_workbook(catalog_id, names=None):
             ]
         )
         for field in item["fields"]:
-            field_rows.append([item["table"], field[0], field[1], field[2], field[3], field[4], "", "", "", "", ""])
+            field_rows.append(
+                [
+                    item["table"],
+                    field[0],
+                    field[1],
+                    field[2],
+                    field[3],
+                    field[4],
+                    "",
+                    "",
+                    "",
+                    "",
+                    "条件必填尚未配置触发条件，保持待核实" if pending_required(field) else "",
+                ]
+            )
     if catalog_id == "trusted-2.0":
         for row in load("trusted-2.0")["orgTypes"]:
             code_rows.append(["监管对象机构类型", row["code"], row["name"], row["meaning"]])
