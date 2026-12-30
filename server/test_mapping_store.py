@@ -10,7 +10,7 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from unittest.mock import patch
 
-from server import mapping_store, workbench
+from server import blueprint, mapping_store, workbench
 
 
 def mapping_book(data, extra=""):
@@ -195,6 +195,23 @@ class MappingStoreTests(unittest.TestCase):
         self.assertEqual(saved[1]["rows"][1][0], "说明乙")
         self.assertIn("改映射", reply["versions"][0]["note"])
         self.assertIn("改说明", reply["versions"][0]["note"])
+
+    def test_standard_sheet_rows_merge_without_optional_metadata(self):
+        book = dict(name="合成.xlsx", sheets=blueprint.sample())
+        self.call("save", book=copy.deepcopy(book), base=0, note="初稿")
+        latest = copy.deepcopy(self.call("load")["book"])
+        sheet = next(item for item in latest["sheets"] if item["name"] == "字段映射")
+        sheet["rows"][1][4] = "合成改第一行"
+        self.call("save", book=latest, base=1, note="改第一行")
+        proposed = copy.deepcopy(self.call("load", version=1)["book"])
+        sheet = next(item for item in proposed["sheets"] if item["name"] == "字段映射")
+        sheet["rows"][2][4] = "合成改第二行"
+        reply = self.call("save", book=proposed, base=1, note="改第二行")
+        saved = next(item for item in reply["book"]["sheets"] if item["name"] == "字段映射")
+        self.assertEqual(saved["rows"][1][4], "合成改第一行")
+        self.assertEqual(saved["rows"][2][4], "合成改第二行")
+        self.assertNotIn("merges", saved)
+        self.assertNotIn("target", saved)
 
     def test_same_row_conflict_does_not_save(self):
         self.call("save", book=two_rows(), base=0, note="初稿")

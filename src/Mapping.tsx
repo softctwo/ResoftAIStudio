@@ -426,6 +426,7 @@ export function Mapping({
       const r = await call<Saved>('save', { book, base: versions[0]?.version || 0, note, actor })
       setVersions(r.versions)
       setBook(r.book)
+      setUndo([])
       mark(false)
       setHint('')
       setDialog('')
@@ -738,7 +739,6 @@ export function Mapping({
                   </option>
                 ))}
             </select>
-
             <button disabled={!table || !scene} className="link" onClick={() => create('新增取数场景')}>
               <Plus size={13} />
               场景

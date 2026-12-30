@@ -147,6 +147,8 @@ def _merge_workbooks(base, latest, proposed):
             meta = {}
             meta_conflict = False
             for key in _SHEET_META:
+                if key not in (ancestor or {}) and key not in current and key not in incoming:
+                    continue
                 value, conflicted = _merge_value(
                     None if ancestor is None else ancestor.get(key),
                     current.get(key),
@@ -155,7 +157,8 @@ def _merge_workbooks(base, latest, proposed):
                 if conflicted:
                     meta_conflict = True
                     break
-                meta[key] = value
+                if value is not None:
+                    meta[key] = value
             rows, row_conflicts = _merge_rows(
                 [] if ancestor is None else ancestor["rows"],
                 current["rows"],
