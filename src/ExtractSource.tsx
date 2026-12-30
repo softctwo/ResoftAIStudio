@@ -23,7 +23,16 @@ import ExtractGroupReview, {
 import { MaterialSide } from './BatchWizard'
 import { useAccess } from './Access'
 import { Overlay, Spinner } from './common'
-import { batchApi, blankSource, sameCol, sourceFor, type Material, type Source, type Sample } from './batch'
+import {
+  batchApi,
+  blankSource,
+  sameCol,
+  sourceFor,
+  uploadFile,
+  type Material,
+  type Source,
+  type Sample,
+} from './batch'
 import { pairsLabel } from './MappingJoin'
 import { extract, type Design, type Scene, type Plan, type PlanSource, type RunDetail } from './extract'
 
@@ -128,6 +137,21 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
     update((v) => ({ ...v, ...refreshed }))
     fail(notes.join('　'))
     busy('')
+  }
+  async function loadHistory(file?: File) {
+    if (!file) return
+    busy('upload')
+    fail('')
+    ack(false)
+    try {
+      const doc = await uploadFile(project, file, () => {})
+      add(doc)
+      baseline(doc.id)
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      busy('')
+    }
   }
   async function loadDemo(invalid: boolean) {
     busy('demo')
@@ -445,6 +469,50 @@ export function ExtractSource({ project, actor, book, scene, date, close, starte
               )}
               {source.join.length > 0 && '　·　关联 ' + pairsLabel(source.join)}
             </p>
+            <div className="ex-add">
+              <label>
+                上期对照
+                <select
+                  aria-label="上期对照"
+                  disabled={!!pending}
+                  value={history}
+                  onChange={(e) => {
+                    baseline(e.target.value)
+                    ack(false)
+                  }}
+                >
+                  <option value="">不绑定历史基准</option>
+                  {material
+                    .filter(
+                      (doc) =>
+                        (doc.format === 'csv' || doc.format === 'xlsx') &&
+                        !scene.sources.some((s) => choices[s.key].source.id === doc.id),
+                    )
+                    .map((doc) => (
+                      <option key={doc.id} value={doc.id}>
+                        {doc.name}
+                      </option>
+                    ))}
+                </select>
+              </label>
+              <label className="secondary">
+                上传上期对照
+                <input
+                  hidden
+                  type="file"
+                  accept=".csv,.tsv,.txt,.xlsx"
+                  aria-label="上传上期对照"
+                  disabled={!!pending}
+                  onChange={(e) => {
+                    void loadHistory(e.target.files?.[0])
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+            </div>
+            <small className="ex-where">
+              可选择本项目上期联调输出或已授权历史文件。系统会核对目标主键和日期，日期不得晚于本次报送日。
+            </small>
             <label className="bw-check">
               <input
                 type="checkbox"
