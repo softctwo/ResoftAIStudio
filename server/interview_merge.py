@@ -85,22 +85,38 @@ class Plan:
             if not now:
                 row.update(status="并发冲突", reason="本行已被删除、移到其他表或当前业务标识有重复")
                 continue
-            if not remaining:
-                row.update(status="已一致", reason="项目现值与答复相同，不重复写入")
-                continue
             # Fixed columns carry the target definition; computed gap labels can legitimately change.
             a = original.fixed[:-1] if now.sheet == 3 else original.fixed
             b = now.fixed[:-1] if now.sheet == 3 else now.fixed
-            conflict = [
-                spec.editable[i]
-                for i, v in enumerate(now.values)
-                if v != original.values[i] and (i not in changes or v != changes[i])
-            ]
-            if a != b or conflict:
-                row.update(
-                    status="并发冲突", reason="所在行已有其他更改 · " + ("、".join(conflict) or "目标定义")
-                )
+            if a != b:
+                row.update(status="并发冲突", reason="所在行已有其他更改 · 目标定义")
                 continue
+            kept, held = [], []
+            for i, v in enumerate(now.values):
+                if v == original.values[i]:
+                    continue
+                name = spec.editable[i]
+                if i in changes:
+                    if v != changes[i]:
+                        held.append(name)
+                        remaining.pop(i, None)
+                else:
+                    kept.append(name)
+            if held:
+                row["held"] = held
+            if not remaining:
+                if held:
+                    row.update(status="并发冲突", reason="所在行已有其他更改 · " + "、".join(held))
+                else:
+                    row.update(status="已一致", reason="项目现值与答复相同，不重复写入")
+                continue
+            notes = []
+            if kept:
+                notes.append("保留现版 " + "、".join(kept))
+            if held:
+                notes.append("未写入冲突列 " + "、".join(held))
+            if notes:
+                row["reason"] = "按列合并：" + "；".join(notes)
             new = list(now.values)
             try:
                 for i, v in remaining.items():

@@ -244,6 +244,83 @@ class InterviewTest(unittest.TestCase):
         self.assertEqual(result[0]["rows"][1][1], "T_OTHER")
         self.assertEqual(result[3]["rows"][1][12], "可按账户汇总")
 
+    def mapping_row(self, field="F1", book=None):
+        sheets = (book or mapping_store.load(self.s, self.p)["book"])["sheets"]
+        sheet = next(s for s in sheets if s["name"] == "字段映射")
+        return next(row for row in sheet["rows"][1:] if row[1] == field)
+
+    def test_concurrent_different_columns_merge_by_column(self):
+        s = self.form()
+        assign(
+            s,
+            4,
+            1,
+            源系统="核心",
+            源表="T_LEDGER",
+            源字段="acct_no",
+            源类型="VARCHAR(60)",
+            加工逻辑="直取",
+            访谈纪要="合成纪要：按账户汇总",
+        )
+        row = self.mapping_row(book=self.raw)
+        row += [""] * (13 - len(row))
+        row[2] = "信贷核心"
+        self.save(self.raw, 1)
+        preview = self.op("preview", **self.answer())
+        item = next(r for r in preview["items"] if r["subject"].startswith("S1 · F1"))
+        self.assertEqual(item["status"], "可回填")
+        self.assertIn("源系统", item["reason"])
+        self.op("apply", **self.verify(self.answer()))
+        saved = self.mapping_row()
+        saved += [""] * (13 - len(saved))
+        self.assertEqual(saved[2], "信贷核心")
+        self.assertEqual(saved[4], "acct_no")
+        self.assertEqual(saved[12], "合成纪要：按账户汇总")
+
+    def test_concurrent_same_column_stays_conflict(self):
+        s = self.form()
+        assign(s, 4, 1, 访谈纪要="业务答复：按账户汇总")
+        row = self.mapping_row(book=self.raw)
+        row += [""] * (13 - len(row))
+        row[12] = "实施已改：按借据汇总"
+        self.save(self.raw, 1)
+        preview = self.op("preview", **self.answer())
+        item = next(r for r in preview["items"] if r["subject"].startswith("S1 · F1"))
+        self.assertEqual(item["status"], "并发冲突")
+        self.assertIn("访谈纪要", item["reason"])
+        self.assertFalse(preview["eligible"])
+        saved = self.mapping_row()
+        saved += [""] * (13 - len(saved))
+        self.assertEqual(saved[12], "实施已改：按借据汇总")
+
+    def test_concurrent_mixed_columns_write_safe_fields_only(self):
+        s = self.form()
+        assign(
+            s,
+            4,
+            1,
+            源系统="核心",
+            源表="T_LEDGER",
+            源字段="acct_no",
+            源类型="VARCHAR(60)",
+            加工逻辑="直取",
+            访谈纪要="业务答复：按账户汇总",
+        )
+        row = self.mapping_row(book=self.raw)
+        row += [""] * (13 - len(row))
+        row[12] = "实施已改：按借据汇总"
+        self.save(self.raw, 1)
+        preview = self.op("preview", **self.answer())
+        item = next(r for r in preview["items"] if r["subject"].startswith("S1 · F1"))
+        self.assertEqual(item["status"], "可回填")
+        self.assertIn("访谈纪要", item["reason"])
+        self.assertEqual(item.get("held"), ["访谈纪要"])
+        self.op("apply", **self.verify(self.answer()))
+        saved = self.mapping_row()
+        saved += [""] * (13 - len(saved))
+        self.assertEqual(saved[4], "acct_no")
+        self.assertEqual(saved[12], "实施已改：按借据汇总")
+
     def test_confirmation_and_tamper(self):
         with self.assertRaisesRegex(ValueError, "授权"):
             self.op("create", **self.args, confirmed=False)

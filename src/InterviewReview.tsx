@@ -147,7 +147,11 @@ function Delta({
               <span className={c.current !== c.before ? 'iv-diff' : ''}>
                 {c.current === null ? '行已删除' : c.current || '—'}
               </span>
-              <b>{c.after || '【清空】'}</b>
+              {item.held?.includes(c.field) ? (
+                <small>冲突列，保持现值</small>
+              ) : (
+                <b>{c.after || '【清空】'}</b>
+              )}
             </div>
           ))
         ) : (
@@ -295,7 +299,7 @@ export function InterviewReview({
               <p>
                 {source
                   ? '仅补空缺。核实中文含义、系统及来源后再采纳。'
-                  : '空白保留现值。并发冲突行不会覆盖现版，可分批采纳其他行。'}
+                  : '空白保留现值。同一行不同列的并发修改按列合并；同一列冲突仍不覆盖现版。'}
               </p>
             </div>
             <span className="qa-tag hold">

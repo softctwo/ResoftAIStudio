@@ -77,6 +77,28 @@ class InterviewDraftTest(unittest.TestCase):
         self.assertEqual(mapping_store.load(self.s, self.p)["versions"][0]["version"], 1)
         self.assertTrue(self.op("todos", id=self.id))
 
+    def test_mixed_column_conflict_saves_safe_fields_and_keeps_todo(self):
+        sheet = self.fill_one()
+        test_interviews.assign(sheet, 4, 1, 访谈纪要="业务答复：按账户汇总")
+        mapping = next(s for s in self.raw["sheets"] if s["name"] == "字段映射")
+        row = next(item for item in mapping["rows"][1:] if item[1] == "F1")
+        row += [""] * (13 - len(row))
+        row[12] = "实施已改：按借据汇总"
+        self.save(self.raw, 1)
+        body = self.draft_body(sheet)
+        preview = self.op("draftPreview", **body)
+        self.assertEqual(len(preview["confirmed"]), 1)
+        self.assertTrue(any("访谈纪要" in item["reason"] for item in preview["todos"]))
+        saved = self.op("draftSave", **body, token=preview["token"], note="先合并未冲突列")
+        self.assertTrue(saved["saved"])
+        book = mapping_store.load(self.s, self.p)["book"]
+        mapping = next(s for s in book["sheets"] if s["name"] == "字段映射")
+        filled = next(r for r in mapping["rows"][1:] if r[1] == "F1")
+        filled += [""] * (13 - len(filled))
+        self.assertEqual(filled[4], "acct_no")
+        self.assertEqual(filled[12], "实施已改：按借据汇总")
+        self.assertTrue(any("访谈纪要" in item["reason"] for item in self.op("todos", id=self.id)))
+
     def test_conflict_and_ended_batch_are_rejected_or_kept_todo(self):
         sheet = self.fill_one()
         sheet[1]["rows"][1][sheet[1]["rows"][0].index("目标表")] = "危险;DROP TABLE"
