@@ -11,7 +11,8 @@ from pathlib import Path
 from uuid import uuid4
 
 from . import batches, book_reviews, etl_design, etl_regression, extracts, extract_groups
-from . import extract_coverage, logbook, materials, standard_spec as spec, standards, meta_lineage
+from . import extract_coverage, logbook, mapping_matrix, materials, scope_proof
+from . import standard_spec as spec, standards, meta_lineage
 from .etl_runtime import dump
 from .reconciliation import required
 
@@ -48,6 +49,27 @@ def view(db, row):
         review=json.loads(row["review"]),
         output=materials.get(db, row["project"], row["output"]) if row["output"] else None,
     )
+
+
+def merge_proof(service, project, cfg):
+    book = etl_design.Workbook.load(service, project, cfg, hints=False)
+    fields = book.fields[cfg["table"]]
+    scenes = []
+    for part in cfg["parts"]:
+        sid = part["scene"]
+        line, values = book.scenes[sid]
+        summary, _ = mapping_matrix.branch(book, sid, line, values, fields)
+        scenes.append(mapping_matrix.scene_scope(summary))
+    return scope_proof.review(scenes, cfg["date"])
+
+
+def refuse_overlap(proof, summary):
+    if proof["exclusive"] and not summary.get("reused"):
+        return
+    samples = [scope_proof.describe(item) for item in proof["overlaps"][:3]]
+    keys = [" + ".join(key) for key in summary.get("overlapKeys") or []]
+    detail = "；".join(samples + (["重叠业务键：" + "、".join(keys)] if keys else []))
+    raise ValueError("互斥未证明，禁止合并导出" + ("。" + detail if detail else ""))
 
 
 def plan(service, db, project, body):
@@ -242,7 +264,11 @@ def execute(service, project, key):
         with service.db() as db:
             cfg = json.loads(get(db, project, key)["config"])
         result = extract_coverage.build(service, project, cfg, tmp, update)
-        blocked = bool(result["duplicate"])
+        proof = merge_proof(service, project, cfg)
+        result["exclusive"] = proof["exclusive"]
+        result["overlaps"] = proof["overlaps"]
+        result["overlapKeys"] = extract_coverage.overlap_keys(tmp)
+        blocked = bool(result["duplicate"] or not proof["exclusive"] or result["reused"])
         update("核验证据摘要", result["selected"])
         sha = batches.digest(tmp)
         with service.db() as db:
@@ -253,7 +279,13 @@ def execute(service, project, key):
                 "UPDATE extract_merges SET state=?,step=?,summary=?,completed=?,sha=? WHERE id=?",
                 (
                     "blocked" if blocked else "ready",
-                    "发现重复主键，已拦截" if blocked else "核对完成，待复核",
+                    (
+                        "发现重复主键，已拦截"
+                        if result["duplicate"]
+                        else "互斥未证明，已禁止合并导出"
+                        if blocked
+                        else "核对完成，待复核"
+                    ),
                     dump(result),
                     int(time.time()),
                     sha,
@@ -288,17 +320,18 @@ def execute(service, project, key):
 def use(service, project, row, body):
     if row["state"] != "ready":
         raise ValueError("核对未通过或存在重复业务主键，禁止合并送测")
+    config = json.loads(row["config"])
+    summary = json.loads(row["summary"])
+    refuse_overlap(merge_proof(service, project, config), summary)
     standards.confirm(body, row["sha"])
     review = dict(
         actor=required(body.get("actor"), 40),
         note=required(body.get("note"), 320, "请填写本次送测范围和复核依据"),
     )
-    config = json.loads(row["config"])
-    summary = json.loads(row["summary"])
-    if (summary["reused"] or summary["missing"] or config["omitted"]) and body.get(
+    if (summary["missing"] or config["omitted"]) and body.get(
         "acceptExceptions"
     ) is not True:
-        raise ValueError("请分别核实未取行、多取行及未纳入场景，并确认送测范围")
+        raise ValueError("请分别核实未取行及未纳入场景，并确认送测范围")
     folder = service.root / project / "inputs"
     with tempfile.TemporaryDirectory(dir=folder) as temp:
         tmp = Path(temp) / "merge.csv"

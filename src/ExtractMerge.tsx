@@ -57,6 +57,9 @@ type Job = {
     affected: number
     sources: Totals[]
     counts: Partial<Record<Kind, number>>
+    exclusive?: boolean
+    overlaps?: { left: string; right: string; reason: string; sample: { field: string; value: string }[] }[]
+    overlapKeys?: string[][]
   }
 }
 type Plan = { token: string; config: Config; current: Job | null }
@@ -371,7 +374,8 @@ export function Merge({
   const pending = job && active(job)
   const done = job && ready(job)
   const s = done ? job.summary : null
-  const attention = !!(s?.missing || s?.reused || c?.omitted.length)
+  const attention = !!(s?.missing || c?.omitted.length)
+  const unproven = !!(s && (s.exclusive === false || s.reused))
   const doc = job?.output
   const backSafe = () => {
     if (!busy) back()
@@ -559,8 +563,8 @@ export function Merge({
               </div>
             )}
             {s && job ? (
-              <div className={'eg-note ' + (s.duplicate ? 'em-warning' : 'em-good')}>
-                {s.duplicate ? <ShieldAlert size={20} /> : <CheckCircle2 size={20} />}
+              <div className={'eg-note ' + (s.duplicate || unproven ? 'em-warning' : 'em-good')}>
+                {s.duplicate || unproven ? <ShieldAlert size={20} /> : <CheckCircle2 size={20} />}
                 <div>
                   <h3>
                     {s.duplicate
@@ -569,6 +573,8 @@ export function Merge({
                         ' 组重复主键，涉及 ' +
                         count(s.affected) +
                         ' 笔输出'
+                      : unproven
+                        ? '互斥未证明，禁止合并导出'
                       : doc
                         ? '已生成送测材料 · ' + doc.name
                         : '未发现重复主键 · ' + count(s.selected) + ' 笔待复核'}
@@ -583,7 +589,31 @@ export function Merge({
                       {doc.sha.slice(0, 12)}
                     </small>
                   ) : s.duplicate ? (
-                    <small>重复记录全部保留。请检查分流条件、来源和主键，修正后整组重跑。</small>
+                    <small>
+                      重复记录全部保留。请检查分流条件、来源和主键，修正后整组重跑。
+                      {unproven && !!s.overlapKeys?.length
+                        ? ' 重叠业务键：' + s.overlapKeys.map((key) => key.join(' + ')).join('、')
+                        : ''}
+                    </small>
+                  ) : unproven ? (
+                    <small>
+                      {(s.overlaps || [])
+                        .slice(0, 3)
+                        .map(
+                          (item) =>
+                            item.left +
+                            ' 与 ' +
+                            item.right +
+                            '：' +
+                            item.reason +
+                            (item.sample.length
+                              ? '。重叠样例：' + item.sample.map((part) => part.field + '=' + part.value).join('，')
+                              : ''),
+                        )
+                        .join('；') || '主表存在多取行，不能靠确认例外放行。'}
+                      {!!s.overlapKeys?.length &&
+                        ' 重叠业务键：' + s.overlapKeys.map((key) => key.join(' + ')).join('、')}
+                    </small>
                   ) : null}
                 </div>
               </div>
@@ -622,7 +652,7 @@ export function Merge({
                 {attention && (
                   <label className="eg-ack">
                     <input type="checkbox" checked={accepted} onChange={(e) => agree(e.target.checked)} />
-                    已逐项核实未取、多取和范围外场景，确认这些例外符合本次送测范围。
+                    已逐项核实未取和范围外场景，确认这些例外符合本次送测范围。
                   </label>
                 )}
                 <small>由 {actions?.actor} 复核。只生成项目内部测试材料，不会向监管机构发送。</small>

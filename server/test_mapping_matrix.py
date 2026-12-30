@@ -59,6 +59,18 @@ class Matrix(TestCase):
         self.assertFalse(a["branches"][2]["alerts"])
         self.assertEqual(a["systems"], ["核心", "网贷"])
         self.assertEqual(a["stats"]["variants"], 6)
+        self.assertFalse(a["stats"]["exclusive"])
+        self.assertTrue(any("重叠样例" in alert or "未设过滤" in alert for alert in a["branches"][0]["alerts"]))
+
+    def test_exclusive_filters_on_a_shared_table_can_be_proven(self):
+        self.scenes[3][3] = "biz_date=:day8 AND record_type='A'"
+        self.scenes.append(["S04", "T02", "代理", "biz_date=:day8 AND record_type='B'", "代理组"])
+        for r in self.links[-6:]:
+            self.links.append(["S04", *r[1:]])
+        a = self.read()
+        self.assertTrue(a["stats"]["exclusive"])
+        self.assertEqual(a["overlaps"], [])
+        self.assertIn("共用主表", str(a["branches"][0]["alerts"]))
 
     def test_same_named_table_across_systems_without_roles_needs_review(self):
         self.links[-1][2] = "网贷"
