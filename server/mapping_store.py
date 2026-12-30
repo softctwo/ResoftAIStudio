@@ -43,6 +43,163 @@ def _validate(book):
     return {"name": book["name"], "sheets": sheets}
 
 
+_SHEET_META = ("headerRow", "target", "merges", "freeze", "hidden", "widths")
+
+
+def _sheet_map(book):
+    return {sheet["name"]: sheet for sheet in book["sheets"]}
+
+
+def _pad_row(row, other):
+    width = max(len(row), len(other))
+    return tuple(row) + ("",) * (width - len(row)), tuple(other) + ("",) * (width - len(other))
+
+
+def _same_row(left, right):
+    if left is None or right is None:
+        return left is right
+    return _pad_row(left, right)[0] == _pad_row(left, right)[1]
+
+
+def _same_rows(left, right):
+    count = max(len(left), len(right))
+    return all(
+        _same_row(left[i] if i < len(left) else None, right[i] if i < len(right) else None)
+        for i in range(count)
+    )
+
+
+def _meta(sheet):
+    return {key: sheet.get(key) for key in _SHEET_META}
+
+
+def _same_sheet(left, right):
+    if left is None or right is None:
+        return left is right
+    return (
+        left["name"] == right["name"]
+        and _meta(left) == _meta(right)
+        and _same_rows(left["rows"], right["rows"])
+    )
+
+
+def _merge_rows(base_rows, latest_rows, proposed_rows):
+    count = max(len(base_rows), len(latest_rows), len(proposed_rows))
+    merged = []
+    conflicts = []
+    for index in range(count):
+        base = base_rows[index] if index < len(base_rows) else None
+        latest = latest_rows[index] if index < len(latest_rows) else None
+        proposed = proposed_rows[index] if index < len(proposed_rows) else None
+        if _same_row(latest, proposed):
+            chosen = latest
+        elif _same_row(latest, base):
+            chosen = proposed
+        elif _same_row(proposed, base):
+            chosen = latest
+        else:
+            conflicts.append(index + 1)
+            continue
+        if chosen is not None:
+            merged.append(list(chosen))
+    return merged, conflicts
+
+
+def _merge_value(base, latest, proposed):
+    if latest == proposed:
+        return latest, False
+    if latest == base:
+        return proposed, False
+    if proposed == base:
+        return latest, False
+    return None, True
+
+
+def _merge_workbooks(base, latest, proposed):
+    """按页签和行合并。同一行两边都改过时不写入。"""
+    name, name_conflict = _merge_value(base["name"], latest["name"], proposed["name"])
+    conflicts = ["工作簿名称"] if name_conflict else []
+    base_sheets = _sheet_map(base)
+    latest_sheets = _sheet_map(latest)
+    proposed_sheets = _sheet_map(proposed)
+    order = []
+    seen = set()
+    for sheet in [*latest["sheets"], *proposed["sheets"], *base["sheets"]]:
+        if sheet["name"] not in seen:
+            order.append(sheet["name"])
+            seen.add(sheet["name"])
+    merged_sheets = []
+    touched = []
+    for sheet_name in order:
+        ancestor = base_sheets.get(sheet_name)
+        current = latest_sheets.get(sheet_name)
+        incoming = proposed_sheets.get(sheet_name)
+        if _same_sheet(current, incoming):
+            chosen = current
+        elif _same_sheet(current, ancestor):
+            chosen = incoming
+        elif _same_sheet(incoming, ancestor):
+            chosen = current
+        elif current is None or incoming is None:
+            conflicts.append(sheet_name)
+            continue
+        else:
+            meta = {}
+            meta_conflict = False
+            for key in _SHEET_META:
+                if key not in (ancestor or {}) and key not in current and key not in incoming:
+                    continue
+                value, conflicted = _merge_value(
+                    None if ancestor is None else ancestor.get(key),
+                    current.get(key),
+                    incoming.get(key),
+                )
+                if conflicted:
+                    meta_conflict = True
+                    break
+                if value is not None:
+                    meta[key] = value
+            rows, row_conflicts = _merge_rows(
+                [] if ancestor is None else ancestor["rows"],
+                current["rows"],
+                incoming["rows"],
+            )
+            if meta_conflict or row_conflicts:
+                conflicts.append(sheet_name)
+                conflicts.extend(f"{sheet_name} 第{line}行" for line in row_conflicts[:8])
+                continue
+            chosen = {key: value for key, value in current.items() if key not in _SHEET_META and key != "rows"}
+            chosen["name"] = sheet_name
+            chosen["rows"] = rows
+            chosen.update(meta)
+        if chosen is None:
+            if current is not None or incoming is not None:
+                touched.append(sheet_name)
+            continue
+        merged_sheets.append(chosen)
+        if not _same_sheet(chosen, ancestor):
+            touched.append(sheet_name)
+    if conflicts:
+        shown = "、".join(conflicts[:12])
+        raise ValueError(
+            "其他窗口已保存新版本，且这些位置无法自动合并："
+            + shown
+            + "。请先导出当前工作簿，再刷新后合并修改。"
+        )
+    if not merged_sheets:
+        raise ValueError("合并后工作簿没有可保留的工作表")
+    return {"name": name, "sheets": merged_sheets}, touched
+
+
+def _join_notes(incoming, previous, version):
+    incoming = incoming or "本次修改"
+    previous = previous or "无说明"
+    text = f"{incoming}；并入 V{version}「{previous}」"
+    if len(text) > 160:
+        text = text[:159] + "…"
+    return text
+
+
 def versions(db, project):
     return [
         dict(row)
@@ -66,14 +223,24 @@ def save_in(db, project, book, base, note, *, author="", reviewer=""):
     """Participate in an existing write transaction, including provenance records."""
     book = _validate(book)
     note = checked(note, 160)
-    data = zlib.compress(
-        json.dumps(book, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode(), 4
-    )
     latest = db.execute(
         "SELECT COALESCE(MAX(version),0) FROM mapping_books WHERE project=?", (project,)
     ).fetchone()[0]
+    merged = None
     if type(base) is not int or base != latest:
-        raise ValueError("其他窗口已保存新版本。请先导出当前工作簿，再刷新后合并修改。")
+        stored = _stored_book(db, project, base) if type(base) is int and base >= 1 else None
+        current = _stored_book(db, project, latest) if type(latest) is int and latest >= 1 else None
+        if stored is None or current is None:
+            raise ValueError("其他窗口已保存新版本。请先导出当前工作簿，再刷新后合并修改。")
+        ancestor, _ancestor_note = stored
+        current_book, current_note = current
+        book, touched = _merge_workbooks(_validate(ancestor), _validate(current_book), book)
+        book = _validate(book)
+        note = _join_notes(note, current_note, latest)
+        merged = dict(base=base, latest=latest, note=note, sheets=touched)
+    data = zlib.compress(
+        json.dumps(book, ensure_ascii=False, separators=(",", ":"), allow_nan=False).encode(), 4
+    )
     db.execute(
         "INSERT INTO mapping_books VALUES (?,?,?,?,?,?)",
         (project, latest + 1, int(time.time()), book["name"], note, data),
@@ -82,7 +249,20 @@ def save_in(db, project, book, base, note, *, author="", reviewer=""):
     from . import catalog
 
     catalog.index_book(db, project, latest + 1, book)
-    return dict(versions=versions(db, project), bookVersion=latest + 1)
+    saved = dict(versions=versions(db, project), bookVersion=latest + 1, book=book)
+    if merged:
+        saved["merge"] = merged
+    return saved
+
+
+def _stored_book(db, project, version):
+    row = db.execute(
+        "SELECT data, note FROM mapping_books WHERE project=? AND version=?",
+        (project, version),
+    ).fetchone()
+    if not row:
+        return None
+    return json.loads(zlib.decompress(row[0])), row[1]
 
 
 def load(service, project, version=None):

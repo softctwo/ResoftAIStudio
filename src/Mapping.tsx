@@ -57,7 +57,12 @@ const SourceDesk = lazy(() => import('./SourceDesk'))
 const InterviewDesk = lazy(() => import('./InterviewDesk'))
 const ExtractDesk = lazy(() => import('./ExtractDesk').then((m) => ({ default: m.ExtractDesk })))
 
-type Load = { book: Book | null; versions: Version[] }
+type Load = {
+  book: Book | null
+  versions: Version[]
+  merge?: { latest: number; note: string }
+}
+type Saved = Load & { book: Book }
 type Inspection = {
   scope?: import('./extract').Plan
   layout?: Record<string, string>
@@ -418,13 +423,25 @@ export function Mapping({
   }
   function save() {
     void guard('保存项目版本', async () => {
-      const r = await call<Load>('save', { book, base: versions[0]?.version || 0, note, actor })
+      const r = await call<Saved>('save', { book, base: versions[0]?.version || 0, note, actor })
       setVersions(r.versions)
+      setBook(r.book)
+      setUndo([])
       mark(false)
       setHint('')
       setDialog('')
       setNote('')
-      message('工作簿已归档至 V' + r.versions[0].version + '，下载作业或导出工程前须由另一复核身份确认')
+      message(
+        r.merge
+          ? '已与 V' +
+              r.merge.latest +
+              ' 按页签和行合并至 V' +
+              r.versions[0].version +
+              '。' +
+              r.merge.note +
+              '。下载作业或导出工程前须由另一复核身份确认'
+          : '工作簿已归档至 V' + r.versions[0].version + '，下载作业或导出工程前须由另一复核身份确认',
+      )
     })
   }
   function exportBook(sample = false) {
@@ -722,7 +739,6 @@ export function Mapping({
                   </option>
                 ))}
             </select>
-
             <button disabled={!table || !scene} className="link" onClick={() => create('新增取数场景')}>
               <Plus size={13} />
               场景
