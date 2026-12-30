@@ -305,7 +305,7 @@ def submit(service, project, body, demo=0, *, inline=None, grid=None, wire=None)
     return dict(id=key)
 
 
-def enqueue(db, project, body, demo=0, *, grid=None, wire=None):
+def enqueue(db, project, body, demo=0, *, grid=None, wire=None, reuse_filing=False):
     """Queue in a caller-owned write transaction, including any project-specific receipts."""
     operations._require_project(db, project)
     actor = required(body.get("actor"), 40, "请填写经办人")
@@ -348,7 +348,10 @@ def enqueue(db, project, body, demo=0, *, grid=None, wire=None):
         cfg = wire or reconciliation.configure(db, project, body.get("config"))
         if not wire:
             batch_filing.copy_fields(cfg, body.get("config"))
-        batch_filing.attach(db, project, cfg)
+        if reuse_filing:
+            batch_filing.reuse(db, project, cfg)
+        else:
+            batch_filing.attach(db, project, cfg)
     if grid:
         cfg["grid"] = grid
         for side in reconciliation.SIDES:

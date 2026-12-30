@@ -25,6 +25,31 @@ export function filingLabel(item: {
   return '原报'
 }
 
+function latestReady(items: BatchHead[]) {
+  const ready = items.filter((item) => item.state === 'ready')
+  return ready.filter(
+    (item) => !ready.some((other) => other.family === item.family && other.revision > item.revision),
+  )
+}
+
+function replacedFamilies(items: BatchHead[]) {
+  const byId = new Map(items.map((item) => [item.id, item]))
+  const families = new Set<string>()
+  for (const item of items) {
+    if ((item.filing || '原报') !== '重报' || !item.replaces) continue
+    if (item.state === 'failed' || item.state === 'cancelled') continue
+    const target = byId.get(item.replaces)
+    if (target) families.add(target.family)
+  }
+  return families
+}
+
+function withSelected(options: BatchHead[], items: BatchHead[], id?: string) {
+  if (!id || options.some((item) => item.id === id)) return options
+  const found = items.find((item) => item.id === id)
+  return found ? [...options, found] : options
+}
+
 export function BatchFiling({
   project,
   value,
@@ -41,7 +66,7 @@ export function BatchFiling({
     let active = true
     void batchApi<{ items: BatchHead[] }>(project, 'index')
       .then((data) => {
-        if (active) setItems(data.items.filter((item) => item.state === 'ready'))
+        if (active) setItems(data.items)
       })
       .catch(() => {
         if (active) setItems([])
@@ -51,11 +76,20 @@ export function BatchFiling({
     }
   }, [project])
   const filing = value.filing || '原报'
-  const latest = items.filter(
-    (item) => !items.some((other) => other.family === item.family && other.revision > item.revision),
+  const latest = latestReady(items)
+  const originals = withSelected(
+    latest.filter((item) => (item.filing || '原报') === '原报'),
+    items,
+    value.origin,
   )
-  const originals = latest.filter((item) => (item.filing || '原报') === '原报')
-  const replaceable = latest
+  const taken = replacedFamilies(items)
+  const replaceable = latest.filter((item) => !taken.has(item.family))
+  const takenKey = [...taken].sort().join()
+  useEffect(() => {
+    if (locked || filing !== '重报' || !value.replaces) return
+    const target = items.find((item) => item.id === value.replaces)
+    if (target && taken.has(target.family)) onChange({ filing, origin: '', replaces: '' })
+  }, [filing, items, locked, onChange, takenKey, value.replaces])
   return (
     <div className="bw-basics">
       <label>

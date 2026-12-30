@@ -127,7 +127,7 @@ def _format(item, internal, public_note):
             if kind == "p" and content.startswith("报送日 "):
                 blocks[i] = (
                     kind,
-                    f"报送日 {cfg['date']}，{cfg['scheme']}，报文逐字段核对。排除项共 {count} 个。",
+                    f"报送日 {cfg['date']}，{cfg['scheme']}，报文逐字段核对，{batch_filing.caption(cfg)}。排除项共 {count} 个。",
                 )
             if kind == "p" and content.startswith("至少一侧未指定日期列"):
                 from .wire_plan import dated

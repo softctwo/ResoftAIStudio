@@ -201,7 +201,13 @@ def handle(service, body, person):
         standards.confirm(body, plan["token"])
         note = rec.required(body.get("reason", ""), 120, "请填写复测说明")
         actor = delta_store.actor(body, person)
-        key = batches.enqueue(db, project, request | dict(actor=actor), 4 if plan["demo"] else 0)
+        key = batches.enqueue(
+            db,
+            project,
+            request | dict(actor=actor),
+            4 if plan["demo"] else 0,
+            reuse_filing=plan["phase"] == "correction",
+        )
         batch = batches._run(db, project, key)
         if (
             spec.digest(json.loads(batch["config"])) != plan["configHash"]

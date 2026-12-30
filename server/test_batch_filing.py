@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import datetime as dt
+import io
 import unittest
+import zipfile
 
-from . import batches, dossier_sources, report
+from . import batches, dossier_sources, handover, report
 from .test_batches import BatchTests
 
 
@@ -53,6 +55,19 @@ class FilingTests(unittest.TestCase):
         listed = {item["id"]: item for item in self.call("index")["items"]}
         self.assertEqual(listed[first["id"]]["filing"], "补报")
         self.assertEqual(listed[first["id"]]["filingSeq"], 1)
+
+    def test_supplement_sequence_follows_original_family_after_retest(self):
+        original = self.start(self.config("A,1", "A,2", name="原报核对"))
+        first = self.start(
+            self.config("B,1", "B,2", name="第一次补报", filing="补报", origin=original["id"])
+        )
+        revised = self.again(original, "A,3")
+        second = self.start(
+            self.config("C,1", "C,2", name="第二次补报", filing="补报", origin=revised["id"])
+        )
+        self.assertEqual(first["config"]["filingSeq"], 1)
+        self.assertEqual(second["config"]["filingSeq"], 2)
+        self.assertEqual(second["config"]["origin"], revised["id"])
 
     def test_supplement_requires_original_batch(self):
         with self.assertRaisesRegex(ValueError, "补报须引用原报批次"):
@@ -108,6 +123,83 @@ class FilingTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "复测只允许更换本次材料"):
             self.call("submit", parent=again["id"], left=self.source("B,4"), filing="原报")
 
+    def test_failed_supplement_does_not_reuse_sequence(self):
+        original = self.start(self.config("A,1", "A,2"))
+        first = self.start(self.config("B,1", "B,2", filing="补报", origin=original["id"]))
+        second = self.start(self.config("C,1", "C,2", filing="补报", origin=original["id"]))
+        with self.s.db() as db:
+            db.execute("UPDATE batch_runs SET state='failed' WHERE id=?", (first["id"],))
+        third = self.start(self.config("D,1", "D,2", filing="补报", origin=original["id"]))
+        self.assertEqual(first["config"]["filingSeq"], 1)
+        self.assertEqual(second["config"]["filingSeq"], 2)
+        self.assertEqual(third["config"]["filingSeq"], 3)
+
+    def test_resubmit_uniqueness_follows_replaced_family(self):
+        original = self.start(self.config("A,1", "A,2"))
+        revised = self.again(original, "A,3")
+        self.start(self.config("B,1", "B,2", filing="重报", replaces=revised["id"]))
+        with self.assertRaisesRegex(ValueError, "该批次已有重报"):
+            self.call("submit", config=self.config("C,1", "C,2", filing="重报", replaces=original["id"]))
+
+    def test_correction_reuse_keeps_supplement_sequence(self):
+        original = self.start(self.config("A,1", "A,2"))
+        first = self.start(self.config("B,1", "B,3", filing="补报", origin=original["id"]))
+        reused = self.start(
+            self.config("B,2", "B,4", name="更正基准", filing="补报", origin=original["id"], filingSeq=1)
+        )
+        self.assertEqual(reused["config"]["filingSeq"], 2)
+        kept_config = self.config(
+            "B,5", "B,6", name="沿用补报次数", filing="补报", origin=original["id"], filingSeq=1
+        )
+        with self.s.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            key = batches.enqueue(
+                db,
+                self.p,
+                dict(actor="经办甲", config=kept_config),
+                reuse_filing=True,
+            )
+        self.s.workers.submit(batches.execute, self.s, self.p, key)
+        kept = self.done(dict(id=key))
+        self.assertEqual(kept["config"]["filing"], "补报")
+        self.assertEqual(kept["config"]["filingSeq"], 1)
+        self.assertEqual(kept["config"]["origin"], original["id"])
+        self.assertEqual(first["config"]["filingSeq"], 1)
+        bypass = self.done(
+            self.call(
+                "submit",
+                reuseFiling=True,
+                config=self.config(
+                    "B,7",
+                    "B,8",
+                    name="外部不得沿用次数",
+                    filing="补报",
+                    origin=original["id"],
+                    filingSeq=1,
+                ),
+            )
+        )
+        self.assertEqual(bypass["config"]["filingSeq"], 3)
+
+    def test_correction_reuse_keeps_resubmit_reference(self):
+        original = self.start(self.config("A,1", "A,2"))
+        replacement = self.start(self.config("B,1", "B,2", filing="重报", replaces=original["id"]))
+        kept_config = self.config(
+            "B,3", "B,4", name="更正重报基准", filing="重报", replaces=original["id"]
+        )
+        with self.s.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            key = batches.enqueue(
+                db, self.p, dict(actor="经办甲", config=kept_config), reuse_filing=True
+            )
+        self.s.workers.submit(batches.execute, self.s, self.p, key)
+        kept = self.done(dict(id=key))
+        self.assertEqual(kept["config"]["filing"], "重报")
+        self.assertEqual(kept["config"]["replaces"], original["id"])
+        self.assertEqual(replacement["config"]["replaces"], original["id"])
+        with self.assertRaisesRegex(ValueError, "该批次已有重报"):
+            self.call("submit", config=self.config("C,1", "C,2", filing="重报", replaces=original["id"]))
+
     def test_weekly_report_counts_three_filing_types(self):
         original = self.start(self.config("A,1", "A,2", name="原报批次"))
         supplement = self.start(
@@ -161,6 +253,12 @@ class FilingTests(unittest.TestCase):
         self.assertEqual(replacement["config"]["replaces"], original["id"])
         kept = helper.call("detail", id=original["id"])
         self.assertEqual(kept["config"].get("filing", "原报"), "原报")
+        document, _sheets = handover._format(replacement, True, "")
+        with zipfile.ZipFile(io.BytesIO(document)) as doc:
+            xml = doc.read("word/document.xml").decode()
+        self.assertIn("报文逐字段核对", xml)
+        self.assertIn("重报", xml)
+        self.assertIn(original["id"][:8].upper(), xml)
 
 
 if __name__ == "__main__":
