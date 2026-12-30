@@ -3,9 +3,9 @@
 import json
 import re
 import time
-import unicodedata
 from uuid import uuid4
 
+from . import knowledge_screen
 from .workbench import checked
 
 
@@ -24,7 +24,7 @@ CREATE TABLE IF NOT EXISTS knowledge_inbox(
  state TEXT, content TEXT, reviewer TEXT DEFAULT '',reviewed INTEGER DEFAULT 0,comment TEXT DEFAULT '',item TEXT DEFAULT ''
 );
 CREATE INDEX IF NOT EXISTS knowledge_inbox_project ON knowledge_inbox(project,created);
-"""
+""" + knowledge_screen.SCHEMA
 PRODUCT_STEPS = ("待评估", "已排期", "研发中", "待验收", "已验收")
 LIMITS = dict(
     title=100,
@@ -43,14 +43,10 @@ SENSITIVE = re.compile(
 )
 
 
-def screen(db, text):
-    text = unicodedata.normalize("NFKC", text).casefold()
-    if SENSITIVE.search(text) or any(
-        (len(name) > 2 and unicodedata.normalize("NFKC", name).casefold() in text)
-        or (len(key) > 12 and key in text)
-        for key, name in db.execute("SELECT id,name FROM projects")
-    ):
-        raise ValueError("检测到项目名、长串号码、网络地址或凭据特征，请脱敏后再发布")
+def screen(db, text, project=None):
+    hits = knowledge_screen.inspect(db, text, project, SENSITIVE)
+    if hits:
+        raise ValueError(knowledge_screen.message(hits, override=False))
 
 
 def _items(db, project):
@@ -118,7 +114,8 @@ def validate(db, project, body):
         validate_rules(rules)
     else:
         data["rules"] = ""
-    screen(db, " ".join(data.values()))
+    hits = knowledge_screen.inspect(db, " ".join(data.values()), project, SENSITIVE)
+    reason = knowledge_screen.enforce(hits, body)
     if old and data["kind"] != json.loads(old["content"])["kind"]:
         raise ValueError("条目类别不可变更")
     sources = {}
@@ -138,7 +135,19 @@ def validate(db, project, body):
         from . import delta_reuse
 
         delta_reuse.validate(db, project, body, sources, data, old)
-    return old, data, sources
+    return old, data, sources, hits, reason
+
+
+def record_override(db, project, body, data, hits, reason):
+    if reason:
+        knowledge_screen.audit(
+            db,
+            project,
+            data["title"],
+            body.get("actor") or "本机用户",
+            reason,
+            hits,
+        )
 
 
 def revision(db, old, data, now):
@@ -157,7 +166,7 @@ def revision(db, old, data, now):
 
 
 def publish(db, project, body):
-    old, data, sources = validate(db, project, body)
+    old, data, sources, hits, reason = validate(db, project, body)
     if data["kind"] == "产品需求":
         if old:
             previous = json.loads(old["content"])
@@ -205,6 +214,7 @@ def publish(db, project, body):
         from . import delta_reuse
 
         delta_reuse.attach(db, project, sources, key)
+    record_override(db, project, body, data, hits, reason)
     return key
 
 
@@ -221,6 +231,10 @@ def handle(service, body):
         if op == "list":
             return _items(db, project)
         db.execute("BEGIN IMMEDIATE")
+        if op == "publish" and body.get("preview") is True:
+            return knowledge_screen.preview(db, project, body, SENSITIVE)
+        if op == "publish" and body.get("saveWords") is True:
+            return dict(words=knowledge_screen.save_words(db, project, body.get("words")))
         if op == "adopt":
             old = original(db, body)
             if not old:

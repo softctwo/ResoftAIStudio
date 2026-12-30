@@ -172,7 +172,7 @@ def check_scope(db, info, config):
         if v["share"]:
             if info["scope"] != "client":
                 raise ValueError("内部移交不生成客户分册，请取消对外选项或将交接用途改为客户摘要")
-            knowledge.screen(db, config["alias"] + "\n" + v["outward"])
+            knowledge.screen(db, config["alias"] + "\n" + v["outward"], info.get("project"))
 
 
 def text(s, info, n, day):

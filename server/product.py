@@ -214,7 +214,7 @@ def move(service, db, body):
                 raise ValueError
         except ValueError:
             raise ValueError("计划完成日期无效") from None
-    knowledge.screen(db, release + " " + note)
+    knowledge.screen(db, release + " " + note, old["project"])
     cycle = plan["cycle"]
     if next_state == "待验收":
         cycle += 1

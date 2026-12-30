@@ -182,7 +182,7 @@ def _prepare(db, project, body):
     note = checked(body.get("note", ""), 1200)
     outward = checked(body.get("outward", ""), 500) if scope == "client" else ""
     if outward:
-        knowledge.screen(db, outward)
+        knowledge.screen(db, outward, project)
     excluded = []
     if scope == "client" and project != "huadong":
         excluded = [x for x in selected_items if x.get("drill")]

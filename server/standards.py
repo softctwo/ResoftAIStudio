@@ -228,7 +228,7 @@ def propose(db, project, person, body, save):
     else:
         raise ValueError("缺少接口定义来源")
     if space == PUBLIC:
-        screen(db, code, title, tables)
+        screen(db, code, title, tables, project)
     digest = spec.digest([code, title, tables])
     if old and old["digest"] == digest:
         raise ValueError("本次接口与当前版本一致，无需重复登记")
@@ -290,8 +290,8 @@ def propose(db, project, person, body, save):
     return dict(id=key, state=state, version=base + 1)
 
 
-def screen(db, code, title, tables):
-    knowledge.screen(db, "\n".join([code, title, *(" ".join(f) for f in spec.flat(tables))]))
+def screen(db, code, title, tables, project=None):
+    knowledge.screen(db, "\n".join([code, title, *(" ".join(f) for f in spec.flat(tables))]), project)
 
 
 def resolve(db, project, person, row, body, withdraw):
@@ -311,7 +311,7 @@ def resolve(db, project, person, row, body, withdraw):
         if decision == "已发布":
             if body.get("authorized") is not True:
                 raise ValueError("请复核授权范围与脱敏结果")
-            screen(db, row["code"], row["title"], unpack(row["definition"]))
+            screen(db, row["code"], row["title"], unpack(row["definition"]), project)
     note = required(body.get("comment"), 300, "请填写复核或撤回意见，不含敏感信息")
     db.execute(
         "UPDATE standard_editions SET state=?,reviewed=?,reviewer=?,comment=? WHERE id=?",

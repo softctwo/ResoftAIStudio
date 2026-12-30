@@ -179,7 +179,7 @@ def compile_set(db, info, opened, raw):
                 sections=sections,
             )
             if client:
-                knowledge.screen(db, "\n".join([header, prose, info["outward"]]))
+                knowledge.screen(db, "\n".join([header, prose, info["outward"]]), info["project"])
             result["client" if client else "internal"].append(volume)
     if len(dump(result).encode()) > 5 * 1024 * 1024:
         raise ValueError("文档正文超过 5 MiB，请缩小成果范围后按阶段分册")
