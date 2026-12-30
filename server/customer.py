@@ -105,6 +105,9 @@ def prepare(service, project, body, cache=None, partition=None):
     source = body.get("source")
     receipt = None
     receipt_id = checked(body.get("collect", ""), 40)
+    spec = None
+    merge_files = None
+    remaining = 0
     if not isinstance(source, dict):
         raise ValueError("请选择本项目数据字典")
     with service.db() as db:
@@ -116,6 +119,14 @@ def prepare(service, project, body, cache=None, partition=None):
             if system != row["system"]:
                 raise ValueError("采集单所属源系统不一致")
             receipt = collection_return.Receipt(row, spec)
+            if spec.get("parts", 1) > 1:
+                merge_files = collection.merge_sources(db, project, spec, receipt_id, source)
+                if merge_files is None:
+                    remaining = sum(
+                        1
+                        for item in collection.batch_rows(db, project, spec)
+                        if item["id"] != receipt_id and item["state"] != "已回收"
+                    )
         doc = materials.get(db, project, source.get("id"))
         parent = latest(db, project, system)
         if parent:
@@ -133,26 +144,92 @@ def prepare(service, project, body, cache=None, partition=None):
     )
     if partition is not None:
         config["split"] = True
-    stream = (
-        nullcontext(partition)
-        if partition is not None
-        else materials.table(service, project, doc, config["source"], cache=cache)
-    )
-    with stream as (headers, records):
-        if receipt:
+    pending_merge = bool(receipt and spec and spec.get("parts", 1) > 1 and merge_files is None)
+    if pending_merge:
+        with materials.table(service, project, doc, config["source"], cache=cache) as (headers, records):
             receipt.bind(config, headers)
-            columns, info = snapshot.parse(
-                list(collection_return.ROLES), receipt.rows(headers, records, before), config
+            parsed = list(receipt.rows(headers, records, before))
+        columns, info = snapshot.parse(list(collection_return.ROLES), parsed, config)
+        coverage = None
+    elif merge_files:
+        from . import collection_return
+
+        merged = []
+        expected = []
+        line = 1
+        inherited = 0
+        notes = 0
+        parts_meta = []
+        with service.db() as db:
+            loaded = [
+                (part, selection, materials.get(db, project, selection.get("id")))
+                for part, selection in merge_files
+            ]
+        for part, selection, part_doc in loaded:
+            part_spec = json.loads(part["spec"])
+            part_receipt = collection_return.Receipt(part, part_spec)
+            part_config = dict(
+                config, source=materials.select(part_doc, selection), sha=part_doc["sha"], name=part_doc["name"]
             )
-        else:
-            columns, info = snapshot.parse(headers, records, config)
-    coverage = receipt.coverage(columns) if receipt else None
+            with materials.table(service, project, part_doc, part_config["source"], cache=cache) as (
+                headers,
+                records,
+            ):
+                part_receipt.bind(part_config, headers)
+                for _, values in part_receipt.rows(headers, records, before):
+                    merged.append((line, values))
+                    line += 1
+            expected.extend(json.loads(part["scope"]))
+            inherited += part_receipt.inherited
+            notes += part_receipt.notes
+            parts_meta.append((part, part_receipt, part_config))
+        config.update(
+            collect=receipt.key,
+            querySha=spec["sha"],
+            fixed="",
+            fillDown=False,
+            columns={k: k for k in collection_return.ROLES},
+        )
+        columns, info = snapshot.parse(list(collection_return.ROLES), merged, config)
+        receipt.expected = expected
+        receipt.inherited = inherited
+        receipt.notes = notes
+        coverage = receipt.coverage(columns)
+        config["collectParts"] = [part["id"] for part, _, _ in parts_meta]
+        config["collectMeta"] = {
+            part["id"]: dict(
+                source=part_config["source"],
+                sha=part_config["sha"],
+                name=part_config["name"],
+                coverage=part_receipt.coverage(columns),
+            )
+            for part, part_receipt, part_config in parts_meta
+        }
+    else:
+        stream = (
+            nullcontext(partition)
+            if partition is not None
+            else materials.table(service, project, doc, config["source"], cache=cache)
+        )
+        with stream as (headers, records):
+            if receipt:
+                receipt.bind(config, headers)
+                columns, info = snapshot.parse(
+                    list(collection_return.ROLES), receipt.rows(headers, records, before), config
+                )
+            else:
+                columns, info = snapshot.parse(headers, records, config)
+        coverage = receipt.coverage(columns) if receipt else None
     digest = info.pop("digest")
     errors = info.pop("errors")
     warnings = info.pop("warnings")
+    compared = before
+    if pending_merge and spec:
+        allowed = {name.casefold() for name in spec["tables"]}
+        compared = {key: value for key, value in before.items() if value.table.casefold() in allowed}
     stats = Counter()
     samples = []
-    for c, old, (status, level, reason) in changes(columns, before):
+    for c, old, (status, level, reason) in changes(columns, compared):
         stats[status] += 1
         if level == "高":
             stats["高"] += 1
@@ -193,6 +270,8 @@ def prepare(service, project, body, cache=None, partition=None):
         samples=samples[:12],
         errors=errors,
         warnings=warnings,
+        pendingMerge=pending_merge,
+        remaining=remaining,
     )
 
     def persist(db):
@@ -207,20 +286,37 @@ def prepare(service, project, body, cache=None, partition=None):
             return dict(id=previous, version=parent["version"], duplicate=True)
         if receipt:
             collection.pending(db, project, collection.get(db, project, receipt_id))
+            if pending_merge:
+                if collection.merge_sources(db, project, spec, receipt_id, config["source"]) is not None:
+                    raise ValueError("同批采集单已齐，请重新预检后合并验收")
+                return collection.stage(db, project, receipt_id, actor, config, note)
+            if config.get("collectParts"):
+                for ticket in config["collectParts"]:
+                    row = collection.get(db, project, ticket)
+                    if ticket == receipt_id:
+                        continue
+                    if row["state"] != "已回收":
+                        raise ValueError("同批采集单状态已变化，请重新预检")
             if unchanged:
-                collection.finish(
-                    db,
-                    project,
-                    receipt_id,
-                    previous,
-                    parent["version"],
-                    actor,
-                    config,
-                    info,
-                    coverage,
-                    note,
-                    True,
-                )
+                targets = config.get("collectParts") or [receipt_id]
+                for ticket in targets:
+                    meta = (config.get("collectMeta") or {}).get(ticket)
+                    ticket_config = (
+                        dict(config, **{k: meta[k] for k in ("source", "sha", "name")}) if meta else config
+                    )
+                    collection.finish(
+                        db,
+                        project,
+                        ticket,
+                        previous,
+                        parent["version"],
+                        actor,
+                        ticket_config,
+                        info,
+                        meta["coverage"] if meta else coverage,
+                        note,
+                        True,
+                    )
                 return dict(id=previous, version=parent["version"], duplicate=True)
         db.execute(
             "INSERT INTO customer_versions VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -266,9 +362,25 @@ def prepare(service, project, body, cache=None, partition=None):
             ),
         )
         if receipt:
-            collection.finish(
-                db, project, receipt_id, ident, next_version, actor, config, info, coverage, note, False
-            )
+            targets = config.get("collectParts") or [receipt_id]
+            for ticket in targets:
+                meta = (config.get("collectMeta") or {}).get(ticket)
+                ticket_config = (
+                    dict(config, **{k: meta[k] for k in ("source", "sha", "name")}) if meta else config
+                )
+                collection.finish(
+                    db,
+                    project,
+                    ticket,
+                    ident,
+                    next_version,
+                    actor,
+                    ticket_config,
+                    info,
+                    meta["coverage"] if meta else coverage,
+                    note,
+                    False,
+                )
         return dict(id=ident, version=next_version)
 
     return preview, persist
@@ -286,6 +398,8 @@ def verify(preview, body, *, many=False):
         raise ValueError("请确认缺少的工作簿引用列并登记后续核查")
     if preview["errors"]:
         raise ValueError("请先修复冲突和不完整的定义")
+    if preview.get("pendingMerge"):
+        return
     if preview["summary"]["removed"] and body.get("acceptRemoved") is not True:
         raise ValueError("本次为全量替换，请确认遗漏或移除的字段")
 

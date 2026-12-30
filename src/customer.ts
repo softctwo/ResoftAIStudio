@@ -88,6 +88,8 @@ export type Preview = {
   }[]
   errors: ErrorRow[]
   warnings: ErrorRow[]
+  pendingMerge?: boolean
+  remaining?: number
 }
 export type Definition = {
   line: number
