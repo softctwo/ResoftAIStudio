@@ -121,6 +121,21 @@ export function SingleSource({
   const doc = docs.find((d) => d.id === source.id)
   const busy = !!progress
   useEffect(() => {
+    const id = source.formatPack
+    if (!id || formatPack?.id === id) return
+    let live = true
+    wireSpec<WirePack>(project, 'pack', { id })
+      .then((loaded) => {
+        if (live) setFormatPack(loaded)
+      })
+      .catch((e) => {
+        if (live) fail((e as Error).message)
+      })
+    return () => {
+      live = false
+    }
+  }, [project, source.formatPack, formatPack?.id])
+  useEffect(() => {
     if (!formatPack || !doc) {
       setFormatCheck(undefined)
       return
@@ -161,12 +176,43 @@ export function SingleSource({
     fail('')
     setFormatCheck(undefined)
     edit(reuse ? { ...source, id: d?.id || '' } : defaults(d))
+    if (!reuse && formatPack) applyPack(formatPack)
+  }
+  function applyPack(pack: WirePack) {
+    const layout = pack.structure.layout
+    if (layout === 'xml') {
+      const record = pack.structure.recordTag || 'record'
+      const count = pack.structure.control?.countField
+      edit((s) => ({
+        ...s,
+        method: 'xml',
+        formatPack: pack.id,
+        xml: {
+          record: '/wire/' + record,
+          count: count ? '/wire/' + count : '',
+          day: '',
+        },
+      }))
+      return
+    }
+    if (layout === 'delimited') {
+      edit((s) => ({
+        ...s,
+        method: 'plain',
+        sep: pack.structure.delimiter || '|',
+        header: pack.structure.header ? 1 : s.header,
+        names: [],
+        terminated: false,
+        formatPack: pack.id,
+      }))
+    }
   }
   function loadFormat(id: string) {
     void act('加载格式校验包', async () => {
       reset()
       const loaded = await wireSpec<WirePack>(project, 'pack', { id })
       setFormatPack(loaded)
+      applyPack(loaded)
     })
   }
   async function act(title: string, action: () => Promise<void>) {
@@ -193,7 +239,7 @@ export function SingleSource({
   function peek() {
     void act('核实结构', async () => {
       const result = await qa<SinglePreview>(project, 'singlePreview', {
-        source: { ...source, single: { date } },
+        source: { ...source, single: { date }, formatPack: formatPack?.id || source.formatPack },
       })
       if (result.doc.id !== doc?.id || result.doc.sha !== doc.sha || result.single.date !== date)
         throw Error('原件已变化，请重新试读。')

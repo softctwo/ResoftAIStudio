@@ -14,7 +14,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from . import access, keychain, materials, wire_crypto, wire_desk, wire_generate, wire_spec, wire_validate, workbench
+from . import access, keychain, materials, quality, wire_crypto, wire_desk, wire_generate, wire_spec, wire_validate, workbench
 
 
 def example_doc(**extra):
@@ -412,3 +412,97 @@ class WireSpec(unittest.TestCase):
         )
         self.assertFalse(blocked["ok"])
         self.assertIn("count", {item["code"] for item in blocked["issues"]})
+
+    def quality(self, op, **data):
+        body = dict(op=op, project=self.project, actor="张测试") | data
+        access.guard(self.service, None, "/api/quality", body)
+        return quality.handle(self.service, body)
+
+    def test_east_example_single_preview_excludes_validated_trailer(self):
+        generated = self.call("generate", id="east-example")
+        material = generated["material"]
+        source = dict(
+            id=material["id"],
+            method="plain",
+            header=1,
+            names=[],
+            sep="|",
+            terminated=False,
+            single=dict(date="2026-11-30"),
+            formatPack="east-example",
+        )
+        preview = self.quality("singlePreview", source=source)
+        self.assertEqual(preview["sample"]["headers"], ["机构号", "合同编号", "报告日", "币种", "余额"])
+        self.assertEqual(len(preview["sample"]["rows"]), 2)
+        self.assertEqual(preview["sample"]["rows"][0]["values"][1], "K0001")
+        self.assertTrue(all("END" not in row["values"] for row in preview["sample"]["rows"]))
+        checked = self.quality(
+            "check",
+            source=source,
+            plan=dict(name="合成 EAST 示例", keys=["合同编号"], rules=[dict(id="A01", field="余额", check="nonnegative", arg="", message="核对余额")]),
+            confirmed=True,
+        )
+        self.assertEqual(checked["singleReport"]["rows"], 2)
+        self.assertEqual(preview["sample"]["source"]["formatPack"], "east-example")
+        self.assertEqual(preview["sample"]["source"]["skipTrailer"], "END")
+        path = self.service.root / self.project / "wire-out" / generated["archive"]
+        with zipfile.ZipFile(path) as archive:
+            payload = archive.read(generated["file"]).decode("utf-8")
+        padded = materials.store(
+            self.service,
+            self.project,
+            "合成尾空行试读.txt",
+            len((payload + "\n").encode("utf-8")),
+            io.BytesIO((payload + "\n").encode("utf-8")),
+        )
+        padded_preview = self.quality(
+            "singlePreview",
+            source=source | dict(id=padded["id"]),
+        )
+        self.assertEqual(len(padded_preview["sample"]["rows"]), 2)
+        self.assertTrue(all("END" not in row["values"] for row in padded_preview["sample"]["rows"]))
+
+    def test_east_example_single_preview_blocks_missing_trailer(self):
+        generated = self.call("generate", id="east-example")
+        path = self.service.root / self.project / "wire-out" / generated["archive"]
+        with zipfile.ZipFile(path) as archive:
+            payload = archive.read(generated["file"]).decode("utf-8")
+        missing = "\n".join(line for line in payload.splitlines() if not line.startswith("END")) + "\n"
+        broken = materials.store(
+            self.service,
+            self.project,
+            "合成缺控制尾试读.txt",
+            len(missing.encode("utf-8")),
+            io.BytesIO(missing.encode("utf-8")),
+        )
+        with self.assertRaisesRegex(ValueError, "阻断"):
+            self.quality(
+                "singlePreview",
+                source=dict(
+                    id=broken["id"],
+                    method="plain",
+                    header=1,
+                    names=[],
+                    sep="|",
+                    terminated=False,
+                    single=dict(date="2026-11-30"),
+                    formatPack="east-example",
+                ),
+            )
+
+    def test_ybt_example_single_preview_reads_records_after_format_check(self):
+        generated = self.call("generate", id="ybt-example")
+        material = generated["material"]
+        preview = self.quality(
+            "singlePreview",
+            source=dict(
+                id=material["id"],
+                method="xml",
+                xml=dict(record="/wire/record", count="/wire/笔数", day=""),
+                single=dict(date="2026-11-30"),
+                formatPack="ybt-example",
+            ),
+        )
+        self.assertEqual(len(preview["sample"]["rows"]), 2)
+        self.assertEqual(preview["sample"]["source"]["formatPack"], "ybt-example")
+        self.assertEqual(preview["sample"]["rows"][0]["values"][1], "K0001")

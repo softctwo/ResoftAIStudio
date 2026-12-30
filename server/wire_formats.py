@@ -45,12 +45,17 @@ def layout(doc, raw):
     custom = raw.get("names", [])
     if not isinstance(custom, list):
         raise ValueError("无表头模式需要按列序提供字段清单")
-    return options | dict(
+    skip = checked(raw.get("skipTrailer", ""), 16) if raw.get("skipTrailer") else ""
+    bound = dict(
         method=method,
         names=names(custom) if custom else [],
         sep=sep if plain else "",
         terminated=plain and raw.get("terminated") is True,
+        skipTrailer=skip,
     )
+    if raw.get("formatPack"):
+        bound["formatPack"] = checked(raw.get("formatPack"), 40)
+    return options | bound
 
 
 def _plain(reader, spec):
@@ -67,6 +72,31 @@ def _plain(reader, spec):
                 raise ValueError(f"报文第 {i} 行缺少约定的行尾分隔符")
             raw = raw[: -len(sep)]
         yield i, raw.split(sep, LIMIT)
+
+
+def _without_trailer(iterator, mark):
+    prev = None
+    held_empty = []
+    for item in iterator:
+        _line, row = item
+        if not row:
+            if prev is None:
+                yield item
+            else:
+                held_empty.append(item)
+            continue
+        if prev is not None:
+            yield prev
+            yield from held_empty
+            held_empty = []
+        prev = item
+    if prev is None:
+        yield from held_empty
+        return
+    _line, row = prev
+    if not (row and str(row[0]).startswith(mark)):
+        yield prev
+    yield from held_empty
 
 
 def checked_rows(iterator, header, excel):
@@ -127,6 +157,8 @@ def table(service, project, doc, spec, *, date="", profile=None, index=None):
                 while header and not header[-1]:
                     header.pop()
             header = names(header)
+        if spec.get("skipTrailer") and not excel:
+            iterator = _without_trailer(iterator, spec["skipTrailer"])
         yield header, checked_rows(iterator, header, excel)
 
 

@@ -21,7 +21,9 @@ export type WirePack = WirePackInfo & {
     encoding: string
     delimiter: string
     header: boolean
+    recordTag?: string
     fields: { name: string; type: string; required: boolean; length: number }[]
+    control?: { headerMark: string; trailerMark: string; countField: string }
   }
   digest: { alg: string; required: boolean }
   signature: { alg: string; required: boolean }
