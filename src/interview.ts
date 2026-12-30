@@ -66,6 +66,7 @@ export type Index = {
   rounds: Round[]
   changes: Entry[]
   todos: Todo[]
+  todoForms: string[]
 }
 export type SplitBatch = { scenes: string[]; rows: number; links: number }
 export type SplitPlan = {

@@ -563,7 +563,7 @@ export default function InterviewDesk({
                                   <FileDown size={14} />
                                   下载表格
                                 </button>
-                                {info?.todos.some((item) => item.form === r.id) && (
+                                {info?.todoForms?.includes(r.id) && (
                                   <button
                                     className="link"
                                     disabled={!access.can('internal') || busy}
