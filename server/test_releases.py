@@ -176,7 +176,7 @@ class ReleaseManager(unittest.TestCase):
         self.assertEqual(self.api("index", project=self.q)["items"], [])
         with self.assertRaisesRegex(ValueError, "当前项目"):
             self.api("detail", project=self.q, id=row["id"])
-        for op in ("reject", "withdraw", "collect", "resolve", "exercise", "kit", "export"):
+        for op in ("reject", "withdraw", "collect", "resolve", "exercise", "kit", "export", "ticket"):
             with self.assertRaises(team.Denied):
                 self.api(op, self.reader, id=row["id"])
         detail = self.api("detail", self.reader, id=row["id"])

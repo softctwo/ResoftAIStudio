@@ -55,6 +55,8 @@ export type Release = RecordHead & {
   receipt: { version?: string; status?: string; sha256?: string; code?: number; previous?: string }
   holds: string[]
   reviewNote: string
+  fingerprint?: string
+  rollback?: { area: string; step: string }[]
   verify?: {
     steps: string[]
     candidate: string
@@ -95,7 +97,7 @@ export const styleFor = (s: string) =>
 export const running = (s: string) => s === 'deploying' || s === 'checking'
 export const releaseApi = <T>(project: string, op: string, data: object = {}) =>
   api<T>('releases', { ...data, op, project })
-export async function exportRelease(project: string, op: 'export' | 'kit', id?: string) {
+export async function exportRelease(project: string, op: 'export' | 'kit' | 'ticket', id?: string) {
   const res = await fetch('/api/releases', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -108,6 +110,6 @@ export async function exportRelease(project: string, op: 'export' | 'kit', id?: 
   saveBlob(
     await res.blob(),
     res.headers.get('Content-Disposition')?.match(/filename="([^"]+)"/)?.[1] ||
-      (op === 'kit' ? 'onboarding.zip' : 'release.xlsx'),
+      (op === 'kit' ? 'onboarding.zip' : op === 'ticket' ? 'release-ticket.json' : 'release.xlsx'),
   )
 }

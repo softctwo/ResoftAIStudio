@@ -9,7 +9,18 @@ import re
 import time
 from uuid import uuid4
 from .bootstrap import install
-from . import deploy, handover, mapping_excel, operations, package_release, regime_pack, release_drill, release_proof, review_gate
+from . import (
+    deploy,
+    handover,
+    mapping_excel,
+    operations,
+    package_release,
+    regime_pack,
+    release_drill,
+    release_lock,
+    release_proof,
+    review_gate,
+)
 from .etl_runtime import dump
 from .workbench import checked
 
@@ -32,6 +43,12 @@ CREATE TABLE IF NOT EXISTS release_events (
 );
 CREATE INDEX IF NOT EXISTS release_events_by_job ON release_events(job,seq);
 """
+ROLLBACK = (
+    dict(area="应用制品", step="按本记录恢复预案回退应用制品。工作台自动恢复只涉及应用制品。"),
+    dict(area="数据库", step="数据库脚本回退为人工步骤。工作台不执行数据库变更，须由数据库管理员按现场预案单独完成。"),
+    dict(area="作业调度", step="作业调度回退为人工步骤。工作台不启停调度作业，须由调度管理员按现场预案单独完成。"),
+    dict(area="配置与其他依赖", step="配置与其他依赖由管理员单独管理，回退为人工步骤。"),
+)
 LABELS = {
     "checking": "预检中",
     "waiting": "待审批",
@@ -114,6 +131,8 @@ def init(db):
     cols = {row[1] for row in db.execute("PRAGMA table_info(release_jobs)")}
     if "verify" not in cols:
         db.execute("ALTER TABLE release_jobs ADD COLUMN verify TEXT DEFAULT '{}'")
+    if "lockfp" not in cols:
+        db.execute("ALTER TABLE release_jobs ADD COLUMN lockfp TEXT DEFAULT ''")
     package_release.init(db)
     now = int(time.time())
     for r in db.execute("SELECT * FROM release_jobs WHERE state IN ('deploying','checking')").fetchall():
@@ -128,6 +147,11 @@ def init(db):
     db.execute("""UPDATE tasks SET status='failed',summary='旧版预检已失效，请重新预检',result=json_set(result,'$.canConfirm',json('false'))
               WHERE kind='ssh' AND status='waiting' AND NOT EXISTS(SELECT 1 FROM release_jobs j WHERE j.id=tasks.id)""")
     expire(db, now)
+
+
+def _drop_lock(row):
+    mark = row["lockfp"] if "lockfp" in row.keys() else ""
+    release_lock.release(row["target"], row["id"], mark)
 
 
 def _generation(db, project, target, mode):
@@ -217,6 +241,8 @@ def dispatch(service, project, key, confirmed):
             raise ValueError("预检任务状态已变化")
         if r["mode"] in ("ssh", "package"):
             regime_pack.require_replaced(db, project)
+        if confirmed and r["mode"] == "ssh":
+            release_lock.require_holder(r["target"], key, r["lockfp"] if "lockfp" in r.keys() else "")
         return release_proof.verify(db, r, service)
 
 
@@ -252,6 +278,8 @@ def failed(db, project, key, exc, reason):
     _event(db, key, "发布智能体", state, reason, now)
     if state in ("uncertain", "recovered"):
         _incident(db, row, reason, now)
+    if row["mode"] == "ssh" and state != "uncertain":
+        _drop_lock(row)
 
 
 def finish(db, project, key, result, now):
@@ -279,6 +307,8 @@ def finish(db, project, key, result, now):
         )
         if r["mode"] == "package":
             package_release.apply(db, project, receipt)
+        if r["mode"] == "ssh" and state == "released":
+            _drop_lock(r)
     _event(db, key, "发布智能体", state, result["summary"], now)
 
 
@@ -323,8 +353,31 @@ def approve(db, project, key, digest, person=None, details=None):
             raise ValueError("该环境有待核实的发布记录，请先登记核实结论")
         if other["state"] == "waiting":
             _retire(db, other, "expired", "发布智能体", "其他变更已获确认。", now)
-    db.execute("UPDATE release_jobs SET reviewer=?,approved=?,note=? WHERE id=?", (actor, now, note, key))
-    _event(db, key, actor, "deploying", "确认制品、目标和变更范围。" + note, now)
+    mark = ""
+    if row["mode"] == "ssh":
+        held = release_lock.holder(row["target"])
+        occupant = held.get("job")
+        held_mark = held.get("fingerprint") or ""
+        if occupant and occupant != key:
+            local = db.execute(
+                "SELECT state,resolution FROM release_jobs WHERE id=?", (occupant,)
+            ).fetchone()
+            stale = local and not (
+                local["state"] == "deploying" or (local["state"] == "uncertain" and not local["resolution"])
+            )
+            if stale:
+                release_lock.release(row["target"], occupant, held_mark)
+            else:
+                raise ValueError(release_lock.BUSY)
+        mark = release_lock.acquire(row["target"], key, project, json.loads(row["plan"]).get("change", ""))
+        db.execute("UPDATE release_jobs SET lockfp=? WHERE id=?", (mark, key))
+    try:
+        db.execute("UPDATE release_jobs SET reviewer=?,approved=?,note=? WHERE id=?", (actor, now, note, key))
+        _event(db, key, actor, "deploying", "确认制品、目标和变更范围。" + note, now)
+    except Exception:
+        if row["mode"] == "ssh":
+            release_lock.release(row["target"], key, mark)
+        raise
 
 
 def decision(db, row, body, person, op):
@@ -351,6 +404,8 @@ def decision(db, row, body, person, op):
             (row["id"], now, actor, msg),
         )
         db.execute("UPDATE release_jobs SET updated=? WHERE id=?", (now, row["id"]))
+        if row["mode"] == "ssh":
+            _drop_lock(row)
         if row["ticket"]:
             item = db.execute(
                 "SELECT content FROM cases WHERE id=? AND project=?", (row["ticket"], row["project"])
@@ -587,6 +642,26 @@ def _details(db, row, person):
             changes.append(
                 "目标正进行其他变更" if other["state"] == "deploying" else "同环境存在待核实的远程变更"
             )
+        if row["mode"] == "ssh":
+            try:
+                held = release_lock.holder(row["target"])
+            except (KeyError, ValueError, OSError):
+                held = {}
+            if held.get("job") and held.get("job") != row["id"]:
+                changes.append(release_lock.BUSY)
+    extra = {}
+    if row["mode"] == "ssh":
+        extra["rollback"] = [dict(item) for item in ROLLBACK]
+        saved = row["lockfp"] if "lockfp" in row.keys() else ""
+        if saved:
+            extra["fingerprint"] = saved
+        else:
+            try:
+                extra["fingerprint"] = release_lock.fingerprint(row["target"])
+            except (KeyError, ValueError, OSError):
+                extra["fingerprint"] = ""
+    elif row["mode"] == "package":
+        extra["rollback"] = [dict(item) for item in ROLLBACK]
     return _summary(row) | dict(
         own=own,
         preflight=preview,
@@ -596,6 +671,7 @@ def _details(db, row, person):
         receipt=json.loads(row["receipt"]),
         holds=list(dict.fromkeys(changes)),
         verify=_verify_view(db, row),
+        **extra,
     )
 
 
@@ -682,6 +758,12 @@ def export(detail):
             [[handover._when(v["created"]), v["actor"], v["label"], v["summary"]] for v in detail["events"]],
             [25, 18, 22, 80],
         ),
+        handover._sheet(
+            "回退清单",
+            ["范围", "步骤"],
+            [[item["area"], item["step"]] for item in detail.get("rollback") or ROLLBACK],
+            [18, 88],
+        ),
     ]
     raw = mapping_excel.write_workbook(sheets)
     return handover.Download(
@@ -689,6 +771,29 @@ def export(detail):
         len(raw),
         "release-" + detail["id"][:8] + ".xlsx",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    )
+
+
+def ticket(detail):
+    plan = detail["plan"]
+    payload = dict(
+        change=detail["change"],
+        id=detail["id"],
+        target=detail["target"],
+        version=detail["version"],
+        action=detail["action"],
+        state=detail["label"],
+        fingerprint=detail.get("fingerprint", ""),
+        scope=plan.get("scope", ""),
+        fallback=plan.get("fallback", ""),
+        rollback=detail.get("rollback") or [dict(item) for item in ROLLBACK],
+    )
+    raw = json.dumps(payload, ensure_ascii=False, indent=2).encode()
+    return handover.Download(
+        io.BytesIO(raw),
+        len(raw),
+        "release-ticket-" + detail["id"][:8] + ".json",
+        "application/json",
     )
 
 
@@ -735,7 +840,7 @@ def handle(service, body, person=None):
             return package_release.inventory(service, project)
         if op == "pkgReg":
             return package_release.register(service, project, body, person)
-        if op in ("index", "detail", "export", "withdraw", "reject"):
+        if op in ("index", "detail", "export", "ticket", "withdraw", "reject"):
             expire(db, int(time.time()), project)
         if op == "index":
             return _index(db, project, body)
@@ -744,6 +849,8 @@ def handle(service, body, person=None):
             return _details(db, row, person)
         if op == "export":
             return export(_details(db, row, person))
+        if op == "ticket":
+            return ticket(_details(db, row, person))
         if op == "collect":
             return collect(db, row, body, person)
         if op in ("withdraw", "reject", "resolve"):
