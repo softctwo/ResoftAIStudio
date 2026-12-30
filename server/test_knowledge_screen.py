@@ -39,6 +39,15 @@ class KnowledgeScreenTests(unittest.TestCase):
         self.assertIn("分隔证件号", kinds)
         self.assertIn("账号片段", kinds)
         self.assertTrue(any("11010119900101123X" in item["snippet"] or "110101" in item["snippet"] for item in preview["hits"]))
+        with self.service.db() as db:
+            paired = knowledge_screen.preview(
+                db,
+                self.project,
+                self.draft(context="合成证件 110101 19900101 1234\n合成证件 110101 19900101 5678"),
+                knowledge.SENSITIVE,
+            )
+        snippets = {item["snippet"] for item in paired["hits"] if item["kind"] == "分隔证件号"}
+        self.assertEqual(snippets, {"110101199001011234", "110101199001015678"})
 
     def test_custom_word_blocks_publish_until_reasoned_override(self):
         with self.service.db() as db:
@@ -129,3 +138,16 @@ class KnowledgeScreenTests(unittest.TestCase):
             knowledge_screen.save_words(db, self.project, ["合成客户甲"])
             with self.assertRaisesRegex(ValueError, "禁止词"):
                 knowledge.screen(db, "对外说明含合成客户甲", self.project)
+
+    def test_preview_ignores_rules_unless_publishing_test_rules(self):
+        hidden = self.draft(
+            kind="解决方案",
+            rules="id,field,check,arg,message\nR01,account_id,required,,password=synthetic-secret",
+        )
+        with self.service.db() as db:
+            skipped = knowledge_screen.preview(db, self.project, hidden, knowledge.SENSITIVE)
+            kept = knowledge_screen.preview(
+                db, self.project, hidden | dict(kind="测试规则"), knowledge.SENSITIVE
+            )
+        self.assertFalse(skipped["hits"])
+        self.assertTrue(any(item["hard"] for item in kept["hits"]))

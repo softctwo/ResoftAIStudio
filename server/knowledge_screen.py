@@ -31,15 +31,44 @@ CREATE TABLE IF NOT EXISTS knowledge_screen_audits(
 CREATE INDEX IF NOT EXISTS knowledge_screen_audits_project ON knowledge_screen_audits(project, created);
 """
 
-_SEP = re.compile(r"[\s\-_/·•]+")
 _GROUPED_ACCOUNT = re.compile(r"(?<!\d)(?:\d{4}[\s\-]){2,}\d{4}(?!\d)")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
-_ID15 = re.compile(r"(?<!\d)\d{15}(?!\d)")
-_ID18 = re.compile(r"(?<!\d)\d{17}[\dXx](?!\d)")
+_ID_GROUP = re.compile(r"[\dXx]+")
+_INTRA_SEP = set(" \t-_/·•")
 
 
 def _norm(text):
     return unicodedata.normalize("NFKC", text or "")
+
+
+def _spaced_ids(folded):
+    found = []
+    for line in folded.splitlines():
+        groups = list(_ID_GROUP.finditer(line))
+        index = 0
+        while index < len(groups):
+            assembled = groups[index].group(0)
+            cursor = index
+            hit = ""
+            while True:
+                if cursor > index and len(assembled) == 18 and re.fullmatch(r"\d{17}[\dXx]", assembled):
+                    hit = assembled
+                    break
+                if len(assembled) >= 18 or cursor + 1 >= len(groups):
+                    break
+                between = line[groups[cursor].end() : groups[cursor + 1].start()]
+                if not between or any(char not in _INTRA_SEP for char in between):
+                    break
+                assembled += groups[cursor + 1].group(0)
+                cursor += 1
+            if not hit and cursor > index and len(assembled) == 15 and assembled.isdigit():
+                hit = assembled
+            if hit:
+                found.append(hit)
+                index = cursor + 1
+            else:
+                index += 1
+    return found
 
 
 def words(db, project):
@@ -110,13 +139,8 @@ def inspect(db, text, project=None, sensitive=None):
                 label = _norm(word).casefold()
                 if label in folded:
                     _add(hits, "禁止词", word, False)
-    collapsed = _SEP.sub("", folded)
-    if collapsed != folded:
-        for pattern, kind in ((_ID18, "分隔证件号"), (_ID15, "分隔证件号")):
-            match = pattern.search(collapsed)
-            if match:
-                _add(hits, kind, match.group(0), False)
-                break
+    for item in _spaced_ids(folded):
+        _add(hits, "分隔证件号", item, False)
     for match in _GROUPED_ACCOUNT.finditer(folded):
         piece = match.group(0)
         if _DATE.fullmatch(piece):
@@ -164,8 +188,8 @@ def audit(db, project, subject, actor, reason, hits):
 
 
 def preview(db, project, body, sensitive=None):
-    text = " ".join(
-        str(body.get(key, "") or "")
-        for key in ("title", "area", "context", "solution", "acceptance", "rules", "release")
-    )
+    keys = ["title", "area", "context", "solution", "acceptance", "release"]
+    if body.get("kind") == "测试规则":
+        keys.append("rules")
+    text = " ".join(str(body.get(key, "") or "") for key in keys)
     return dict(hits=inspect(db, text, project, sensitive), words=words(db, project))
