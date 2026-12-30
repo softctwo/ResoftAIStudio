@@ -144,7 +144,7 @@ class InterviewDraftTest(unittest.TestCase):
         self.assertEqual(preview["precheck"]["ready"], 0)
 
     def followup_sheets(self):
-        book = self.op("download", id=self.id, followup=True)
+        book = self.op("download", id=self.id, followup=True, mask=False, scope="合成回填核对")
         self.assertIn("Followup", book.filename)
         with book.stream:
             return test_interviews.mapping_excel.read_workbook(
@@ -156,6 +156,15 @@ class InterviewDraftTest(unittest.TestCase):
         body = self.draft_body(sheet)
         preview = self.op("draftPreview", **body)
         self.op("draftSave", **body, token=preview["token"], note="先确认账户来源")
+        masked = self.op("download", id=self.id, followup=True)
+        self.assertIn("Followup-Masked", masked.filename)
+        with masked.stream:
+            hidden = test_interviews.mapping_excel.read_workbook(
+                masked.filename, test_interviews.encoded(masked.stream.read())
+            )["sheets"]
+        hidden_follow = next(item for item in hidden if item["name"] == "追问清单")
+        self.assertTrue(hidden_follow["rows"][1:])
+        self.assertTrue(all(row[3] == "已脱敏" for row in hidden_follow["rows"][1:]))
         sheets = self.followup_sheets()
         names = [item["name"] for item in sheets]
         self.assertIn("追问清单", names)
@@ -259,7 +268,7 @@ class InterviewDraftTest(unittest.TestCase):
         self.op("draftSave", **body, token=preview["token"], note="目标表待核实")
         self.assertTrue(any(item["reason"].startswith("待核实") for item in self.op("todos", id=self.id)))
         self.args["version"] = mapping_store.load(self.s, self.p)["versions"][0]["version"]
-        sheet = self.op("download", id=self.id)
+        sheet = self.op("download", id=self.id, mask=False, scope="合成回填核对")
         with sheet.stream:
             self.sheet = test_interviews.mapping_excel.read_workbook(
                 sheet.filename, test_interviews.encoded(sheet.stream.read())
@@ -274,14 +283,14 @@ class InterviewDraftTest(unittest.TestCase):
     def test_followup_requires_open_todos(self):
         self.form()
         with self.assertRaisesRegex(ValueError, "没有未确认项"):
-            self.op("download", id=self.id, followup=True)
+            self.op("download", id=self.id, followup=True, mask=False, scope="合成回填核对")
         sheet = self.form()
         body = self.draft_body(sheet)
         preview = self.op("draftPreview", **body)
         self.op("draftSave", **body, token=preview["token"], note="本批尚未确认来源")
         self.op("toggle", id=self.id, ended=True, note="先结束再核对")
         with self.assertRaisesRegex(ValueError, "已结束"):
-            self.op("download", id=self.id, followup=True)
+            self.op("download", id=self.id, followup=True, mask=False, scope="合成回填核对")
 
     def test_later_apply_clears_resolved_gap_todos(self):
         sheet = self.fill_one()
@@ -290,7 +299,7 @@ class InterviewDraftTest(unittest.TestCase):
         self.op("draftSave", **body, token=preview["token"], note="先确认账户来源")
         self.assertTrue(any(item["subject"].endswith("F2") for item in self.op("todos", id=self.id)))
         self.args["version"] = 2
-        sheet = self.op("download", id=self.id)
+        sheet = self.op("download", id=self.id, mask=False, scope="合成回填核对")
         with sheet.stream:
             self.sheet = test_interviews.mapping_excel.read_workbook(
                 sheet.filename, test_interviews.encoded(sheet.stream.read())

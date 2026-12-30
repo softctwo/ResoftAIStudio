@@ -16,10 +16,18 @@ run('interview', async ({ p, go, dialog, hit, text, check, fit, shot, assert, cl
   await check()
   await hit('创建批次')
   await text('合成财务数据访谈', desk)
-  const receipt = p.waitForEvent('download')
+  const maskedReceipt = p.waitForEvent('download')
   await hit('下载表格')
+  const masked = await maskedReceipt
+  assert.match(masked.suggestedFilename(), /Interview-Masked-V1/)
+  const receipt = p.waitForEvent('download')
+  await hit('下载含原文表格')
+  await dialog.getByLabel('导出范围').fill('合成回填核对')
+  await check()
+  await hit('确认导出')
   const download = await receipt
   assert.match(download.suggestedFilename(), /Interview-V1/)
+  assert.doesNotMatch(download.suggestedFilename(), /Masked/)
   const path = await download.path()
   const buffer = execFileSync(process.env.PYTHON || 'python3', [
     '-c',

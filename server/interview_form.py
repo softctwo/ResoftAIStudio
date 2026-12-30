@@ -64,6 +64,29 @@ LAYOUT = (
 COVER = "访谈范围"
 HEAD = ["回填编号", "发出版本", "主题", "负责人", "计划日期", "场景数"]
 CLEAR = "【清空】"
+MASK = {
+    "表名确认": ("目标表",),
+    "字段确认": ("目标字段", "值域"),
+    "场景确认": ("过滤条件",),
+    "取数回填": (
+        "目标字段",
+        "源系统",
+        "源表",
+        "源字段",
+        "源类型",
+        "默认值",
+        "字典ID",
+        "关联表",
+        "关联字段",
+        "主表关联键",
+        "关联表键",
+        "访谈纪要",
+    ),
+}
+MASK_NOTE = (
+    "脱敏导出",
+    "本表已隐去客户字段、过滤条件、来源和纪要。空白表示已脱敏，不表示原值为空。回填请使用含原文的表格。",
+)
 NOTES = [
     (
         "使用范围",
@@ -344,7 +367,25 @@ FOLLOWUP_NOTE = (
 )
 
 
-def workbook(row, records, followup=None):
+def _mask(sheets):
+    for sheet in sheets:
+        labels = MASK.get(sheet["name"])
+        if sheet["name"] == "追问清单":
+            labels = ("未确认原因",)
+        if not labels:
+            continue
+        head = sheet["rows"][0]
+        indexes = [head.index(name) for name in labels if name in head]
+        for row in sheet["rows"][1:]:
+            row += [""] * (len(head) - len(row))
+            for index in indexes:
+                if sheet["name"] == "追问清单" and row[index]:
+                    row[index] = "已脱敏"
+                else:
+                    row[index] = ""
+
+
+def workbook(row, records, followup=None, mask=False):
     sheets = [
         dict(name=COVER, headerRow=1, freeze="B2", rows=[HEAD, cover(row)], widths=[39, 16, 44, 20, 18, 12])
     ]
@@ -357,6 +398,8 @@ def workbook(row, records, followup=None):
             )
         )
     notes = list(NOTES)
+    if mask:
+        notes = [MASK_NOTE, *notes]
     if followup is not None:
         notes = [FOLLOWUP_NOTE, *notes]
         sheets.append(
@@ -371,10 +414,14 @@ def workbook(row, records, followup=None):
             )
         )
     sheets.append(handover._sheet("填写指引", ["说明", "填写方法"], notes, [22, 105]))
+    if mask:
+        _mask(sheets)
     blob = mapping_excel.write_workbook(sheets)
     if len(blob) > 16 * 1024 * 1024:
         raise ValueError("回填工作簿超过 16 MiB，请缩小范围")
     kind = "Followup" if followup is not None else "Interview"
+    if mask:
+        kind += "-Masked"
     return handover.Download(
         io.BytesIO(blob),
         len(blob),

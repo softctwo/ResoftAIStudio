@@ -316,7 +316,7 @@ def retire_applied(db, project, form_id, subjects):
     _store(db, project, form_id, kept + _gap_todos(latest, ids))
 
 
-def followup(db, project, body):
+def followup(db, project, body, mask=True):
     """按未确认待办生成追问清单。答复仍导入原批次，走同一预检与审计。"""
     row, _base, ids, issued = interviews._original(db, project, body)
     todos = list_todos(db, project, dict(id=row["id"]))
@@ -356,7 +356,7 @@ def followup(db, project, body):
             listed.append(
                 dict(sheet=sheet, row=line, subject=item["subject"], reason=item["reason"])
             )
-    return form.workbook(row, records, followup=listed)
+    return form.workbook(row, records, followup=listed, mask=mask)
 
 
 def handle(db, project, op, body):
