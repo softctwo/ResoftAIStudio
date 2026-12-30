@@ -55,6 +55,19 @@ export type Release = RecordHead & {
   receipt: { version?: string; status?: string; sha256?: string; code?: number; previous?: string }
   holds: string[]
   reviewNote: string
+  verify?: {
+    steps: string[]
+    candidate: string
+    previous: string
+    collected: {
+      observedVersion?: string
+      health?: string
+      sha256?: string
+      note?: string
+      actor?: string
+      created?: number
+    }
+  }
 }
 export type Start = { mode: ReleaseMode; target?: string; action?: string; copy?: Release }
 export type Props = {

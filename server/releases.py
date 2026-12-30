@@ -5,6 +5,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import re
 import time
 from uuid import uuid4
 from .bootstrap import install
@@ -20,7 +21,8 @@ CREATE TABLE IF NOT EXISTS release_jobs (
  created INTEGER NOT NULL,updated INTEGER NOT NULL,actor TEXT NOT NULL,requester TEXT NOT NULL,
  state TEXT NOT NULL,summary TEXT NOT NULL,plan TEXT NOT NULL,preflight TEXT DEFAULT '{}',
  expires INTEGER DEFAULT 0,reviewer TEXT DEFAULT '',approved INTEGER DEFAULT 0,receipt TEXT DEFAULT '{}',
- note TEXT DEFAULT '',ticket TEXT DEFAULT '',resolution TEXT DEFAULT '',generation INTEGER DEFAULT 0
+ note TEXT DEFAULT '',ticket TEXT DEFAULT '',resolution TEXT DEFAULT '',generation INTEGER DEFAULT 0,
+ verify TEXT DEFAULT '{}'
 );
 CREATE INDEX IF NOT EXISTS releases_by_project ON release_jobs(project,updated);
 CREATE INDEX IF NOT EXISTS releases_by_target ON release_jobs(project,target,mode,state);
@@ -45,6 +47,16 @@ LABELS = {
     "drilled": "演练完成",
     "interrupted": "执行中断",
 }
+
+
+def _event_label(state):
+    if state in LABELS:
+        return LABELS[state]
+    if state == "inspected":
+        return "核实回执"
+    if state == "reconciled":
+        return "人工核实"
+    return "演练步骤"
 
 
 def _get(db, project, key):
@@ -88,8 +100,20 @@ def expire(db, now, project=None):
         _retire(db, row, "expired", "发布智能体", "预检超过 30 分钟，请重新核验。", now)
 
 
+VERIFY_STEPS = (
+    "只读核对当前链接指向的在用版本，不要切换或重启。",
+    "只读访问本机健康端点，记录 UP、DOWN 或无法确认。",
+    "只读核对当前制品摘要，不要重新传输 JAR。",
+    "只读记录观察到的版本、健康状态和摘要，写入核实回执后再登记结论。",
+)
+HEALTHS = ("UP", "DOWN", "无法确认")
+
+
 def init(db):
     install(db, SCHEMA)
+    cols = {row[1] for row in db.execute("PRAGMA table_info(release_jobs)")}
+    if "verify" not in cols:
+        db.execute("ALTER TABLE release_jobs ADD COLUMN verify TEXT DEFAULT '{}'")
     package_release.init(db)
     now = int(time.time())
     for r in db.execute("SELECT * FROM release_jobs WHERE state IN ('deploying','checking')").fetchall():
@@ -315,7 +339,12 @@ def decision(db, row, body, person, op):
         result = body.get("result")
         if result not in ("已核实原版本运行", "已核实新版本运行", "已隔离服务并转人工处理"):
             raise ValueError("请选择实际核实结果")
-        msg = f"{result}。{note}"
+        collected = _require_receipt(row)
+        _match_receipt(db, row, result, collected)
+        msg = (
+            f"{result}。观察版本 {_shown_version(collected.get('observedVersion') or '')}，健康 {collected['health']}。"
+            f"{note}"
+        )
         db.execute("UPDATE release_jobs SET resolution=? WHERE id=?", (msg, row["id"]))
         db.execute(
             "INSERT INTO release_events(job,created,actor,state,summary)VALUES(?,?,?,'reconciled',?)",
@@ -413,6 +442,128 @@ def _summary(row):
     return result | dict(label=LABELS[row["state"]], change=json.loads(row["plan"]).get("change", ""))
 
 
+def _shown_version(version):
+    return version or "无在用版本"
+
+
+def _running_after(current, job):
+    resolution = job["resolution"] or ""
+    if job["state"] == "released" or resolution.startswith("已核实新版本运行"):
+        return job["version"]
+    if resolution.startswith("已隔离服务并转人工处理"):
+        return ""
+    return current
+
+
+def _previous_version(db, row):
+    current = db.execute("SELECT rowid FROM release_jobs WHERE id=?", (row["id"],)).fetchone()
+    bound = current["rowid"] if current else 0
+    history = db.execute(
+        """SELECT version,state,resolution FROM release_jobs
+           WHERE project=? AND mode=? AND target=? AND id!=?
+             AND (created<? OR (created=? AND rowid<?))
+           ORDER BY created ASC, rowid ASC""",
+        (row["project"], row["mode"], row["target"], row["id"], row["created"], row["created"], bound),
+    ).fetchall()
+    running = ""
+    for job in history:
+        running = _running_after(running, job)
+    return running
+
+
+def _verify_state(row):
+    try:
+        collected = json.loads(row["verify"] or "{}")
+    except (TypeError, ValueError, KeyError):
+        collected = {}
+    if not isinstance(collected, dict):
+        collected = {}
+    return collected
+
+
+def _verify_view(db, row):
+    if row["state"] not in ("uncertain", "recovered"):
+        return dict(steps=[], candidate=row["version"], previous="", collected={})
+    return dict(
+        steps=list(VERIFY_STEPS),
+        candidate=row["version"],
+        previous=_previous_version(db, row),
+        collected=_verify_state(row),
+    )
+
+
+def _require_receipt(row):
+    collected = _verify_state(row)
+    health = collected.get("health")
+    version = collected.get("observedVersion") or ""
+    if health not in HEALTHS:
+        raise ValueError("请先按只读步骤采集核实回执")
+    if health == "UP" and not re.fullmatch(deploy.VERSION, version):
+        raise ValueError("请先按只读步骤采集核实回执")
+    if version and not re.fullmatch(deploy.VERSION, version):
+        raise ValueError("请先按只读步骤采集核实回执")
+    return collected
+
+
+def _match_receipt(db, row, result, collected):
+    version = collected.get("observedVersion") or ""
+    health = collected["health"]
+    previous = _previous_version(db, row)
+    artifact = json.loads(row["preflight"] or "{}").get("artifact") or {}
+    digest = collected.get("sha256") or ""
+    if result == "已核实新版本运行":
+        if health != "UP" or version != row["version"]:
+            raise ValueError("核实结论与回执不符：新版本须为本次目标版本且健康为 UP")
+        if digest and artifact.get("sha256") and digest != artifact["sha256"]:
+            raise ValueError("核实结论与回执不符：新版本摘要须与预检制品一致")
+        return
+    if result == "已核实原版本运行":
+        if health != "UP":
+            raise ValueError("核实结论与回执不符：原版本运行须健康为 UP")
+        if not re.fullmatch(deploy.VERSION, version):
+            raise ValueError("核实结论与回执不符：原版本须填写观察到的版本号")
+        if previous and version != previous:
+            raise ValueError("核实结论与回执不符：原版本须与上次成功发布版本一致")
+        if not previous and version == row["version"]:
+            raise ValueError("核实结论与回执不符：原版本不能写成此次目标版本")
+        return
+    if result == "已隔离服务并转人工处理":
+        if health == "UP":
+            raise ValueError("核实结论与回执不符：隔离处理时健康不能为 UP")
+        return
+    raise ValueError("请选择实际核实结果")
+
+
+def collect(db, row, body, person):
+    if row["state"] not in ("uncertain", "recovered") or row["resolution"]:
+        raise ValueError("该记录无需采集核实回执")
+    actor = person.name if person else checked(body.get("actor", ""), 40) or "本机用户"
+    version = checked(body.get("observedVersion", ""), 40)
+    health = checked(body.get("health", ""), 12)
+    digest = checked(body.get("sha256", ""), 64)
+    note = checked(body.get("note", ""), 800)
+    if health not in HEALTHS:
+        raise ValueError("请选择健康检查结果")
+    if version in ("", "无在用版本"):
+        if health == "UP":
+            raise ValueError("请填写只读观察到的版本号")
+        version = ""
+    elif not re.fullmatch(deploy.VERSION, version):
+        raise ValueError("请填写只读观察到的版本号")
+    if digest and not re.fullmatch(deploy.SHA, digest):
+        raise ValueError("制品摘要须为 64 位小写十六进制")
+    if not note:
+        raise ValueError("请填写只读核实说明")
+    now = int(time.time())
+    payload = dict(observedVersion=version, health=health, sha256=digest, note=note, actor=actor, created=now)
+    db.execute("UPDATE release_jobs SET verify=?,updated=? WHERE id=?", (dump(payload), now, row["id"]))
+    db.execute(
+        "INSERT INTO release_events(job,created,actor,state,summary)VALUES(?,?,?,'inspected',?)",
+        (row["id"], now, actor, f"只读核实回执 · {_shown_version(version)} · {health}。{note}"),
+    )
+    return dict(id=row["id"])
+
+
 def _details(db, row, person):
     preview = json.loads(row["preflight"])
     own = not person or person.id == row["requester"]
@@ -421,8 +572,7 @@ def _details(db, row, person):
         preview.pop("previewId", None)
     events = []
     for item in db.execute("SELECT * FROM release_events WHERE job=? ORDER BY seq", (row["id"],)):
-        label = LABELS.get(item["state"], "人工核实" if item["state"] == "reconciled" else "演练步骤")
-        events.append(dict(item) | dict(label=label))
+        events.append(dict(item) | dict(label=_event_label(item["state"])))
     changes = []
     if row["state"] == "waiting":
         try:
@@ -445,6 +595,7 @@ def _details(db, row, person):
         plan=json.loads(row["plan"]),
         receipt=json.loads(row["receipt"]),
         holds=list(dict.fromkeys(changes)),
+        verify=_verify_view(db, row),
     )
 
 
@@ -506,6 +657,7 @@ def export(detail):
         ("人工核实", detail["resolution"]),
         ("问题编号", detail["ticket"]),
     ]
+    observed = (detail.get("verify") or {}).get("collected") or {}
     ref = plan.get("proof") or {}
     before = detail["preflight"]
     rows = [
@@ -517,6 +669,10 @@ def export(detail):
         ("回执状态", detail["receipt"].get("status")),
         ("回执摘要", detail["receipt"].get("sha256")),
         ("回执版本", detail["receipt"].get("version")),
+        ("核实回执版本", _shown_version(observed.get("observedVersion") or "") if observed.get("health") else observed.get("observedVersion")),
+        ("核实回执健康", observed.get("health")),
+        ("核实回执摘要", observed.get("sha256")),
+        ("核实回执说明", observed.get("note")),
     ]
     sheets = [
         handover._sheet("发布记录", ["项目", "取值"], fields + rows, [22, 88]),
@@ -550,7 +706,7 @@ def safe_task(task, person):
 def report_rows(service, project):
     with service.db() as db:
         return [
-            dict(row) | dict(label=LABELS.get(row["state"], "已人工核实"))
+            dict(row) | dict(label="已人工核实" if row["state"] == "reconciled" else _event_label(row["state"]))
             for row in db.execute(
                 """
          SELECT j.id,j.mode,j.version,e.seq,e.created,e.state FROM release_events e JOIN release_jobs j ON j.id=e.job
@@ -567,7 +723,7 @@ def handle(service, body, person=None):
     op = checked(body.get("op"), 20)
     with service.db() as db:
         operations._require_project(db, project)
-        if op in ("withdraw", "reject", "resolve", "exercise"):
+        if op in ("withdraw", "reject", "resolve", "collect", "exercise"):
             db.execute("BEGIN IMMEDIATE")
         if op == "kit":
             return release_tools.kit(project)
@@ -588,6 +744,8 @@ def handle(service, body, person=None):
             return _details(db, row, person)
         if op == "export":
             return export(_details(db, row, person))
+        if op == "collect":
+            return collect(db, row, body, person)
         if op in ("withdraw", "reject", "resolve"):
             return decision(db, row, body, person, op)
         if op == "advise":

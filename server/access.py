@@ -464,6 +464,7 @@ RELEASES = {
     "exercise": ("deploy", "执行离线发布演练"),
     "withdraw": ("deploy", "撤回远程预检"),
     "reject": ("confirm", "退回远程预检"),
+    "collect": ("confirm", "采集远程核实回执"),
     "resolve": ("confirm", "登记远程核实结论"),
     "export": ("internal", "导出发布记录"),
     "pkgList": ("read", ""),

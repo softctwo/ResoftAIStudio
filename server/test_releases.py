@@ -114,10 +114,28 @@ class ReleaseManager(unittest.TestCase):
         )
         return self.wait(r["id"])
 
-    def mock(self, code=0, healthy=True):
+    def mock(self, code=0, healthy=True, version="1.0.1", sha=None):
         self.ssh.side_effect = None
-        output = {"status": "healthy", "version": "1.0.1", "sha256": self.sha} if healthy else {}
+        digest = self.sha if sha is None else sha
+        output = {"status": "healthy", "version": version, "sha256": digest} if healthy else {}
         self.ssh.return_value = subprocess.CompletedProcess([], code, stdout=json.dumps(output).encode())
+
+    def register(self, version, content):
+        path = self.root / f"synthetic-{version}.jar"
+        path.write_bytes(content)
+        path.chmod(0o600)
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        self.target["artifacts"][version] = dict(file=str(path), sha256=digest)
+        self.configure()
+        return digest
+
+    def release_ok(self, version):
+        digest = self.target["artifacts"][version]["sha256"]
+        pre = self.plan(version=version)
+        self.mock(version=version, sha=digest)
+        released = self.confirm(pre, self.reviewer)
+        self.assertEqual(released["state"], "released")
+        return released
 
     def test_full_approval_cycle_keeps_both_receipts(self):
         first = self.plan(member="a")
@@ -158,7 +176,7 @@ class ReleaseManager(unittest.TestCase):
         self.assertEqual(self.api("index", project=self.q)["items"], [])
         with self.assertRaisesRegex(ValueError, "当前项目"):
             self.api("detail", project=self.q, id=row["id"])
-        for op in ("reject", "withdraw", "resolve", "exercise", "kit", "export"):
+        for op in ("reject", "withdraw", "collect", "resolve", "exercise", "kit", "export"):
             with self.assertRaises(team.Denied):
                 self.api(op, self.reader, id=row["id"])
         detail = self.api("detail", self.reader, id=row["id"])
@@ -201,6 +219,15 @@ class ReleaseManager(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "待核实"):
             self.confirm(other, self.reviewer)
         self.ssh.assert_called_once()
+        self.api(
+            "collect",
+            self.reviewer,
+            id=pre["id"],
+            observedVersion="1.0.0",
+            health="UP",
+            sha256="",
+            note="只读核对当前链接与健康端点",
+        )
         data = dict(id=pre["id"], note="在用版本已由值守复核", result="已核实原版本运行")
         self.api("resolve", self.reviewer, **data)
         with self.assertRaises(ValueError):
@@ -212,6 +239,301 @@ class ReleaseManager(unittest.TestCase):
         self.assertEqual(self.confirm(other, self.reviewer)["state"], "recovered")
         self.assertEqual(self.api("index")["stats"]["uncertain"], 0)
         self.assertEqual(len(operations.cases(self.s, self.p)), 2)
+
+    def test_uncertain_detail_lists_readonly_verify_steps(self):
+        pre = self.plan()
+        self.mock(0, False)
+        unclear = self.confirm(pre, self.reviewer)
+        self.assertEqual(unclear["state"], "uncertain")
+        steps = unclear["verify"]["steps"]
+        self.assertGreaterEqual(len(steps), 4)
+        self.assertTrue(all("只读" in step for step in steps))
+        self.assertIn("不要切换或重启", "".join(steps))
+        self.assertEqual(unclear["verify"]["candidate"], "1.0.1")
+        self.assertEqual(unclear["verify"]["collected"], {})
+        labels = self.api("index")["labels"]
+        self.assertNotIn("inspected", labels)
+        self.assertNotIn("核实回执", labels.values())
+        self.ssh.assert_called_once()
+
+    def test_resolve_requires_collected_receipt(self):
+        pre = self.plan()
+        self.mock(0, False)
+        self.confirm(pre, self.reviewer)
+        with self.assertRaisesRegex(ValueError, "核实回执"):
+            self.api(
+                "resolve",
+                self.reviewer,
+                id=pre["id"],
+                note="尚未采集现场观察",
+                result="已核实原版本运行",
+            )
+        other = self.plan()
+        with self.assertRaisesRegex(ValueError, "待核实"):
+            self.confirm(other, self.reviewer)
+        self.ssh.assert_called_once()
+
+    def test_collected_receipt_must_match_conclusion(self):
+        jar0 = self.root / "synthetic-100.jar"
+        jar0.write_bytes(b"registered synthetic jar 1.0.0")
+        jar0.chmod(0o600)
+        sha0 = hashlib.sha256(jar0.read_bytes()).hexdigest()
+        self.target["artifacts"]["1.0.0"] = dict(file=str(jar0), sha256=sha0)
+        self.configure()
+        first = self.plan(version="1.0.0")
+        self.mock()
+        self.ssh.return_value = subprocess.CompletedProcess(
+            [], 0, stdout=json.dumps({"status": "healthy", "version": "1.0.0", "sha256": sha0}).encode()
+        )
+        released = self.confirm(first, self.reviewer)
+        self.assertEqual(released["state"], "released")
+        pre = self.plan()
+        self.mock(0, False)
+        self.confirm(pre, self.reviewer)
+        self.api(
+            "collect",
+            self.reviewer,
+            id=pre["id"],
+            observedVersion="1.0.1",
+            health="UP",
+            sha256=self.sha,
+            note="只读看到新版本健康",
+        )
+        with self.assertRaisesRegex(ValueError, "原版本"):
+            self.api(
+                "resolve",
+                self.reviewer,
+                id=pre["id"],
+                note="结论与观察不一致",
+                result="已核实原版本运行",
+            )
+        self.api(
+            "resolve",
+            self.reviewer,
+            id=pre["id"],
+            note="现场确认新版本仍在运行",
+            result="已核实新版本运行",
+        )
+        detail = self.api("detail", id=pre["id"])
+        self.assertEqual(detail["verify"]["collected"]["observedVersion"], "1.0.1")
+        self.assertEqual(detail["verify"]["collected"]["health"], "UP")
+        self.assertIn("已核实新版本运行", detail["resolution"])
+        self.ssh.assert_called()
+
+    def test_verify_receipt_written_to_export(self):
+        pre = self.plan()
+        self.mock(0, False)
+        self.confirm(pre, self.reviewer)
+        self.api(
+            "collect",
+            self.reviewer,
+            id=pre["id"],
+            observedVersion="1.0.0",
+            health="UP",
+            sha256="",
+            note="只读核对后登记观察",
+        )
+        self.api(
+            "resolve",
+            self.reviewer,
+            id=pre["id"],
+            note="值守确认仍为原版本",
+            result="已核实原版本运行",
+        )
+        export = self.api("export", self.reviewer, id=pre["id"])
+        xlsx = mapping_excel.read_workbook("release.xlsx", base64.b64encode(export.stream.read()).decode())
+        text = str(xlsx)
+        self.assertIn("核实回执", text)
+        self.assertIn("1.0.0", text)
+        self.assertIn("只读核对后登记观察", text)
+        self.assertNotIn(self.target["host"], text)
+        timeline = releases.report_rows(self.s, self.p)
+        self.assertTrue(any(event["label"] == "核实回执" for event in timeline))
+        self.assertTrue(any(event["label"] == "已人工核实" for event in timeline))
+
+    def test_recovered_also_requires_verify_receipt(self):
+        pre = self.plan()
+        self.mock(40)
+        recovered = self.confirm(pre, self.reviewer)
+        self.assertEqual(recovered["state"], "recovered")
+        self.assertTrue(recovered["verify"]["steps"])
+        with self.assertRaisesRegex(ValueError, "核实回执"):
+            self.api(
+                "resolve",
+                self.reviewer,
+                id=pre["id"],
+                note="回退后未采集观察",
+                result="已核实原版本运行",
+            )
+
+    def test_manual_new_version_becomes_next_baseline(self):
+        self.register("1.0.0", b"registered synthetic jar 1.0.0")
+        self.register("1.0.2", b"registered synthetic jar 1.0.2")
+        self.release_ok("1.0.0")
+        first = self.plan(version="1.0.1")
+        self.mock(0, False)
+        self.confirm(first, self.reviewer)
+        self.api(
+            "collect",
+            self.reviewer,
+            id=first["id"],
+            observedVersion="1.0.1",
+            health="UP",
+            sha256=self.sha,
+            note="只读看到新版本健康",
+        )
+        self.api(
+            "resolve",
+            self.reviewer,
+            id=first["id"],
+            note="现场确认新版本仍在运行",
+            result="已核实新版本运行",
+        )
+        later = self.plan(version="1.0.2")
+        self.mock(0, False)
+        self.confirm(later, self.reviewer)
+        detail = self.api("detail", id=later["id"])
+        self.assertEqual(detail["verify"]["previous"], "1.0.1")
+        self.api(
+            "collect",
+            self.reviewer,
+            id=later["id"],
+            observedVersion="1.0.1",
+            health="UP",
+            sha256="",
+            note="只读看到仍为上次人工核实版本",
+        )
+        self.api(
+            "resolve",
+            self.reviewer,
+            id=later["id"],
+            note="现场确认仍为上次核实版本",
+            result="已核实原版本运行",
+        )
+        resolved = self.api("detail", id=later["id"])
+        self.assertIn("已核实原版本运行", resolved["resolution"])
+        self.assertEqual(resolved["state"], "uncertain")
+
+    def test_recollect_replaces_mismatched_receipt(self):
+        self.register("1.0.0", b"registered synthetic jar 1.0.0")
+        self.release_ok("1.0.0")
+        pre = self.plan()
+        self.mock(0, False)
+        self.confirm(pre, self.reviewer)
+        self.api(
+            "collect",
+            self.reviewer,
+            id=pre["id"],
+            observedVersion="1.0.9",
+            health="UP",
+            sha256="",
+            note="首次误填观察版本",
+        )
+        with self.assertRaisesRegex(ValueError, "回执不符"):
+            self.api(
+                "resolve",
+                self.reviewer,
+                id=pre["id"],
+                note="误填回执不能登记原版本",
+                result="已核实原版本运行",
+            )
+        self.api(
+            "collect",
+            self.reviewer,
+            id=pre["id"],
+            observedVersion="1.0.0",
+            health="UP",
+            sha256="",
+            note="重新只读核对后更正观察",
+        )
+        self.api(
+            "resolve",
+            self.reviewer,
+            id=pre["id"],
+            note="更正后确认仍为原版本",
+            result="已核实原版本运行",
+        )
+        detail = self.api("detail", id=pre["id"])
+        self.assertEqual(detail["verify"]["collected"]["observedVersion"], "1.0.0")
+        self.assertIn("已核实原版本运行", detail["resolution"])
+
+    def test_recovered_baseline_ignores_later_release(self):
+        self.register("1.0.0", b"registered synthetic jar 1.0.0")
+        self.register("1.0.2", b"registered synthetic jar 1.0.2")
+        self.release_ok("1.0.0")
+        recovered = self.plan(version="1.0.1")
+        self.mock(40)
+        self.assertEqual(self.confirm(recovered, self.reviewer)["state"], "recovered")
+        self.api(
+            "collect",
+            self.reviewer,
+            id=recovered["id"],
+            observedVersion="1.0.0",
+            health="UP",
+            sha256="",
+            note="回退后只读看到原版本",
+        )
+        later = self.release_ok("1.0.2")
+        self.assertEqual(later["state"], "released")
+        detail = self.api("detail", id=recovered["id"])
+        self.assertEqual(detail["verify"]["previous"], "1.0.0")
+        self.api(
+            "resolve",
+            self.reviewer,
+            id=recovered["id"],
+            note="回退记录仍按当时原版本核实",
+            result="已核实原版本运行",
+        )
+        resolved = self.api("detail", id=recovered["id"])
+        self.assertIn("已核实原版本运行", resolved["resolution"])
+
+    def test_isolation_allows_missing_observed_version(self):
+        pre = self.plan()
+        self.mock(41)
+        uncertain = self.confirm(pre, self.reviewer)
+        self.assertEqual(uncertain["state"], "uncertain")
+        with self.assertRaisesRegex(ValueError, "版本号"):
+            self.api(
+                "collect",
+                self.reviewer,
+                id=pre["id"],
+                observedVersion="",
+                health="UP",
+                sha256="",
+                note="健康为 UP 时不能空版本",
+            )
+        self.api(
+            "collect",
+            self.reviewer,
+            id=pre["id"],
+            observedVersion="",
+            health="DOWN",
+            sha256="",
+            note="首次发布失败后无在用版本",
+        )
+        with self.assertRaisesRegex(ValueError, "回执不符"):
+            self.api(
+                "resolve",
+                self.reviewer,
+                id=pre["id"],
+                note="无在用版本不能写成原版本运行",
+                result="已核实原版本运行",
+            )
+        self.api(
+            "resolve",
+            self.reviewer,
+            id=pre["id"],
+            note="服务已停止且无在用版本",
+            result="已隔离服务并转人工处理",
+        )
+        detail = self.api("detail", id=pre["id"])
+        self.assertEqual(detail["verify"]["collected"]["observedVersion"], "")
+        self.assertEqual(detail["verify"]["collected"]["health"], "DOWN")
+        self.assertIn("已隔离服务并转人工处理", detail["resolution"])
+        other = self.plan()
+        self.mock()
+        released = self.confirm(other, self.reviewer)
+        self.assertEqual(released["state"], "released")
 
     def test_rehearsal_real_receiver_and_offline_kit(self):
         for scenario, code in [("healthy", 0), ("rollback", 40), ("unknown", 41)]:
