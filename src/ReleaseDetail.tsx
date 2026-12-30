@@ -112,7 +112,7 @@ function Decision({
               !name.trim() ||
               !note.trim() ||
               (resolve && !result) ||
-              (collect && (!observed.trim() || !health)) ||
+              (collect && (!health || (health === 'UP' && !observed.trim()))) ||
               (approve && !confirmed)
             }
             onClick={proceed}
@@ -159,7 +159,12 @@ function Decision({
             </p>
             <label>
               观察到的版本
-              <input value={observed} maxLength={40} onChange={(e) => setObserved(e.target.value)} />
+              <input
+                value={observed}
+                maxLength={40}
+                placeholder={health && health !== 'UP' ? '无在用版本时可留空' : ''}
+                onChange={(e) => setObserved(e.target.value)}
+              />
             </label>
             <label>
               健康检查
@@ -179,7 +184,7 @@ function Decision({
         {resolve && (
           <>
             <p>
-              核实回执　{row.verify?.collected.observedVersion}　·　{row.verify?.collected.health}
+              核实回执　{row.verify?.collected.observedVersion || '无在用版本'}　·　{row.verify?.collected.health}
               {row.verify?.collected.sha256 ? `　·　${row.verify.collected.sha256}` : ''}
             </p>
             <label>
@@ -325,12 +330,19 @@ export function ReleaseDetail({
               </button>
             )}
             {access.can('confirm') && !row.resolution && ['uncertain', 'recovered'].includes(row.state) && (
-              <button
-                className="primary"
-                onClick={() => prompt(row.verify?.collected.observedVersion ? 'resolve' : 'collect')}
-              >
-                {row.verify?.collected.observedVersion ? '登记核实结果' : '采集核实回执'}
-              </button>
+              <>
+                <button
+                  className={row.verify?.collected.health ? 'secondary' : 'primary'}
+                  onClick={() => prompt('collect')}
+                >
+                  采集核实回执
+                </button>
+                {row.verify?.collected.health ? (
+                  <button className="primary" onClick={() => prompt('resolve')}>
+                    登记核实结果
+                  </button>
+                ) : null}
+              </>
             )}
             {access.can('deploy') && !waiting && !running(row.state) && row.mode !== 'local' && (
               <button
@@ -396,9 +408,9 @@ export function ReleaseDetail({
                       <li key={step}>{step}</li>
                     ))}
                   </ol>
-                  {row.verify.collected.observedVersion ? (
+                  {row.verify.collected.health ? (
                     <p>
-                      已采集回执　{row.verify.collected.observedVersion}　·　{row.verify.collected.health}
+                      已采集回执　{row.verify.collected.observedVersion || '无在用版本'}　·　{row.verify.collected.health}
                     </p>
                   ) : (
                     <p>核实前须先采集观察版本和健康状态。工作台不会据此自动改写远程结论。</p>

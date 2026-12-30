@@ -342,7 +342,7 @@ def decision(db, row, body, person, op):
         collected = _require_receipt(row)
         _match_receipt(db, row, result, collected)
         msg = (
-            f"{result}。观察版本 {collected['observedVersion']}，健康 {collected['health']}。"
+            f"{result}。观察版本 {_shown_version(collected.get('observedVersion') or '')}，健康 {collected['health']}。"
             f"{note}"
         )
         db.execute("UPDATE release_jobs SET resolution=? WHERE id=?", (msg, row["id"]))
@@ -442,14 +442,33 @@ def _summary(row):
     return result | dict(label=LABELS[row["state"]], change=json.loads(row["plan"]).get("change", ""))
 
 
+def _shown_version(version):
+    return version or "无在用版本"
+
+
+def _running_after(current, job):
+    resolution = job["resolution"] or ""
+    if job["state"] == "released" or resolution.startswith("已核实新版本运行"):
+        return job["version"]
+    if resolution.startswith("已隔离服务并转人工处理"):
+        return ""
+    return current
+
+
 def _previous_version(db, row):
-    found = db.execute(
-        """SELECT version FROM release_jobs
-           WHERE project=? AND mode=? AND target=? AND id!=? AND state='released'
-           ORDER BY updated DESC, rowid DESC LIMIT 1""",
-        (row["project"], row["mode"], row["target"], row["id"]),
-    ).fetchone()
-    return found["version"] if found else ""
+    current = db.execute("SELECT rowid FROM release_jobs WHERE id=?", (row["id"],)).fetchone()
+    bound = current["rowid"] if current else 0
+    history = db.execute(
+        """SELECT version,state,resolution FROM release_jobs
+           WHERE project=? AND mode=? AND target=? AND id!=?
+             AND (created<? OR (created=? AND rowid<?))
+           ORDER BY created ASC, rowid ASC""",
+        (row["project"], row["mode"], row["target"], row["id"], row["created"], row["created"], bound),
+    ).fetchall()
+    running = ""
+    for job in history:
+        running = _running_after(running, job)
+    return running
 
 
 def _verify_state(row):
@@ -475,13 +494,19 @@ def _verify_view(db, row):
 
 def _require_receipt(row):
     collected = _verify_state(row)
-    if not collected.get("observedVersion") or collected.get("health") not in HEALTHS:
+    health = collected.get("health")
+    version = collected.get("observedVersion") or ""
+    if health not in HEALTHS:
+        raise ValueError("请先按只读步骤采集核实回执")
+    if health == "UP" and not re.fullmatch(deploy.VERSION, version):
+        raise ValueError("请先按只读步骤采集核实回执")
+    if version and not re.fullmatch(deploy.VERSION, version):
         raise ValueError("请先按只读步骤采集核实回执")
     return collected
 
 
 def _match_receipt(db, row, result, collected):
-    version = collected["observedVersion"]
+    version = collected.get("observedVersion") or ""
     health = collected["health"]
     previous = _previous_version(db, row)
     artifact = json.loads(row["preflight"] or "{}").get("artifact") or {}
@@ -495,6 +520,8 @@ def _match_receipt(db, row, result, collected):
     if result == "已核实原版本运行":
         if health != "UP":
             raise ValueError("核实结论与回执不符：原版本运行须健康为 UP")
+        if not re.fullmatch(deploy.VERSION, version):
+            raise ValueError("核实结论与回执不符：原版本须填写观察到的版本号")
         if previous and version != previous:
             raise ValueError("核实结论与回执不符：原版本须与上次成功发布版本一致")
         if not previous and version == row["version"]:
@@ -515,10 +542,14 @@ def collect(db, row, body, person):
     health = checked(body.get("health", ""), 12)
     digest = checked(body.get("sha256", ""), 64)
     note = checked(body.get("note", ""), 800)
-    if not re.fullmatch(deploy.VERSION, version):
-        raise ValueError("请填写只读观察到的版本号")
     if health not in HEALTHS:
         raise ValueError("请选择健康检查结果")
+    if version in ("", "无在用版本"):
+        if health == "UP":
+            raise ValueError("请填写只读观察到的版本号")
+        version = ""
+    elif not re.fullmatch(deploy.VERSION, version):
+        raise ValueError("请填写只读观察到的版本号")
     if digest and not re.fullmatch(deploy.SHA, digest):
         raise ValueError("制品摘要须为 64 位小写十六进制")
     if not note:
@@ -528,7 +559,7 @@ def collect(db, row, body, person):
     db.execute("UPDATE release_jobs SET verify=?,updated=? WHERE id=?", (dump(payload), now, row["id"]))
     db.execute(
         "INSERT INTO release_events(job,created,actor,state,summary)VALUES(?,?,?,'inspected',?)",
-        (row["id"], now, actor, f"只读核实回执 · {version} · {health}。{note}"),
+        (row["id"], now, actor, f"只读核实回执 · {_shown_version(version)} · {health}。{note}"),
     )
     return dict(id=row["id"])
 
@@ -638,7 +669,7 @@ def export(detail):
         ("回执状态", detail["receipt"].get("status")),
         ("回执摘要", detail["receipt"].get("sha256")),
         ("回执版本", detail["receipt"].get("version")),
-        ("核实回执版本", observed.get("observedVersion")),
+        ("核实回执版本", _shown_version(observed.get("observedVersion") or "") if observed.get("health") else observed.get("observedVersion")),
         ("核实回执健康", observed.get("health")),
         ("核实回执摘要", observed.get("sha256")),
         ("核实回执说明", observed.get("note")),
