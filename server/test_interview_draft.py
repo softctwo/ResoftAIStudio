@@ -99,6 +99,18 @@ class InterviewDraftTest(unittest.TestCase):
         self.assertEqual(filled[12], "实施已改：按借据汇总")
         self.assertTrue(any("访谈纪要" in item["reason"] for item in self.op("todos", id=self.id)))
 
+    def test_validation_failure_keeps_held_column_in_todo(self):
+        sheet = self.form()
+        test_interviews.assign(sheet, 4, 1, 源字段="acct no", 访谈纪要="业务答复：按账户汇总")
+        mapping = next(s for s in self.raw["sheets"] if s["name"] == "字段映射")
+        row = next(item for item in mapping["rows"][1:] if item[1] == "F1")
+        row += [""] * (13 - len(row))
+        row[12] = "实施已改：按借据汇总"
+        self.save(self.raw, 1)
+        preview = self.op("draftPreview", **self.draft_body(sheet))
+        self.assertTrue(any("源字段" in item["reason"] and "访谈纪要" in item["reason"] for item in preview["todos"]))
+        self.assertFalse(preview["confirmed"])
+
     def test_conflict_and_ended_batch_are_rejected_or_kept_todo(self):
         sheet = self.fill_one()
         sheet[1]["rows"][1][sheet[1]["rows"][0].index("目标表")] = "危险;DROP TABLE"

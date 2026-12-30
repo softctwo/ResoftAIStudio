@@ -51,6 +51,9 @@ def _reply_todos(plan):
         held = item.get("held") or []
         if item["status"] in ("待核实", "并发冲突"):
             reason = item["status"] + " · " + item["reason"]
+            extra = [name for name in held if name not in item["reason"]]
+            if item["status"] == "待核实" and extra:
+                reason += "；未写入冲突列 " + "、".join(extra)
         elif held:
             reason = "并发冲突 · 未写入冲突列 " + "、".join(held)
         else:

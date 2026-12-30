@@ -102,6 +102,18 @@ class Plan:
                         remaining.pop(i, None)
                 else:
                     kept.append(name)
+            # 来源身份或加工规则变了以后，依附于它们的答复不能写到新的对象上。
+            if now.sheet == 3:
+                source_moved = any(
+                    spec.editable[i] in kept or spec.editable[i] in held for i in (0, 1, 2)
+                )
+                if source_moved and 3 in remaining:
+                    held.append(spec.editable[3])
+                    remaining.pop(3, None)
+                rule_moved = spec.editable[4] in kept or spec.editable[4] in held
+                if rule_moved and 5 in remaining:
+                    held.append(spec.editable[5])
+                    remaining.pop(5, None)
             if held:
                 row["held"] = held
             if not remaining:

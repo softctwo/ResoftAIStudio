@@ -907,9 +907,10 @@ export default function InterviewDesk({
                 <li key={item.id}>
                   {item.subject} ·{' '}
                   {item.changes
-                    .filter((c) => !item.held?.includes(c.field))
+                    .filter((c) => !item.held?.includes(c.field) && c.current !== c.after)
                     .map((c) => c.field)
                     .join('、')}
+                  {item.reason ? <small>{item.reason}</small> : null}
                 </li>
               ))}
             </ul>
