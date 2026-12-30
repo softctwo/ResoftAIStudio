@@ -6,7 +6,7 @@ import json
 from unittest import TestCase
 from unittest.mock import patch
 
-from . import mart_checks
+from . import mart_checks, mart_fixture as f
 from .test_mart import MartCase
 
 
@@ -106,6 +106,55 @@ class Overflow(MartCase):
         self.assertGreater(result["overflow"]["extra"], 0)
         self.assertLessEqual(result["overflow"]["saved"], 14)
         self.assertTrue(result["stages"])
+
+    def test_overflow_keeps_aligned_trace_rows(self):
+        _, status = self.capped()
+        result = self.call("result", id=status["id"])
+        self.assertTrue(any(item["rows"] for item in result["items"]))
+        self.assertEqual(0, result["overflow"].get("traces", 0))
+
+    def test_trace_cap_records_omitted_aligned_rows(self):
+        raw = self.draft()
+        raw["name"] = "合成沿途取值超限联测"
+        with patch.object(mart_checks, "MAX_TRACE", 80):
+            status = self.execute(raw, ready=False)
+        self.assertEqual("done", status["state"], status["step"])
+        result = self.call("result", id=status["id"])
+        self.assertTrue(result["overflow"])
+        self.assertGreater(result["overflow"].get("traces", 0), 0)
+        self.assertTrue(any(item["additional"] for item in result["items"]))
+        self.assertIn("沿途取值", " ".join(result["events"]))
+        with self.call("export", id=status["id"], structured=True).stream as stream:
+            receipt = json.load(stream)
+        self.assertEqual(result["overflow"]["traces"], receipt["results"]["overflow"]["traces"])
+        with self.call("export", id=status["id"]).stream as stream:
+            book = stream.read()
+        self.assertEqual(b"PK", book[:2])
+
+    def history_for(self, orgs):
+        history = {}
+        for layer in ("report", "wire"):
+            headers, rows = f.historical(layer, orgs)
+            body = "\n".join([",".join(headers), *(",".join(r) for _, r in rows)])
+            doc = self.material(body, layer + "-" + "-".join(orgs) + ".csv")
+            history[layer] = self.historical(layer, dict(id=doc["id"]))
+        return history
+
+    def test_history_overflow_requires_org_scoped_history_to_resume(self):
+        raw = self.draft("history")
+        raw["name"] = "合成历史超限联测"
+        with patch.object(mart_checks, "MAX_FINDINGS", 3):
+            status = self.execute(raw, ready=False)
+        self.assertEqual("done", status["state"], status["step"])
+        result = self.call("result", id=status["id"])
+        narrowed = result["draft"]
+        narrowed["scope"] = {**narrowed["scope"], "orgs": ["001"]}
+        blocked = self.execute(narrowed, ready=False)
+        self.assertEqual("failed", blocked["state"])
+        self.assertIn("机构", blocked["step"])
+        narrowed["history"] = self.history_for(["001"])
+        later = self.execute(narrowed, ready=False)
+        self.assertEqual("done", later["state"], later["step"])
 
 
 class OverflowUnit(TestCase):

@@ -171,9 +171,9 @@ function Evidence({
               ))}
             </tbody>
           </table>
-          {item.additional > 0 && <small>另有 {num(item.additional)} 条同键记录，需核对重复范围。</small>}
         </div>
       )}
+      {item.additional > 0 && <small>另有 {num(item.additional)} 条同键记录未列入底稿，需核对重复范围。</small>}
       <div className="mt-findings">
         {item.issues.map((x, i) => (
           <article key={i}>
@@ -310,7 +310,9 @@ export default function MartOutcome(props: Props) {
         <div className="mt-warning" role="status">
           <strong>本轮只保存了抽样，不能作为完整联测结论。</strong>
           <span>
-            已保存 {num(data.overflow.saved)} 项抽样，另有 {num(data.overflow.extra)} 项未写入明细。各阶段计数仍保留。
+            已保存 {num(data.overflow.saved)} 项抽样，另有 {num(data.overflow.extra)} 项未写入明细
+            {data.overflow.traces ? `，另有 ${num(data.overflow.traces)} 条沿途取值未写入` : ''}
+            。各阶段计数仍保留。
           </span>
           {can('batch') && data.overflow.splits.length > 0 && (
             <div className="mt-line">

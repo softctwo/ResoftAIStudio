@@ -337,6 +337,7 @@ export type Result = {
   overflow?: {
     saved: number
     extra: number
+    traces?: number
     limit: number
     orgs: string[]
     splits: string[][]

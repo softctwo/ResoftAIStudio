@@ -83,6 +83,7 @@ class Audit:
         self.packs = 0
         self.overflow = False
         self.extra = 0
+        self.omitted_traces = 0
         self.labels = mart_plan.TITLES | {
             f"x{i + 1}": s for i, s in enumerate(cfg["options"]["extra"])
         }
@@ -179,6 +180,7 @@ class Audit:
             overflow = dict(
                 saved=len(self.issues),
                 extra=self.extra,
+                traces=self.omitted_traces,
                 limit=MAX_FINDINGS,
                 orgs=orgs,
                 splits=splits,
@@ -186,6 +188,8 @@ class Audit:
             self.events.append(
                 f"异常证据超过上限，已保存 {len(self.issues)} 项抽样和各阶段计数，另有 {self.extra} 项未写入明细。本轮不能作为完整联测结论。"
             )
+            if self.omitted_traces:
+                self.events.append(f"另有 {self.omitted_traces} 条沿途取值未写入抽样底稿。")
             if splits:
                 self.events.append("请按机构拆分后续跑：" + "、".join(orgs) + "。")
             else:
@@ -513,8 +517,10 @@ def trace(audit, layers):
                 )
             }
             added = sum(len(v) for v in values.values())
-            if audit.overflow or audit.size + added > MAX_TRACE:
+            if audit.size + added > MAX_TRACE:
                 audit.overflow = True
+                audit.omitted_traces += 1
+                group["additional"] += 1
                 continue
             audit.size += added
             group["rows"].append(

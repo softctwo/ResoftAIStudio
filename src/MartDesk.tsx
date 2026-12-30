@@ -769,7 +769,19 @@ export default function MartDesk(props: Props) {
                 fail('授权配置已变更，请重新建立方案')
                 return
               }
-              reset({ ...result.draft, scope: { ...result.draft.scope, orgs } })
+              const uploaded = Object.values(result.draft.history).some(
+                (item) => item && !('example' in item.source && item.source.example),
+              )
+              reset({
+                ...result.draft,
+                scope: { ...result.draft.scope, orgs },
+                history: uploaded ? {} : result.draft.history,
+              })
+              if (uploaded) {
+                go(2)
+                tell('已载入机构 ' + orgs.join('、') + ' 的续跑口径。原历史材料含其他机构，请按当前机构重新导入后再预检。')
+                return
+              }
               tell('已载入机构 ' + orgs.join('、') + ' 的续跑口径，请重新预检。')
             }}
           />

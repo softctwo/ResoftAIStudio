@@ -67,7 +67,13 @@ def export(row, structured):
                 [
                     [
                         "证据抽样",
-                        f"已保存 {r['overflow']['saved']} 项抽样，另有 {r['overflow']['extra']} 项未写入明细，"
+                        f"已保存 {r['overflow']['saved']} 项抽样，另有 {r['overflow']['extra']} 项未写入明细"
+                        + (
+                            f"，另有 {r['overflow']['traces']} 条沿途取值未写入"
+                            if r["overflow"].get("traces")
+                            else ""
+                        )
+                        + "，"
                         + (
                             "须按机构拆分续跑。"
                             if r["overflow"].get("splits")
@@ -243,7 +249,7 @@ def export(row, structured):
                 str(t["additional"]),
             ]
             for ident, t in r["traces"].items()
-            for x in t["rows"]
+            for x in (t["rows"] or [dict(ref="", value="", fields={})])
         ),
     )
     add(
