@@ -8,7 +8,7 @@ import time
 from uuid import uuid4
 import zlib
 
-from . import dossier_sources as sources, knowledge, operations, dossier_receipt, folio_plan
+from . import dossier_sources as sources, g01_entry, knowledge, operations, dossier_receipt, folio_plan
 from .etl_runtime import dump
 from .reconciliation import required
 from . import scope_store
@@ -299,6 +299,7 @@ def _index(db, project):
             documents=folio_plan.options(list(items.values()), counts),
         ),
         profiles=PROFILES,
+        g01=g01_entry.status(db, project),
     )
 
 

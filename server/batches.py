@@ -584,7 +584,7 @@ def exercise(service, project, body):
         return dict(left=x, right=y)
 
     cfg = dict(
-        name="G01 资产负债核对",
+        name="合成 G01 初始化与历史报送比对",
         date="2026-11-30",
         scheme="历史报送",
         mode="detail",

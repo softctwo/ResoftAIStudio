@@ -58,6 +58,12 @@ export type Row = Header & {
   state: string
   receipt: string
 }
+export type G01Status = {
+  verified: boolean
+  label: string
+  message: string
+  run: string
+}
 export type Listing = {
   writing: Writing
   labels: Record<DataKind, string>
@@ -66,6 +72,7 @@ export type Listing = {
   counts: Totals
   open: Issue[]
   records: Row[]
+  g01: G01Status
 }
 export type Form = Header & {
   folio?: Profile

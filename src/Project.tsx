@@ -550,6 +550,11 @@ export function ModuleDesk({
           </button>
         </div>
       </div>
+      {page === '数据比对' && (
+        <p className="qa-note" role="status">
+          报表比对核对初始化与历史报送的差异。它不是跨表勾稽，也不能作为 G01 一致性已核对的依据。
+        </p>
+      )}
       <section className="card rp-module">
         <div className="rp-tabs">
           {dossierProps && (

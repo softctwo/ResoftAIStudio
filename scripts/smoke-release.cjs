@@ -64,7 +64,7 @@ run('release', async ({ p, server, hit, go, dialog, text, fit, close, shot, asse
       .waitFor()
   }
   await hit('打开应用')
-  await p.frameLocator('iframe[title="G01 核对应用"]').getByText('核对平衡关系').click()
+  await p.frameLocator('iframe[title="G01 演示应用"]').getByText('核对平衡关系').click()
   await close()
   await hit('回滚至 1.0.0')
   await hit('确认回滚', dialog)

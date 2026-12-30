@@ -270,7 +270,7 @@ export function Run({
             : kind === 'package'
               ? '只核对本项目已登记的工程包摘要。预检通过并再次确认后才会切换活动版本，不连接客户库。'
               : kind === 'deploy'
-                ? '发布或回滚本项目的 G01 核对演示应用，只影响本地沙箱。'
+                ? '发布或回滚本项目的 G01 演示应用，只影响本地沙箱。试算平衡不代表跨表勾稽已完成。'
               : kind === 'weekly' || kind === 'delivery'
                 ? '根据本项目任务记录生成 Word 及 Markdown，日期按北京时间统计。'
                 : exercise

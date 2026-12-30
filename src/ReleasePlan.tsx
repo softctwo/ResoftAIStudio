@@ -223,7 +223,7 @@ export function ReleasePlan({
             <div className={'rl-note ' + (rollback ? 'warn' : '')}>
               {rollback
                 ? '将切回原版本，当前版本将作为下一个回滚点。'
-                : '在本项目目录生成 G01 静态核对应用，校验文件后切换活动版本。不会修改远程环境。'}
+                : '在本项目目录生成 G01 演示应用，校验文件后切换活动版本。试算平衡不是跨表勾稽。不会修改远程环境。'}
             </div>
             <div className="rl-fields">
               <label>
