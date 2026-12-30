@@ -57,12 +57,16 @@ type Task = {
   id: string
   actor: string
   system: string
-  state: '待回收' | '已验收' | '已取消'
+  state: '待回收' | '已回收' | '已验收' | '已取消'
   created: number
   schema: string
   dialect: Key
 }
-type Index = { items: (Task & { count: number })[]; books: Catalog['books']; systems: string[] }
+type Index = {
+  items: (Task & { count: number; batch: string; part: number; parts: number })[]
+  books: Catalog['books']
+  systems: string[]
+}
 type Answer = Coverage & {
   at: number
   actor: string
@@ -85,9 +89,14 @@ type Detail = Task & {
   uncertain: number
   outside: number
   excluded: string[]
-  reply: Answer | null
+  reply: (Answer & { staged?: boolean }) | null
   issue?: { id: string; status: string }
   token?: string
+  batch?: string
+  part?: number
+  parts?: number
+  scope?: string[]
+  tickets?: { id: string; part: number; tables: string[]; query: string; sha: string }[]
 }
 type Draft = {
   system: string
@@ -132,7 +141,12 @@ function SnapshotHead({ data: d }: { data: Detail }) {
       </div>
       <div className="gc-stats">
         {[
-          ['采集对象', d.tables.length + ' 张表'],
+          [
+            '采集对象',
+            (d.scope?.length || d.tables.length) +
+              ' 张表' +
+              ((d.parts || 1) > 1 ? ' · 第 ' + (d.part || 1) + '/' + d.parts + ' 单' : ''),
+          ],
           ['字典基线', d.version ? 'V' + d.version : '首次建档'],
           ['取数依据', d.book ? '工作簿 V' + d.book : '手工指定'],
           ['范围内引用', d.expected + ' 个字段'],
@@ -169,6 +183,16 @@ function Proof({ data: d }: { data: Detail }) {
         {a.note}
         <small>
           {a.actor}　{formatTime(a.at)}
+        </small>
+      </div>
+    )
+  if (d.state === '已回收')
+    return (
+      <div className="gc-coverage">
+        <b>已回收，等待同批其余采集单</b>
+        {a.note}
+        <small>
+          {a.actor}　{formatTime(a.at)}　回传 SHA-256　{a.sha}
         </small>
       </div>
     )
@@ -352,8 +376,13 @@ export default function CollectionDesk({
     }
   }
   const pending = plan?.state === '待回收'
+  const staged = plan?.state === '已回收'
   const canPrepare =
-    !!draft?.system.trim() && !!draft.actor.trim() && !!draft.schema.trim() && !!tables.length
+    !!draft?.system.trim() &&
+    !!draft.actor.trim() &&
+    !!draft.schema.trim() &&
+    tables.length > 0 &&
+    tables.length <= 5000
   const items = index?.items.filter(
     (t) =>
       (!status || status === t.state) &&
@@ -415,7 +444,11 @@ export default function CollectionDesk({
                 onClick={() => run(apply)}
               >
                 {plan ? <Check size={15} /> : <FileSearch size={15} />}
-                {plan ? '登记采集单' : '预览采集 SQL'}
+                {plan
+                  ? plan.tickets && plan.tickets.length > 1
+                    ? '登记 ' + plan.tickets.length + ' 张采集单'
+                    : '登记采集单'
+                  : '预览采集 SQL'}
               </button>
             </>
           ) : action ? (
@@ -450,7 +483,7 @@ export default function CollectionDesk({
           ) : (
             plan && (
               <>
-                {pending && mapping && (
+                {(pending || staged) && mapping && (
                   <button disabled={busy} className="link" onClick={() => act('cancel')}>
                     取消任务
                   </button>
@@ -516,7 +549,7 @@ export default function CollectionDesk({
           </div>
           <select aria-label="任务状态" value={status} onChange={(e) => filter(e.target.value)}>
             <option value="">全部状态</option>
-            {['待回收', '已验收', '已取消'].map((x) => (
+            {['待回收', '已回收', '已验收', '已取消'].map((x) => (
               <option key={x}>{x}</option>
             ))}
           </select>
@@ -540,6 +573,7 @@ export default function CollectionDesk({
                 </span>
                 <span>
                   {engines[t.dialect]} · {t.schema} · {t.count} 表
+                  {t.parts > 1 ? ' · 第 ' + t.part + '/' + t.parts + ' 单' : ''}
                 </span>
                 <small>
                   {t.id.slice(0, 10)} · {formatTime(t.created)}
@@ -590,10 +624,24 @@ export default function CollectionDesk({
                       : '已获授权交付包含物理表名、已引用字段、查询和回传说明的采集包'}
                 </label>
               )}
-              <details className="gc-sql" open={pending && !action}>
-                <summary>只读 SQL　·　{plan.comments ? '包含列注释' : '不含列注释'}</summary>
-                <pre>{plan.query}</pre>
-              </details>
+              {plan.tickets && plan.tickets.length > 1 ? (
+                plan.tickets.map((ticket) => (
+                  <details className="gc-sql" key={ticket.id} open={!action}>
+                    <summary>
+                      第 {ticket.part}/{plan.tickets!.length} 单　{ticket.tables.length} 张表　·　
+                      {plan.comments ? '包含列注释' : '不含列注释'}
+                    </summary>
+                    <pre>{ticket.query}</pre>
+                    <small>任务号　{ticket.id}</small>
+                    <small>SQL SHA-256　{ticket.sha}</small>
+                  </details>
+                ))
+              ) : (
+                <details className="gc-sql" open={pending && !action}>
+                  <summary>只读 SQL　·　{plan.comments ? '包含列注释' : '不含列注释'}</summary>
+                  <pre>{plan.query}</pre>
+                </details>
+              )}
               <div className="gc-digest">
                 <small>任务号　{plan.id}</small>
                 <small>SQL SHA-256　{plan.sha}</small>
@@ -658,7 +706,7 @@ export default function CollectionDesk({
               <div className="gc-row">
                 <b>
                   <TableProperties size={15} />
-                  物理表清单　{tables.length} / 500
+                  物理表清单　{tables.length} / 5000
                 </b>
                 <button
                   className="secondary"
@@ -696,7 +744,9 @@ export default function CollectionDesk({
                 onChange={(e) => patch({ names: e.target.value })}
               />
               <div className="gc-row">
-                <small>每单一个模式。更新字典须覆盖上版全量表。</small>
+                <small>
+                  每单一个模式。超过 500 张表时按每单最多 500 张拆单，全部回传后合并验收。更新字典须覆盖上版全量表。
+                </small>
                 <span>
                   <button className="link" onClick={() => patch({ names: draft.names.toLowerCase() })}>
                     转小写

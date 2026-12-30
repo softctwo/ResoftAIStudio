@@ -213,7 +213,7 @@ class CollectionTests(unittest.TestCase):
                     self.assertIn("xl/worksheets/sheet4.xml", x.namelist())
 
     def test_no_unbounded_scope_or_dynamic_statements(self):
-        for tables in [[], ["%"], ["*"], ["a' || 'b"], ["bad\nname"], ["OTHER.T"], ["a", "A"], ["a"] * 501]:
+        for tables in [[], ["%"], ["*"], ["a' || 'b"], ["bad\nname"], ["OTHER.T"], ["a", "A"], ["a"] * 5001]:
             with self.subTest(t=tables[0:1]), self.assertRaises(ValueError):
                 self.plan(tables=tables)
         with self.assertRaises(ValueError):
@@ -256,3 +256,80 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(
             [f[k] for k in ("name", "note", "domain", "type")], ["账务编号", "原说明", "A或B", "VARCHAR(20)"]
         )
+
+    def catalog(self, plan, tables):
+        rows = [collection_sql.headers(False)]
+        for table in tables:
+            name = table.split(".")[-1]
+            rows.append([plan["id"], plan["schema"], name, "id", "TEXT", "Y", "N", "1"])
+        return rows
+
+    def open_scope(self, tables):
+        body = dict(system="核心", schema="main", tables=tables, dialect="sqlite")
+        preview = self.op("collectPlan", **body)
+        created = self.op("collectCreate", **body, id=preview["id"], token=preview["token"], confirmed=True)
+        return preview, created
+
+    def test_scope_over_500_tables_splits_tickets_and_merges_on_close(self):
+        tables = [f"T_{i:04d}" for i in range(1, 502)]
+        preview, created = self.open_scope(tables)
+        self.assertEqual(len(preview["tickets"]), 2)
+        self.assertEqual(created["id"], preview["tickets"][0]["id"])
+        items = self.op("collectList")["items"]
+        self.assertEqual(len(items), 2)
+        parts = sorted((self.op("collectDetail", id=item["id"]) for item in items), key=lambda p: p["part"])
+        self.assertEqual([len(part["tables"]) for part in parts], [500, 1])
+        first, second = parts
+        args, review = self.check(first, self.catalog(first, first["tables"]))
+        self.assertTrue(review["pendingMerge"])
+        staged = self.op("save", **args, acceptRemoved=True)
+        self.assertTrue(staged["staged"])
+        self.assertEqual(self.op("versions")["items"], [])
+        self.assertEqual(self.op("collectDetail", id=first["id"])["state"], "已回收")
+        args, review = self.check(second, self.catalog(second, second["tables"]))
+        self.assertFalse(review.get("pendingMerge"))
+        saved = self.op("save", **args)
+        self.assertEqual(saved["version"], 1)
+        self.assertEqual(self.op("detail", id=saved["id"])["asset"]["summary"]["tables"], 501)
+        self.assertEqual(self.op("collectDetail", id=first["id"])["state"], "已验收")
+        self.assertEqual(self.op("collectDetail", id=second["id"])["reply"]["version"], 1)
+        follow = self.op("collectPlan", system="核心", schema="main", tables=tables, dialect="sqlite")
+        self.assertEqual(len(follow["tickets"]), 2)
+        created = self.op(
+            "collectCreate",
+            system="核心",
+            schema="main",
+            tables=tables,
+            dialect="sqlite",
+            id=follow["id"],
+            token=follow["token"],
+            confirmed=True,
+        )
+        later = sorted(
+            (
+                self.op("collectDetail", id=item["id"])
+                for item in self.op("collectList")["items"]
+                if item["batch"] == created["id"]
+            ),
+            key=lambda p: p["part"],
+        )
+        args, review = self.check(later[0], self.catalog(later[0], later[0]["tables"]))
+        self.assertTrue(review["pendingMerge"])
+        self.assertEqual(review["summary"]["removed"], 0)
+        self.op("save", **args)
+        changed = self.catalog(later[1], later[1]["tables"])
+        changed[1][4] = "INTEGER"
+        args, review = self.check(later[1], changed)
+        self.assertFalse(review.get("pendingMerge"))
+        self.assertEqual(review["summary"]["modified"], 1)
+        self.assertEqual(self.op("save", **args)["version"], 2)
+        with self.assertRaisesRegex(ValueError, "覆盖上版"):
+            self.op("collectPlan", system="核心", schema="main", tables=tables[:500], dialect="sqlite")
+        with self.assertRaisesRegex(ValueError, "5000"):
+            self.op(
+                "collectPlan",
+                system="核心",
+                schema="main",
+                tables=[f"T_{i:04d}" for i in range(1, 5002)],
+                dialect="sqlite",
+            )

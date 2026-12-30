@@ -237,6 +237,10 @@
   background: #fff1d8;
   color: #995413;
 }
+.gc-已回收 {
+  background: #e7f0ff;
+  color: #2457a6;
+}
 .gc-已验收 {
   background: #def7ef;
   color: #11765a;

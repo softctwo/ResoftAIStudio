@@ -236,7 +236,7 @@ export function CustomerImport({ project, actor, systems, initial, collect, clos
     (collect || !info.duplicate) &&
     (!info.coverage?.missing || missing) &&
     !info.summary.invalid &&
-    (removed || !info.summary.removed) &&
+    (info.pendingMerge || removed || !info.summary.removed) &&
     ok
   )
   return (
@@ -282,7 +282,15 @@ export function CustomerImport({ project, actor, systems, initial, collect, clos
           </button>
           <button className="primary" onClick={submit} disabled={!!busy || !(info ? canSave : canPreview)}>
             {busy ? <Spinner /> : info ? <FileCheck2 size={15} /> : null}
-            {info ? (collect ? '验收回传' : '确认归档 V' + info.version) : collect ? '核验回传' : '预检字典'}
+            {info
+              ? info.pendingMerge
+                ? '登记本单回收'
+                : collect
+                  ? '验收回传'
+                  : '确认归档 V' + info.version
+              : collect
+                ? '核验回传'
+                : '预检字典'}
             {!info && <ArrowRight size={14} />}
           </button>
         </>
@@ -293,13 +301,24 @@ export function CustomerImport({ project, actor, systems, initial, collect, clos
           <>
             <div>
               <h3>
-                {info.system} · {info.duplicate ? '沿用 V' + (info.version - 1) : '待归档 V' + info.version}
+                {info.system} ·{' '}
+                {info.pendingMerge
+                  ? '本单待齐套合并'
+                  : info.duplicate
+                    ? '沿用 V' + (info.version - 1)
+                    : '待归档 V' + info.version}
               </h3>
               <small>
                 {operator}　{docs.find((d) => d.id === source.id)?.name}　{source.sheet} · 表头第{' '}
                 {source.header} 行
               </small>
             </div>
+            {info.pendingMerge && (
+              <div className="gc-coverage">
+                <b>本单已核验，等待同批其余采集单</b>
+                <span>还剩 {info.remaining || 0} 张采集单未回收。全部回传后才会合并归档字典版本。</span>
+              </div>
+            )}
             {info.coverage && (
               <div className="gc-coverage">
                 <b>取数引用核对{collect?.book ? ' · 工作簿 V' + collect.book : ''}</b>
@@ -337,7 +356,7 @@ export function CustomerImport({ project, actor, systems, initial, collect, clos
                     已知悉未匹配的取数字段，验收后仍需核查映射与权限
                   </label>
                 )}
-                {!!info.summary.removed && (
+                {!!info.summary.removed && !info.pendingMerge && (
                   <label className="bw-check md-danger">
                     <input type="checkbox" checked={removed} onChange={(e) => allow(e.target.checked)} />
                     已确认本次为该系统完整清单，{info.summary.removed} 个旧字段在本版中移除
@@ -345,7 +364,9 @@ export function CustomerImport({ project, actor, systems, initial, collect, clos
                 )}
                 <label className="bw-check">
                   <input type="checkbox" checked={ok} onChange={(e) => ack(e.target.checked)} />
-                  已核实数据授权、字段对应及全量范围，同意保留字典版本
+                  {info.pendingMerge
+                    ? '已核实本单回传与授权范围，同意先登记回收，待同批采集单齐后再合并验收'
+                    : '已核实数据授权、字段对应及全量范围，同意保留字典版本'}
                 </label>
               </>
             )}

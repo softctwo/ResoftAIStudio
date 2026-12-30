@@ -28,16 +28,18 @@ COLUMNS = {
     "column_note": "列注释，限已获授权的非敏感内容",
 }
 IDENTIFIER = re.compile(r"[\w][\w$#]{0,127}")
+PART = 500
+MAX_SCOPE = 5000
 
 
-def names(dialect, schema, tables):
+def names(dialect, schema, tables, limit=PART):
     if dialect not in DIALECTS:
         raise ValueError("请选择支持的数据库")
     sql.require(dialect)
     if not IDENTIFIER.fullmatch(schema) or (dialect == "sqlite" and schema != "main"):
         raise ValueError("请核对库或模式名，SQLite 仅支持 main")
-    if not isinstance(tables, list) or not 1 <= len(tables) <= 500:
-        raise ValueError("请逐张指定 1 至 500 张表，不能使用通配符")
+    if not isinstance(tables, list) or not 1 <= len(tables) <= limit:
+        raise ValueError(f"请逐张指定 1 至 {limit} 张表，不能使用通配符")
     result = {}
     for t in tables:
         if not isinstance(t, str) or len(t) > 192:
