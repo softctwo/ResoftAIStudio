@@ -26,6 +26,7 @@ import {
   type Review,
   type Round,
   type Snapshot,
+  type SplitPlan,
 } from './interview'
 import './quality.css'
 import './interview.css'
@@ -76,6 +77,7 @@ export default function InterviewDesk({
   const [owner, assign] = useState('')
   const [due, date] = useState('')
   const [confirmed, agree] = useState(false)
+  const [split, showSplit] = useState<SplitPlan>()
   const [history, view] = useState<{ round: Round; events: Event[] }>()
   const [note, why] = useState('')
   const [fileFor, pick] = useState<Round>()
@@ -320,7 +322,11 @@ export default function InterviewDesk({
                     assign(selected[0]?.owner || '')
                     date('')
                     agree(false)
+                    showSplit(undefined)
                     plan(true)
+                    void run(async () => {
+                      showSplit(await service<SplitPlan>('split', scope))
+                    })
                   }}
                 >
                   <ClipboardList size={16} />
@@ -631,32 +637,53 @@ export default function InterviewDesk({
       {create && (
         <Overlay
           title="创建访谈"
-          onClose={() => !busy && plan(false)}
+          onClose={() => {
+            if (!busy) {
+              plan(false)
+              showSplit(undefined)
+            }
+          }}
           footer={
             <>
-              <button className="secondary" disabled={busy} onClick={() => plan(false)}>
+              <button
+                className="secondary"
+                disabled={busy}
+                onClick={() => {
+                  plan(false)
+                  showSplit(undefined)
+                }}
+              >
                 取消
               </button>
               <button
                 className="primary"
-                disabled={disabled || !title.trim() || !owner.trim() || !confirmed}
+                disabled={
+                  disabled || !title.trim() || !owner.trim() || !confirmed || !split || !!split.blocked
+                }
                 onClick={() =>
                   void run(async () => {
-                    const result = await service<{ id: string }>('create', {
+                    const result = await service<{ id: string; ids: string[] }>('create', {
                       ...scope,
                       title,
                       owner,
                       due,
                       confirmed,
+                      split: !!split?.over,
                     })
                     plan(false)
+                    showSplit(undefined)
                     go(1)
                     await load()
-                    message('已创建访谈 ' + result.id.slice(0, 8) + '，可下载回填表。')
+                    message(
+                      result.ids.length > 1
+                        ? '已按场景拆成 ' + result.ids.length + ' 批，可分别下载回填表。'
+                        : '已创建访谈 ' + result.id.slice(0, 8) + '，可下载回填表。',
+                    )
                   })
                 }
               >
-                {waiting()}创建批次
+                {waiting()}
+                {split?.over && !split.blocked ? '按建议拆成 ' + split.batches.length + ' 批' : '创建批次'}
               </button>
             </>
           }
@@ -664,6 +691,7 @@ export default function InterviewDesk({
           <div className="qa qa-stack">
             <div className="qa-note">
               V{version} · {chosen.size} 个场景 · {planned} 条取数
+              {split && <>　· {split.rows} 行记录</>}
               <details>
                 <summary>核对范围</summary>
                 {selected.map((s) => (
@@ -672,6 +700,21 @@ export default function InterviewDesk({
                   </div>
                 ))}
               </details>
+              {split?.blocked && <p>{split.blocked}</p>}
+              {split?.over && !split.blocked && (
+                <div>
+                  <p>
+                    所选范围超过每批 5,000 条取数映射或 15,000 行。已按场景建议拆成 {split.batches.length}{' '}
+                    批，各批行标识保持不变，可分别下载回填。
+                  </p>
+                  {split.batches.map((batch, i) => (
+                    <div key={batch.scenes.join(',')}>
+                      第 {i + 1} 批 · {batch.scenes.length} 个场景 · {batch.links} 条取数 · {batch.rows} 行
+                      <small>　{batch.scenes.join('、')}</small>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
             <label>
               访谈主题

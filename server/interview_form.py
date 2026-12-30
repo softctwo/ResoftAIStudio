@@ -196,7 +196,19 @@ class Record:
         return " · ".join(x for x in self.fixed[:4] if x)
 
 
-def collect(w, scenes, strict=True):
+MAX_LINKS = 5000
+MAX_ROWS = 15000
+
+
+def counts(records):
+    return len(records), sum(r.sheet == 3 for r in records.values())
+
+
+def within_limit(rows, links):
+    return rows <= MAX_ROWS and links <= MAX_LINKS
+
+
+def collect(w, scenes, strict=True, bounded=True):
     """Map relational keys to actual current Excel positions. Never assume stable sort order."""
     active = set(scenes)
     if strict and active - set(w.scenes):
@@ -255,9 +267,63 @@ def collect(w, scenes, strict=True):
                 row,
                 source_key(row),
             )
-    if strict and (len(output) > 15000 or sum(r.sheet == 3 for r in output.values()) > 5000):
+    rows, links = counts(output)
+    if strict and bounded and not within_limit(rows, links):
         raise ValueError("每批限 5,000 条取数映射和 15,000 行总记录，请按主题拆分")
     return output
+
+
+def _scene_cost(w, sid, tables):
+    tid = w.scenes[sid][1][1]
+    links = len(w.links.get(sid, []))
+    rows = 1 + links
+    if tid not in tables:
+        rows += 1 + len(w.fields.get(tid, {}))
+    return rows, links, tid
+
+
+def suggest_split(w, scenes):
+    """超限时按所选场景顺序装箱，行标识仍由场景与字段键生成。"""
+    records = collect(w, scenes, True, bounded=False)
+    rows, links = counts(records)
+    if within_limit(rows, links):
+        return dict(
+            over=False,
+            blocked="",
+            rows=rows,
+            links=links,
+            batches=[dict(scenes=list(scenes), rows=rows, links=links)],
+        )
+    batches = []
+    current, cur_rows, cur_links, tables = [], 0, 0, set()
+    for sid in scenes:
+        add_rows, add_links, tid = _scene_cost(w, sid, tables)
+        if current and not within_limit(cur_rows + add_rows, cur_links + add_links):
+            batches.append(dict(scenes=current, rows=cur_rows, links=cur_links))
+            current, cur_rows, cur_links, tables = [], 0, 0, set()
+            add_rows, add_links, tid = _scene_cost(w, sid, tables)
+        if not current and not within_limit(add_rows, add_links):
+            return dict(
+                over=True,
+                blocked=(
+                    f"场景 {sid} 本身有 {add_links} 条取数映射、{add_rows} 行记录，"
+                    "超过每批 5,000 条取数映射或 15,000 行，无法只按场景拆分"
+                ),
+                rows=rows,
+                links=links,
+                batches=[],
+            )
+        current.append(sid)
+        cur_rows += add_rows
+        cur_links += add_links
+        tables.add(tid)
+    if current:
+        batches.append(dict(scenes=current, rows=cur_rows, links=cur_links))
+    for batch in batches:
+        got_rows, got_links = counts(collect(w, batch["scenes"]))
+        if (got_rows, got_links) != (batch["rows"], batch["links"]):
+            raise ValueError("拆批计数与回填范围不一致，请刷新后重试")
+    return dict(over=True, blocked="", rows=rows, links=links, batches=batches)
 
 
 def cover(row):
