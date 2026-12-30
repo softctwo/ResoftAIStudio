@@ -119,6 +119,7 @@ export type Detail = {
   versions: DocumentInfo[]
   review: boolean
   discard: boolean
+  hits?: { kind: string; snippet: string; hard: boolean }[]
 }
 export type Anchor = { n: number; line: number; source: number; sheet: string }
 export type DataTable = {

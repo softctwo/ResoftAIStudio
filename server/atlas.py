@@ -10,6 +10,7 @@ from . import (
     atlas_dictionary,
     atlas_examples,
     atlas_ingest,
+    atlas_screen,
     operations,
     pageindex_local,
     team,
@@ -224,6 +225,7 @@ def mutate(db, project, person, actor, body, op):
         if person and row["member"] == person.id:
             raise team.Denied("由另一名有复核权的成员核对原件与索引")
         verify_snapshot(db, row)
+        atlas_screen.guard(db, row, body, actor)
         db.execute(
             "UPDATE atlas_docs SET state='已发布',reviewer=?,published=?,version=version+1 WHERE id=?",
             (actor, cat.now(), row["id"]),
@@ -276,6 +278,11 @@ def detail(db, project, person, row):
         history=history,
         review=allowed and doc["local"],
         discard=not person or row["member"] == person.id or person.admin,
+        hits=(
+            atlas_screen.inspect_doc(db, row)
+            if row["space"] == "*" and row["state"] == "草稿"
+            else atlas_screen.saved(db, row["id"])
+        ),
     )
 
 
