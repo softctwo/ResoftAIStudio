@@ -88,6 +88,9 @@ export default function InterviewDesk({
   const [draftNote, setDraftNote] = useState('')
   const [draftOk, setDraftOk] = useState(false)
   const [draftImpact, setDraftImpact] = useState(false)
+  const [plain, setPlain] = useState<{ form: Round; followup: boolean }>()
+  const [plainScope, setPlainScope] = useState('')
+  const [plainOk, setPlainOk] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const service = <T,>(op: string, data: object = {}) => askInterview<T>(project, op, { actor, ...data })
   const can = access.can('mapping')
@@ -558,20 +561,44 @@ export default function InterviewDesk({
                                 <button
                                   className="link"
                                   disabled={!access.can('internal') || busy}
-                                  onClick={() => void run(() => downloadForm(project, r))}
+                                  onClick={() => void run(() => downloadForm(project, r, false, true, actor))}
                                 >
                                   <FileDown size={14} />
                                   下载表格
                                 </button>
+                                <button
+                                  className="link"
+                                  disabled={!access.can('internal') || busy}
+                                  onClick={() => {
+                                    setPlainScope('')
+                                    setPlainOk(false)
+                                    setPlain({ form: r, followup: false })
+                                  }}
+                                >
+                                  下载含原文表格
+                                </button>
                                 {info?.todoForms?.includes(r.id) && (
-                                  <button
-                                    className="link"
-                                    disabled={!access.can('internal') || busy}
-                                    onClick={() => void run(() => downloadForm(project, r, true))}
-                                  >
-                                    <FileDown size={14} />
-                                    生成追问清单
-                                  </button>
+                                  <>
+                                    <button
+                                      className="link"
+                                      disabled={!access.can('internal') || busy}
+                                      onClick={() => void run(() => downloadForm(project, r, true, true, actor))}
+                                    >
+                                      <FileDown size={14} />
+                                      生成追问清单
+                                    </button>
+                                    <button
+                                      className="link"
+                                      disabled={!access.can('internal') || busy}
+                                      onClick={() => {
+                                        setPlainScope('')
+                                        setPlainOk(false)
+                                        setPlain({ form: r, followup: true })
+                                      }}
+                                    >
+                                      生成含原文追问清单
+                                    </button>
+                                  </>
                                 )}
                                 <button
                                   className="link"
@@ -813,7 +840,7 @@ export default function InterviewDesk({
             {history.events.map((e, n) => (
               <div key={n}>
                 <b>
-                  {e.actor} · {e.ended ? '结束' : '开放'}　
+                  {e.actor} · {e.kind === 'export' ? '导出' : e.ended ? '结束' : '开放'}　
                 </b>
                 <small>{formatTime(e.created)}</small>
                 <p>{e.note}</p>
@@ -948,6 +975,48 @@ export default function InterviewDesk({
               接受回填后需要重新修正的场景
             </label>
           )}
+          {errorLine}
+        </Overlay>
+      )}
+      {plain && (
+        <Overlay
+          title={plain.followup ? '导出含原文追问清单' : '导出含原文访谈表'}
+          onClose={() => {
+            if (!busy) setPlain(undefined)
+          }}
+          footer={
+            <>
+              <button className="secondary" disabled={busy} onClick={() => setPlain(undefined)}>
+                取消
+              </button>
+              <button
+                disabled={busy || !plainOk || !plainScope.trim()}
+                onClick={() =>
+                  void run(async () => {
+                    await downloadForm(project, plain.form, plain.followup, false, actor, plainScope.trim())
+                    setPlain(undefined)
+                  })
+                }
+              >
+                确认导出
+              </button>
+            </>
+          }
+        >
+          <p>含原文的表格可能带有客户字段、过滤条件和访谈纪要。请只在授权范围内传递，并填写本次导出范围。</p>
+          <label>
+            导出范围
+            <input
+              value={plainScope}
+              maxLength={200}
+              onChange={(e) => setPlainScope(e.target.value)}
+              placeholder="例如：发给信贷组核对本批来源"
+            />
+          </label>
+          <label>
+            <input type="checkbox" checked={plainOk} onChange={(e) => setPlainOk(e.target.checked)} />
+            已确认本次导出的授权范围
+          </label>
           {errorLine}
         </Overlay>
       )}

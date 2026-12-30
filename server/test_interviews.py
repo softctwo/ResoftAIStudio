@@ -85,7 +85,7 @@ class InterviewTest(unittest.TestCase):
 
     def form(self):
         self.id = self.op("create", **self.args)["id"]
-        x = self.op("download", id=self.id)
+        x = self.op("download", id=self.id, mask=False, scope="合成回填核对")
         with x.stream:
             self.sheet = mapping_excel.read_workbook(x.filename, encoded(x.stream.read()))["sheets"]
         return self.sheet
@@ -197,7 +197,9 @@ class InterviewTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "结束"):
             self.op("preview", **answer)
         self.op("toggle", id=self.id, ended=False, note="补充")
-        self.assertEqual(len(self.op("history", id=self.id)), 3)
+        history = self.op("history", id=self.id)
+        self.assertEqual(len([item for item in history if item.get("kind") != "export"]), 3)
+        self.assertTrue(any(item.get("kind") == "export" and "含原文导出" in item["note"] for item in history))
         with self.assertRaisesRegex(ValueError, "变化"):
             self.op("apply", **plan)
 
@@ -383,7 +385,7 @@ class InterviewTest(unittest.TestCase):
             self.op("create", **self.args, confirmed=False)
         s = self.form()
         with self.assertRaisesRegex(ValueError, "项目"):
-            self.op("download", id=self.id, project=self.q)
+            self.op("download", id=self.id, project=self.q, mask=False, scope="合成回填核对")
         assign(s, 1, 1, 目标表="危险;DROP TABLE")
         self.assertEqual(self.op("preview", **self.answer())["items"][0]["status"], "待核实")
         s[4]["rows"].append(s[4]["rows"][1])
@@ -456,7 +458,7 @@ class InterviewTest(unittest.TestCase):
         return dict(version=version, scenes=scenes, title="合成宽表确认", owner="信贷组", due="2026-12-30")
 
     def download_sheets(self, form_id):
-        x = self.op("download", id=form_id)
+        x = self.op("download", id=form_id, mask=False, scope="合成回填核对")
         with x.stream:
             return mapping_excel.read_workbook(x.filename, encoded(x.stream.read()))["sheets"]
 
@@ -619,6 +621,95 @@ class InterviewTest(unittest.TestCase):
         formulas = {item["cell"]: item["formula"] for item in view["formulas"]}
         self.assertEqual(formulas["S2"], "=A2")
         self.assertEqual(formulas["S3"], "=A3")
+
+    def test_default_export_masks_customer_fields_and_records_audit(self):
+        raw = fixture()
+        raw["sheets"][0]["rows"][1][1] = "R_LOAN"
+        raw["sheets"][2]["rows"][1][3] = "biz_date=:day8"
+        raw["sheets"][3]["rows"][1][2:13] = [
+            "核心",
+            "T_LEDGER",
+            "acct_no",
+            "直取",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "",
+            "合成纪要：按账户汇总",
+        ]
+        raw["sheets"][3]["rows"][2] += [""] * (len(raw["sheets"][3]["rows"][0]) - len(raw["sheets"][3]["rows"][2]))
+        raw["sheets"][3]["rows"][2][5] = "TRIM(T_LEDGER.balance_fen)"
+        self.save(raw, 1)
+        self.args["version"] = 2
+        self.id = self.op("create", **self.args)["id"]
+        masked = self.op("download", id=self.id)
+        self.assertIn("Masked", masked.filename)
+        with masked.stream:
+            sheets = mapping_excel.read_workbook(masked.filename, encoded(masked.stream.read()))["sheets"]
+        mapping = sheets[4]["rows"]
+        mapping[1] += [""] * (len(mapping[0]) - len(mapping[1]))
+        names = sheets[1]["rows"]
+        names[1] += [""] * (len(names[0]) - len(names[1]))
+        fields = sheets[2]["rows"]
+        fields[1] += [""] * (len(fields[0]) - len(fields[1]))
+        self.assertEqual(names[1][names[0].index("目标表")], "")
+        self.assertEqual(fields[1][fields[0].index("目标字段")], "")
+        self.assertEqual(mapping[1][mapping[0].index("目标字段")], "")
+        self.assertEqual(mapping[1][mapping[0].index("源系统")], "")
+        self.assertEqual(mapping[1][mapping[0].index("源表")], "")
+        self.assertEqual(mapping[1][mapping[0].index("访谈纪要")], "")
+        self.assertEqual(mapping[1][mapping[0].index("加工逻辑")], "直取")
+        mapping[2] += [""] * (len(mapping[0]) - len(mapping[2]))
+        self.assertEqual(mapping[2][mapping[0].index("加工逻辑")], "")
+        self.assertNotIn("T_LEDGER", str(sheets))
+        self.assertNotIn("balance_fen", str(mapping[2]))
+        self.assertEqual(sheets[3]["rows"][1][sheets[3]["rows"][0].index("过滤条件")], "")
+        self.assertIn("空白表示已脱敏", str(sheets[-1]["rows"]))
+        with self.assertRaisesRegex(ValueError, "确认授权范围"):
+            interviews.handle(
+                self.s,
+                dict(
+                    project=self.p,
+                    actor="实施",
+                    confirmed=False,
+                    op="download",
+                    id=self.id,
+                    mask=False,
+                    scope="发给信贷组核对来源",
+                ),
+            )
+        with self.assertRaisesRegex(ValueError, "导出范围"):
+            self.op("download", id=self.id, mask=False, scope="")
+        plain = self.op("download", id=self.id, mask=False, scope="发给信贷组核对来源")
+        self.assertNotIn("Masked", plain.filename)
+        with plain.stream:
+            original = mapping_excel.read_workbook(plain.filename, encoded(plain.stream.read()))["sheets"]
+        row = original[4]["rows"][1]
+        row += [""] * (len(original[4]["rows"][0]) - len(row))
+        self.assertEqual(original[1]["rows"][1][original[1]["rows"][0].index("目标表")], "R_LOAN")
+        self.assertEqual(row[original[4]["rows"][0].index("源系统")], "核心")
+        self.assertEqual(row[original[4]["rows"][0].index("访谈纪要")], "合成纪要：按账户汇总")
+        second = original[4]["rows"][2]
+        second += [""] * (len(original[4]["rows"][0]) - len(second))
+        self.assertEqual(second[original[4]["rows"][0].index("加工逻辑")], "TRIM(T_LEDGER.balance_fen)")
+        with self.s.db() as db:
+            rows = list(
+                db.execute(
+                    "SELECT actor,masked,followup,scope FROM interview_exports WHERE form=? ORDER BY created,rowid",
+                    (self.id,),
+                )
+            )
+        self.assertEqual(
+            [(r["actor"], r["masked"], r["followup"], r["scope"]) for r in rows],
+            [("实施", 1, 0, "脱敏导出"), ("实施", 0, 0, "发给信贷组核对来源")],
+        )
+        history = self.op("history", id=self.id)
+        self.assertEqual(
+            [item["note"] for item in history if item.get("kind") == "export"],
+            ["含原文导出 · 访谈表 · 发给信贷组核对来源", "脱敏导出 · 访谈表 · 脱敏导出"],
+        )
 
     def test_under_limit_split_keeps_one_batch(self):
         plan = self.op("split", **self.scope)

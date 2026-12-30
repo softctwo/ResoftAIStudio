@@ -42,6 +42,11 @@ CREATE TABLE IF NOT EXISTS interview_changes (
 CREATE INDEX IF NOT EXISTS interview_source ON interview_changes(form);
 CREATE TABLE IF NOT EXISTS interview_status (
  form TEXT REFERENCES interviews(id), actor TEXT, created INTEGER, note TEXT, ended INTEGER);
+CREATE TABLE IF NOT EXISTS interview_exports (
+ id TEXT PRIMARY KEY, project TEXT NOT NULL REFERENCES projects(id),
+ form TEXT REFERENCES interviews(id), actor TEXT, created INTEGER,
+ masked INTEGER, followup INTEGER, scope TEXT);
+CREATE INDEX IF NOT EXISTS interview_exports_form ON interview_exports(project,form,created);
 """
 )
 FIELDS = ("id", "title", "version", "created", "actor", "note", "form", "asset")
@@ -294,6 +299,37 @@ def _review(db, project, op, body):
     return dict(id=entry, version=version, summary=summary)
 
 
+def _exporter(body, person):
+    if person is not None and getattr(person, "name", ""):
+        return checked(person.name, 40)
+    return _actor(body)
+
+
+def export_form(db, project, body, person=None):
+    """导出访谈表。默认脱敏；含原文须确认范围，并记录导出人和范围。"""
+    followup = body.get("followup") is True
+    masked = body.get("mask") is not False
+    actor = _exporter(body, person)
+    if masked:
+        scope = checked(body.get("scope") or "脱敏导出", 200)
+    else:
+        if body.get("confirmed") is not True:
+            raise ValueError("导出含原文的访谈表前，请确认授权范围")
+        scope = required(body.get("scope"), 200, "请填写导出范围")
+    if followup:
+        book = interview_draft.followup(db, project, body, mask=masked)
+        form_id = checked(body.get("id"), 40)
+    else:
+        row, _, _, records = _original(db, project, body)
+        book = form.workbook(row, records, mask=masked)
+        form_id = row["id"]
+    db.execute(
+        "INSERT INTO interview_exports VALUES(?,?,?,?,?,?,?,?)",
+        (uuid4().hex, project, form_id, actor, int(time.time()), int(masked), int(followup), scope),
+    )
+    return book
+
+
 def handle(service, body, person=None):
     project = checked(body.get("project"), 50)
     op = checked(body.get("op"), 20)
@@ -304,7 +340,7 @@ def handle(service, body, person=None):
     with service.db() as db:
         db.execute(
             "BEGIN IMMEDIATE"
-            if op in ("create", "toggle", "apply", "sourceApply", "sourceDraft", "draftSave")
+            if op in ("create", "toggle", "apply", "sourceApply", "sourceDraft", "draftSave", "download")
             else "BEGIN"
         )
         operations._require_project(db, project)
@@ -314,14 +350,33 @@ def handle(service, body, person=None):
             return _index(db, project)
         if op == "history":
             r = _find(db, project, body)
-            return [
-                dict(x)
+            events = [
+                dict(x) | dict(kind="status")
                 for x in db.execute(
                     """SELECT actor,created,note,ended FROM interview_status
             WHERE form=? ORDER BY rowid DESC""",
                     (r["id"],),
                 )
             ]
+            events.extend(
+                dict(
+                    actor=row["actor"],
+                    created=row["created"],
+                    note=("脱敏导出" if row["masked"] else "含原文导出")
+                    + (" · 追问清单" if row["followup"] else " · 访谈表")
+                    + " · "
+                    + row["scope"],
+                    ended=0,
+                    kind="export",
+                )
+                for row in db.execute(
+                    """SELECT actor,created,masked,followup,scope FROM interview_exports
+            WHERE form=? ORDER BY created DESC, rowid DESC""",
+                    (r["id"],),
+                )
+            )
+            events.sort(key=lambda item: item["created"], reverse=True)
+            return events
         if op == "change":
             r = db.execute(
                 "SELECT details FROM interview_changes WHERE project=? AND id=?",
@@ -337,10 +392,7 @@ def handle(service, body, person=None):
         if op == "toggle":
             return toggle(db, project, body)
         if op == "download":
-            if body.get("followup") is True:
-                return interview_draft.followup(db, project, body)
-            r, _, _, records = _original(db, project, body)
-            return form.workbook(r, records)
+            return export_form(db, project, body, person)
         if op in ("preview", "impact", "apply"):
             return _review(db, project, op, body)
         if op in interview_draft.OPS:
