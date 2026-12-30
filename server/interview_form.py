@@ -337,7 +337,14 @@ def cover(row):
     ]
 
 
-def workbook(row, records):
+FOLLOWUP_HEAD = ["工作表", "行号", "对象", "未确认原因", "追问说明"]
+FOLLOWUP_NOTE = (
+    "追问清单",
+    "本表只列出本批尚未确认的项。请按原表头在对应数据页填写答复，不要改行标识。导入后仍走同一预检和采纳审计。",
+)
+
+
+def workbook(row, records, followup=None):
     sheets = [
         dict(name=COVER, headerRow=1, freeze="B2", rows=[HEAD, cover(row)], widths=[39, 16, 44, 20, 18, 12])
     ]
@@ -349,14 +356,29 @@ def workbook(row, records):
                 name=spec.name, headerRow=1, freeze=spec.freeze, rows=[spec.headings, *values], widths=widths
             )
         )
-    sheets.append(handover._sheet("填写指引", ["说明", "填写方法"], NOTES, [22, 105]))
+    notes = list(NOTES)
+    if followup is not None:
+        notes = [FOLLOWUP_NOTE, *notes]
+        sheets.append(
+            handover._sheet(
+                "追问清单",
+                FOLLOWUP_HEAD,
+                [
+                    [item["sheet"], item["row"], item["subject"], item["reason"], ""]
+                    for item in followup
+                ],
+                [16, 10, 28, 42, 36],
+            )
+        )
+    sheets.append(handover._sheet("填写指引", ["说明", "填写方法"], notes, [22, 105]))
     blob = mapping_excel.write_workbook(sheets)
     if len(blob) > 16 * 1024 * 1024:
         raise ValueError("回填工作簿超过 16 MiB，请缩小范围")
+    kind = "Followup" if followup is not None else "Interview"
     return handover.Download(
         io.BytesIO(blob),
         len(blob),
-        f"RegPilot-Interview-V{row['base']}-{row['id'][:8]}.xlsx",
+        f"RegPilot-{kind}-V{row['base']}-{row['id'][:8]}.xlsx",
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
     )
 

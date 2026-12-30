@@ -258,6 +258,107 @@ def save(db, project, body):
     )
 
 
+def _todo_tokens(item, current):
+    """按对象标识匹配待办，避免工作簿重排后仍用旧行号。"""
+    subject = item["subject"]
+    matched = []
+    for token, record in current.items():
+        if form.LAYOUT[record.sheet].sheet != item["sheet"]:
+            continue
+        names = {record.where}
+        if record.fixed:
+            names.add(record.fixed[0])
+        if record.sheet == 3 and len(record.fixed) >= 2:
+            names.add(record.fixed[0] + " · " + record.fixed[1])
+        if subject in names or record.where.startswith(subject + " · "):
+            matched.append(token)
+    return matched
+
+
+def _field_token(record):
+    if record.sheet != 3:
+        return None
+    tid, _sid, fid = record.key
+    return form.digest([1, (tid, fid)])[:24]
+
+
+def forms_with_todos(db, project):
+    """列出仍有未确认项的批次，不受项目待办展示上限影响。"""
+    forms = [
+        row[0]
+        for row in db.execute("SELECT DISTINCT form FROM interview_todos WHERE project=?", (project,))
+    ]
+    return [form_id for form_id in forms if list_todos(db, project, dict(id=form_id))]
+
+
+def retire_applied(db, project, form_id, subjects):
+    """采纳后去掉已处理的答复待办，并按当前工作簿重算缺项。"""
+    stored = [
+        dict(r)
+        for r in db.execute(
+            """SELECT sheet,row,subject,reason FROM interview_todos
+            WHERE project=? AND form=?""",
+            (project, form_id),
+        )
+    ]
+    if not stored:
+        return
+    latest, _ = interviews._load(db, project)
+    form_row = db.execute(
+        "SELECT scenes FROM interviews WHERE project=? AND id=?", (project, form_id)
+    ).fetchone()
+    ids = json.loads(form_row["scenes"]) if form_row else []
+    kept = [
+        item
+        for item in stored
+        if not item["reason"].startswith("仍缺") and item["subject"] not in subjects
+    ]
+    _store(db, project, form_id, kept + _gap_todos(latest, ids))
+
+
+def followup(db, project, body):
+    """按未确认待办生成追问清单。答复仍导入原批次，走同一预检与审计。"""
+    row, _base, ids, issued = interviews._original(db, project, body)
+    todos = list_todos(db, project, dict(id=row["id"]))
+    if not todos:
+        raise ValueError("当前没有未确认项，无需生成追问清单")
+    latest, _ = interviews._load(db, project)
+    current = form.collect(latest, ids, strict=False)
+    wanted = set()
+    kept = []
+    for item in todos:
+        tokens = [token for token in _todo_tokens(item, current) if token in issued]
+        if "目标定义" in item["reason"]:
+            for token in list(tokens):
+                field = _field_token(current[token])
+                if field and field in issued:
+                    tokens.append(field)
+        if not tokens:
+            continue
+        wanted.update(tokens)
+        kept.append((item, tokens))
+    records = {token: record for token, record in issued.items() if token in wanted}
+    if not records:
+        raise ValueError("未确认项已不在本批发出范围内，请重新创建访谈")
+    positions = {}
+    counts = {}
+    for token, record in records.items():
+        counts[record.sheet] = counts.get(record.sheet, 0) + 1
+        positions[token] = (form.LAYOUT[record.sheet].name, counts[record.sheet] + 1)
+    listed = []
+    seen = set()
+    for item, tokens in kept:
+        for token in tokens:
+            if token not in positions or token in seen:
+                continue
+            seen.add(token)
+            sheet, line = positions[token]
+            listed.append(
+                dict(sheet=sheet, row=line, subject=item["subject"], reason=item["reason"])
+            )
+    return form.workbook(row, records, followup=listed)
+
+
 def handle(db, project, op, body):
     if op == "todos":
         return list_todos(db, project, body)

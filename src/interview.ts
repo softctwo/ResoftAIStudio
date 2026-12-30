@@ -66,6 +66,7 @@ export type Index = {
   rounds: Round[]
   changes: Entry[]
   todos: Todo[]
+  todoForms: string[]
 }
 export type SplitBatch = { scenes: string[]; rows: number; links: number }
 export type SplitPlan = {
@@ -129,16 +130,19 @@ export type Impact = { stamp: string; summary: Summary }
 export type Review = { preview: Preview; params: object } | { entry: Entry; accepted: Snapshot }
 export const askInterview = <T>(project: string, op: string, params: object = {}) =>
   api<T>('interviews', { project, op, ...params })
-export async function downloadForm(project: string, form: Round) {
+export async function downloadForm(project: string, form: Round, followup = false) {
   const res = await fetch('/api/interviews', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ op: 'download', project, id: form.id }),
+    body: JSON.stringify({ op: 'download', project, id: form.id, followup }),
   })
   if (res.status === 401) requireLogin()
-  if (!res.ok) throw Error((await res.json()).error || '无法导出访谈表')
+  if (!res.ok) throw Error((await res.json()).error || (followup ? '无法导出追问清单' : '无法导出访谈表'))
   if (!res.headers.get('Content-Type')?.includes('spreadsheetml')) throw Error('未收到访谈工作簿')
-  saveBlob(await res.blob(), 'RegPilot-Interview-V' + form.base + '-' + form.id.slice(0, 8) + '.xlsx')
+  saveBlob(
+    await res.blob(),
+    'RegPilot-' + (followup ? 'Followup' : 'Interview') + '-V' + form.base + '-' + form.id.slice(0, 8) + '.xlsx',
+  )
 }
 export function inText(search: string, ...values: string[]) {
   const q = search.toLowerCase().trim()

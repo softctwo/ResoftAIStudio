@@ -147,6 +147,7 @@ def _index(db, project):
         rounds=rounds,
         changes=changes,
         todos=interview_draft.list_todos(db, project, {}),
+        todoForms=interview_draft.forms_with_todos(db, project),
     )
 
 
@@ -283,6 +284,13 @@ def _review(db, project, op, body):
             dump(summary),
         ),
     )
+    if form_id:
+        interview_draft.retire_applied(
+            db,
+            project,
+            form_id,
+            {item["subject"] for item in plan.rows if item["id"] in accepted},
+        )
     return dict(id=entry, version=version, summary=summary)
 
 
@@ -329,6 +337,8 @@ def handle(service, body, person=None):
         if op == "toggle":
             return toggle(db, project, body)
         if op == "download":
+            if body.get("followup") is True:
+                return interview_draft.followup(db, project, body)
             r, _, _, records = _original(db, project, body)
             return form.workbook(r, records)
         if op in ("preview", "impact", "apply"):
