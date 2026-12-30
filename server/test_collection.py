@@ -6,8 +6,9 @@ import io
 import sqlite3
 import unittest
 import zipfile
+from unittest.mock import patch
 
-from . import collection_sql, materials, operations, test_customer
+from . import collection, collection_sql, materials, operations, test_customer
 
 
 class CollectionTests(unittest.TestCase):
@@ -293,6 +294,14 @@ class CollectionTests(unittest.TestCase):
         self.assertEqual(self.op("detail", id=saved["id"])["asset"]["summary"]["tables"], 501)
         self.assertEqual(self.op("collectDetail", id=first["id"])["state"], "已验收")
         self.assertEqual(self.op("collectDetail", id=second["id"])["reply"]["version"], 1)
+        first_reply = self.op("collectDetail", id=first["id"])["reply"]
+        second_reply = self.op("collectDetail", id=second["id"])["reply"]
+        self.assertNotEqual(first_reply["sha"], second_reply["sha"])
+        self.assertNotEqual(first_reply["source"]["id"], second_reply["source"]["id"])
+        with self.op("collectReport", id=first["id"]).stream as report:
+            self.assertTrue(zipfile.ZipFile(report).namelist())
+        with self.op("collectReport", id=second["id"]).stream as report:
+            self.assertTrue(zipfile.ZipFile(report).namelist())
         follow = self.op("collectPlan", system="核心", schema="main", tables=tables, dialect="sqlite")
         self.assertEqual(len(follow["tickets"]), 2)
         created = self.op(
@@ -333,3 +342,42 @@ class CollectionTests(unittest.TestCase):
                 tables=[f"T_{i:04d}" for i in range(1, 5002)],
                 dialect="sqlite",
             )
+
+    def test_preview_token_survives_later_registration(self):
+        body = dict(system="核心", schema="main", tables=["T_LEDGER"], dialect="sqlite")
+        clock = {"now": 1_700_000_000}
+        with patch.object(collection.time, "time", side_effect=lambda: clock["now"]):
+            preview = self.op("collectPlan", **body)
+            clock["now"] += 2
+            created = self.op("collectCreate", **body, id=preview["id"], token=preview["token"], confirmed=True)
+        self.assertEqual(created["id"], preview["id"])
+        self.assertEqual(self.op("collectDetail", id=created["id"])["state"], "待回收")
+
+    def test_split_ticket_reports_keep_own_missing_counts(self):
+        self.book()
+        tables = ["T_LEDGER"] + [f"T_{i:04d}" for i in range(1, 501)]
+        preview, created = self.open_scope(tables)
+        self.assertEqual(len(preview["tickets"]), 2)
+        parts = sorted(
+            (self.op("collectDetail", id=item["id"]) for item in self.op("collectList")["items"]),
+            key=lambda p: p["part"],
+        )
+        first, second = parts
+        args, review = self.check(first, self.catalog(first, first["tables"]))
+        self.assertTrue(review["pendingMerge"])
+        self.op("save", **args)
+        args, review = self.check(second, self.catalog(second, second["tables"]))
+        self.assertGreater(review["coverage"]["missing"], 0)
+        self.assertEqual(
+            review["coverage"]["matched"] + review["coverage"]["missing"], first["expected"] + second["expected"]
+        )
+        self.op("save", **args, acceptMissing=True)
+        first_reply = self.op("collectDetail", id=first["id"])["reply"]
+        second_reply = self.op("collectDetail", id=second["id"])["reply"]
+        self.assertGreater(first_reply["missing"], 0)
+        self.assertEqual(second_reply["missing"], 0)
+        self.assertEqual(first_reply["missing"], review["coverage"]["missing"])
+        with self.op("collectReport", id=first["id"]).stream as report:
+            self.assertIn("验收底稿.xlsx", zipfile.ZipFile(report).namelist())
+        with self.op("collectReport", id=second["id"]).stream as report:
+            self.assertIn("验收底稿.xlsx", zipfile.ZipFile(report).namelist())

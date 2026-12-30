@@ -159,6 +159,7 @@ def prepare(service, project, body, cache=None, partition=None):
         line = 1
         inherited = 0
         notes = 0
+        parts_meta = []
         with service.db() as db:
             loaded = [
                 (part, selection, materials.get(db, project, selection.get("id")))
@@ -181,6 +182,7 @@ def prepare(service, project, body, cache=None, partition=None):
             expected.extend(json.loads(part["scope"]))
             inherited += part_receipt.inherited
             notes += part_receipt.notes
+            parts_meta.append((part, part_receipt, part_config))
         config.update(
             collect=receipt.key,
             querySha=spec["sha"],
@@ -193,7 +195,16 @@ def prepare(service, project, body, cache=None, partition=None):
         receipt.inherited = inherited
         receipt.notes = notes
         coverage = receipt.coverage(columns)
-        config["collectParts"] = [part["id"] for part, _ in merge_files]
+        config["collectParts"] = [part["id"] for part, _, _ in parts_meta]
+        config["collectMeta"] = {
+            part["id"]: dict(
+                source=part_config["source"],
+                sha=part_config["sha"],
+                name=part_config["name"],
+                coverage=part_receipt.coverage(columns),
+            )
+            for part, part_receipt, part_config in parts_meta
+        }
     else:
         stream = (
             nullcontext(partition)
@@ -289,6 +300,10 @@ def prepare(service, project, body, cache=None, partition=None):
             if unchanged:
                 targets = config.get("collectParts") or [receipt_id]
                 for ticket in targets:
+                    meta = (config.get("collectMeta") or {}).get(ticket)
+                    ticket_config = (
+                        dict(config, **{k: meta[k] for k in ("source", "sha", "name")}) if meta else config
+                    )
                     collection.finish(
                         db,
                         project,
@@ -296,9 +311,9 @@ def prepare(service, project, body, cache=None, partition=None):
                         previous,
                         parent["version"],
                         actor,
-                        config,
+                        ticket_config,
                         info,
-                        coverage,
+                        meta["coverage"] if meta else coverage,
                         note,
                         True,
                     )
@@ -349,8 +364,22 @@ def prepare(service, project, body, cache=None, partition=None):
         if receipt:
             targets = config.get("collectParts") or [receipt_id]
             for ticket in targets:
+                meta = (config.get("collectMeta") or {}).get(ticket)
+                ticket_config = (
+                    dict(config, **{k: meta[k] for k in ("source", "sha", "name")}) if meta else config
+                )
                 collection.finish(
-                    db, project, ticket, ident, next_version, actor, config, info, coverage, note, False
+                    db,
+                    project,
+                    ticket,
+                    ident,
+                    next_version,
+                    actor,
+                    ticket_config,
+                    info,
+                    meta["coverage"] if meta else coverage,
+                    note,
+                    False,
                 )
         return dict(id=ident, version=next_version)
 

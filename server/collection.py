@@ -142,7 +142,8 @@ def plan(db, project, body, create):
     for index, group in enumerate(groups, 1):
         ticket = part_id(key, index)
         query = sql.generate(ticket, dialect, schema, group, comments)
-        scoped = [r for r in expected if r[0].casefold() in {v.casefold() for v in group}]
+        chosen_group = {v.casefold() for v in group}
+        scoped = [r for r in expected if r[0].casefold() in chosen_group]
         spec = {k: info[k] for k in ("system", "base", "version", "book", "uncertain")}
         spec.update(
             schema=schema,
@@ -170,7 +171,15 @@ def plan(db, project, body, create):
                 expected_rows=scoped,
             )
         )
-    digest = sha(dump([project, [{k: p[k] for k in p if k != "expected_rows"} for p in parts], expected]))
+    digest = sha(
+        dump(
+            [
+                project,
+                [{k: p[k] for k in p if k not in ("expected_rows", "created")} for p in parts],
+                expected,
+            ]
+        )
+    )
     item = dict(parts[0])
     item.pop("expected_rows")
     item["token"] = digest
