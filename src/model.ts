@@ -42,6 +42,9 @@ export type Hub = {
     asr_job_timeout?: number
     asr_segment_seconds?: number
     audio_limit?: number
+    ffmpeg?: boolean
+    ffmpeg_guide?: string
+    formats?: { id: string; label: string; needs_ffmpeg: boolean; extensions: string[]; mimes: string[] }[]
     tts: { available: boolean; reason: string }
     tts_engine: string
     tts_engine_label: string

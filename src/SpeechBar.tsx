@@ -20,6 +20,8 @@ export function SpeechBar({ project, message, onText, active = true }: Props) {
   const [engine, setEngine] = useState('')
   const [transcript, setTranscript] = useState('')
   const [speechHint, setSpeechHint] = useState('')
+  const [formatHint, setFormatHint] = useState('支持 WAV。安装 ffmpeg 后还可转写 WebM、Ogg、MP3、M4A、MP4、AAC、FLAC。')
+  const [ffmpegGuide, setFfmpegGuide] = useState('')
   const [allowEdge, setAllowEdge] = useState(false)
   const [projectEdge, setProjectEdge] = useState(false)
   const [edgeReason, setEdgeReason] = useState('')
@@ -37,6 +39,13 @@ export function SpeechBar({ project, message, onText, active = true }: Props) {
     )
     setAllowEdge(Boolean(hub.allow_edge_tts && !hub.disable_external))
     setProjectEdge(Boolean(hub.speech.project_edge_tts))
+    const labels = (hub.speech.formats || []).map((item) => item.label)
+    if (labels.length) {
+      setFormatHint(
+        `支持格式：${labels.join('、')}。WAV 可直接转写；其余格式需要本机 ffmpeg。`,
+      )
+    }
+    setFfmpegGuide(hub.speech.ffmpeg ? '' : hub.speech.ffmpeg_guide || '')
   }
 
   const loadSpeech = () =>
@@ -73,6 +82,12 @@ export function SpeechBar({ project, message, onText, active = true }: Props) {
       <section>
         <h2>访谈录音与播报</h2>
         <p>{note}</p>
+        <p>{formatHint}</p>
+        {ffmpegGuide && (
+          <div className="model-warn">
+            <pre>{ffmpegGuide}</pre>
+          </div>
+        )}
         {speechHint && <div className="model-warn">{speechHint}</div>}
         {engine === 'edge-tts' && <div className="model-warn">文本会发送到外部服务</div>}
         {allowEdge && !projectEdge && (
@@ -142,10 +157,10 @@ export function SpeechBar({ project, message, onText, active = true }: Props) {
         )}
         <div className="model-actions">
           <label>
-            上传合成或现场 WAV 录音
+            上传合成或现场录音
             <input
               type="file"
-              accept="audio/wav,audio/webm,audio/ogg"
+              accept="audio/wav,audio/webm,audio/ogg,audio/mpeg,audio/mp4,audio/aac,audio/flac,.wav,.webm,.ogg,.mp3,.m4a,.mp4,.aac,.flac"
               disabled={busy}
               onChange={(e) => {
                 const file = e.target.files?.[0]
@@ -158,7 +173,13 @@ export function SpeechBar({ project, message, onText, active = true }: Props) {
                   const job = jobId()
                   jobRef.current = job
                   setTranscribing(true)
-                  void send({ op: 'transcribe', audio, mime: file.type || 'audio/wav', job }).then((result) => {
+                  void send({
+                    op: 'transcribe',
+                    audio,
+                    mime: file.type,
+                    filename: file.name,
+                    job,
+                  }).then((result) => {
                     setTranscribing(false)
                     jobRef.current = ''
                     if (!result) {

@@ -3,11 +3,14 @@
 import base64
 import io
 import os
+import shutil
+import subprocess
 import tempfile
 import threading
 import time
 import unittest
 import wave
+from pathlib import Path
 from unittest.mock import patch
 
 from server import model_hub, speech
@@ -411,3 +414,95 @@ class SpeechTest(unittest.TestCase):
         self.assertTrue(result["partial"])
         self.assertEqual(result["text"], "第一段合成口径。")
         self.assertIn("手工", result["notice"])
+
+    def encoded_bytes(self, suffix: str) -> bytes:
+        if not shutil.which("ffmpeg"):
+            self.skipTest("本机无 ffmpeg，跳过真实转码样例")
+        with tempfile.TemporaryDirectory() as temp:
+            src = Path(temp) / "clip.wav"
+            dst = Path(temp) / f"clip{suffix}"
+            src.write_bytes(wav_bytes())
+            subprocess.run(
+                ["ffmpeg", "-y", "-i", str(src), str(dst)],
+                check=True,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            return dst.read_bytes()
+
+    def hide_ffmpeg(self):
+        real = shutil.which
+
+        def which(name, *args, **kwargs):
+            if name == "ffmpeg":
+                return None
+            return real(name, *args, **kwargs)
+
+        return patch.object(speech.shutil, "which", side_effect=which)
+
+    def test_status_lists_formats_and_ffmpeg_guide(self):
+        info = speech.status()
+        labels = [item["label"] for item in info["formats"]]
+        self.assertEqual(labels[0], "WAV")
+        for label in ("WebM", "Ogg", "MP3", "M4A", "MP4", "AAC", "FLAC"):
+            self.assertIn(label, labels)
+        self.assertIn("ffmpeg", info)
+        guide = info["ffmpeg_guide"]
+        self.assertIn("ffmpeg -version", guide)
+        self.assertIn("apt-get install ffmpeg", guide)
+        self.assertIn("brew install ffmpeg", guide)
+        self.assertIn("winget install ffmpeg", guide)
+        self.assertIn("ffmpeg -y -i", guide)
+        self.assertIn("手工", guide)
+
+    def test_wav_works_without_ffmpeg(self):
+        with self.hide_ffmpeg():
+            result = speech.transcribe(
+                {"audio": base64.b64encode(wav_bytes()).decode(), "mime": "audio/wav", "filename": "clip.wav"}
+            )
+        self.assertIn("合成访谈", result["text"])
+
+    def test_mp3_without_ffmpeg_gives_local_steps(self):
+        audio = base64.b64encode(self.encoded_bytes(".mp3")).decode()
+        with self.hide_ffmpeg():
+            with self.assertRaises(ValueError) as raised:
+                speech.transcribe({"audio": audio, "mime": "audio/mpeg", "filename": "会议导出.mp3"})
+        message = str(raised.exception)
+        self.assertIn("ffmpeg", message)
+        self.assertIn("apt-get install ffmpeg", message)
+        self.assertIn("brew install ffmpeg", message)
+        self.assertIn("winget install ffmpeg", message)
+        self.assertIn("ffmpeg -y -i", message)
+        self.assertIn("手工", message)
+
+    def test_mp3_transcribes_when_ffmpeg_present(self):
+        result = speech.transcribe(
+            {
+                "audio": base64.b64encode(self.encoded_bytes(".mp3")).decode(),
+                "mime": "audio/mpeg",
+                "filename": "会议导出.mp3",
+            }
+        )
+        self.assertIn("合成访谈", result["text"])
+
+    def test_m4a_filename_is_accepted_when_mime_missing(self):
+        audio = base64.b64encode(self.encoded_bytes(".m4a")).decode()
+        result = speech.transcribe({"audio": audio, "mime": "", "filename": "会议导出.m4a"})
+        self.assertIn("合成访谈", result["text"])
+        with self.hide_ffmpeg():
+            with self.assertRaisesRegex(ValueError, "ffmpeg"):
+                speech.transcribe({"audio": audio, "mime": "", "filename": "会议导出.m4a"})
+
+    def test_unsupported_format_lists_supported_formats(self):
+        with self.assertRaises(ValueError) as raised:
+            speech.transcribe(
+                {
+                    "audio": base64.b64encode(b"not-an-audio-clip").decode(),
+                    "mime": "audio/midi",
+                    "filename": "clip.mid",
+                }
+            )
+        message = str(raised.exception)
+        self.assertIn("WAV", message)
+        self.assertIn("MP3", message)
+        self.assertIn("M4A", message)
