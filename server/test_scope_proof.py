@@ -22,6 +22,14 @@ class ScopeProof(TestCase):
         self.assertEqual(shown["record_type"], "A")
         self.assertEqual(shown["biz_date"], "20261130")
 
+    def test_exclusivity_uses_only_the_configured_report_date(self):
+        current = scope_proof.pair("biz_date=:day8", "biz_date='20261031'", "T_LEDGER", "2026-11-30")
+        self.assertTrue(current["exclusive"])
+        self.assertEqual(current["sample"], [])
+        prior = scope_proof.pair("biz_date=:day8", "biz_date='20261031'", "T_LEDGER", "2026-10-31")
+        self.assertFalse(prior["exclusive"])
+        self.assertEqual(prior["sample"], [dict(field="biz_date", value="20261031")])
+
     def test_empty_filters_and_unparsed_filters_are_not_proven(self):
         empty = scope_proof.pair("", "", "T_LEDGER", "2026-11-30")
         self.assertFalse(empty["exclusive"])

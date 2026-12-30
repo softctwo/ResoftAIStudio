@@ -9,7 +9,7 @@ from __future__ import annotations
 from contextlib import closing
 import sqlite3
 
-from .predicate_audit import Filter, _domain, accepted, dates
+from .predicate_audit import Filter, _domain, accepted
 
 
 def _shown(value, other):
@@ -30,39 +30,35 @@ def pair(left_raw, right_raw, table, day):
         return dict(exclusive=False, reason="两场均未设过滤，任意主表行都可能同时落入", sample=[])
     names = left.names | right.names
     keys = list(names)
+    # 合并与矩阵都按当前报送日执行，只核对该日能否同时命中。
+    date = day
     with closing(sqlite3.connect(":memory:")) as db:
-        for date in dates(left, right, day):
-            chosen = {}
-            blocked = False
-            for key in keys:
-                left_terms = left.express(key, date)
-                right_terms = right.express(key, date)
-                domain, other = _domain(left_terms, right_terms)
-                hits = [
-                    value
-                    for value in domain
-                    if accepted(left_terms, value) and accepted(right_terms, value)
-                ]
-                if not hits:
-                    blocked = True
-                    break
-                chosen[key] = (hits[0], hits[0] == other)
-            if blocked:
-                continue
-            values = {key: value for key, (value, _) in chosen.items()}
-            if left.execute(db, values, date) and right.execute(db, values, date):
-                sample = [
-                    dict(field=names[key], value=_shown(value, other))
-                    for key, (value, other) in chosen.items()
-                ]
-                return dict(
-                    exclusive=False,
-                    reason="存在可同时命中两场的主表行",
-                    sample=sample,
-                    day=date,
-                )
-            return dict(exclusive=False, reason="范围样例与实际筛选结果无法相互印证，互斥未证明", sample=[])
-    return dict(exclusive=True, reason="", sample=[])
+        chosen = {}
+        for key in keys:
+            left_terms = left.express(key, date)
+            right_terms = right.express(key, date)
+            domain, other = _domain(left_terms, right_terms)
+            hits = [
+                value
+                for value in domain
+                if accepted(left_terms, value) and accepted(right_terms, value)
+            ]
+            if not hits:
+                return dict(exclusive=True, reason="", sample=[])
+            chosen[key] = (hits[0], hits[0] == other)
+        values = {key: value for key, (value, _) in chosen.items()}
+        if left.execute(db, values, date) and right.execute(db, values, date):
+            sample = [
+                dict(field=names[key], value=_shown(value, other))
+                for key, (value, other) in chosen.items()
+            ]
+            return dict(
+                exclusive=False,
+                reason="存在可同时命中两场的主表行",
+                sample=sample,
+                day=date,
+            )
+        return dict(exclusive=False, reason="范围样例与实际筛选结果无法相互印证，互斥未证明", sample=[])
 
 
 def review(scenes, day):

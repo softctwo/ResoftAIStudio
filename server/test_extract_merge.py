@@ -155,6 +155,18 @@ class Merges(TestCase):
         with self.assertRaisesRegex(ValueError, "禁止"):
             self.publish(r, acceptExceptions=True)
 
+    def test_prior_period_literal_does_not_block_the_current_report_date(self):
+        book = tg.ledger()
+        book["sheets"][2]["rows"][3][3] = "biz_date=:day8"
+        book["sheets"][2]["rows"][4][3] = "biz_date='20261031'"
+        raw = tg.DATA.replace("abc", "10") + "0003,001,code,cny,30,20261031,B\n"
+        group = self.op("groupStart", **self.prepare(book=book, raw=raw))
+        r = self.run_check(self.plan(group))
+        self.assertTrue(r["summary"]["exclusive"])
+        self.assertEqual(r["summary"]["overlaps"], [])
+        self.assertEqual(r["summary"]["reused"], 0)
+        self.assertTrue(self.publish(r, acceptExceptions=True)["output"])
+
     def test_omitted_scope_multiline_record_and_bound_columns_only(self):
         raw = (
             tg.DATA.replace("abc", "10")
