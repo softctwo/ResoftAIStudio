@@ -274,11 +274,16 @@ def enqueue(db, project, actor, cfg):
         (project,),
     ).fetchone():
         raise ValueError("本项目已有联测在执行，请等待当前批次结束")
-    last = db.execute(
+    last = None
+    for prior in db.execute(
         """SELECT id FROM mart_runs WHERE project=? AND family=? AND state='done'
-                       ORDER BY created DESC,rowid DESC LIMIT 1""",
+                       ORDER BY created DESC,rowid DESC""",
         (project, family),
-    ).fetchone()
+    ):
+        _, data = unpack(get(db, project, prior["id"], True))
+        if not data.get("overflow"):
+            last = prior
+            break
     db.execute(
         """INSERT INTO mart_runs(id,project,actor,created,profile,name,day,batch,mode,demo,family,parent,
                           state,step,config) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'queued','等待沙箱执行',?)""",
@@ -378,14 +383,23 @@ def _changes(db, row, results):
 
 
 def complete(db, row, cfg, results):
-    _changes(db, row, results)
-    if not cfg["demo"]:
+    overflow = results.get("overflow")
+    if overflow:
+        for trace in results["traces"].values():
+            trace["change"] = "抽样"
+        results["changes"] = {}
+        results["absent"] = []
+    else:
+        _changes(db, row, results)
+    if not cfg["demo"] and not overflow:
         _task(db, row, cfg, results)
     digest = cx.digest([row["project"], row["id"], cfg, results])
+    step = "已保存抽样，须按机构拆分续跑" if overflow else "已完成"
     db.execute(
-        """UPDATE mart_runs SET state='done',step='已完成',completed=?,issues=?,groups=?,blockers=?,digest=?,results=?
+        """UPDATE mart_runs SET state='done',step=?,completed=?,issues=?,groups=?,blockers=?,digest=?,results=?
                  WHERE id=?""",
         (
+            step,
             int(time.time()),
             len(results["issues"]),
             len(results["traces"]),
@@ -417,11 +431,20 @@ def handoff(db, project, actor, body):
         raise ValueError("演练数据不得写入项目问题台账")
     if body.get("digest") != row["digest"] or body.get("confirmed") is not True:
         raise ValueError("请确认联测底稿与派单依据")
+    _, preview = unpack(row)
+    if preview.get("overflow"):
+        raise ValueError("本轮只保存了抽样，请按机构拆分续跑后再派单")
     family = row["family"]
-    current = db.execute(
-        "SELECT id FROM mart_runs WHERE project=? AND family=? AND state='done' ORDER BY rowid DESC LIMIT 1",
+    current = None
+    for prior in db.execute(
+        """SELECT id FROM mart_runs WHERE project=? AND family=? AND state='done'
+                       ORDER BY rowid DESC""",
         (project, family),
-    ).fetchone()
+    ):
+        _, data = unpack(get(db, project, prior["id"], True))
+        if not data.get("overflow"):
+            current = prior
+            break
     if not current or current[0] != row["id"]:
         raise ValueError("已有新一轮同口径联测，请从最新结果派单")
     cfg, results = unpack(row)
@@ -547,6 +570,7 @@ def page(db, project, body):
         k: results[k]
         for k in ("stages", "books", "events", "changes", "fingerprint", "blockers")
     }
+    out["overflow"] = results.get("overflow")
     out["inputs"] = [
         {
             **i,

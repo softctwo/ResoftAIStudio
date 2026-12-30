@@ -212,6 +212,8 @@ def execute(profile, cfg):
         if qc.snapshot(_fetch(narrow, cfg, spec)) != block["digest"]:
             raise ValueError("两次读取的记录不一致，已放弃追查。请核实跑批状态后重查")
     _schema(profile, cfg)
+    if audit.overflow:
+        raise ValueError("单键追查证据超过上限，请缩小机构范围后重查")
     issues = sorted(audit.issues, key=lambda item: STEPS.index(item["stage"]))
     # Highlight only fields compared for the same composite grain, on the
     # sides actually involved. Two agencies can legitimately reuse a number.

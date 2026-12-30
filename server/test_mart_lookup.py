@@ -5,7 +5,7 @@ from contextlib import closing
 import sqlite3
 from unittest.mock import patch
 
-from . import dbx_connector as cx, mart_lookup, mapping_excel, team
+from . import dbx_connector as cx, mart_checks, mart_lookup, mapping_excel, team
 from .test_mart import MartCase
 
 
@@ -337,3 +337,8 @@ SELECT LOAN_ID, CURR, PRINCIPAL FROM DEMO_ONLINE"""
         book = mapping_excel.read_workbook("复核.xlsx", report["workbook"])
         self.assertIn("角色冲突", str(book))
         self.assertNotIn("虚构主键", str(book))
+
+    def test_lookup_overflow_does_not_drop_findings(self):
+        with patch.object(mart_checks, "MAX_FINDINGS", 1):
+            with self.assertRaisesRegex(ValueError, "上限|缩小"):
+                self.lookup()

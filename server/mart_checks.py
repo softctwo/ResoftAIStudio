@@ -44,6 +44,8 @@ ADVICE = {
     "pastWire": "调取历史报文与回执，核对漏报、重复、手工调整或台账未入系统的证据。",
 }
 MAX_FINDINGS = 50000
+MAX_EVIDENCE = 14_000_000
+MAX_TRACE = 18_000_000
 
 
 def text(v):
@@ -79,6 +81,9 @@ class Audit:
         self.events = []
         self.size = 0
         self.packs = 0
+        self.overflow = False
+        self.extra = 0
+        self.omitted_traces = 0
         self.labels = mart_plan.TITLES | {
             f"x{i + 1}": s for i, s in enumerate(cfg["options"]["extra"])
         }
@@ -122,13 +127,18 @@ class Audit:
         )
         # Preserve component boundaries and nulls for re-tests, even if display labels collide.
         item["signature"] = cx.digest([stage, check, list(key), field])
-        self.size += sum(len(v) for v in item.values())
-        if len(self.issues) >= MAX_FINDINGS or self.size > 14_000_000:
-            raise ValueError(
-                "异常证据超过 5 万项或 1400 万字，请按机构拆分，未保存局部结论"
-            )
+        added = sum(len(v) for v in item.values())
         self.stages[stage]["issues"] += 1
         self.stages[stage]["blockers"] += int(level == "阻断")
+        if (
+            self.overflow
+            or len(self.issues) >= MAX_FINDINGS
+            or self.size + added > MAX_EVIDENCE
+        ):
+            self.overflow = True
+            self.extra += 1
+            return
+        self.size += added
         self.issues.append(item)
         bucket = self.traces.setdefault(
             item["group"], dict(key=item["key"], stages=[], hits=0, rows=[])
@@ -163,6 +173,27 @@ class Audit:
         self.events.append(
             "跨连接按同批快照取数并复读核对，不能替代数据库间的一致性事务。"
         )
+        overflow = None
+        if self.overflow:
+            orgs = list(self.cfg["scope"]["orgs"])
+            splits = [[org] for org in orgs] if len(orgs) > 1 else []
+            overflow = dict(
+                saved=len(self.issues),
+                extra=self.extra,
+                traces=self.omitted_traces,
+                limit=MAX_FINDINGS,
+                orgs=orgs,
+                splits=splits,
+            )
+            self.events.append(
+                f"异常证据超过上限，已保存 {len(self.issues)} 项抽样和各阶段计数，另有 {self.extra} 项未写入明细。本轮不能作为完整联测结论。"
+            )
+            if self.omitted_traces:
+                self.events.append(f"另有 {self.omitted_traces} 条沿途取值未写入抽样底稿。")
+            if splits:
+                self.events.append("请按机构拆分后续跑：" + "、".join(orgs) + "。")
+            else:
+                self.events.append("当前仅一家机构，请缩小规则或批次后重跑。")
         return dict(
             stages=stages,
             inputs=self.inputs,
@@ -174,6 +205,7 @@ class Audit:
             blockers=sum(s["blockers"] for s in stages),
             books=self.packs,
             fingerprint=cx.digest(self.inputs),
+            overflow=overflow,
         )
 
 
@@ -484,9 +516,13 @@ def trace(audit, layers):
                     "value",
                 )
             }
-            audit.size += sum(len(v) for v in values.values())
-            if audit.size > 18_000_000:
-                raise ValueError("诊断证据过多，请按机构拆分")
+            added = sum(len(v) for v in values.values())
+            if audit.size + added > MAX_TRACE:
+                audit.overflow = True
+                audit.omitted_traces += 1
+                group["additional"] += 1
+                continue
+            audit.size += added
             group["rows"].append(
                 dict(
                     layer=layer, ref=row["ref"], value=text(row["value"]), fields=values
