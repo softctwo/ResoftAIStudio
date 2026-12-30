@@ -250,3 +250,114 @@ class InterviewTest(unittest.TestCase):
         self.assertEqual(p["eligible"], 0)
         self.assertEqual([r["row"] for r in p["items"]], [2, 3])
         self.assertEqual(dict(p["source"]["skipped"]), {"同名异义": 1, "同名多义": 1})
+
+    def wide(self, tables, fields, scenes_per_table=1, links_per_scene=None):
+        data = blueprint.empty()
+        links_per_scene = fields if links_per_scene is None else links_per_scene
+        for t in range(1, tables + 1):
+            tid = f"T{t}"
+            data["目标表目录"].append([tid, "", f"合成表{t}", "信贷"])
+            for i in range(1, fields + 1):
+                data["目标字段"].append([tid, f"{tid}F{i}", f"col_{i}", f"字段{i}", "VARCHAR(32)", "N", "N"])
+            for s in range(1, scenes_per_table + 1):
+                sid = f"{tid}S{s}"
+                data["取数场景"].append([sid, tid, f"场景{t}-{s}"])
+                for i in range(1, links_per_scene + 1):
+                    data["字段映射"].append([sid, f"{tid}F{i}"])
+        return dict(name="合成宽表访谈.xlsx", sheets=blueprint.sheets(data))
+
+    def batch_args(self, scenes, version=2):
+        return dict(version=version, scenes=scenes, title="合成宽表确认", owner="信贷组", due="2026-12-30")
+
+    def download_sheets(self, form_id):
+        x = self.op("download", id=form_id)
+        with x.stream:
+            return mapping_excel.read_workbook(x.filename, encoded(x.stream.read()))["sheets"]
+
+    def test_over_limit_suggests_scene_split_and_keeps_row_tokens(self):
+        self.save(self.wide(1, 1800, 3), 1)
+        scenes = ["T1S1", "T1S2", "T1S3"]
+        args = self.batch_args(scenes)
+        with self.assertRaisesRegex(ValueError, "拆"):
+            self.op("create", **args)
+        plan = self.op("split", version=2, scenes=scenes)
+        self.assertTrue(plan["over"])
+        self.assertFalse(plan["blocked"])
+        self.assertGreaterEqual(len(plan["batches"]), 2)
+        packed = [sid for batch in plan["batches"] for sid in batch["scenes"]]
+        self.assertEqual(packed, scenes)
+        for batch in plan["batches"]:
+            self.assertLessEqual(batch["links"], 5000)
+            self.assertLessEqual(batch["rows"], 15000)
+            self.assertTrue(batch["scenes"])
+        created = self.op("create", **args, split=True)
+        self.assertEqual(len(created["ids"]), len(plan["batches"]))
+        tokens = []
+        table_tokens = []
+        field_tokens = []
+        for form_id, batch in zip(created["ids"], plan["batches"], strict=True):
+            sheets = self.download_sheets(form_id)
+            mapping = sheets[4]["rows"]
+            self.assertEqual(len(mapping) - 1, batch["links"])
+            tokens.append({row[0] for row in mapping[1:]})
+            table_tokens.append(sheets[1]["rows"][1][0])
+            field_tokens.append(sheets[2]["rows"][1][0])
+            first = mapping[1]
+            first += [""] * (len(mapping[0]) - len(first))
+            first[mapping[0].index("访谈纪要")] = "合成纪要，按账户汇总"
+            preview = self.op(
+                "preview",
+                method="answer",
+                id=form_id,
+                encoded=encoded(mapping_excel.write_workbook(sheets)),
+            )
+            hit = next(item for item in preview["items"] if item["id"] == first[0])
+            self.assertEqual(hit["status"], "可回填")
+        self.assertTrue(tokens[0].isdisjoint(tokens[1]))
+        self.assertEqual(table_tokens[0], table_tokens[1])
+        self.assertEqual(field_tokens[0], field_tokens[1])
+        rounds = self.op("index")["rounds"]
+        self.assertEqual({r["id"] for r in rounds}, set(created["ids"]))
+
+    def test_row_limit_splits_by_scene_without_raising_batch_cap(self):
+        self.save(self.wide(9, 1800, 1, 1), 1)
+        scenes = [f"T{n}S1" for n in range(1, 10)]
+        plan = self.op("split", version=2, scenes=scenes)
+        self.assertTrue(plan["over"])
+        self.assertGreater(plan["rows"], 15000)
+        self.assertLessEqual(plan["links"], 5000)
+        self.assertGreaterEqual(len(plan["batches"]), 2)
+        for batch in plan["batches"]:
+            self.assertLessEqual(batch["rows"], 15000)
+            self.assertLessEqual(batch["links"], 5000)
+        created = self.op("create", **self.batch_args(scenes), split=True)
+        self.assertEqual(len(created["ids"]), len(plan["batches"]))
+        sheets = self.download_sheets(created["ids"][0])
+        token = sheets[4]["rows"][1][0]
+        assign(sheets, 4, 1, 访谈纪要="合成行标识回填")
+        preview = self.op(
+            "preview",
+            method="answer",
+            id=created["ids"][0],
+            encoded=encoded(mapping_excel.write_workbook(sheets)),
+        )
+        self.assertEqual(preview["items"][0]["id"], token)
+        self.assertEqual(preview["items"][0]["status"], "可回填")
+
+    def test_single_scene_over_limit_cannot_split_by_scene(self):
+        self.save(self.wide(1, 5001, 1), 1)
+        plan = self.op("split", version=2, scenes=["T1S1"])
+        self.assertTrue(plan["over"])
+        self.assertIn("无法只按场景拆分", plan["blocked"])
+        self.assertEqual(plan["batches"], [])
+        with self.assertRaisesRegex(ValueError, "无法只按场景拆分"):
+            self.op("create", **self.batch_args(["T1S1"]), split=True)
+        self.assertFalse(self.op("index")["rounds"])
+
+    def test_under_limit_split_keeps_one_batch(self):
+        plan = self.op("split", **self.scope)
+        self.assertFalse(plan["over"])
+        self.assertEqual(plan["batches"], [dict(scenes=["S1"], rows=plan["rows"], links=plan["links"])])
+        created = self.op("create", **self.args, split=True)
+        self.assertEqual(created["ids"], [created["id"]])
+        self.assertEqual(len(self.op("index")["rounds"]), 1)

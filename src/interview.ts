@@ -67,6 +67,14 @@ export type Index = {
   changes: Entry[]
   todos: Todo[]
 }
+export type SplitBatch = { scenes: string[]; rows: number; links: number }
+export type SplitPlan = {
+  over: boolean
+  blocked: string
+  rows: number
+  links: number
+  batches: SplitBatch[]
+}
 export type Event = { actor: string; created: number; note: string; ended: number }
 export type Item = {
   id: string

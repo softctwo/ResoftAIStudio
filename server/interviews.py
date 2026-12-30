@@ -150,17 +150,16 @@ def _index(db, project):
     )
 
 
-def create(db, project, body):
-    book, _ = _load(db, project)
-    ids = _scenes(body, book)
+def _batch_title(title, index, total):
+    if total == 1:
+        return title
+    suffix = f"（{index}/{total}）"
+    return title[: 90 - len(suffix)] + suffix
+
+
+def _insert(db, project, book, ids, title, owner, due, actor):
     records = form.collect(book, ids)
     key = uuid4().hex
-    if body.get("confirmed") is not True:
-        raise ValueError("请核实场景范围与使用授权")
-    title = required(body.get("title"), 90, "请填写访谈主题")
-    owner = required(body.get("owner"), 40, "请填写访谈责任人")
-    due = requirements.due(body.get("due", ""))
-    actor = _actor(body)
     now = int(time.time())
     db.execute(
         """INSERT INTO interviews(id,project,base,digest,title,owner,due,actor,created,scenes,amount)
@@ -168,7 +167,37 @@ def create(db, project, body):
         (key, project, book.version, book.digest, title, owner, due, actor, now, dump(ids), len(records)),
     )
     db.execute("INSERT INTO interview_status VALUES(?,?,?,?,0)", (key, actor, now, "创建访谈"))
-    return dict(id=key)
+    return key
+
+
+def split_plan(db, project, body):
+    book, _ = _load(db, project)
+    return form.suggest_split(book, _scenes(body, book))
+
+
+def create(db, project, body):
+    book, _ = _load(db, project)
+    ids = _scenes(body, book)
+    if body.get("confirmed") is not True:
+        raise ValueError("请核实场景范围与使用授权")
+    title = required(body.get("title"), 90, "请填写访谈主题")
+    owner = required(body.get("owner"), 40, "请填写访谈责任人")
+    due = requirements.due(body.get("due", ""))
+    actor = _actor(body)
+    plan = form.suggest_split(book, ids)
+    if plan["blocked"]:
+        raise ValueError(plan["blocked"])
+    if plan["over"] and body.get("split") is not True:
+        raise ValueError(
+            f"所选范围共 {plan['links']} 条取数映射、{plan['rows']} 行记录，"
+            f"超过每批 5,000 条取数映射或 15,000 行。已按场景建议拆成 {len(plan['batches'])} 批，请确认后拆批创建"
+        )
+    groups = plan["batches"]
+    keys = [
+        _insert(db, project, book, batch["scenes"], _batch_title(title, i, len(groups)), owner, due, actor)
+        for i, batch in enumerate(groups, 1)
+    ]
+    return dict(id=keys[0], ids=keys)
 
 
 def toggle(db, project, body):
@@ -291,6 +320,8 @@ def handle(service, body, person=None):
             if not r:
                 raise ValueError("本项目中找不到此记录")
             return json.loads(zlib.decompress(r["details"]))
+        if op == "split":
+            return split_plan(db, project, body)
         if op == "create":
             return create(db, project, body)
         if op == "toggle":

@@ -370,6 +370,7 @@ INTERVIEWS = {
     "sourceReport": ("internal", "导出对源核对表"),
     "sourceApply": ("mapping", "归档智能对源方案"),
     **{name: ("read", "") for name in ("index", "history", "change")},
+    "split": ("mapping", ""),
     "create": ("mapping", "创建访谈批次"),
     "toggle": ("mapping", "调整访谈进度"),
     "preview": ("mapping", ""),
