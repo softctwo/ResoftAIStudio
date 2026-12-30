@@ -13,7 +13,7 @@ import { useAccess } from './Access'
 import { formatTime, today } from './domain'
 import { Overlay, Spinner } from './common'
 import { encodeFile } from './Mapping'
-import { InterviewReview, Pages } from './InterviewReview'
+import { FormulaList, InterviewReview, Pages } from './InterviewReview'
 import {
   askInterview,
   downloadForm,
@@ -21,6 +21,7 @@ import {
   resel,
   type Draft,
   type Event,
+  type Formula,
   type Index,
   type Preview,
   type Review,
@@ -82,7 +83,8 @@ export default function InterviewDesk({
   const [note, why] = useState('')
   const [fileFor, pick] = useState<Round>()
   const [draftMode, setDraftMode] = useState(false)
-  const [draft, showDraft] = useState<{ round: Round; encoded: string; view: Draft }>()
+  const [draft, showDraft] = useState<{ round: Round; encoded: string; view: Draft; solidify?: boolean }>()
+  const [formula, hold] = useState<{ round: Round; encoded: string; draft: boolean; error: string }>()
   const [draftNote, setDraftNote] = useState('')
   const [draftOk, setDraftOk] = useState(false)
   const [draftImpact, setDraftImpact] = useState(false)
@@ -162,15 +164,44 @@ export default function InterviewDesk({
     void run(async () => {
       if (!/\.xlsx$/i.test(file.name)) throw Error('请选择该批次的 .xlsx 答复')
       const encoded = (await encodeFile(file)).encoded
-      if (draftMode) {
-        const view = await service<Draft>('draftPreview', { id: fileFor.id, encoded })
+      try {
+        if (draftMode) {
+          const view = await service<Draft>('draftPreview', { id: fileFor.id, encoded })
+          setDraftNote('')
+          setDraftOk(false)
+          setDraftImpact(false)
+          showDraft({ round: fileFor, encoded, view })
+          return
+        }
+        await check({ method: 'answer', id: fileFor.id, encoded })
+      } catch (e) {
+        const text = (e as Error).message
+        if (text.includes('公式单元格')) {
+          hold({ round: fileFor, encoded, draft: draftMode, error: text })
+          return
+        }
+        throw e
+      }
+    })
+  }
+  function solidify() {
+    if (!formula) return
+    const pending = formula
+    hold(undefined)
+    void run(async () => {
+      if (pending.draft) {
+        const view = await service<Draft>('draftPreview', {
+          id: pending.round.id,
+          encoded: pending.encoded,
+          solidify: true,
+        })
         setDraftNote('')
         setDraftOk(false)
         setDraftImpact(false)
-        showDraft({ round: fileFor, encoded, view })
+        showDraft({ round: pending.round, encoded: pending.encoded, view, solidify: true })
         return
       }
-      await check({ method: 'answer', id: fileFor.id, encoded })
+      await check({ method: 'answer', id: pending.round.id, encoded: pending.encoded, solidify: true })
     })
   }
   const errorLine = error && (
@@ -804,6 +835,25 @@ export default function InterviewDesk({
           </ul>
         </div>
       )}
+      {formula && (
+        <Overlay
+          title="答复含公式"
+          onClose={() => hold(undefined)}
+          footer={
+            <>
+              <button className="secondary" onClick={() => hold(undefined)}>
+                取消
+              </button>
+              <button className="primary" disabled={busy} onClick={solidify}>
+                按显示值固化
+              </button>
+            </>
+          }
+        >
+          <p>{formula.error}</p>
+          <p>固化只采用工作簿里已经保存的显示缓存，不重新计算公式。没有缓存的单元格不能固化。原公式会写入采纳审计。</p>
+        </Overlay>
+      )}
       {draft && (
         <Overlay
           title={'修订草稿 · ' + draft.round.title}
@@ -825,6 +875,7 @@ export default function InterviewDesk({
                     const saved = await service<{ version: number; saved: boolean }>('draftSave', {
                       id: draft.round.id,
                       encoded: draft.encoded,
+                      solidify: draft.solidify === true,
                       token: draft.view.token,
                       note: draftNote,
                       confirmed: true,
@@ -849,6 +900,7 @@ export default function InterviewDesk({
             已确认 {draft.view.confirmed.length} 行将写入新版本。未确认 {draft.view.todos.length}{' '}
             项保持待办。预检将核对 {draft.view.precheck.scenes} 个场景、{draft.view.precheck.fields} 个字段。
           </p>
+          <FormulaList items={draft.view.formulas} />
           {!!draft.view.confirmed.length && (
             <ul>
               {draft.view.confirmed.slice(0, 8).map((item) => (

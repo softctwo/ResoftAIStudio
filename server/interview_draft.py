@@ -26,11 +26,11 @@ CREATE INDEX IF NOT EXISTS interview_todos_form ON interview_todos(form);
 def _plan(db, project, body):
     latest, raw = interviews._load(db, project)
     row, base, ids, records = interviews._original(db, project, body)
-    updates = form.parse(row, records, body.get("encoded"))
+    updates, formulas = form.parse(row, records, body.get("encoded"), body.get("solidify") is True)
     plan = interview_merge.Plan(base, latest, records, ids, updates)
-    preview = plan.public([project, row["id"], row["digest"]])
+    preview = plan.public([project, row["id"], row["digest"], formulas])
     selected = [item["id"] for item in plan.rows if item["status"] == "可回填"]
-    return latest, raw, row, ids, plan, preview, selected
+    return latest, raw, row, ids, plan, preview, selected, formulas
 
 
 def _book_after(latest, raw, plan, selected):
@@ -170,7 +170,7 @@ def list_todos(db, project, body):
 
 
 def preview(db, project, body):
-    latest, raw, row, ids, plan, view, selected = _plan(db, project, body)
+    latest, raw, row, ids, plan, view, selected, formulas = _plan(db, project, body)
     book, summary = _book_after(latest, raw, plan, selected)
     todos = _todos(book, ids, plan)
     return dict(
@@ -182,13 +182,14 @@ def preview(db, project, body):
         todos=todos,
         summary=summary,
         precheck=_precheck(book),
+        formulas=formulas,
     )
 
 
 def save(db, project, body):
     if body.get("confirmed") is not True:
         raise ValueError("请确认已核对修订草稿和待办项")
-    latest, raw, row, ids, plan, view, selected = _plan(db, project, body)
+    latest, raw, row, ids, plan, view, selected, formulas = _plan(db, project, body)
     if view["token"] != body.get("token"):
         raise ValueError("工作簿、答复或来源已变化，请重新生成草稿")
     actor = interviews._actor(body)
@@ -214,6 +215,7 @@ def save(db, project, body):
             "source": None,
             "from": latest.version,
             "items": [item for item in plan.rows if item["id"] in set(selected)],
+            "formulas": formulas,
         }
         db.execute(
             "INSERT INTO interview_changes VALUES(?,?,?,?,?,?,?,?,?,?,?)",

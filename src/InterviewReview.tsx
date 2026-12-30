@@ -1,7 +1,41 @@
 import { useMemo, useState, useRef, useEffect } from 'react'
 import { ArrowRight, FileCheck2, ChevronLeft, ChevronRight } from 'lucide-react'
 import { Overlay, Spinner } from './common'
-import { askInterview, inText, resel, type Impact, type Review, type Summary, type Item } from './interview'
+import {
+  askInterview,
+  inText,
+  resel,
+  type Formula,
+  type Impact,
+  type Review,
+  type Summary,
+  type Item,
+} from './interview'
+
+export function FormulaList({ items }: { items?: Formula[] }) {
+  const [all, show] = useState(false)
+  if (!items?.length) return null
+  const shown = all ? items : items.slice(0, 20)
+  return (
+    <div className="qa-note">
+      已按显示值固化 {items.length} 个公式单元格。系统不重新计算，原公式保留在审计中。
+      <ul>
+        {shown.map((item) => (
+          <li key={item.sheet + item.cell}>
+            {item.sheet}!{item.cell}　
+            {item.formula.length > 500 ? item.formula.slice(0, 500) + '…' : item.formula}　显示值{' '}
+            {item.value || '（空）'}
+          </li>
+        ))}
+      </ul>
+      {items.length > 20 && (
+        <button type="button" className="link" onClick={() => show(!all)}>
+          {all ? '只看前 20 条' : '查看其余 ' + (items.length - 20) + ' 条'}
+        </button>
+      )}
+    </div>
+  )
+}
 
 export function Pages({ page, count, turn }: { page: number; count: number; turn: (p: number) => void }) {
   const max = Math.ceil(count / 25)
@@ -143,6 +177,7 @@ export function InterviewReview({
   const entry = saved ? data.entry : null
   const plan = saved ? null : data.preview
   const { items, source } = saved ? data.accepted : data.preview
+  const formulas = saved ? data.accepted.formulas : data.preview.formulas
   const from = saved ? data.accepted.from : data.preview.version
   const [chosen, choose] = useState(new Set<string>())
   const [impact, show] = useState<Impact>()
@@ -268,6 +303,7 @@ export function InterviewReview({
             </span>
           </div>
         )}
+        <FormulaList items={formulas} />
         {source && (
           <div className="qa-note">
             {source.system} V{source.version}　

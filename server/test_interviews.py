@@ -1,9 +1,12 @@
 """Synthetic round trips of restricted interviews and confirmed customer-catalogue suggestions."""
 
 import base64
+import datetime as dt
 import io
+import re
 import tempfile
 import unittest
+import zipfile
 
 from . import (
     access,
@@ -89,6 +92,55 @@ class InterviewTest(unittest.TestCase):
 
     def answer(self):
         return dict(method="answer", id=self.id, encoded=encoded(mapping_excel.write_workbook(self.sheet)))
+
+    def formula_answer(self, cache="合成纪要", cells=None, formats=None):
+        """把取数回填访谈纪要改成带可选缓存的合成公式。"""
+        assign(self.sheet, 4, 1, 访谈纪要="占位纪要")
+        if cells and "S3" in cells:
+            assign(self.sheet, 4, 2, 访谈纪要="占位纪要")
+        raw = mapping_excel.write_workbook(self.sheet)
+        book = io.BytesIO()
+        style = ""
+        patched_styles = None
+        if formats:
+            with zipfile.ZipFile(io.BytesIO(raw)) as src:
+                text = src.read("xl/styles.xml").decode()
+            text = text.replace(
+                "</styleSheet>",
+                '<numFmts><numFmt numFmtId="164" formatCode="' + formats + '"/></numFmts></styleSheet>',
+            )
+            match = re.search(r'<cellXfs count="(\d+)">', text)
+            self.assertIsNotNone(match)
+            style = match.group(1)
+            text = text.replace(
+                match.group(0),
+                '<cellXfs count="' + str(int(style) + 1) + '">',
+                1,
+            )
+            text = text.replace("</cellXfs>", '<xf numFmtId="164" applyNumberFormat="1"/></cellXfs>')
+            patched_styles = text.encode()
+        with zipfile.ZipFile(io.BytesIO(raw)) as src, zipfile.ZipFile(book, "w") as dst:
+            for item in src.infolist():
+                data = src.read(item.filename)
+                if patched_styles is not None and item.filename == "xl/styles.xml":
+                    data = patched_styles
+                if item.filename == "xl/worksheets/sheet5.xml":
+                    text = data.decode()
+                    replacements = cells or {
+                        "S2": (
+                            '<c r="S2" t="str"><f>"合成纪要"</f><v>' + cache + "</v></c>"
+                            if cache is not None
+                            else '<c r="S2"><f>"合成纪要"</f></c>'
+                        )
+                    }
+                    for ref, cell in replacements.items():
+                        if formats and ' s="' not in cell:
+                            cell = cell.replace("<c ", '<c s="' + style + '" ', 1)
+                        text, n = re.subn(rf'<c r="{ref}"[^>]*>.*?</c>', cell, text, count=1)
+                        self.assertEqual(n, 1)
+                    data = text.encode()
+                dst.writestr(item, data)
+        return dict(method="answer", id=self.id, encoded=encoded(book.getvalue()))
 
     def verify(self, inputs, selected=None):
         view = self.op("preview", **inputs)
@@ -353,6 +405,86 @@ class InterviewTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "无法只按场景拆分"):
             self.op("create", **self.batch_args(["T1S1"]), split=True)
         self.assertFalse(self.op("index")["rounds"])
+
+    def test_formula_answer_lists_coordinates_and_solidifies_cached_value(self):
+        self.form()
+        body = self.formula_answer()
+        with self.assertRaisesRegex(ValueError, r"取数回填!S2"):
+            self.op("preview", **body)
+        view = self.op("preview", **body, solidify=True)
+        self.assertEqual(view["items"][0]["status"], "可回填")
+        self.assertEqual(view["items"][0]["changes"][0]["after"], "合成纪要")
+        self.assertEqual(view["formulas"][0]["sheet"], "取数回填")
+        self.assertEqual(view["formulas"][0]["cell"], "S2")
+        self.assertEqual(view["formulas"][0]["formula"], '="合成纪要"')
+        self.assertEqual(view["formulas"][0]["value"], "合成纪要")
+        draft = self.op("draftPreview", id=self.id, encoded=body["encoded"], solidify=True)
+        self.assertEqual(draft["formulas"][0]["cell"], "S2")
+        self.assertEqual(draft["confirmed"][0]["changes"][0]["after"], "合成纪要")
+        applied = self.op("apply", **self.verify(body | dict(solidify=True)))
+        detail = self.op("change", id=applied["id"])
+        self.assertEqual(detail["formulas"][0]["formula"], '="合成纪要"')
+        self.assertEqual(detail["formulas"][0]["value"], "合成纪要")
+        book = mapping_store.load(self.s, self.p)["book"]["sheets"]
+        note = book[3]["rows"][1]
+        self.assertEqual(note[note.index("合成纪要") if "合成纪要" in note else -1], "合成纪要")
+        self.assertNotIn("=", "".join(note))
+
+    def test_formula_without_cache_cannot_solidify(self):
+        self.form()
+        body = self.formula_answer(cache=None)
+        with self.assertRaisesRegex(ValueError, r"取数回填!S2"):
+            self.op("preview", **body)
+        with self.assertRaisesRegex(ValueError, r"S2"):
+            self.op("preview", **body, solidify=True)
+        self.assertEqual(mapping_store.load(self.s, self.p)["versions"][0]["version"], 1)
+        with self.assertRaisesRegex(ValueError, r"取数回填!S2"):
+            self.op("draftPreview", id=self.id, encoded=body["encoded"])
+
+    def test_formula_solidify_keeps_percent_and_date_display(self):
+        self.form()
+        percent = self.formula_answer(
+            cells={"S2": '<c r="S2"><f>1/8</f><v>0.125</v></c>'},
+            formats="0.00%",
+        )
+        view = self.op("preview", **percent, solidify=True)
+        self.assertEqual(view["items"][0]["changes"][0]["after"], "12.50%")
+        self.assertEqual(view["formulas"][0]["value"], "12.50%")
+        serial = str((dt.datetime(2025, 12, 30) - dt.datetime(1899, 12, 30)).days)
+        self.form()
+        dated = self.formula_answer(
+            cells={"S2": '<c r="S2"><f>DATE(2025,12,30)</f><v>' + serial + "</v></c>"},
+            formats="yyyyMMdd",
+        )
+        view = self.op("preview", **dated, solidify=True)
+        self.assertEqual(view["formulas"][0]["value"], "20251230")
+        self.form()
+        opaque = self.formula_answer(
+            cells={"S2": '<c r="S2"><f>1234.5</f><v>1234.5</v></c>'},
+            formats="#,##0.00",
+        )
+        with self.assertRaisesRegex(ValueError, r"取数回填!S2"):
+            self.op("preview", **opaque, solidify=True)
+
+    def test_formula_audit_keeps_full_text_and_shared_follower(self):
+        self.form()
+        long_formula = '="' + ("甲" * 520) + '"'
+        body = self.formula_answer(
+            cells={"S2": '<c r="S2" t="str"><f>' + long_formula[1:] + "</f><v>合成纪要</v></c>"}
+        )
+        view = self.op("preview", **body, solidify=True)
+        self.assertEqual(view["formulas"][0]["formula"], long_formula)
+        self.form()
+        shared = self.formula_answer(
+            cells={
+                "S2": '<c r="S2"><f t="shared" ref="S2:S3" si="0">A2</f><v>1</v></c>',
+                "S3": '<c r="S3"><f t="shared" si="0"/><v>2</v></c>',
+            }
+        )
+        view = self.op("preview", **shared, solidify=True)
+        formulas = {item["cell"]: item["formula"] for item in view["formulas"]}
+        self.assertEqual(formulas["S2"], "=A2")
+        self.assertEqual(formulas["S3"], "=A3")
 
     def test_under_limit_split_keeps_one_batch(self):
         plan = self.op("split", **self.scope)

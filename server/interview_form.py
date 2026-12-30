@@ -71,7 +71,7 @@ NOTES = [
     ),
     (
         "填写方法",
-        "标识和说明列只读。可按整行排序或仅保留待回复行，须保留工作表与表头。所有值按文本填写，不能使用公式。",
+        "标识和说明列只读。可按整行排序或仅保留待回复行，须保留工作表与表头。所有值按文本填写。含公式时导入会列出单元格坐标；确认后可按已保存的显示缓存固化，原公式写入审计。",
     ),
     (
         "表名确认",
@@ -367,10 +367,33 @@ def _values(line, width):
     return [v.strip() for v in line[:width]] + [""] * max(0, width - len(line))
 
 
-def parse(row, records, encoded):
-    book = mapping_excel.read_workbook("interview.xlsx", encoded)
-    if mapping_excel._WARNING_FORMULAS in book["warnings"]:
-        raise ValueError("不能使用公式回填，请转换为文本值后导入")
+def _formula_coords(formulas):
+    shown = formulas[:20]
+    text = "、".join(f"{item['sheet']}!{item['cell']}" for item in shown)
+    if len(formulas) > 20:
+        text += f" 等 {len(formulas)} 处"
+    return text
+
+
+def parse(row, records, encoded, solidify=False):
+    book = mapping_excel.read_workbook(
+        "interview.xlsx",
+        encoded,
+        formula_cache=bool(solidify),
+        formula_display=bool(solidify),
+        collect_formulas=True,
+    )
+    formulas = book.get("formulas") or []
+    if formulas and not solidify:
+        raise ValueError(
+            "答复含公式，请改为文本值，或确认按显示值固化。公式单元格：" + _formula_coords(formulas)
+        )
+    missing = [item for item in formulas if not item["cached"]]
+    if missing:
+        raise ValueError("以下公式单元格没有显示缓存，不能按显示值固化：" + _formula_coords(missing))
+    opaque = [item for item in formulas if item["cached"] and not item.get("display")]
+    if opaque:
+        raise ValueError("以下公式单元格的显示格式无法还原，不能按显示值固化：" + _formula_coords(opaque))
     tabs = {s["name"]: s["rows"] for s in book["sheets"] if not s.get("hidden")}
     meta = tabs.get(COVER)
     if not meta or len(meta) != 2 or meta[0] != HEAD or _values(meta[1], len(HEAD)) != cover(row):
@@ -399,7 +422,7 @@ def parse(row, records, encoded):
                     changes[k] = after
             if changes:
                 updates[token] = changes
-    return updates
+    return updates, formulas
 
 
 def validate_value(label, value, rule=""):
