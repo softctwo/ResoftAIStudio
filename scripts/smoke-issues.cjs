@@ -56,7 +56,7 @@ run('issues', async ({ p, dialog, hit, go, text, assert, close, shot, fit }) => 
   await dialog.getByText('已核对编号及内容，采纳第 2 行变更').locator('input').check()
   await fit()
   await shot('issues-review')
-  await dialog.locator('.ix-info input').check()
+  await dialog.locator('label.ix-check').last().locator('input').check()
   await hit('写入 2 条问题')
   await text('朱莉')
   await hit('综合联调 · SIT · SIT-017 · 报表汇总')

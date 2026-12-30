@@ -66,6 +66,15 @@ class ImportClose(unittest.TestCase):
         self.assertEqual(counts["high"], 1)
         self.assertEqual(counts["open"], 1)
 
+    def test_practice_without_evidence_stays_pending_review(self):
+        self.add("huadong")
+        item = self.items("huadong", q="H-01")[0]
+        self.assertEqual(item["status"], "待复核")
+        self.assertFalse(item.get("closure"))
+        with self.service.db() as db:
+            opened = dossier_sources.ledger(db, "huadong")[1]
+        self.assertTrue(any(row["id"] == item["id"] for row in opened))
+
     def test_customer_standalone_cannot_close_even_with_exception(self):
         self.add(self.project, exception="业务已接受合成差异", retestRound="SIT-2")
         item = self.items(self.project)[0]
@@ -88,6 +97,73 @@ class ImportClose(unittest.TestCase):
         self.assertEqual(again["status"], "已关闭")
         self.assertEqual(again["closure"]["kind"], "外部复测")
         self.assertEqual(again["closure"]["reason"], "UAT-复测")
+        self.assertEqual(closed["history"][-1]["closure"]["kind"], "例外关闭")
+
+    def test_metadata_reimport_keeps_existing_closure(self):
+        args = self.prepare("huadong", HEADER + HIGH_CLOSED, tracker="KEEP")
+        self.add("huadong", args, exception="演练项目接受合成差异")
+        closed = self.items("huadong", q="H-01")[0]
+        changed = self.prepare(
+            "huadong",
+            HEADER + HIGH_CLOSED.replace("赵甲", "钱甲"),
+            tracker="KEEP",
+        )
+        plan = self.op("huadong", "preview", **changed)
+        self.add("huadong", changed, accept=[row["line"] for row in plan["rows"] if row["action"] == "待核对"])
+        again = self.items("huadong", q="H-01")[0]
+        self.assertEqual(again["status"], "已关闭")
+        self.assertEqual(again["owner"], "钱甲")
+        self.assertEqual(again["closure"]["kind"], "例外关闭")
+        self.assertEqual(again["closure"]["reason"], closed["closure"]["reason"])
+
+    def test_pending_review_reimport_can_close_with_exception(self):
+        args = self.prepare("huadong", HEADER + HIGH_CLOSED, tracker="RETRY")
+        self.add("huadong", args)
+        self.assertEqual(self.items("huadong", q="H-01")[0]["status"], "待复核")
+        self.add("huadong", args, exception="补交例外关闭理由")
+        closed = self.items("huadong", q="H-01")[0]
+        self.assertEqual(closed["status"], "已关闭")
+        self.assertEqual(closed["closure"]["reason"], "补交例外关闭理由")
+
+    def test_pending_review_metadata_reimport_can_close_with_exception(self):
+        args = self.prepare("huadong", HEADER + HIGH_CLOSED, tracker="META")
+        self.add("huadong", args)
+        self.assertEqual(self.items("huadong", q="H-01")[0]["status"], "待复核")
+        changed = self.prepare(
+            "huadong",
+            HEADER + HIGH_CLOSED.replace("赵甲", "钱甲"),
+            tracker="META",
+        )
+        plan = self.op("huadong", "preview", **changed)
+        self.add(
+            "huadong",
+            changed,
+            accept=[row["line"] for row in plan["rows"] if row["action"] == "待核对"],
+            exception="补交例外关闭理由",
+        )
+        closed = self.items("huadong", q="H-01")[0]
+        self.assertEqual(closed["status"], "已关闭")
+        self.assertEqual(closed["owner"], "钱甲")
+        self.assertEqual(closed["closure"]["reason"], "补交例外关闭理由")
+
+    def test_reopen_keeps_import_closure_in_history(self):
+        self.add("huadong", exception="演练项目接受合成差异")
+        closed = self.items("huadong", q="H-01")[0]
+        operations.record(
+            self.service,
+            closed
+            | dict(
+                project="huadong",
+                status="修复中",
+                actor="测试员",
+                note="合成重开",
+            ),
+        )
+        again = self.items("huadong", q="H-01")[0]
+        self.assertEqual(again["status"], "修复中")
+        self.assertFalse(again.get("closure"))
+        self.assertEqual(again["history"][-2]["closure"]["kind"], "例外关闭")
+        self.assertEqual(again["history"][-2]["closure"]["reason"], "演练项目接受合成差异")
 
     def test_update_to_closed_without_evidence_stays_pending_review(self):
         args = self.prepare(self.project, HEADER + OPEN)

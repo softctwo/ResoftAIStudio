@@ -41,7 +41,19 @@ export default function IssueImport({ project, actor, close, done }: Shared) {
   const [dirty, changed] = useState(false)
   const lock = busy || loading
   const count = (plan?.stats['新增'] || 0) + (plan?.stats['更新'] || 0) + accept.length
-  const closing = plan?.rows.filter((r) => r.status === '已关闭' && r.action !== '错误' && r.action !== '不变').length || 0
+  const pendingClose = plan?.rows.filter((r) => r.status === '待复核' && r.action !== '错误').length || 0
+  const retryOnly = plan?.rows.filter((r) => r.status === '待复核' && r.action === '不变').length || 0
+  const closing =
+    plan?.rows.filter((r) => r.action !== '错误' && (r.status === '已关闭' || r.status === '待复核')).length || 0
+  const retryClose = retryOnly > 0 && !!(retestRound.trim() || exception.trim())
+  const writeCount = count + (retryClose ? retryOnly : 0)
+  const freshClose =
+    plan?.rows.filter(
+      (r) =>
+        r.status === '已关闭' &&
+        r.action !== '错误' &&
+        (r.action === '新增' || r.changes.some((c) => c.field === '处理状态' && c.after === '已关闭')),
+    ).length || 0
   const previous = log?.imports.find(
     (x) => x.label.normalize('NFKC').toLowerCase() === tracker.trim().normalize('NFKC').toLowerCase(),
   )
@@ -54,7 +66,7 @@ export default function IssueImport({ project, actor, close, done }: Shared) {
     !!person.trim() &&
     (step === 0 ||
       (step === 1 && match && !duplicate && match.fields.every((f) => !f.required || bind[f.key])) ||
-      (step === 2 && plan && !dirty && !plan.stats['错误'] && count > 0 && confirmed))
+      (step === 2 && plan && !dirty && !plan.stats['错误'] && (count > 0 || retryClose) && confirmed))
   useEffect(() => {
     let live = true
     Promise.all([ix<History>(project, 'index'), batchApi<{ items: Material[] }>(project, 'materials')])
@@ -167,7 +179,7 @@ export default function IssueImport({ project, actor, close, done }: Shared) {
           </button>
           <button className="primary" disabled={!canAdvance} onClick={next}>
             {lock ? <Spinner /> : null}
-            {step === 0 ? '确认列对应' : step === 1 ? '预检问题' : '写入 ' + count + ' 条问题'}
+            {step === 0 ? '确认列对应' : step === 1 ? '预检问题' : '写入 ' + writeCount + ' 条问题'}
             {step < 2 && <ChevronRight size={15} />}
           </button>
         </>
@@ -363,7 +375,9 @@ export default function IssueImport({ project, actor, close, done }: Shared) {
                 {!!closing && (
                   <div className="ix-close">
                     <p>
-                      外部文件含 {closing} 条关闭记录。须绑定复测轮次或填写例外关闭理由，否则保持待复核，交接清单仍按未闭环统计。
+                      {freshClose || pendingClose
+                        ? `外部文件含 ${closing} 条关闭记录。须绑定复测轮次或填写例外关闭理由，否则保持待复核，交接清单仍按未闭环统计。`
+                        : `外部文件含 ${closing} 条已关闭记录。再次导入只更新其他字段，原关闭依据保持不变。`}
                     </p>
                     <label>
                       复测轮次
@@ -387,7 +401,7 @@ export default function IssueImport({ project, actor, close, done }: Shared) {
                     </label>
                   </div>
                 )}
-                {count ? (
+                {count || retryClose ? (
                   <label className="ix-check">
                     <input
                       type="checkbox"
@@ -395,9 +409,11 @@ export default function IssueImport({ project, actor, close, done }: Shared) {
                       onChange={(e) => agree(e.target.checked)}
                       disabled={lock || dirty}
                     />
-                    确认写入「{tracker}」共 {count} 条，跳过 {(plan.stats['待核对'] || 0) - accept.length}{' '}
+                    确认写入「{tracker}」共 {writeCount} 条，跳过 {(plan.stats['待核对'] || 0) - accept.length}{' '}
                     条待核对记录。仅在本项目保存。
                   </label>
+                ) : pendingClose ? (
+                  '待复核记录可补交复测轮次或例外关闭理由后再次写入。'
                 ) : plan.stats['待核对'] ? (
                   '请展开待核对行并逐条确认需要采纳的变更。'
                 ) : (

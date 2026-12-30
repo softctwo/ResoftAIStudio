@@ -139,6 +139,45 @@ def _classify(db, project, tracker, line, values, errors):
     ), (incoming, merged)
 
 
+def _ticket_content(db, ticket):
+    row = db.execute("SELECT content FROM cases WHERE id=?", (ticket,)).fetchone()
+    return json.loads(row[0]) if row else None
+
+
+def _has_close_evidence(body):
+    return bool(str(body.get("retestRound", "")).strip() or str(body.get("exception", "")).strip())
+
+
+def _retry_close(db, row, provided, body):
+    if row.get("action") != "不变" or not row.get("ticket") or not _has_close_evidence(body):
+        return False
+    before = _ticket_content(db, row["ticket"])
+    return bool(before and before.get("status") == issue_closure.REVIEW and provided.get("status") == "已关闭")
+
+
+def _close_imported(db, project, merged, first, ticket, provided, person, name, body):
+    source_closed = provided.get("status") == "已关闭" or merged.get("status") == "已关闭"
+    if not source_closed:
+        return merged
+    before = None if first or not ticket else _ticket_content(db, ticket)
+    if before and issue_closure.settled(before) and provided.get("status") == "已关闭":
+        kept = dict(merged)
+        kept["status"] = "已关闭"
+        kept["closure"] = before["closure"]
+        return kept
+    attempt = dict(merged)
+    attempt["status"] = "已关闭"
+    return issue_closure.import_close(
+        db,
+        project,
+        attempt,
+        person,
+        name,
+        body.get("retestRound", ""),
+        body.get("exception", ""),
+    )
+
+
 def synchronize(service, project, body, submit, person=None):
     label = checked(body.get("tracker", ""), 64)
     if not label or any(c in label for c in "\t\r\n"):
@@ -183,12 +222,17 @@ def synchronize(service, project, body, submit, person=None):
         selected = set(allow)
         if selected - {r["line"] for r in review if r["action"] == "待核对"}:
             raise ValueError("请仅确认存在冲突的原始行")
+        retries = [
+            r["line"]
+            for (r, result), (_, provided, _) in zip(actions, rows, strict=True)
+            if result is None and _retry_close(db, r, provided, body)
+        ]
         stats = dict(
             added=counts["新增"],
-            updated=counts["更新"] + len(selected),
+            updated=counts["更新"] + len(selected) + len(retries),
             skipped=counts["待核对"] - len(selected),
             accepted=len(selected),
-            unchanged=counts["不变"],
+            unchanged=counts["不变"] - len(retries),
         )
         if not stats["added"] + stats["updated"]:
             raise ValueError("没有待写入的变更，不会重复建单")
@@ -199,26 +243,35 @@ def synchronize(service, project, body, submit, person=None):
             (run, project, tracker, label, doc["id"], dump(config), now, name, dump(stats)),
         )
         db.execute("INSERT INTO material_uses VALUES(?,?,?)", (doc["id"], run, "问题台账"))
+        closed_retries = 0
         for (r, result), (_, provided, _) in zip(actions, rows, strict=True):
-            if result is None or (r["risks"] and r["line"] not in selected):
+            retry = r["line"] in retries
+            if (result is None and not retry) or (r["risks"] and r["line"] not in selected):
                 continue
-            base, merged = result
-            first = merged is None
-            ticket = uuid4().hex if first else r["ticket"]
-            if first:
-                merged = {k: base[k] for k in (*schema.MUTABLE, "evidence")}
-                merged.update(task="", retest="", history=[])
-            merged["actor"] = name
-            if merged.get("status") == "已关闭":
-                merged = issue_closure.import_close(
-                    db,
-                    project,
-                    merged,
-                    person,
-                    name,
-                    body.get("retestRound", ""),
-                    body.get("exception", ""),
+            if retry:
+                before = _ticket_content(db, r["ticket"])
+                base = json.loads(
+                    db.execute(
+                        "SELECT base FROM issue_keys WHERE project=? AND tracker=? AND external=?",
+                        (project, tracker, r["external"]),
+                    ).fetchone()[0]
                 )
+                merged = dict(before)
+                first = False
+                ticket = r["ticket"]
+            else:
+                base, merged = result
+                first = merged is None
+                ticket = uuid4().hex if first else r["ticket"]
+                if first:
+                    merged = {k: base[k] for k in (*schema.MUTABLE, "evidence")}
+                    merged.update(task="", retest="", history=[])
+            merged["actor"] = name
+            merged = _close_imported(db, project, merged, first, ticket, provided, person, name, body)
+            if retry and not issue_closure.settled(merged):
+                continue
+            if retry:
+                closed_retries += 1
             operations.write_ticket(db, ticket, merged, now, first, project)
             db.execute(
                 """INSERT INTO issue_keys VALUES(?,?,?,?,?,?) ON CONFLICT(project,tracker,external)
@@ -235,9 +288,20 @@ def synchronize(service, project, body, submit, person=None):
                     dump(base),
                     dump(provided),
                     hashed(base),
-                    "确认更新" if r["risks"] else r["action"],
+                    "确认更新" if r["risks"] else ("更新" if retry else r["action"]),
                 ),
             )
+        if (
+            retries
+            and closed_retries != len(retries)
+            and not counts["新增"]
+            and not (counts["更新"] + len(selected))
+        ):
+            raise ValueError("待复核记录未能按本次复测轮次或例外理由关闭")
+        if closed_retries != len(retries):
+            stats["updated"] -= len(retries) - closed_retries
+            stats["unchanged"] += len(retries) - closed_retries
+            db.execute("UPDATE issue_imports SET stats=? WHERE id=?", (dump(stats), run))
         return dict(id=run, **stats)
 
 

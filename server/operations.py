@@ -10,7 +10,7 @@ from .workbench import checked
 
 
 def _ticket(row):
-    return {k: row[k] for k in ("id", "version", "created", "updated")} | json.loads(row["content"])
+    return json.loads(row["content"]) | {k: row[k] for k in ("id", "version", "created", "updated")}
 
 
 def _items(db, rows):
@@ -113,6 +113,8 @@ def write_ticket(db, key, d, now, create=False, project=None, *, trial_review=No
         k: d[k]
         for k in ("actor", "owner", "status", "note", "priority", "due", "retest", "title", "category")
     }
+    if d.get("closure"):
+        log["closure"] = d["closure"]
     d["history"].append(log | {"time": now})
     if create:
         db.execute(
@@ -274,8 +276,12 @@ def overview(service, project):
         _require_project(db, project)
         row = db.execute(
             """SELECT COUNT(*) total,
-            count(*) FILTER (WHERE json_extract(content,'$.status')='已关闭' AND ifnull(json_extract(content,'$.closure.kind'),'')!='') closed,
-            count(*) FILTER (WHERE json_extract(content,'$.priority')='高' AND (json_extract(content,'$.status')!='已关闭' OR ifnull(json_extract(content,'$.closure.kind'),'')='')) high,
+            count(*) FILTER (WHERE """
+            + issue_closure.SETTLED_SQL
+            + """) closed,
+            count(*) FILTER (WHERE json_extract(content,'$.priority')='高' AND NOT """
+            + issue_closure.SETTLED_SQL
+            + """) high,
             count(*) FILTER (WHERE json_extract(content,'$.category')='产品问题') product
             FROM cases WHERE project=?""",
             (project,),

@@ -203,29 +203,32 @@ class TestLedger(unittest.TestCase):
     def test_bulk_rejects_stale_or_closed_and_never_sets_status(self):
         self.add(self.prepare(HEADER + ROW + OTHER + CLOSED))
         pending = self.items(status="待复核")[0]
+        stored = {k: v for k, v in pending.items() if k not in {"id", "version", "created", "updated"}}
         with self.s.db() as db:
             db.execute("BEGIN IMMEDIATE")
             operations.write_ticket(
                 db,
                 pending["id"],
-                pending
+                stored
                 | dict(
                     status="已关闭",
                     note="合成关闭",
+                    history=pending["history"],
                     closure=dict(kind="人工核实", reason="", approver="测试员"),
                 ),
                 pending["updated"],
             )
         ids = [dict(id=r["id"], version=r["version"]) for r in self.items() if r["status"] != "已关闭"]
         closed = self.items(status="已关闭")[0]
-        for items, change in [
-            (ids, dict(status="已关闭")),
-            (ids + [closed], dict(owner="共同")),
-            (ids + [ids[0]], dict(due="2030-12-31")),
-        ]:
-            with self.assertRaises(ValueError):
-                self.op("bulk", items=items, change=change)
-        self.assertTrue(all(x["version"] == 1 for x in self.items()))
+        self.assertEqual(closed["version"], pending["version"] + 1)
+        with self.assertRaises(ValueError):
+            self.op("bulk", items=ids, change=dict(status="已关闭"))
+        with self.assertRaisesRegex(ValueError, "已关闭问题需单独处理"):
+            self.op("bulk", items=ids + [closed], change=dict(owner="共同"))
+        with self.assertRaises(ValueError):
+            self.op("bulk", items=ids + [ids[0]], change=dict(due="2030-12-31"))
+        self.assertTrue(all(x["version"] == 1 for x in self.items() if x["status"] != "已关闭"))
+        self.assertEqual(self.items(status="已关闭")[0]["version"], closed["version"])
         self.assertEqual(self.op("bulk", items=ids, change=dict(owner="分派", note="复查"))["count"], 2)
         self.assertEqual(len(self.items(owner="分派")), 2)
         self.assertEqual(self.items(owner="分派")[0]["history"][0]["actor"], "测试员")

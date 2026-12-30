@@ -162,7 +162,7 @@ def ledger(db, project):
         total += 1
         h.update(signature(list(r)).encode("ascii"))
         data = json.loads(r["content"])
-        if issue_closure.settled(data):
+        if issue_closure.settled_in(db, r["id"], data):
             continue
         high += int(data.get("priority") == "高")
         opened.append(

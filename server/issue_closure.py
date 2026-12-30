@@ -149,10 +149,26 @@ def exceptions(links):
     return sum(x["ticket"].get("closure", {}).get("kind") == "例外关闭" for x in links)
 
 
+SETTLED_SQL = (
+    "(json_extract(content,'$.status')='已关闭' AND ("
+    "ifnull(json_extract(content,'$.closure.kind'),'')!=''"
+    " OR EXISTS (SELECT 1 FROM trial_case_reviews review WHERE review.ticket=cases.id)))"
+)
+
+
 def settled(ticket):
     """只有带关闭依据的已关闭记录才算闭环。"""
     closure = ticket.get("closure") or {}
     return ticket.get("status") == CLOSED and bool(closure.get("kind"))
+
+
+def settled_in(db, key, ticket):
+    """交接统计同时承认验算复核记录，兼容尚未写入 closure 的已关闭验算问题。"""
+    if settled(ticket):
+        return True
+    if ticket.get("status") != CLOSED:
+        return False
+    return bool(db.execute("SELECT 1 FROM trial_case_reviews WHERE ticket=?", (key,)).fetchone())
 
 
 def allow_import_close(db, project, person):
@@ -170,7 +186,9 @@ def allow_import_close(db, project, person):
 
 def import_close(db, project, data, person, actor, retest_round="", exception=""):
     """外部导入关闭：绑定复测轮次或例外理由后才关闭，否则保持待复核。"""
-    if data.get("status") != CLOSED:
+    if settled(data):
+        return data
+    if data.get("status") not in (CLOSED, REVIEW):
         return data
     retest_round = checked(retest_round, 60)
     exception = checked(exception, 1000)
