@@ -639,6 +639,8 @@ class InterviewTest(unittest.TestCase):
             "",
             "合成纪要：按账户汇总",
         ]
+        raw["sheets"][3]["rows"][2] += [""] * (len(raw["sheets"][3]["rows"][0]) - len(raw["sheets"][3]["rows"][2]))
+        raw["sheets"][3]["rows"][2][5] = "TRIM(T_LEDGER.balance_fen)"
         self.save(raw, 1)
         self.args["version"] = 2
         self.id = self.op("create", **self.args)["id"]
@@ -659,6 +661,10 @@ class InterviewTest(unittest.TestCase):
         self.assertEqual(mapping[1][mapping[0].index("源表")], "")
         self.assertEqual(mapping[1][mapping[0].index("访谈纪要")], "")
         self.assertEqual(mapping[1][mapping[0].index("加工逻辑")], "直取")
+        mapping[2] += [""] * (len(mapping[0]) - len(mapping[2]))
+        self.assertEqual(mapping[2][mapping[0].index("加工逻辑")], "")
+        self.assertNotIn("T_LEDGER", str(sheets))
+        self.assertNotIn("balance_fen", str(mapping[2]))
         self.assertEqual(sheets[3]["rows"][1][sheets[3]["rows"][0].index("过滤条件")], "")
         self.assertIn("空白表示已脱敏", str(sheets[-1]["rows"]))
         with self.assertRaisesRegex(ValueError, "确认授权范围"):
@@ -685,6 +691,9 @@ class InterviewTest(unittest.TestCase):
         self.assertEqual(original[1]["rows"][1][original[1]["rows"][0].index("目标表")], "R_LOAN")
         self.assertEqual(row[original[4]["rows"][0].index("源系统")], "核心")
         self.assertEqual(row[original[4]["rows"][0].index("访谈纪要")], "合成纪要：按账户汇总")
+        second = original[4]["rows"][2]
+        second += [""] * (len(original[4]["rows"][0]) - len(second))
+        self.assertEqual(second[original[4]["rows"][0].index("加工逻辑")], "TRIM(T_LEDGER.balance_fen)")
         with self.s.db() as db:
             rows = list(
                 db.execute(

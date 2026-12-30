@@ -74,6 +74,7 @@ MASK = {
         "源表",
         "源字段",
         "源类型",
+        "加工逻辑",
         "默认值",
         "字典ID",
         "关联表",
@@ -85,7 +86,7 @@ MASK = {
 }
 MASK_NOTE = (
     "脱敏导出",
-    "本表已隐去客户字段、过滤条件、来源和纪要。空白表示已脱敏，不表示原值为空。回填请使用含原文的表格。",
+    "本表已隐去客户字段、过滤条件、来源和纪要。加工逻辑只保留标准操作名，含源表或字段的表达式一并隐去。空白表示已脱敏，不表示原值为空。回填请使用含原文的表格。",
 )
 NOTES = [
     (
@@ -367,6 +368,18 @@ FOLLOWUP_NOTE = (
 )
 
 
+def _generic_rule(value):
+    """脱敏导出只保留不含源表、字段或字面量的标准加工逻辑。"""
+    text = str(value or "").strip()
+    if not text:
+        return ""
+    if text in OPS or mapping_rules.is_period(text):
+        return text
+    if text in engine._ALIASES or text.upper() in engine._ALIASES:
+        return text
+    return ""
+
+
 def _mask(sheets):
     for sheet in sheets:
         labels = MASK.get(sheet["name"])
@@ -381,6 +394,8 @@ def _mask(sheets):
             for index in indexes:
                 if sheet["name"] == "追问清单" and row[index]:
                     row[index] = "已脱敏"
+                elif sheet["name"] == "取数回填" and head[index] == "加工逻辑":
+                    row[index] = _generic_rule(row[index])
                 else:
                     row[index] = ""
 
