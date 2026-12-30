@@ -21,6 +21,8 @@ BUILTINS = (
     "example-delimited",
     "example-fixed",
     "example-signed",
+    "east-example",
+    "ybt-example",
 )
 _NAME = re.compile(r"[A-Za-z0-9._-]+\.(?:txt|dat|xml|zip)")
 _NAME_FIELDS = {"org", "date", "seq", "pack"}
