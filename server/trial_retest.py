@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import time
-from . import batches, delta_facts, delta_review, delta_store, etl_design, extracts, materials
+from . import batch_filing, batches, delta_facts, delta_review, delta_store, etl_design, extracts, materials
 from . import reconciliation as rec, source_trial, standard_spec as spec, standards
 from . import operations, trial_assembly, trial_baseline, trial_transfer
 
@@ -139,6 +139,7 @@ def prepare(service, db, project, row, data, body):
     elif "right" in body or "authorization" in body:
         raise ValueError("原基准复测不能修改历史材料")
     cfg = rec.configure(db, project, corrected)
+    batch_filing.inherit(cfg, base)
     if cfg["sameSource"] or doc["sha"] == prior["sha"]:
         raise ValueError("两侧材料同源或改版产出未变化，请核实取数")
     if delta_facts.signature(dict(config=spec.dump(cfg))) != delta_facts.signature(original):
@@ -200,7 +201,13 @@ def handle(service, body, person):
         standards.confirm(body, plan["token"])
         note = rec.required(body.get("reason", ""), 120, "请填写复测说明")
         actor = delta_store.actor(body, person)
-        key = batches.enqueue(db, project, request | dict(actor=actor), 4 if plan["demo"] else 0)
+        key = batches.enqueue(
+            db,
+            project,
+            request | dict(actor=actor),
+            4 if plan["demo"] else 0,
+            reuse_filing=plan["phase"] == "correction",
+        )
         batch = batches._run(db, project, key)
         if (
             spec.digest(json.loads(batch["config"])) != plan["configHash"]

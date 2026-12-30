@@ -610,13 +610,22 @@ def _batch_block(records, start, end, blocks, sections, stats):
         return
     signed = sum(bool(r["signed"] and day(r["signed"]) <= end) for r in latest.values())
     gap_count = sum(bool(r.get("conditionGaps")) for r in latest.values())
+    kinds = Counter((r.get("filing") or "原报") for r in latest.values())
     stats.update(
-        batchCount=len(latest), batchVersions=versions, batchSigned=signed, batchConditionGaps=gap_count
+        batchCount=len(latest),
+        batchVersions=versions,
+        batchSigned=signed,
+        batchConditionGaps=gap_count,
+        batchOriginal=kinds.get("原报", 0),
+        batchSupplement=kinds.get("补报", 0),
+        batchResubmit=kinds.get("重报", 0),
     )
     blocks.append(
         (
             "p",
-            f"交付批次 {len(latest)} 个，本期完成 {versions} 次核对，期末已有 {signed} 个批次签收。每批仅列本期完成核对或签收的最新版本。",
+            f"交付批次 {len(latest)} 个，本期完成 {versions} 次核对，期末已有 {signed} 个批次签收。"
+            f"其中原报 {kinds.get('原报', 0)}、补报 {kinds.get('补报', 0)}、重报 {kinds.get('重报', 0)}。"
+            "每批仅列本期完成核对或签收的最新版本。重报不覆盖被替换批次的验收结论。",
         )
     )
     if gap_count:
@@ -629,11 +638,16 @@ def _batch_block(records, start, end, blocks, sections, stats):
     rows = []
     for b in sorted(latest.values(), key=lambda r: r["completed"], reverse=True):
         decision = b["decision"] if b["signed"] and day(b["signed"]) <= end else "待复核"
+        filing = b.get("filing") or "原报"
+        if filing == "补报":
+            filing = f"第 {int(b.get('filingSeq') or 0)} 次补报"
+        elif filing == "重报" and b.get("replaces"):
+            filing = f"重报 · 替换 {str(b['replaces'])[:8].upper()}"
         rows.append(
             [
                 ("演练 · " if b["demo"] else "")
                 + _text(b["name"])
-                + f" · V{b['revision']} · {b['family'][:8].upper()}",
+                + f" · {filing} · V{b['revision']} · {b['family'][:8].upper()}",
                 b["date"],
                 b["total"],
                 b["diff"],

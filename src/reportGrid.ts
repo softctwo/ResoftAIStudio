@@ -46,6 +46,9 @@ export type GridPlan = Definitions & {
   scheme: string
   units: Pair
   tolerance: string
+  filing?: import('./batch').Filing
+  origin?: string
+  replaces?: string
 } & Record<Side, Source>
 export type Inspection = {
   id: string
@@ -77,6 +80,9 @@ export const gridPlan = (parent?: Batch, copy?: Batch): GridPlan => {
     currency: grid?.currency || '',
     units: { left: cfg?.units.left || '', right: cfg?.units.right || '' },
     tolerance: cfg?.groupTolerance || '0',
+    filing: cfg?.filing || '原报',
+    origin: cfg?.origin,
+    replaces: cfg?.replaces,
     layouts: grid?.layouts || { left: { kind: 'area' }, right: { kind: 'area' } },
     left: blankSource(),
     right: parent?.config.right || blankSource(),

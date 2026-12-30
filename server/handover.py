@@ -12,7 +12,7 @@ import json
 import tempfile
 import zipfile
 
-from . import batches, batch_queries, mapping_excel, materials, report
+from . import batch_filing, batches, batch_queries, mapping_excel, materials, report
 from .reconciliation import required, SIDES
 from .workbench import checked
 
@@ -106,7 +106,8 @@ def _format(item, internal, public_note):
         ("section", "一、核对范围"),
         (
             "p",
-            f"报送日 {cfg['date']}，{cfg['scheme']}，{label}。本次单位为{cfg['units']['left']}，基准单位为{cfg['units']['right']}。",
+            f"报送日 {cfg['date']}，{cfg['scheme']}，{label}，{batch_filing.caption(cfg)}。"
+            f"本次单位为{cfg['units']['left']}，基准单位为{cfg['units']['right']}。",
         ),
         (
             "p",
@@ -126,7 +127,7 @@ def _format(item, internal, public_note):
             if kind == "p" and content.startswith("报送日 "):
                 blocks[i] = (
                     kind,
-                    f"报送日 {cfg['date']}，{cfg['scheme']}，报文逐字段核对。排除项共 {count} 个。",
+                    f"报送日 {cfg['date']}，{cfg['scheme']}，报文逐字段核对，{batch_filing.caption(cfg)}。排除项共 {count} 个。",
                 )
             if kind == "p" and content.startswith("至少一侧未指定日期列"):
                 from .wire_plan import dated

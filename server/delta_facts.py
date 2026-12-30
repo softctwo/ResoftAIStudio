@@ -208,7 +208,11 @@ def signature(run):
     if w := cfg.get("wire"):
         w.pop("docs", None)
         w["formats"] = {s: {k: v for k, v in cfg[s].items() if k != "id"} for s in ("left", "right")}
-    return {k: v for k, v in cfg.items() if k not in ("left", "right", "name", "sameSource")}
+    return {
+        k: v
+        for k, v in cfg.items()
+        if k not in ("left", "right", "name", "sameSource", "filing", "filingSeq", "origin", "replaces")
+    }
 
 
 def replacements(db, project, facts):

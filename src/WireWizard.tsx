@@ -14,6 +14,7 @@ import {
 } from './batch'
 import { defaults, initial, inferPairs, missing, spec, type Preview, type Reads, type WirePlan } from './wire'
 import { XmlPaths } from './XmlLayout'
+import { BatchFiling, filingReady } from './BatchFiling'
 import WireSourceCard from './WireSourceCard'
 import WireColumns from './WireColumns'
 import './reportGrid.css'
@@ -174,6 +175,7 @@ export default function WireWizard({ project, actor, parent, copy, close, starte
         !plan.right.id ||
         !plan.name.trim() ||
         !plan.date ||
+        (!parent && !!filingReady(plan)) ||
         sides.some((s) => plan[s].method === 'xml' && !plan[s].xml?.record)
       : step === 1
         ? plan.columns.some(missing) || !plan.columns.some((c) => c.kind === 'key')
@@ -300,6 +302,9 @@ export default function WireWizard({ project, actor, parent, copy, close, starte
                   </select>
                 </label>
               </div>
+              {!parent && (
+                <BatchFiling project={project} value={plan} onChange={(filing) => patch(filing)} />
+              )}
               <div className="wm-sources">
                 {sides.map((s) => (
                   <WireSourceCard

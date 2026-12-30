@@ -7,6 +7,7 @@ import json
 
 from . import (
     book_reviews,
+    batch_filing,
     batches,
     diagnosis,
     extracts,
@@ -342,7 +343,10 @@ def _runs(db, project, source, proof, *, with_period=False):
             date = cfg["date"]
             sample = r["demo"]
             decision = json.loads(r["review"]).get("decision", "待签收")
-            summary = f"{result.get('total', 0):,} 项 · {result.get('diff', 0):,} 项差异 · {decision}"
+            summary = (
+                f"{batch_filing.caption(cfg)} · {result.get('total', 0):,} 项 · "
+                f"{result.get('diff', 0):,} 项差异 · {decision}"
+            )
             if decision == "附说明签收":
                 warnings.append("有签收例外，须确认剩余风险")
             if result.get("failures"):

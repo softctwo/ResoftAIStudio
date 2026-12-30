@@ -3,7 +3,7 @@
 from __future__ import annotations
 import datetime
 import json
-from . import materials, reconciliation as rec, wire_formats as fmt
+from . import batch_filing, materials, reconciliation as rec, wire_formats as fmt
 from .standard_spec import digest
 from .workbench import checked
 
@@ -125,7 +125,7 @@ def form(project, plan, reads):
         wire=dict(version=1, headers=headers, columns=info, docs=docs),
         **specs,
     )
-    return config
+    return batch_filing.copy_fields(config, plan)
 
 
 def dated(cfg):
@@ -140,6 +140,11 @@ def prepare(service, project, body):
 
             row = batches._run(db, project, parent, True)
             batches._latest(db, row)
+            if body.get("filing") == "重报" or body.get("replaces") or (
+                isinstance(body.get("plan"), dict)
+                and (body["plan"].get("filing") == "重报" or body["plan"].get("replaces"))
+            ):
+                raise ValueError("重报须另开批次并引用被替换批次，不能作为原批复测覆盖验收结论")
             if set(body) - {"op", "parent", "actor", "project", "stamp", "confirmed", "left"}:
                 raise ValueError("复测已锁定报文对应关系与基准")
             prior = json.loads(row["config"])

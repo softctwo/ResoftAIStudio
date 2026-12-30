@@ -43,6 +43,7 @@ import {
   type Material,
 } from './batch'
 import { BatchWizard } from './BatchWizard'
+import { filingLabel } from './BatchFiling'
 import { Badge, BatchRecords, Analyze, type Focus, type View } from './BatchRecords'
 import { Acceptance, Basis, ExportBundle } from './BatchReview'
 import './quality.css'
@@ -70,7 +71,7 @@ function HistoryList({
   const found = items.filter(
     (r) =>
       (!only || family === r.family) &&
-      [r.name, r.actor, r.date, r.scheme, r.family.slice(0, 8)]
+      [r.name, r.actor, r.date, r.scheme, r.family.slice(0, 8), filingLabel(r)]
         .join(' ')
         .toLowerCase()
         .includes(q.toLowerCase().trim()),
@@ -110,7 +111,7 @@ function HistoryList({
                   {r.name} · V{r.revision}
                 </b>
                 <small>
-                  {r.family.slice(0, 8).toUpperCase()} · {r.date} · {r.scheme}
+                  {r.family.slice(0, 8).toUpperCase()} · {r.date} · {r.scheme} · {filingLabel(r)}
                   {!!r.demo && ' · 演练'}
                 </small>
               </div>
@@ -545,7 +546,7 @@ export function Batches(
         </div>
       </div>
       <p className="qa-note" role="status">
-        交付批次做的是报送比对，核对两侧材料差异。它不是跨表勾稽，也不能作为 G01 一致性已核对的依据。
+        交付批次做的是报送比对，核对两侧材料差异。批次可标记原报、补报或重报。重报须引用被替换批次，不会改写原报验收结论。它不是跨表勾稽，也不能作为 G01 一致性已核对的依据。
       </p>
       {error && (
         <div className="bw-error" role="alert">
@@ -615,6 +616,7 @@ export function Batches(
             <div className="bc-run-meta">
               <span>{run.family.slice(0, 8).toUpperCase()}</span>
               <span>{run.scheme}</span>
+              <span>{filingLabel(run)}</span>
               {run.config.grid && (
                 <span>
                   {run.config.grid.report} · {run.config.grid.org} · {run.config.grid.currency}

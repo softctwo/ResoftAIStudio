@@ -85,7 +85,13 @@ export type Config = Record<Side, Source> & {
   rules: Rule[]
   tolerance: string
   groupTolerance: string
+  filing?: '原报' | '补报' | '重报'
+  filingSeq?: number
+  origin?: string
+  replaces?: string
 }
+export type Filing = '原报' | '补报' | '重报'
+export const filings: Filing[] = ['原报', '补报', '重报']
 export type Count = Record<string, number>
 export type BatchHead = {
   wire?: boolean
@@ -108,6 +114,11 @@ export type BatchHead = {
   diff: number | null
   total: number | null
   demo: number
+  filing?: Filing
+  filingSeq?: number
+  origin?: string
+  replaces?: string
+  filingLabel?: string
 }
 export type BatchCondition = {
   id: string
@@ -252,6 +263,7 @@ export const blankConfig = (): Config => ({
   units: blankPair('元'),
   tolerance: '0',
   groupTolerance: '0',
+  filing: '原报',
 })
 export const sourceFor = (file: Material): Source => ({
   id: file.id,
