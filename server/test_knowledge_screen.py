@@ -1,5 +1,6 @@
 """交付经验库共享前敏感扫描测试。全部使用合成数据。"""
 
+import json
 import tempfile
 import unittest
 
@@ -214,6 +215,102 @@ class KnowledgeScreenTests(unittest.TestCase):
             | body,
         )
         self.assertTrue(any(item["title"] == "合成共享条目" for item in published))
+
+    def test_registered_two_character_customer_system_is_screened(self):
+        with self.service.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                """INSERT INTO customer_versions(
+                    id,project,system,system_key,version,parent,created,actor,note,digest,config,summary
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    "cust-synth-2",
+                    self.project,
+                    "甲行",
+                    "甲行",
+                    1,
+                    "",
+                    1,
+                    "合成登记人",
+                    "合成字典",
+                    "0" * 64,
+                    "{}",
+                    "{}",
+                ),
+            )
+        body = self.draft(solution="按甲行内部要求处理")
+        with self.service.db() as db:
+            preview = knowledge_screen.preview(db, self.project, body, knowledge.SENSITIVE)
+        self.assertTrue(any(item["kind"] == "客户简称" and item["snippet"] == "甲行" for item in preview["hits"]))
+        with self.assertRaisesRegex(ValueError, "客户简称"):
+            knowledge.handle(self.service, dict(project=self.project, op="publish") | body)
+
+    def test_registered_two_character_institution_is_screened(self):
+        with self.service.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                """INSERT INTO atlas_docs(
+                    id,project,space,kind,series,revision,previous,actor,member,created,
+                    state,version,published,reviewer,title,filename,sha,bytes,stamp,metadata,summary,demo
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    "atlas-synth-1",
+                    self.project,
+                    self.project,
+                    "dictionary",
+                    "series-synth-1",
+                    1,
+                    "",
+                    "合成登记人",
+                    "e",
+                    1,
+                    "草稿",
+                    1,
+                    0,
+                    "",
+                    "合成字典",
+                    "合成字典.xlsx",
+                    "0" * 64,
+                    1,
+                    "stamp-synth-1",
+                    json.dumps({"institution": "甲行"}, ensure_ascii=False),
+                    "",
+                    0,
+                ),
+            )
+        body = self.draft(solution="按甲行内部要求处理")
+        with self.service.db() as db:
+            preview = knowledge_screen.preview(db, self.project, body, knowledge.SENSITIVE)
+        self.assertTrue(any(item["kind"] == "客户简称" and item["snippet"] == "甲行" for item in preview["hits"]))
+        with self.assertRaisesRegex(ValueError, "客户简称"):
+            knowledge.handle(self.service, dict(project=self.project, op="publish") | body)
+
+    def test_single_character_registered_name_is_ignored(self):
+        with self.service.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            db.execute(
+                """INSERT INTO customer_versions(
+                    id,project,system,system_key,version,parent,created,actor,note,digest,config,summary
+                ) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (
+                    "cust-synth-3",
+                    self.project,
+                    "甲",
+                    "甲",
+                    1,
+                    "",
+                    1,
+                    "合成登记人",
+                    "合成字典",
+                    "0" * 64,
+                    "{}",
+                    "{}",
+                ),
+            )
+            preview = knowledge_screen.preview(
+                db, self.project, self.draft(solution="按甲内部要求处理"), knowledge.SENSITIVE
+            )
+        self.assertFalse(any(item["kind"] == "客户简称" and item["snippet"] == "甲" for item in preview["hits"]))
 
     def test_alias_tail_and_address_enter_review_queue_until_override(self):
         body = self.draft(context="客户简称：合成客户甲。尾号7890。合成省合成市合成区合成路88号。")

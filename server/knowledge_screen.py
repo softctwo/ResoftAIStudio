@@ -137,7 +137,7 @@ def _business_names(db):
     if "customer_versions" in tables:
         for row in db.execute("SELECT DISTINCT system FROM customer_versions"):
             name = row["system"] if isinstance(row, dict) or hasattr(row, "keys") else row[0]
-            if isinstance(name, str) and len(name.strip()) > 2:
+            if isinstance(name, str) and len(name.strip()) >= 2:
                 names.append(name.strip())
     if "atlas_docs" in tables:
         for row in db.execute("SELECT metadata FROM atlas_docs"):
@@ -147,7 +147,7 @@ def _business_names(db):
             except (TypeError, ValueError):
                 continue
             name = str(info.get("institution") or "").strip()
-            if len(name) > 2:
+            if len(name) >= 2:
                 names.append(name)
     seen = set()
     unique = []

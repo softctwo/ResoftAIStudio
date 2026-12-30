@@ -4,7 +4,7 @@ import unittest
 
 from . import atlas, knowledge, knowledge_screen, team
 from .reuse_sandbox import isolated
-from .test_atlas import document
+from .test_atlas import dictionary, document
 
 
 class AtlasScreenTests(unittest.TestCase):
@@ -114,3 +114,17 @@ class AtlasScreenTests(unittest.TestCase):
         )
         self.assertTrue(knowledge_hits)
         self.assertTrue(atlas_hits)
+
+    def test_company_publish_blocks_registered_two_character_institution(self):
+        self.add(dictionary(institution="甲行"), self.author)
+        doc = self.add(
+            document("# 合成说明\n按甲行内部要求处理。", file="合成简称.md", title="合成简称"),
+            self.admin,
+            space="company",
+            shared=True,
+        )
+        with self.assertRaisesRegex(ValueError, "客户简称"):
+            self.review(doc, self.reviewer)
+        detail = self.call("detail", self.admin, id=doc)
+        self.assertEqual(detail["doc"]["state"], "草稿")
+        self.assertTrue(any(item["kind"] == "客户简称" and item["snippet"] == "甲行" for item in detail.get("hits") or []))
