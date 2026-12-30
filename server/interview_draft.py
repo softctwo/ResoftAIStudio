@@ -48,19 +48,28 @@ def _reply_todos(plan):
     items = []
     seen = set()
     for item in plan.rows:
+        held = item.get("held") or []
         if item["status"] in ("待核实", "并发冲突"):
-            key = (item["sheet"], item["row"], item["reason"])
-            if key in seen:
-                continue
-            seen.add(key)
-            items.append(
-                dict(
-                    sheet=item["sheet"],
-                    row=item["row"],
-                    subject=item["subject"],
-                    reason=item["status"] + " · " + item["reason"],
-                )
+            reason = item["status"] + " · " + item["reason"]
+            extra = [name for name in held if name not in item["reason"]]
+            if item["status"] == "待核实" and extra:
+                reason += "；未写入冲突列 " + "、".join(extra)
+        elif held:
+            reason = "并发冲突 · 未写入冲突列 " + "、".join(held)
+        else:
+            continue
+        key = (item["sheet"], item["row"], reason)
+        if key in seen:
+            continue
+        seen.add(key)
+        items.append(
+            dict(
+                sheet=item["sheet"],
+                row=item["row"],
+                subject=item["subject"],
+                reason=reason,
             )
+        )
     return items
 
 

@@ -85,6 +85,7 @@ export type Item = {
   status: string
   reason: string
   hint?: string
+  held?: string[]
   changes: { field: string; before: string; current: string | null; after: string }[]
 }
 export type Formula = {

@@ -905,7 +905,12 @@ export default function InterviewDesk({
             <ul>
               {draft.view.confirmed.slice(0, 8).map((item) => (
                 <li key={item.id}>
-                  {item.subject} · {item.changes.map((c) => c.field).join('、')}
+                  {item.subject} ·{' '}
+                  {item.changes
+                    .filter((c) => !item.held?.includes(c.field) && c.current !== c.after)
+                    .map((c) => c.field)
+                    .join('、')}
+                  {item.reason ? <small>{item.reason}</small> : null}
                 </li>
               ))}
             </ul>
