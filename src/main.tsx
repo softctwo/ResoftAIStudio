@@ -988,6 +988,7 @@ function App() {
         {pdfInput && (
           <ReadNotice
             file={pdfInput.file}
+            project={project}
             close={() => readNotice(undefined)}
             apply={(document, source) => {
               const job = initialJob(state.templates, 'policy', { document, mapping: '', dictionary: '' })

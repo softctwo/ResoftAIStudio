@@ -10,6 +10,7 @@ from . import (
     rule_blank_lab,
     mapping_excel,
     meta_lineage,
+    notice_pages,
     policy_enhanced,
     requirements,
     rule_parse,
@@ -82,12 +83,14 @@ def document(db, project, source):
         asset = next((x for x in requirements.documents(db, project) if x["id"] == ident), None)
         if not asset:
             raise ValueError("本项目中找不到已解读的发文")
-        parts = [
-            json.loads(r["clause"]) | dict(item=r["id"], dismissed=r["state"] == "不适用")
-            for r in db.execute(
-                "SELECT * FROM trace_items WHERE project=? AND asset=? ORDER BY ordinal", (project, ident)
-            )
-        ]
+        parts = []
+        for r in db.execute(
+            "SELECT * FROM trace_items WHERE project=? AND asset=? ORDER BY ordinal", (project, ident)
+        ):
+            clause = json.loads(r["clause"]) | dict(item=r["id"], dismissed=r["state"] == "不适用")
+            if clause.get("pdf"):
+                notice_pages.cite(db, project, clause["pdf"])
+            parts.append(clause)
         info = {k: asset[k] for k in ("title", "digest", "task", "version")}
         doc = dict(kind=kind, asset=ident)
     else:

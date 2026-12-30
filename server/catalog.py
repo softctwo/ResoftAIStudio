@@ -13,6 +13,8 @@ import zlib
 from collections import defaultdict
 from uuid import uuid4
 
+from . import notice_pages
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS catalog_assets (
@@ -281,4 +283,5 @@ def handle(service, project):
                 (project,),
             )
         ]
-    return dict(assets=assets, fields=fields)
+        notices = notice_pages.files(db, project)
+    return dict(assets=assets, fields=fields, notices=notices)

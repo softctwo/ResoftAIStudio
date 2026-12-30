@@ -377,7 +377,7 @@ class Workbench:
                     cache,
                     "etl" in seen and kind in ("test", "compliance"),
                 )
-                notice_pages.attach(db, project, key, job, fields)
+                notice_pages.attach(db, project, key, job, fields, member or "本机用户")
                 if kind in ("deploy", "ssh", "package"):
                     from . import releases
 

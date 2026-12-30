@@ -16,7 +16,7 @@ from . import (
     team,
     workbench,
 )
-from .test_notice_pages import notice
+from .test_notice_pages import digest, notice
 
 OLD = """第一条 账户编号不能为空。
 第二条 贷款余额以人民币元为单位，保留两位小数。
@@ -46,7 +46,10 @@ class Revisions(unittest.TestCase):
         job = dict(
             kind="policy",
             payload=dict(document=text, mapping="", dictionary=""),
-            pdfSource=notice(text.split("\n", 1)) if "\n" in text else notice([text]),
+            pdfSource=(
+                notice(text.split("\n", 1)) if "\n" in text else notice([text])
+            )
+            | dict(sha=digest("synthetic-pdf-" + text)),
         )
         self.s.submit(dict(project=p, title="演练说明", jobs=[job]), seed_time=int(time.time()))
         return requirements.handle(self.s, dict(project=p, op="index"))["items"][0]["id"]

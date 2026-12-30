@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import hashlib
 import re
+import time
 
 from .workbench import checked
 
@@ -18,6 +19,17 @@ CREATE TABLE IF NOT EXISTS notice_sources(
  sha TEXT NOT NULL, text_sha TEXT NOT NULL, manifest TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS notice_by_file ON notice_sources(project,sha);
+CREATE TABLE IF NOT EXISTS notice_files(
+ project TEXT NOT NULL REFERENCES projects(id), sha TEXT NOT NULL,
+ name TEXT NOT NULL, total INTEGER NOT NULL, pages TEXT NOT NULL, updated INTEGER NOT NULL,
+ PRIMARY KEY(project, sha)
+);
+CREATE TABLE IF NOT EXISTS notice_slice_audits(
+ id INTEGER PRIMARY KEY AUTOINCREMENT,
+ project TEXT NOT NULL, sha TEXT NOT NULL, task TEXT NOT NULL,
+ pages TEXT NOT NULL, skipped TEXT NOT NULL, actor TEXT NOT NULL, created INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS notice_slice_audits_file ON notice_slice_audits(project, sha, created);
 """
 METHODS = {"text": "文字层", "ocr": "本机识别", "manual": "人工录入"}
 BREAKS = re.compile(r"[\x00-\x09\x0b-\x1f\x7f-\x9f\u2028\u2029\ufffe\uffff]")
@@ -93,7 +105,7 @@ def normalize(raw, document):
     )
 
 
-def attach(db, project, key, job, payload):
+def attach(db, project, key, job, payload, actor="本机用户"):
     # intake.attach already verified the task, project, field and text. Inherit its
     # stored index instead of accepting a second client-supplied source.
     origin = (job.get("assets") or {}).get("document")
@@ -108,9 +120,25 @@ def attach(db, project, key, job, payload):
     else:
         return
     manifest = normalize(source, payload.get("document", ""))
+    merge(db, project, manifest)
     db.execute(
         "INSERT INTO notice_sources VALUES(?,?,?,?,?)",
         (key, project, manifest["sha"], manifest["textSha"], json.dumps(manifest, ensure_ascii=False)),
+    )
+    selected = [page["number"] for page in manifest["pages"]]
+    skipped = [n for n in range(1, manifest["total"] + 1) if n not in set(selected)]
+    db.execute(
+        """INSERT INTO notice_slice_audits(project,sha,task,pages,skipped,actor,created)
+           VALUES(?,?,?,?,?,?,?)""",
+        (
+            project,
+            manifest["sha"],
+            key,
+            json.dumps(selected),
+            json.dumps(skipped),
+            actor or "本机用户",
+            int(time.time()),
+        ),
     )
 
 
@@ -119,6 +147,161 @@ def read(db, project, key):
         "SELECT manifest FROM notice_sources WHERE project=? AND task=?", (project, key)
     ).fetchone()
     return json.loads(r["manifest"]) if r else None
+
+
+def merge(db, project, manifest):
+    row = db.execute(
+        "SELECT total, pages FROM notice_files WHERE project=? AND sha=?",
+        (project, manifest["sha"]),
+    ).fetchone()
+    if not row:
+        rebuilt = _rebuild(db, project, manifest["sha"])
+        if rebuilt:
+            db.execute(
+                "INSERT INTO notice_files VALUES(?,?,?,?,?,?)",
+                (
+                    project,
+                    manifest["sha"],
+                    rebuilt["name"],
+                    rebuilt["total"],
+                    rebuilt["pages"],
+                    int(time.time()),
+                ),
+            )
+            row = db.execute(
+                "SELECT total, pages FROM notice_files WHERE project=? AND sha=?",
+                (project, manifest["sha"]),
+            ).fetchone()
+    incoming = {page["number"]: page for page in manifest["pages"]}
+    if row:
+        if row["total"] != manifest["total"]:
+            raise ValueError("同一原件摘要的总页数不一致，请重新核对 PDF")
+        stored = {page["number"]: page for page in json.loads(row["pages"])}
+        for number, page in incoming.items():
+            old = stored.get(number)
+            if old and old["sha"] != page["sha"]:
+                raise ValueError(f"第 {number} 页核对文字与已归档摘要不一致")
+            stored[number] = page
+        pages = [stored[n] for n in sorted(stored)]
+        db.execute(
+            "UPDATE notice_files SET name=?, pages=?, updated=? WHERE project=? AND sha=?",
+            (
+                manifest["name"],
+                json.dumps(pages, ensure_ascii=False),
+                int(time.time()),
+                project,
+                manifest["sha"],
+            ),
+        )
+        return
+    db.execute(
+        "INSERT INTO notice_files VALUES(?,?,?,?,?,?)",
+        (
+            project,
+            manifest["sha"],
+            manifest["name"],
+            manifest["total"],
+            json.dumps(manifest["pages"], ensure_ascii=False),
+            int(time.time()),
+        ),
+    )
+
+
+def _rebuild(db, project, sha):
+    pages = {}
+    name = ""
+    total = 0
+    for row in db.execute(
+        "SELECT manifest FROM notice_sources WHERE project=? AND sha=? ORDER BY rowid",
+        (project, sha),
+    ):
+        manifest = json.loads(row["manifest"])
+        name = manifest["name"]
+        total = manifest["total"]
+        for page in manifest["pages"]:
+            pages[page["number"]] = page
+    if not pages:
+        return None
+    packed = json.dumps([pages[n] for n in sorted(pages)], ensure_ascii=False)
+    return dict(name=name, total=total, pages=packed)
+
+
+def coverage(db, project, sha):
+    sha = _digest(sha)
+    row = db.execute(
+        "SELECT name, total, pages FROM notice_files WHERE project=? AND sha=?",
+        (project, sha),
+    ).fetchone()
+    if not row:
+        rebuilt = _rebuild(db, project, sha)
+        if not rebuilt:
+            return None
+        row = rebuilt
+    covered = [page["number"] for page in json.loads(row["pages"])]
+    remaining = [n for n in range(1, row["total"] + 1) if n not in set(covered)]
+    return dict(
+        sha=sha,
+        name=row["name"],
+        total=row["total"],
+        covered=covered,
+        remaining=remaining,
+        slices=audits(db, project, sha),
+    )
+
+
+def files(db, project):
+    seen = []
+    found = set()
+    for row in db.execute(
+        "SELECT sha FROM notice_files WHERE project=? ORDER BY updated DESC", (project,)
+    ):
+        seen.append(row["sha"])
+        found.add(row["sha"])
+    for row in db.execute("SELECT DISTINCT sha FROM notice_sources WHERE project=?", (project,)):
+        if row["sha"] not in found:
+            seen.append(row["sha"])
+            found.add(row["sha"])
+    listed = []
+    for sha in seen:
+        item = coverage(db, project, sha)
+        if item:
+            listed.append(item)
+    return listed
+
+
+def audits(db, project, sha):
+    return [
+        dict(
+            task=row["task"],
+            pages=json.loads(row["pages"]),
+            skipped=json.loads(row["skipped"]),
+            actor=row["actor"],
+            created=row["created"],
+        )
+        for row in db.execute(
+            """SELECT task, pages, skipped, actor, created FROM notice_slice_audits
+               WHERE project=? AND sha=? ORDER BY created, id""",
+            (project, sha),
+        )
+    ]
+
+
+def cite(db, project, mark):
+    if not isinstance(mark, dict):
+        raise ValueError("发文页码索引缺失，不能引用")
+    source = read(db, project, checked(mark.get("task"), 50))
+    if source is None:
+        raise ValueError("发文缺页，不能引用")
+    if source["sha"] != _digest(mark.get("sha")):
+        raise ValueError("发文原件摘要不一致，不能引用")
+    number = mark.get("number")
+    pages = {page["number"] for page in source["pages"]}
+    assembled = coverage(db, project, source["sha"])
+    if type(number) is not int or number not in pages:
+        raise ValueError("发文缺页，不能引用")
+    if assembled and number not in assembled["covered"]:
+        raise ValueError("发文缺页，不能引用")
+    return source
 
 
 def annotate(task, result):
