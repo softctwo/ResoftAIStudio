@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import datetime
 import hashlib
 import io
 import json
@@ -155,21 +156,100 @@ def queue_slot(db, project, book):
         raise ValueError("客户字典已更新，请重新核实来源定义")
 
 
-def enqueue(db, project, person, key, actor, book, design, items, *, parent="", history="", group=None):
+def _history_day(raw):
+    text = (raw or "").strip()
+    if " " in text:
+        day, clock = text.split(" ", 1)
+        core, dot, frac = clock.partition(".")
+        if dot and (not frac.isdigit() or not 1 <= len(frac) <= 9):
+            raise ValueError("历史基准日期无效，请使用 YYYY-MM-DD、YYYYMMDD 或 YYYY-MM-DD HH:MM:SS")
+        try:
+            datetime.datetime.strptime(core, "%H:%M:%S")
+        except ValueError:
+            raise ValueError("历史基准日期无效，请使用 YYYY-MM-DD、YYYYMMDD 或 YYYY-MM-DD HH:MM:SS") from None
+        text = day
+    for fmt in ("%Y-%m-%d", "%Y%m%d"):
+        try:
+            parsed = datetime.datetime.strptime(text, fmt).date()
+        except ValueError:
+            continue
+        stamp = parsed.isoformat() if fmt == "%Y-%m-%d" else parsed.strftime("%Y%m%d")
+        if stamp == text:
+            return parsed
+    raise ValueError("历史基准日期无效，请使用 YYYY-MM-DD、YYYYMMDD 或 YYYY-MM-DD HH:MM:SS")
+
+
+def _history_spec(doc):
+    item = dict(id=doc["id"])
+    if doc["format"] == "xlsx":
+        sheets = doc.get("sheets") or []
+        if not sheets:
+            raise ValueError("请重新选择可见的 Excel 工作表")
+        first = sheets[0]
+        item["sheet"] = first["name"]
+        item["header"] = first.get("header") or 1
+    return materials.select(doc, item)
+
+
+def _check_history(service, db, project, design, book, history, bindings):
+    doc = materials.get(db, project, history)
+    if any(item["source"]["id"] == history for item in bindings):
+        raise ValueError("历史基准不能使用本次源表材料")
+    if not design.plan:
+        raise ValueError("场景暂不能绑定历史基准")
+    keys = [field.target for field in design.plan.fields if field.key]
+    dates = [field for field in design.plan.fields if field.target_type.family in ("date", "datetime")]
+    if not keys:
+        raise ValueError("场景未声明目标主键，不能绑定历史基准")
+    spec = _history_spec(doc)
+    report = datetime.date.fromisoformat(book.date)
+    seen = set()
+    rows = 0
+    with materials.table(service, project, doc, spec) as (headers, data):
+        index = {name.casefold(): i for i, name in enumerate(headers)}
+        missing = [name for name in keys if name.casefold() not in index]
+        if missing:
+            raise ValueError("历史基准缺少目标主键列：" + "、".join(missing))
+        absent = [field.target for field in dates if field.target.casefold() not in index]
+        if absent:
+            raise ValueError("历史基准缺少日期列：" + "、".join(absent))
+        for line, values in data:
+            rows += 1
+            key = tuple(values[index[name.casefold()]] for name in keys)
+            if not all(str(part).strip() for part in key):
+                raise ValueError(f"历史基准第 {line} 行主键为空")
+            if key in seen:
+                raise ValueError("历史基准主键重复，不能作为上期对照")
+            seen.add(key)
+            for field in dates:
+                raw = values[index[field.target.casefold()]]
+                if not str(raw or "").strip():
+                    if field.required or field.key:
+                        raise ValueError(f"历史基准第 {line} 行日期为空")
+                    continue
+                day = _history_day(raw)
+                if day > report:
+                    raise ValueError("历史基准日期晚于本次报送日")
+    if not rows:
+        raise ValueError("历史基准没有数据行")
+    return doc
+
+
+def enqueue(
+    db, project, person, key, actor, book, design, items, *, parent="", history="", group=None, service=None
+):
     scene = design.info["id"]
     now = int(time.time())
     bindings = bind(db, project, design, items)
     for binding in bindings:
         materials.require_current(db, project, binding["source"], book.date)
     demo = any(materials.is_exercise(db, project, b["sha"]) for b in bindings)
-    ledger_sample = len(bindings) == 1 and bindings[0]["sha"] in {
-        hashlib.sha256(_sample(flag)[0]).hexdigest() for flag in (True, False)
-    }
     history = checked(history, 40)
+    history_doc = None
     if history:
-        doc = materials.get(db, project, history)
-        if not ledger_sample or doc["sha"] != hashlib.sha256(_sample(False)[1]).hexdigest():
-            raise ValueError("仅合成总账可预绑定随附的历史演练基准")
+        if service is None:
+            raise ValueError("无法校验历史基准")
+        history_doc = _check_history(service, db, project, design, book, history, bindings)
     cfg = dict(
         scene=scene,
         version=book.version,
@@ -207,6 +287,8 @@ def enqueue(db, project, person, key, actor, book, design, items, *, parent="", 
         "取数条件": design.where or "全部主表记录",
         "extractId": key,
     }
+    if history_doc:
+        payload["历史基准"] = f"{history_doc['name']} · {history_doc['sha'][:16]}"
     if group:
         payload["联调组"] = f"{group['id'][:8]} · {group['index']}/{group['count']} · {group['note']}"
     title = (
@@ -229,7 +311,7 @@ def enqueue(db, project, person, key, actor, book, design, items, *, parent="", 
         [(b["source"]["id"], key, "source:" + b["key"]) for b in bindings],
     )
     if history:
-        db.execute("INSERT INTO material_uses VALUES(?,?,?)", (history, key, "demo-history"))
+        db.execute("INSERT INTO material_uses VALUES(?,?,?)", (history, key, "history"))
 
 
 def submit(service, project, body, person=None, *, inline=None):
@@ -253,6 +335,7 @@ def submit(service, project, body, person=None, *, inline=None):
             body.get("bindings"),
             parent=body.get("parent", ""),
             history=body.get("history", ""),
+            service=service,
         )
         if inline:
             inline(db, key)
