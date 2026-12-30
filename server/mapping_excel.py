@@ -342,6 +342,27 @@ def _shared_strings(archive):
     return strings
 
 
+def _formula_cached(cell):
+    """公式单元格是否带有可读取的显示缓存。空字符串缓存也算有值。"""
+    cached = cell.find("{*}v")
+    inline = cell.find("{*}is")
+    text_cache = cell.get("t", "n") in {"str", "inlineStr"}
+    return inline is not None or not (cached is None or (not (cached.text or "") and not text_cache))
+
+
+def _formula_record(cell, strings, formats, epoch1904, sheet_name, ref):
+    formula = cell.find("{*}f")
+    text = ("=" + formula.text) if formula is not None and formula.text else "共享公式"
+    if len(text) > 500:
+        text = text[:500]
+    cached = _formula_cached(cell)
+    value = ""
+    if cached:
+        quiet = set()
+        value = _value(cell, strings, formats, epoch1904, quiet, True)
+    return dict(sheet=sheet_name, cell=ref, formula=text, cached=cached, value=value)
+
+
 def _value(cell, strings, formats, epoch1904, warnings, formula_cache=False):
     formula = cell.find("{*}f")
     if formula is not None:
@@ -430,6 +451,7 @@ def _read_sheet(
     fill_merges=False,
     formula_cache=False,
     hidden_error="反馈表包含隐藏行或列，请取消隐藏后核对并重新提交",
+    formulas=None,
 ):
     """流式读取单张工作表，处理完一行即释放该行节点。"""
     percent = {}
@@ -475,6 +497,17 @@ def _read_sheet(
                         raise ValueError(
                             f"{sheet_name} {ref or ''} 需要文本，避免前导零、日期或长数字被 Excel 改写。请按原始内容重新录入"
                         )
+                if formulas is not None and cell.find("{*}f") is not None:
+                    formulas.append(
+                        _formula_record(
+                            cell,
+                            strings,
+                            formats,
+                            epoch1904,
+                            sheet_name,
+                            ref or f"{_label(c)}{r}",
+                        )
+                    )
                 value = _value(cell, strings, formats, epoch1904, warnings, formula_cache)
                 if value and track_percent and cell.get("t", "n") == "n":
                     style = int(cell.get("s", "0"))
@@ -560,6 +593,7 @@ def read_workbook(
     formula_cache=False,
     hidden_error="反馈表包含隐藏行或列，请取消隐藏后核对并重新提交",
     sample_identifiers=False,
+    collect_formulas=False,
 ) -> dict:
     """按流式方式读取 base64 XLSX，不把工作表整页展开成 DOM。"""
     if not isinstance(name, str) or not name.lower().endswith(".xlsx"):
@@ -568,6 +602,7 @@ def read_workbook(
     if not data.startswith(b"PK\x03\x04"):
         raise ValueError("Mapping 文件格式无效或已加密。" + _SAVE_AS)
     sheets, warnings, names, limits = [], set(), set(), _Limits(max_cols)
+    formulas = [] if collect_formulas else None
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as archive:
             links = _directory(archive, warnings)
@@ -608,6 +643,7 @@ def read_workbook(
                     fill_merges,
                     formula_cache,
                     hidden_error,
+                    formulas,
                 )
                 result.update(name=key, hidden=item.get("state", "visible") != "visible")
                 sheets.append(result)
@@ -627,6 +663,8 @@ def read_workbook(
     if not any(not s["hidden"] for s in sheets):
         raise ValueError("没有可见的数据工作表")
     book = dict(sheets=sheets, warnings=sorted(warnings))
+    if formulas is not None:
+        book["formulas"] = formulas
     if sample_identifiers:
         sample_mapping_identifiers(book)
     return book

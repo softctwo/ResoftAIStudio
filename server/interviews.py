@@ -220,13 +220,14 @@ def _review(db, project, op, body):
     asset_id = None
     form_id = None
     info = None
+    formulas = []
     if method == "answer":
         row, base, ids, records = _original(db, project, body)
-        updates = form.parse(row, records, body.get("encoded"))
+        updates, formulas = form.parse(row, records, body.get("encoded"), body.get("solidify") is True)
         plan = interview_merge.Plan(base, latest, records, ids, updates)
         form_id = row["id"]
         title = "访谈回填 · " + row["title"]
-        identity = [project, form_id, row["digest"]]
+        identity = [project, form_id, row["digest"], formulas]
     elif method == "match":
         ids = _scenes(body, latest)
         records = form.collect(latest, ids)
@@ -240,7 +241,7 @@ def _review(db, project, op, body):
         raise ValueError("请选择访谈答复或客户字典匹配")
     preview = plan.public(identity)
     if op == "preview":
-        return preview | dict(source=info, title=title)
+        return preview | dict(source=info, title=title, formulas=formulas if method == "answer" else [])
     if preview["token"] != body.get("token"):
         raise ValueError("工作簿、答复或来源已变化，请重新预检")
     selected = body.get("selected")
@@ -260,6 +261,7 @@ def _review(db, project, op, body):
         "source": info,
         "from": latest.version,
         "items": [r for r in plan.rows if r["id"] in accepted],
+        "formulas": formulas if method == "answer" else [],
     }
     result = mapping_store.save_in(
         db, project, raw, latest.version, f"{title} · {len(selected)} 行 · {actor}"[:160], author=actor

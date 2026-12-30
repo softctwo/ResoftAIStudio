@@ -2,8 +2,10 @@
 
 import base64
 import io
+import re
 import tempfile
 import unittest
+import zipfile
 
 from . import (
     access,
@@ -89,6 +91,27 @@ class InterviewTest(unittest.TestCase):
 
     def answer(self):
         return dict(method="answer", id=self.id, encoded=encoded(mapping_excel.write_workbook(self.sheet)))
+
+    def formula_answer(self, cache="合成纪要"):
+        """把取数回填第一行访谈纪要改成带可选缓存的合成公式。"""
+        assign(self.sheet, 4, 1, 访谈纪要="占位纪要")
+        raw = mapping_excel.write_workbook(self.sheet)
+        book = io.BytesIO()
+        with zipfile.ZipFile(io.BytesIO(raw)) as src, zipfile.ZipFile(book, "w") as dst:
+            for item in src.infolist():
+                data = src.read(item.filename)
+                if item.filename == "xl/worksheets/sheet5.xml":
+                    text = data.decode()
+                    cell = (
+                        '<c r="S2" t="str"><f>"合成纪要"</f><v>' + cache + "</v></c>"
+                        if cache is not None
+                        else '<c r="S2"><f>"合成纪要"</f></c>'
+                    )
+                    text, n = re.subn(r'<c r="S2"[^>]*>.*?</c>', cell, text, count=1)
+                    self.assertEqual(n, 1)
+                    data = text.encode()
+                dst.writestr(item, data)
+        return dict(method="answer", id=self.id, encoded=encoded(book.getvalue()))
 
     def verify(self, inputs, selected=None):
         view = self.op("preview", **inputs)
@@ -353,6 +376,41 @@ class InterviewTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "无法只按场景拆分"):
             self.op("create", **self.batch_args(["T1S1"]), split=True)
         self.assertFalse(self.op("index")["rounds"])
+
+    def test_formula_answer_lists_coordinates_and_solidifies_cached_value(self):
+        self.form()
+        body = self.formula_answer()
+        with self.assertRaisesRegex(ValueError, r"取数回填!S2"):
+            self.op("preview", **body)
+        view = self.op("preview", **body, solidify=True)
+        self.assertEqual(view["items"][0]["status"], "可回填")
+        self.assertEqual(view["items"][0]["changes"][0]["after"], "合成纪要")
+        self.assertEqual(view["formulas"][0]["sheet"], "取数回填")
+        self.assertEqual(view["formulas"][0]["cell"], "S2")
+        self.assertEqual(view["formulas"][0]["formula"], '="合成纪要"')
+        self.assertEqual(view["formulas"][0]["value"], "合成纪要")
+        draft = self.op("draftPreview", id=self.id, encoded=body["encoded"], solidify=True)
+        self.assertEqual(draft["formulas"][0]["cell"], "S2")
+        self.assertEqual(draft["confirmed"][0]["changes"][0]["after"], "合成纪要")
+        applied = self.op("apply", **self.verify(body | dict(solidify=True)))
+        detail = self.op("change", id=applied["id"])
+        self.assertEqual(detail["formulas"][0]["formula"], '="合成纪要"')
+        self.assertEqual(detail["formulas"][0]["value"], "合成纪要")
+        book = mapping_store.load(self.s, self.p)["book"]["sheets"]
+        note = book[3]["rows"][1]
+        self.assertEqual(note[note.index("合成纪要") if "合成纪要" in note else -1], "合成纪要")
+        self.assertNotIn("=", "".join(note))
+
+    def test_formula_without_cache_cannot_solidify(self):
+        self.form()
+        body = self.formula_answer(cache=None)
+        with self.assertRaisesRegex(ValueError, r"取数回填!S2"):
+            self.op("preview", **body)
+        with self.assertRaisesRegex(ValueError, r"S2"):
+            self.op("preview", **body, solidify=True)
+        self.assertEqual(mapping_store.load(self.s, self.p)["versions"][0]["version"], 1)
+        with self.assertRaisesRegex(ValueError, r"取数回填!S2"):
+            self.op("draftPreview", id=self.id, encoded=body["encoded"])
 
     def test_under_limit_split_keeps_one_batch(self):
         plan = self.op("split", **self.scope)

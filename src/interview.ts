@@ -87,6 +87,13 @@ export type Item = {
   hint?: string
   changes: { field: string; before: string; current: string | null; after: string }[]
 }
+export type Formula = {
+  sheet: string
+  cell: string
+  formula: string
+  cached: boolean
+  value: string
+}
 export type Draft = {
   id: string
   title: string
@@ -95,6 +102,7 @@ export type Draft = {
   confirmed: Item[]
   todos: { sheet: string; row: number; subject: string; reason: string }[]
   summary: Summary | null
+  formulas?: Formula[]
   precheck: {
     version: number
     ready: number
@@ -105,7 +113,7 @@ export type Draft = {
   }
 }
 type Source = Dictionary & { skipped: Record<string, number>; digest: string }
-export type Snapshot = { items: Item[]; from: number; source?: Source | null }
+export type Snapshot = { items: Item[]; from: number; source?: Source | null; formulas?: Formula[] }
 export type Preview = {
   items: Item[]
   token: string
@@ -114,6 +122,7 @@ export type Preview = {
   source?: Source | null
   version: number
   title: string
+  formulas?: Formula[]
 }
 export type Impact = { stamp: string; summary: Summary }
 export type Review = { preview: Preview; params: object } | { entry: Entry; accepted: Snapshot }
