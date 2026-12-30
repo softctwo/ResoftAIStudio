@@ -35,6 +35,16 @@ class RegimeTests(unittest.TestCase):
         self.assertEqual(org["schedule"]["national"]["sla"], "T+3")
         self.assertTrue(any(field[0] == "SFJJGDM" for field in org["fields"]))
         self.assertTrue(any("2.0" in source for source in ybt["sources"]))
+        flags = {field[0]: field[4] for field in org["fields"]}
+        for n in range(2, 16):
+            self.assertEqual(flags[f"A0100{n:02d}"], "Y")
+        self.assertEqual(flags["A010001"], "Y")
+        self.assertEqual(flags["A010016"], "N")
+        self.assertEqual(flags["A010018"], "N")
+        pending = catalog.effective_fields(
+            dict(label="合成待核实表", fields=[["SYN_C", "合成条件项", "VARCHAR(8)", "N", "C"], ["SYN_X", "合成未声明项", "VARCHAR(8)", "N"]])
+        )
+        self.assertEqual([row[4] for row in pending], ["C", "C"])
 
     def test_standard_workbook_roundtrip(self):
         book = catalog.standard_workbook("ybt-2.0", ["T_1_1", "T_1_2", "T_8_1"])
@@ -42,6 +52,9 @@ class RegimeTests(unittest.TestCase):
         tables = spec.from_file(None, dict(name="标准接口.xlsx", encoded=encoded))
         self.assertEqual([t["table"] for t in tables], ["T_1_1", "T_1_2", "T_8_1"])
         self.assertGreaterEqual(len(tables[0]["fields"]), 20)
+        required = {field[0]: field[4] for field in tables[0]["fields"]}
+        self.assertEqual(required["A010002"], "Y")
+        self.assertEqual(required["A010016"], "N")
         full = catalog.standard_workbook("ybt-2.0")
         parsed = spec.from_file(None, dict(name="全量.xlsx", encoded=base64.b64encode(full).decode()))
         self.assertEqual(len(parsed), 90)
@@ -53,6 +66,10 @@ class RegimeTests(unittest.TestCase):
         names = [sheet["name"] for sheet in mapping["sheets"]]
         for required in ("目标表目录", "目标字段", "取数场景", "字段映射", "报送安排", "访谈提纲"):
             self.assertIn(required, names)
+        fields = next(sheet["rows"] for sheet in mapping["sheets"] if sheet["name"] == "目标字段")
+        flags = {row[2]: row[6] for row in fields[1:]}
+        self.assertEqual(flags["A010002"], "Y")
+        self.assertEqual(flags["A010016"], "N")
         interview = mapping_excel.read_workbook(
             "interview.xlsx",
             base64.b64encode(catalog.interview_workbook("trusted-2.0", ["T_CD_LEDGER_DATA"])).decode(),
@@ -61,6 +78,14 @@ class RegimeTests(unittest.TestCase):
         text = "\n".join(cell for sheet in interview["sheets"] for row in sheet["rows"] for cell in row)
         self.assertIn("T_CD_LEDGER_DATA", text)
         self.assertNotIn("电话", text)
+        org_interview = mapping_excel.read_workbook(
+            "interview-org.xlsx",
+            base64.b64encode(catalog.interview_workbook("ybt-2.0", ["T_1_1"])).decode(),
+        )
+        org_fields = next(sheet["rows"] for sheet in org_interview["sheets"] if sheet["name"] == "字段确认")
+        org_flags = {row[1]: row[5] for row in org_fields[1:]}
+        self.assertEqual(org_flags["A010002"], "Y")
+        self.assertEqual(org_flags["A010016"], "N")
 
     def test_schedule_timeliness(self):
         ok = check.schedule_check(
