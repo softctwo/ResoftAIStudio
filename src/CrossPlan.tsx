@@ -362,7 +362,7 @@ export function PlanEditor({
 }
 
 export function ReadPlan({ config }: { config: CrossConfig }) {
-  const { plan: p, inputs } = config
+  const { plan: p, inputs, edition } = config
   return (
     <>
       <div className="qa-note">
@@ -371,6 +371,14 @@ export function ReadPlan({ config }: { config: CrossConfig }) {
         </b>
         <br />
         {p.scope || '按下列项目约定执行'}
+        {edition && (
+          <>
+            <br />
+            绑定制度版本：{edition.title} · {edition.version}
+            {edition.versionDate ? ` · ${edition.versionDate}` : ''}
+            {edition.status === 'sample' ? ' · 示例/非正式口径' : ''}
+          </>
+        )}
       </div>
       <div className="qa-scroll">
         <table>

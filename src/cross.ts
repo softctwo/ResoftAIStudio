@@ -56,6 +56,20 @@ export type CrossPackInfo = {
   packVersion: string
   disclaimer: string
 }
+export type CrossEdition = {
+  catalog: string
+  version: string
+  versionDate: string
+  source: string
+  title: string
+  status: string
+}
+export type CrossRegime = {
+  state: '已绑定' | '待复核' | '已复核' | '未绑定' | '示例'
+  message: string
+  edition: CrossEdition | null
+  current: CrossEdition | null
+}
 export type CrossPackCompiled = {
   pack: CrossPackInfo
   plans: CrossPlan[]
@@ -68,6 +82,7 @@ export type CrossConfig = {
   sha: string
   plan: CrossPlan
   inputs: Record<string, { name: string; source: Source; headers: string[]; sha: string }>
+  edition?: CrossEdition
 }
 type CrossSummary = {
   rows: number
@@ -88,6 +103,7 @@ export type CrossRun = Omit<Detail, 'config' | 'summary' | 'kind'> & {
   kind: 'cross'
   config: CrossConfig
   summary: CrossSummary | null
+  regime?: CrossRegime
 }
 type Values = { lv: string | null; rv: string | null; delta: string | null; reason: string; problem: string }
 export type Result = Values & {

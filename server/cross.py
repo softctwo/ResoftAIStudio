@@ -7,6 +7,7 @@ import json
 from . import (
     cross_core,
     cross_demo,
+    cross_edition,
     cross_exchange,
     cross_pack,
     cross_plan,
@@ -162,6 +163,8 @@ def handle(service, body, person=None):
                     (project,),
                 )
             ]
+        if op == "editions":
+            return dict(items=cross_edition.catalogs(db, project))
         if op in ("detail", "rows", "inspect", "stop", "close", "analyze", "download", "plan"):
             run = quality._get(db, project, body.get("id"))
             cfg = json.loads(run["config"])
@@ -191,6 +194,8 @@ def handle(service, body, person=None):
         return cross_pack.prepare_all(service, project, compiled, body.get("bindings"))
     if op == "demo":
         return cross_demo.materialize(service, project, body.get("stage"))
+    if op == "reviewEdition":
+        return cross_edition.confirm(service, project, body, person)
     if op in ("check", "submit"):
         cfg = cross_plan.prepare(service, project, body)
         if op == "submit":

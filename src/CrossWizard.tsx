@@ -23,6 +23,7 @@ import {
   type CrossPlan,
   type CrossConfig,
   type CrossRun,
+  type CrossEdition,
 } from './cross'
 import type { WizardProps } from './TestShell'
 
@@ -62,6 +63,10 @@ export function CrossWizard({ project, actor, start, close, done }: WizardProps<
   const packPicker = useRef<HTMLInputElement>(null)
   const [packs, setPacks] = useState<CrossPackInfo[]>([])
   const [compiled, setCompiled] = useState<CrossPackCompiled>()
+  const [editions, setEditions] = useState<CrossEdition[]>([])
+  const [edition, setEdition] = useState(
+    parent?.config.edition?.catalog || copy?.config.edition?.catalog || '',
+  )
   const top = useRef<HTMLDivElement>(null)
   const launched = useRef(false)
   const demoMode = (parent?.demo && plan.sources.map((s) => s.id).join(',') === 'A,B,C') || start.example
@@ -81,6 +86,18 @@ export function CrossWizard({ project, actor, start, close, done }: WizardProps<
     cross<{ items: CrossPackInfo[] }>(project, 'packs')
       .then((r) => {
         if (live) setPacks(r.items)
+      })
+      .catch((e) => {
+        if (live) fail(e.message)
+      })
+    cross<{ items: CrossEdition[] }>(project, 'editions')
+      .then((r) => {
+        if (!live) return
+        setEditions(r.items)
+        setEdition(
+          (old) =>
+            old || r.items.find((item) => item.status === 'official')?.catalog || r.items[0]?.catalog || '',
+        )
       })
       .catch((e) => {
         if (live) fail(e.message)
@@ -210,6 +227,10 @@ export function CrossWizard({ project, actor, start, close, done }: WizardProps<
         fail('请填写计划名称和报告日')
         return
       }
+      if (!demoMode && editions.length && !edition) {
+        fail('请绑定本项目已登记的制度版本')
+        return
+      }
       update({
         sources: plan.sources.map((s) => {
           const input = inputs[s.id].sample!
@@ -230,10 +251,15 @@ export function CrossWizard({ project, actor, start, close, done }: WizardProps<
     }
     wait(true)
     try {
+      if (!demoMode && editions.length && !edition) {
+        fail('请绑定本项目已登记的制度版本')
+        return
+      }
       const body = {
         parent: parent?.id,
         plan,
         bindings: Object.fromEntries(plan.sources.map((s) => [s.id, inputs[s.id].sample!.source])),
+        edition: edition || undefined,
       }
       if (step < 2) {
         const d = await cross<Review>(project, 'check', body)
@@ -423,6 +449,28 @@ export function CrossWizard({ project, actor, start, close, done }: WizardProps<
               </div>
             ) : (
               <>
+                {!demoMode && editions.length > 0 && (
+                  <label>
+                    绑定制度版本
+                    <select
+                      value={edition}
+                      onChange={(e) => {
+                        setEdition(e.target.value)
+                        review(undefined)
+                        fail('')
+                      }}
+                    >
+                      <option value="">请选择本项目已登记的制度版本</option>
+                      {editions.map((item) => (
+                        <option key={item.catalog} value={item.catalog}>
+                          {item.title} · {item.version}
+                          {item.versionDate ? ` · ${item.versionDate}` : ''}
+                          {item.status === 'sample' ? ' · 示例' : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                )}
                 {!parent && (
                   <div className="cr-heading">
                     <label>

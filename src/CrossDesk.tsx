@@ -42,6 +42,8 @@ function Outcome({
   const [advice, offer] = useState<Tips>()
   const [error, fail] = useState('')
   const [busy, wait] = useState(false)
+  const [note, setNote] = useState('')
+  const regime = run.regime
   const current = run.latest === run.id
   const outstanding = run.tickets.filter((t) => t.status !== '已关闭')
   const close =
@@ -66,6 +68,24 @@ function Outcome({
       wait(false)
     }
   }
+  async function reviewEdition() {
+    wait(true)
+    fail('')
+    try {
+      await cross(project, 'reviewEdition', {
+        id: run.id,
+        confirmed: true,
+        note,
+        actor: run.actor,
+        edition: regime?.current,
+      })
+      choose(run.id)
+    } catch (e) {
+      fail((e as Error).message)
+    } finally {
+      wait(false)
+    }
+  }
   const metrics: [string, number, string][] = [
     ['来源记录', s.rows, p.sources.length + ' 张表'],
     ['分组总数', s.groups, count(s.bad) + ' 组异常'],
@@ -83,6 +103,9 @@ function Outcome({
           </h2>
           <small>
             {p.date}　·　{p.keys?.join(' + ')}　·　{run.actor}　·　{formatTime(run.created)}
+            {run.config.edition
+              ? `　·　${run.config.edition.title} ${run.config.edition.version}`
+              : '　·　未绑定制度版本'}
           </small>
         </div>
         <div className="qa-line">
@@ -120,6 +143,30 @@ function Outcome({
           </div>
         ))}
       </div>
+      {regime && regime.state !== '已绑定' && regime.state !== '已复核' && (
+        <div className="qa-warn">
+          {regime.message}
+          {regime.state === '待复核' && access.can('accept') && (
+            <div className="qa-line">
+              <input
+                value={note}
+                maxLength={400}
+                placeholder="填写按当前制度版本复核原计划的说明"
+                onChange={(e) => setNote(e.target.value)}
+              />
+              <button className="secondary" disabled={busy || !note.trim()} onClick={() => void reviewEdition()}>
+                确认制度复核
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+      {regime?.state === '已复核' && regime.current && (
+        <div className="qa-note">
+          已按当前制度版本 {regime.current.version} 复核原计划。原绑定版本为 {regime.edition?.version}。
+        </div>
+      )}
+      {error && <div className="form-error">{error}</div>}
       {run.parent && (
         <div className="qa-line">
           <b>对照上轮</b>

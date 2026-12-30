@@ -378,12 +378,30 @@ def _runs(db, project, source, proof, *, with_period=False):
                 )
             if verified and not checks:
                 notes.append("无有效检查")
+            if kind == "cross":
+                from . import cross_edition
+
+                regime = cross_edition.status(db, project, key, cfg)
+                if regime["state"] in ("未绑定", "待复核", "示例"):
+                    notes.append(regime["message"])
+                review = db.execute(
+                    "SELECT catalog,version,version_date,source,title,actor,note,created FROM cross_edition_reviews WHERE run=?",
+                    (key,),
+                ).fetchone()
         if verified:
             try:
                 notes.extend(proof.one("batch" if kind == "batch" else "task", key)["issues"])
             except ValueError as exc:
                 notes.append(str(exc))
         raw = [key, r["sha"], r["state"], r["config"], r["summary"], r["review"] if kind == "batch" else ""]
+        if kind == "cross":
+            raw.append(
+                dict(
+                    state=regime["state"],
+                    current=regime["current"],
+                    review=dict(review) if review else None,
+                )
+            )
         if source == "quality":
             from . import quality_cases
 

@@ -49,10 +49,13 @@ CREATE INDEX IF NOT EXISTS quality_ticket ON quality_hits(ticket);
 def init(db):
     from . import govern_store, govern_packets
 
+    from . import cross_edition
+
     install(db, SCHEMA)
     install(db, scope_returns.SCHEMA)
     install(db, govern_store.SCHEMA)
     install(db, govern_packets.SCHEMA)
+    install(db, cross_edition.SCHEMA)
     now = int(time.time())
     db.execute(
         """UPDATE quality_runs SET state='cancelled',step='已停止测试',completed=?
@@ -111,6 +114,10 @@ def _view(db, r, detail=False):
         rows=summary.get("rows", 0),
         rules=len(cfg["plan"]["rules"]),
     )
+    if cfg["plan"]["kind"] == "cross":
+        from . import cross_edition
+
+        data["regime"] = cross_edition.status(db, r["project"], r["id"], cfg)
     if detail:
         if cfg["plan"]["kind"] != "cross":
             ref = db.execute("SELECT ticket FROM scope_rechecks WHERE run=?", (r["id"],)).fetchone()
