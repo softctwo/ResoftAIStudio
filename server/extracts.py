@@ -179,6 +179,18 @@ def _history_day(raw):
     raise ValueError("历史基准日期无效，请使用 YYYY-MM-DD、YYYYMMDD 或 YYYY-MM-DD HH:MM:SS")
 
 
+def _history_spec(doc):
+    item = dict(id=doc["id"])
+    if doc["format"] == "xlsx":
+        sheets = doc.get("sheets") or []
+        if not sheets:
+            raise ValueError("请重新选择可见的 Excel 工作表")
+        first = sheets[0]
+        item["sheet"] = first["name"]
+        item["header"] = first.get("header") or 1
+    return materials.select(doc, item)
+
+
 def _check_history(service, db, project, design, book, history, bindings):
     doc = materials.get(db, project, history)
     if any(item["source"]["id"] == history for item in bindings):
@@ -186,14 +198,10 @@ def _check_history(service, db, project, design, book, history, bindings):
     if not design.plan:
         raise ValueError("场景暂不能绑定历史基准")
     keys = [field.target for field in design.plan.fields if field.key]
-    dates = [
-        field.target
-        for field in design.plan.fields
-        if field.target_type.family in ("date", "datetime")
-    ]
+    dates = [field for field in design.plan.fields if field.target_type.family in ("date", "datetime")]
     if not keys:
         raise ValueError("场景未声明目标主键，不能绑定历史基准")
-    spec = materials.select(doc, dict(id=doc["id"]))
+    spec = _history_spec(doc)
     report = datetime.date.fromisoformat(book.date)
     seen = set()
     rows = 0
@@ -202,7 +210,7 @@ def _check_history(service, db, project, design, book, history, bindings):
         missing = [name for name in keys if name.casefold() not in index]
         if missing:
             raise ValueError("历史基准缺少目标主键列：" + "、".join(missing))
-        absent = [name for name in dates if name.casefold() not in index]
+        absent = [field.target for field in dates if field.target.casefold() not in index]
         if absent:
             raise ValueError("历史基准缺少日期列：" + "、".join(absent))
         for line, values in data:
@@ -213,8 +221,13 @@ def _check_history(service, db, project, design, book, history, bindings):
             if key in seen:
                 raise ValueError("历史基准主键重复，不能作为上期对照")
             seen.add(key)
-            for name in dates:
-                day = _history_day(values[index[name.casefold()]])
+            for field in dates:
+                raw = values[index[field.target.casefold()]]
+                if not str(raw or "").strip():
+                    if field.required or field.key:
+                        raise ValueError(f"历史基准第 {line} 行日期为空")
+                    continue
+                day = _history_day(raw)
                 if day > report:
                     raise ValueError("历史基准日期晚于本次报送日")
     if not rows:

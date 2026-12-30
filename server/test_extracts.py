@@ -22,6 +22,7 @@ from . import (
     etl_design,
     etl_runtime,
     extracts,
+    mapping_excel,
     mapping_store,
     materials,
     operations,
@@ -556,6 +557,57 @@ class ExtractTests(unittest.TestCase):
         )
         with self.assertRaisesRegex(ValueError, "找不到"):
             self.op("submit", **self.prepare(source, history=foreign["id"]))
+
+    def history_book(self, rows, name="上期输出.xlsx", header_row=1):
+        raw = mapping_excel.write_workbook([dict(name="上期", headerRow=header_row, rows=rows)])
+        return materials.store(self.s, self.p, name, len(raw), io.BytesIO(raw))
+
+    def loosen_as_of(self, required):
+        obj = example()
+        for field in obj["sheets"][1]["rows"][1:]:
+            if field[0] == "T02" and field[2] == "as_of":
+                field[5] = "N"
+                field[6] = required
+        mapping_store.save(self.s, self.p, obj, 1, "调整报告日约束")
+
+    def test_xlsx_history_uses_first_visible_sheet_and_header(self):
+        source = self.ledger()
+        book = self.history_book(
+            [
+                ["account_id", "org_code", "item_code", "currency", "balance", "as_of"],
+                ["AC0001", "0101", "A01", "CNY", "90.00", "2026-10-31"],
+            ]
+        )
+        bound = self.start(**self.prepare(source, history=book["id"]))
+        self.assertEqual(bound["history"]["id"], book["id"])
+        headed = self.history_book(
+            [
+                ["合成说明"],
+                ["account_id", "org_code", "item_code", "currency", "balance", "as_of"],
+                ["AC0001", "0101", "A01", "CNY", "90.00", "2026-10-31"],
+            ],
+            name="上期表头.xlsx",
+            header_row=2,
+        )
+        titled = self.start(**self.prepare(source, history=headed["id"]))
+        self.assertEqual(titled["history"]["id"], headed["id"])
+
+    def test_optional_history_dates_may_be_blank(self):
+        self.loosen_as_of("N")
+        source = self.ledger()
+        blank = self.history_file("AC0001,0101,A01,CNY,90.00,\n")
+        bound = self.start(**self.prepare(source, version=2, history=blank["id"]))
+        self.assertEqual(bound["history"]["id"], blank["id"])
+        future = self.history_file("AC0001,0101,A01,CNY,90.00,2026-12-31\n")
+        with self.assertRaisesRegex(ValueError, "日期"):
+            self.op("submit", **self.prepare(source, version=2, history=future["id"]))
+
+    def test_required_history_dates_cannot_be_blank(self):
+        self.loosen_as_of("Y")
+        source = self.ledger()
+        blank = self.history_file("AC0001,0101,A01,CNY,90.00,\n")
+        with self.assertRaisesRegex(ValueError, "日期"):
+            self.op("submit", **self.prepare(source, version=2, history=blank["id"]))
 
     def test_extract_queue_is_isolated_by_project_and_names_wait(self):
         mapping_store.save(self.s, self.q, example(), 0, "乙组首版")
