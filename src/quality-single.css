@@ -5,6 +5,26 @@
   min-width: 0;
   max-width: 100%;
 }
+.qs-format {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 12px;
+}
+.qs-format p,
+.qs-format small {
+  margin: 0;
+  color: #536986;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.qs-format-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.qs-format-ok {
+  color: #1f7a4d;
+}
 .qs-top {
   display: flex;
   align-items: center;

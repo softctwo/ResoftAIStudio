@@ -149,7 +149,7 @@ def layout(service, project, doc, source):
         raw["paths"] != fields or raw.get("namespaces") != xml["namespaces"]
     ):
         raise ValueError("XML 字段路径或命名空间已变化，请重新核对结构")
-    return dict(
+    spec = dict(
         id=doc["id"],
         method="xml",
         xml=xml,
@@ -161,6 +161,9 @@ def layout(service, project, doc, source):
         sep="",
         terminated=False,
     )
+    if source.get("formatPack"):
+        spec["formatPack"] = checked(source.get("formatPack"), 40)
+    return spec
 
 
 class Records:

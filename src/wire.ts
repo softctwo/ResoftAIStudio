@@ -62,6 +62,7 @@ export type WireSource = Source & {
   sep: string
   terminated: boolean
   names: string[]
+  formatPack?: string
 }
 export type WirePlan = Record<Side, WireSource> & {
   name: string

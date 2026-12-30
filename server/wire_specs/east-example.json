@@ -1,0 +1,33 @@
+{
+  "format": "resoft-wire-spec",
+  "formatVersion": 1,
+  "id": "east-example",
+  "title": "示例 · EAST 报文格式校验包",
+  "regime": "EAST",
+  "kind": "example",
+  "source": "合成示例。未逐条核对公开发布的 EAST 报文格式原文，故不收录正式格式",
+  "sourceDate": "2026-12-30",
+  "packVersion": "1.0.0",
+  "disclaimer": "本包不代表 EAST 正式报文格式。字段、控制尾记录和笔数全部标注为示例，只演示 EAST 主题下的格式校验包。正式格式须由项目组按现行有效文件确认后另行导入。",
+  "structure": {
+    "layout": "delimited",
+    "encoding": "utf-8",
+    "delimiter": "|",
+    "header": true,
+    "fields": [
+      {"name": "机构号", "type": "code", "required": true, "length": 8, "pattern": "^[0-9]{4,8}$"},
+      {"name": "合同编号", "type": "code", "required": true, "length": 16, "pattern": "^[A-Z0-9]{4,16}$"},
+      {"name": "报告日", "type": "date", "required": true, "length": 10},
+      {"name": "币种", "type": "code", "required": true, "length": 3, "pattern": "^[A-Z]{3}$"},
+      {"name": "余额", "type": "amount", "required": true, "scale": 2}
+    ],
+    "control": {"headerMark": "", "trailerMark": "END", "countField": "笔数"}
+  },
+  "digest": {"alg": "", "required": false},
+  "signature": {"alg": "", "required": false},
+  "encryption": {"alg": "", "required": false},
+  "naming": {"pattern": "EASTEX_{org}_{date}_{seq}.txt"},
+  "packaging": {"archive": "zip"},
+  "channel": {"protocol": "file-drop", "landing": "outbox"},
+  "sampleCsv": "机构号,合同编号,报告日,币种,余额\n0101,K0001,2026-11-30,CNY,100.00\n0101,K0002,2026-11-30,CNY,250.50\n"
+}

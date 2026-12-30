@@ -14,7 +14,7 @@ import zipfile
 from pathlib import Path
 from unittest.mock import patch
 
-from . import access, keychain, wire_crypto, wire_desk, wire_generate, wire_spec, wire_validate, workbench
+from . import access, keychain, materials, quality, wire_crypto, wire_desk, wire_generate, wire_spec, wire_validate, workbench
 
 
 def example_doc(**extra):
@@ -285,3 +285,224 @@ class WireSpec(unittest.TestCase):
         self.assertEqual(seen["args"], ["security", "-i"])
         self.assertNotIn("s3cret-value", " ".join(seen["args"]))
         self.assertIn(b"s3cret-value", seen["input"])
+
+    def test_east_and_ybt_example_packs_load_in_one_step(self):
+        catalog = {item["id"]: item for item in self.call("packs")["items"]}
+        for pack_id, regime in (("east-example", "EAST"), ("ybt-example", "一表通")):
+            self.assertIn(pack_id, catalog)
+            item = catalog[pack_id]
+            self.assertEqual(item["kind"], "example")
+            self.assertEqual(item["regime"], regime)
+            text = item["title"] + item["source"] + item["disclaimer"]
+            self.assertIn("示例", text)
+            self.assertIn("不代表", text)
+            pack = self.call("pack", id=pack_id)
+            generated = self.call("generate", id=pack_id)
+            checked = self.call("validate", id=pack_id, archive=generated["archive"])
+            self.assertTrue(checked["ok"], checked["issues"])
+            self.assertEqual(checked["records"], 2)
+            self.assertTrue(pack["sampleCsv"])
+
+    def test_east_example_missing_trailer_or_count_mismatch_is_blocked(self):
+        generated = self.call("generate", id="east-example")
+        path = self.service.root / self.project / "wire-out" / generated["archive"]
+        with zipfile.ZipFile(path) as archive:
+            payload = archive.read(generated["file"]).decode("utf-8")
+        missing = "\n".join(line for line in payload.splitlines() if not line.startswith("END"))
+        blocked = self.call(
+            "validate",
+            id="east-example",
+            name=generated["file"],
+            encoded=base64.b64encode(missing.encode("utf-8")).decode("ascii"),
+        )
+        self.assertFalse(blocked["ok"])
+        self.assertIn("trailer", {item["code"] for item in blocked["issues"]})
+        mismatched = payload.replace("END|2", "END|9")
+        counted = self.call(
+            "validate",
+            id="east-example",
+            name=generated["file"],
+            encoded=base64.b64encode(mismatched.encode("utf-8")).decode("ascii"),
+        )
+        self.assertFalse(counted["ok"])
+        self.assertIn("count", {item["code"] for item in counted["issues"]})
+
+    def test_ybt_example_missing_count_is_blocked(self):
+        generated = self.call("generate", id="ybt-example")
+        path = self.service.root / self.project / "wire-out" / generated["archive"]
+        with zipfile.ZipFile(path) as archive:
+            payload = archive.read(generated["file"]).decode("utf-8")
+        missing = payload.replace("<笔数>2</笔数>", "")
+        blocked = self.call(
+            "validate",
+            id="ybt-example",
+            name=generated["file"],
+            encoded=base64.b64encode(missing.encode("utf-8")).decode("ascii"),
+        )
+        self.assertFalse(blocked["ok"])
+        self.assertIn("count", {item["code"] for item in blocked["issues"]})
+        mismatched = payload.replace("<笔数>2</笔数>", "<笔数>9</笔数>")
+        counted = self.call(
+            "validate",
+            id="ybt-example",
+            name=generated["file"],
+            encoded=base64.b64encode(mismatched.encode("utf-8")).decode("ascii"),
+        )
+        self.assertFalse(counted["ok"])
+        self.assertIn("count", {item["code"] for item in counted["issues"]})
+
+    def test_quality_material_loads_east_example_and_blocks_missing_trailer(self):
+        generated = self.call("generate", id="east-example")
+        material = generated["material"]
+        self.assertTrue(material)
+        checked = self.call(
+            "validate",
+            id="east-example",
+            material=material["id"],
+            checkName=False,
+        )
+        self.assertTrue(checked["ok"], checked["issues"])
+        path = self.service.root / self.project / "wire-out" / generated["archive"]
+        with zipfile.ZipFile(path) as archive:
+            payload = archive.read(generated["file"]).decode("utf-8")
+        missing = "\n".join(line for line in payload.splitlines() if not line.startswith("END")) + "\n"
+        broken = materials.store(
+            self.service,
+            self.project,
+            "合成缺控制尾.txt",
+            len(missing.encode("utf-8")),
+            io.BytesIO(missing.encode("utf-8")),
+        )
+        blocked = self.call(
+            "validate",
+            id="east-example",
+            material=broken["id"],
+            checkName=False,
+        )
+        self.assertFalse(blocked["ok"])
+        self.assertIn("trailer", {item["code"] for item in blocked["issues"]})
+
+    def test_quality_material_loads_ybt_example_and_blocks_missing_count(self):
+        generated = self.call("generate", id="ybt-example")
+        material = generated["material"]
+        self.assertTrue(material)
+        checked = self.call(
+            "validate",
+            id="ybt-example",
+            material=material["id"],
+            checkName=False,
+        )
+        self.assertTrue(checked["ok"], checked["issues"])
+        path = self.service.root / self.project / "wire-out" / generated["archive"]
+        with zipfile.ZipFile(path) as archive:
+            payload = archive.read(generated["file"]).decode("utf-8")
+        missing = payload.replace("<笔数>2</笔数>", "")
+        broken = materials.store(
+            self.service,
+            self.project,
+            "合成缺声明笔数.xml",
+            len(missing.encode("utf-8")),
+            io.BytesIO(missing.encode("utf-8")),
+        )
+        blocked = self.call(
+            "validate",
+            id="ybt-example",
+            material=broken["id"],
+            checkName=False,
+        )
+        self.assertFalse(blocked["ok"])
+        self.assertIn("count", {item["code"] for item in blocked["issues"]})
+
+    def quality(self, op, **data):
+        body = dict(op=op, project=self.project, actor="张测试") | data
+        access.guard(self.service, None, "/api/quality", body)
+        return quality.handle(self.service, body)
+
+    def test_east_example_single_preview_excludes_validated_trailer(self):
+        generated = self.call("generate", id="east-example")
+        material = generated["material"]
+        source = dict(
+            id=material["id"],
+            method="plain",
+            header=1,
+            names=[],
+            sep="|",
+            terminated=False,
+            single=dict(date="2026-11-30"),
+            formatPack="east-example",
+        )
+        preview = self.quality("singlePreview", source=source)
+        self.assertEqual(preview["sample"]["headers"], ["机构号", "合同编号", "报告日", "币种", "余额"])
+        self.assertEqual(len(preview["sample"]["rows"]), 2)
+        self.assertEqual(preview["sample"]["rows"][0]["values"][1], "K0001")
+        self.assertTrue(all("END" not in row["values"] for row in preview["sample"]["rows"]))
+        checked = self.quality(
+            "check",
+            source=source,
+            plan=dict(name="合成 EAST 示例", keys=["合同编号"], rules=[dict(id="A01", field="余额", check="nonnegative", arg="", message="核对余额")]),
+            confirmed=True,
+        )
+        self.assertEqual(checked["singleReport"]["rows"], 2)
+        self.assertEqual(preview["sample"]["source"]["formatPack"], "east-example")
+        self.assertEqual(preview["sample"]["source"]["skipTrailer"], "END")
+        path = self.service.root / self.project / "wire-out" / generated["archive"]
+        with zipfile.ZipFile(path) as archive:
+            payload = archive.read(generated["file"]).decode("utf-8")
+        padded = materials.store(
+            self.service,
+            self.project,
+            "合成尾空行试读.txt",
+            len((payload + "\n").encode("utf-8")),
+            io.BytesIO((payload + "\n").encode("utf-8")),
+        )
+        padded_preview = self.quality(
+            "singlePreview",
+            source=source | dict(id=padded["id"]),
+        )
+        self.assertEqual(len(padded_preview["sample"]["rows"]), 2)
+        self.assertTrue(all("END" not in row["values"] for row in padded_preview["sample"]["rows"]))
+
+    def test_east_example_single_preview_blocks_missing_trailer(self):
+        generated = self.call("generate", id="east-example")
+        path = self.service.root / self.project / "wire-out" / generated["archive"]
+        with zipfile.ZipFile(path) as archive:
+            payload = archive.read(generated["file"]).decode("utf-8")
+        missing = "\n".join(line for line in payload.splitlines() if not line.startswith("END")) + "\n"
+        broken = materials.store(
+            self.service,
+            self.project,
+            "合成缺控制尾试读.txt",
+            len(missing.encode("utf-8")),
+            io.BytesIO(missing.encode("utf-8")),
+        )
+        with self.assertRaisesRegex(ValueError, "阻断"):
+            self.quality(
+                "singlePreview",
+                source=dict(
+                    id=broken["id"],
+                    method="plain",
+                    header=1,
+                    names=[],
+                    sep="|",
+                    terminated=False,
+                    single=dict(date="2026-11-30"),
+                    formatPack="east-example",
+                ),
+            )
+
+    def test_ybt_example_single_preview_reads_records_after_format_check(self):
+        generated = self.call("generate", id="ybt-example")
+        material = generated["material"]
+        preview = self.quality(
+            "singlePreview",
+            source=dict(
+                id=material["id"],
+                method="xml",
+                xml=dict(record="/wire/record", count="/wire/笔数", day=""),
+                single=dict(date="2026-11-30"),
+                formatPack="ybt-example",
+            ),
+        )
+        self.assertEqual(len(preview["sample"]["rows"]), 2)
+        self.assertEqual(preview["sample"]["source"]["formatPack"], "ybt-example")
+        self.assertEqual(preview["sample"]["rows"][0]["values"][1], "K0001")

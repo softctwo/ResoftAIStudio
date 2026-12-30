@@ -237,6 +237,12 @@ export default function WireSpecDesk({ project, close }: { project: string; clos
             <Upload size={15} />
             导入规范包
           </button>
+          <button className="secondary" disabled={!!busy} onClick={() => void loadPack('east-example')}>
+            一键加载合成 EAST 示例校验包
+          </button>
+          <button className="secondary" disabled={!!busy} onClick={() => void loadPack('ybt-example')}>
+            一键加载合成一表通示例校验包
+          </button>
         </div>
         <div className="ws-packs">
           {packs.map((item) => (

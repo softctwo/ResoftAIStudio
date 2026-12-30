@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { FileCheck2, FileSearch, LockKeyhole } from 'lucide-react'
 import { Spinner } from './common'
 import { count, uploadFile, type Material, type Sample } from './batch'
@@ -6,6 +6,7 @@ import { defaults, spec, type WireSource } from './wire'
 import { units, pads, where } from './fixed'
 import { SourceSample } from './QualityWire'
 import { qa, type Config, type SingleFile, type SingleReport, type SingleOriginal } from './quality'
+import { wireSpec, type WireCheck, type WirePack } from './wireSpec'
 import WireSourceCard from './WireSourceCard'
 import './wire.css'
 import './quality-single.css'
@@ -115,8 +116,52 @@ export function SingleSource({
   const sampleRef = useRef<HTMLDivElement>(null)
   const [progress, wait] = useState('')
   const [error, fail] = useState('')
+  const [formatPack, setFormatPack] = useState<WirePack>()
+  const [formatCheck, setFormatCheck] = useState<WireCheck>()
   const doc = docs.find((d) => d.id === source.id)
   const busy = !!progress
+  useEffect(() => {
+    const id = source.formatPack
+    if (!id || formatPack?.id === id) return
+    let live = true
+    wireSpec<WirePack>(project, 'pack', { id })
+      .then((loaded) => {
+        if (live) setFormatPack(loaded)
+      })
+      .catch((e) => {
+        if (live) fail((e as Error).message)
+      })
+    return () => {
+      live = false
+    }
+  }, [project, source.formatPack, formatPack?.id])
+  useEffect(() => {
+    if (!formatPack || !doc) {
+      setFormatCheck(undefined)
+      return
+    }
+    let live = true
+    setFormatCheck(undefined)
+    reset()
+    wireSpec<WireCheck>(project, 'validate', {
+      id: formatPack.id,
+      material: doc.id,
+      checkName: false,
+    })
+      .then((checked) => {
+        if (!live) return
+        setFormatCheck(checked)
+        if (!checked.ok) reset()
+      })
+      .catch((e) => {
+        if (!live) return
+        reset()
+        fail((e as Error).message)
+      })
+    return () => {
+      live = false
+    }
+  }, [project, formatPack, doc?.id, doc?.sha])
   function patch(v: Partial<WireSource>) {
     reset()
     fail('')
@@ -129,7 +174,46 @@ export function SingleSource({
     }
     reset()
     fail('')
+    setFormatCheck(undefined)
     edit(reuse ? { ...source, id: d?.id || '' } : defaults(d))
+    if (!reuse && formatPack) applyPack(formatPack)
+  }
+  function applyPack(pack: WirePack) {
+    const layout = pack.structure.layout
+    if (layout === 'xml') {
+      const record = pack.structure.recordTag || 'record'
+      const count = pack.structure.control?.countField
+      edit((s) => ({
+        ...s,
+        method: 'xml',
+        formatPack: pack.id,
+        xml: {
+          record: '/wire/' + record,
+          count: count ? '/wire/' + count : '',
+          day: '',
+        },
+      }))
+      return
+    }
+    if (layout === 'delimited') {
+      edit((s) => ({
+        ...s,
+        method: 'plain',
+        sep: pack.structure.delimiter || '|',
+        header: pack.structure.header ? 1 : s.header,
+        names: [],
+        terminated: false,
+        formatPack: pack.id,
+      }))
+    }
+  }
+  function loadFormat(id: string) {
+    void act('加载格式校验包', async () => {
+      reset()
+      const loaded = await wireSpec<WirePack>(project, 'pack', { id })
+      setFormatPack(loaded)
+      applyPack(loaded)
+    })
   }
   async function act(title: string, action: () => Promise<void>) {
     if (busy) return
@@ -155,7 +239,7 @@ export function SingleSource({
   function peek() {
     void act('核实结构', async () => {
       const result = await qa<SinglePreview>(project, 'singlePreview', {
-        source: { ...source, single: { date } },
+        source: { ...source, single: { date }, formatPack: formatPack?.id || source.formatPack },
       })
       if (result.doc.id !== doc?.id || result.doc.sha !== doc.sha || result.single.date !== date)
         throw Error('原件已变化，请重新试读。')
@@ -210,6 +294,31 @@ export function SingleSource({
           )}
         </div>
       </div>
+      <div className="qs-format">
+        <p>
+          单份报文的字段规则不能代替格式校验。可一键加载合成 EAST 或一表通示例校验包；缺控制记录或笔数不符时直接阻断。示例包不代表监管报文格式。
+        </p>
+        <div className="qs-format-actions">
+          <button className="secondary" disabled={busy} onClick={() => loadFormat('east-example')}>
+            一键加载合成 EAST 示例校验包
+          </button>
+          <button className="secondary" disabled={busy} onClick={() => loadFormat('ybt-example')}>
+            一键加载合成一表通示例校验包
+          </button>
+        </div>
+        {formatPack && (
+          <small>
+            已加载 {formatPack.title}。{formatPack.disclaimer}
+          </small>
+        )}
+        {formatCheck && (
+          <div className={formatCheck.ok ? 'qs-format-ok' : 'mt-alert'} role={formatCheck.ok ? 'status' : 'alert'}>
+            {formatCheck.ok
+              ? `格式校验通过 · ${formatCheck.records} 笔`
+              : '格式校验未通过，已阻断。' + formatCheck.issues.map((item) => item.message).join('；')}
+          </div>
+        )}
+      </div>
       <fieldset disabled={busy} className="qs-source">
         <WireSourceCard
           key={(reuse ? 'keep' : 'new') + source.id}
@@ -234,7 +343,13 @@ export function SingleSource({
         </small>
         <button
           className="secondary"
-          disabled={busy || !date || !doc || (source.method === 'xml' && !source.xml?.record)}
+          disabled={
+            busy ||
+            !date ||
+            !doc ||
+            (source.method === 'xml' && !source.xml?.record) ||
+            (!!formatPack && !formatCheck?.ok)
+          }
           onClick={peek}
         >
           {busy ? <Spinner /> : <FileSearch size={15} />}

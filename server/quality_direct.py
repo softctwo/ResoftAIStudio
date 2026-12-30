@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date
 from itertools import islice
 
-from . import materials, wire_formats, wire_fixed, wire_locations
+from . import materials, wire_formats, wire_fixed, wire_locations, wire_spec, wire_validate
 from .standard_spec import digest
 from .workbench import checked
 
@@ -24,6 +24,7 @@ def read(service, project, raw, preview=False):
         demo = materials.is_exercise(db, project, doc["sha"])
     if raw.get("method") not in ("plain", "table", "fixed", "xml"):
         raise ValueError("请选择单份报文的解析方式")
+    raw = _bind_format_pack(service, project, doc, raw)
     peek = wire_formats.peek(service, project, doc, raw, date=day)
     spec, headers = peek["source"], peek["headers"]
     source = spec | dict(single=dict(date=day))
@@ -41,6 +42,25 @@ def read(service, project, raw, preview=False):
             doc=doc, single=info, demo=demo, sample=dict(headers=headers, rows=peek["sample"], source=source)
         )
     return dict(source=source, headers=headers, sha=doc["sha"], name=doc["name"], single=info, demo=demo)
+
+
+def _bind_format_pack(service, project, doc, raw):
+    pack_id = checked(raw.get("formatPack") or "", 40)
+    if not pack_id:
+        return raw
+    pack = wire_spec.load(pack_id)
+    path = materials.verify(service, project, doc)
+    checked_fmt = wire_validate.validate(
+        service, project, pack, path.read_bytes(), doc["name"], {"checkName": False}
+    )
+    if not checked_fmt["ok"]:
+        detail = "；".join(item["message"] for item in checked_fmt["issues"] if item.get("level") == "阻断")
+        raise ValueError("格式校验未通过，已阻断。" + detail)
+    bound = dict(raw, formatPack=pack_id)
+    mark = pack["structure"]["control"]["trailerMark"]
+    if mark and raw.get("method") in ("plain", "table"):
+        bound["skipTrailer"] = mark
+    return bound
 
 
 def counted(rows, stats):
