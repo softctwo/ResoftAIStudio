@@ -142,6 +142,76 @@ class InterviewDraftTest(unittest.TestCase):
         self.assertTrue(any(item["reason"] == "仍缺：目标表" for item in preview["todos"]))
         self.assertEqual(preview["precheck"]["ready"], 0)
 
+    def followup_sheets(self):
+        book = self.op("download", id=self.id, followup=True)
+        self.assertIn("Followup", book.filename)
+        with book.stream:
+            return test_interviews.mapping_excel.read_workbook(
+                book.filename, test_interviews.encoded(book.stream.read())
+            )["sheets"]
+
+    def test_unconfirmed_items_export_followup_and_reuse_precheck(self):
+        sheet = self.fill_one()
+        body = self.draft_body(sheet)
+        preview = self.op("draftPreview", **body)
+        self.op("draftSave", **body, token=preview["token"], note="先确认账户来源")
+        sheets = self.followup_sheets()
+        names = [item["name"] for item in sheets]
+        self.assertIn("追问清单", names)
+        follow = next(item for item in sheets if item["name"] == "追问清单")
+        self.assertEqual(follow["rows"][0], ["工作表", "行号", "对象", "未确认原因", "追问说明"])
+        self.assertTrue(any(row[2].endswith("F2") for row in follow["rows"][1:]))
+        self.assertFalse(any(row[2].endswith("F1") and "仍缺" in row[3] for row in follow["rows"][1:]))
+        mapping = next(item for item in sheets if item["name"] == "取数回填")
+        subjects = [row[2] + " · " + row[3] for row in mapping["rows"][1:]]
+        self.assertTrue(any(text.endswith("F2") or "F2" in text for text in subjects))
+        self.assertFalse(any("F1" in text and "F2" not in text for text in subjects))
+        test_interviews.assign(
+            sheets,
+            4,
+            1,
+            源系统="核心",
+            源表="T_LEDGER",
+            源字段="balance_fen",
+            源类型="NUMBER(18)",
+            加工逻辑="直取",
+        )
+        encoded = test_interviews.encoded(test_interviews.mapping_excel.write_workbook(sheets))
+        checked = self.op("preview", method="answer", id=self.id, encoded=encoded)
+        selected = [item["id"] for item in checked["items"] if item["status"] == "可回填"]
+        self.assertTrue(selected)
+        impact = self.op("impact", method="answer", id=self.id, encoded=encoded, token=checked["token"], selected=selected)
+        applied = self.op(
+            "apply",
+            method="answer",
+            id=self.id,
+            encoded=encoded,
+            token=checked["token"],
+            selected=selected,
+            stamp=impact["stamp"],
+            note="追问后补齐余额来源",
+        )
+        self.assertGreaterEqual(applied["version"], 3)
+        book = mapping_store.load(self.s, self.p)["book"]
+        mapping_rows = next(item for item in book["sheets"] if item["name"] == "字段映射")["rows"]
+        filled = next(row for row in mapping_rows[1:] if row[1] == "F2")
+        self.assertEqual(filled[4], "balance_fen")
+        self.assertFalse(any(item["subject"].endswith("F2") for item in self.op("todos", id=self.id)))
+        changes = self.op("index")["changes"]
+        self.assertTrue(any("追问后补齐余额来源" in item["note"] for item in changes))
+
+    def test_followup_requires_open_todos(self):
+        self.form()
+        with self.assertRaisesRegex(ValueError, "没有未确认项"):
+            self.op("download", id=self.id, followup=True)
+        sheet = self.form()
+        body = self.draft_body(sheet)
+        preview = self.op("draftPreview", **body)
+        self.op("draftSave", **body, token=preview["token"], note="本批尚未确认来源")
+        self.op("toggle", id=self.id, ended=True, note="先结束再核对")
+        with self.assertRaisesRegex(ValueError, "已结束"):
+            self.op("download", id=self.id, followup=True)
+
     def test_later_apply_clears_resolved_gap_todos(self):
         sheet = self.fill_one()
         body = self.draft_body(sheet)

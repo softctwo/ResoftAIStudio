@@ -258,6 +258,33 @@ def save(db, project, body):
     )
 
 
+def followup(db, project, body):
+    """按未确认待办生成追问清单。答复仍导入原批次，走同一预检与审计。"""
+    row, _base, ids, issued = interviews._original(db, project, body)
+    todos = list_todos(db, project, dict(id=row["id"]))
+    if not todos:
+        raise ValueError("当前没有未确认项，无需生成追问清单")
+    latest, _ = interviews._load(db, project)
+    current = form.collect(latest, ids, strict=False)
+    wanted = set()
+    kept = []
+    for item in todos:
+        matched = [
+            token
+            for token, record in current.items()
+            if form.LAYOUT[record.sheet].sheet == item["sheet"] and record.row == item["row"]
+        ]
+        tokens = [token for token in matched if token in issued]
+        if not tokens:
+            continue
+        wanted.update(tokens)
+        kept.append(item)
+    records = {token: issued[token] for token in wanted}
+    if not records:
+        raise ValueError("未确认项已不在本批发出范围内，请重新创建访谈")
+    return form.workbook(row, records, followup=kept)
+
+
 def handle(db, project, op, body):
     if op == "todos":
         return list_todos(db, project, body)

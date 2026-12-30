@@ -563,6 +563,16 @@ export default function InterviewDesk({
                                   <FileDown size={14} />
                                   下载表格
                                 </button>
+                                {info?.todos.some((item) => item.form === r.id) && (
+                                  <button
+                                    className="link"
+                                    disabled={!access.can('internal') || busy}
+                                    onClick={() => void run(() => downloadForm(project, r, true))}
+                                  >
+                                    <FileDown size={14} />
+                                    生成追问清单
+                                  </button>
+                                )}
                                 <button
                                   className="link"
                                   disabled={disabled}
@@ -822,7 +832,7 @@ export default function InterviewDesk({
       {!!info?.todos.length && tab === 1 && (
         <div className="iv-action">
           <b>未确认待办</b>
-          <p>保存修订草稿后，空白、待核实和冲突项仍留在这里，确认前不会写入工作簿。</p>
+          <p>保存修订草稿后，空白、待核实和冲突项仍留在这里，确认前不会写入工作簿。可按批次生成追问清单，答复仍导入原批次并走同一预检与审计。</p>
           <ul>
             {info.todos.slice(0, 12).map((item) => (
               <li key={item.form + item.sheet + item.row + item.reason}>

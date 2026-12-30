@@ -329,6 +329,8 @@ def handle(service, body, person=None):
         if op == "toggle":
             return toggle(db, project, body)
         if op == "download":
+            if body.get("followup") is True:
+                return interview_draft.followup(db, project, body)
             r, _, _, records = _original(db, project, body)
             return form.workbook(r, records)
         if op in ("preview", "impact", "apply"):
