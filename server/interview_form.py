@@ -380,6 +380,7 @@ def parse(row, records, encoded, solidify=False):
         "interview.xlsx",
         encoded,
         formula_cache=bool(solidify),
+        formula_display=bool(solidify),
         collect_formulas=True,
     )
     formulas = book.get("formulas") or []
@@ -390,6 +391,9 @@ def parse(row, records, encoded, solidify=False):
     missing = [item for item in formulas if not item["cached"]]
     if missing:
         raise ValueError("以下公式单元格没有显示缓存，不能按显示值固化：" + _formula_coords(missing))
+    opaque = [item for item in formulas if item["cached"] and not item.get("display")]
+    if opaque:
+        raise ValueError("以下公式单元格的显示格式无法还原，不能按显示值固化：" + _formula_coords(opaque))
     tabs = {s["name"]: s["rows"] for s in book["sheets"] if not s.get("hidden")}
     meta = tabs.get(COVER)
     if not meta or len(meta) != 2 or meta[0] != HEAD or _values(meta[1], len(HEAD)) != cover(row):

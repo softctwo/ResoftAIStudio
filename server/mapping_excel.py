@@ -16,6 +16,7 @@ import re
 import unicodedata
 import zipfile
 import zlib
+from decimal import Decimal, ROUND_HALF_UP
 from xml.etree import ElementTree as ET
 from xml.sax.saxutils import escape, quoteattr
 
@@ -353,14 +354,177 @@ def _formula_cached(cell):
 def _formula_record(cell, strings, formats, epoch1904, sheet_name, ref):
     formula = cell.find("{*}f")
     text = ("=" + formula.text) if formula is not None and formula.text else "共享公式"
-    if len(text) > 500:
-        text = text[:500]
     cached = _formula_cached(cell)
-    value = ""
+    value, display = "", False
     if cached:
+        value, display = _formula_display(cell, strings, formats, epoch1904)
+    shared = formula.get("si", "") if formula is not None and formula.get("t") == "shared" else ""
+    return dict(
+        sheet=sheet_name,
+        cell=ref,
+        formula=text,
+        cached=cached,
+        value=value,
+        display=display,
+        shared=shared,
+    )
+
+
+def _shift_formula(formula, origin, target):
+    """把共享公式主单元格的相对引用平移到跟随单元格。无法可靠平移时返回空。"""
+    if "!" in formula or "[" in formula:
+        return ""
+    try:
+        origin_row, origin_col = _position(origin)
+        target_row, target_col = _position(target)
+    except ValueError:
+        return ""
+    row_delta, col_delta = target_row - origin_row, target_col - origin_col
+    pieces, cursor = [], 0
+    for match in re.finditer(r'"(?:[^"]|"")*"', formula):
+        pieces.append(_shift_refs(formula[cursor : match.start()], row_delta, col_delta))
+        pieces.append(match.group(0))
+        cursor = match.end()
+    pieces.append(_shift_refs(formula[cursor:], row_delta, col_delta))
+    if any(piece is None for piece in pieces):
+        return ""
+    return "".join(pieces)
+
+
+def _shift_refs(text, row_delta, col_delta):
+    def replace(match):
+        abs_col, col, abs_row, row = match.group(1), match.group(2), match.group(3), int(match.group(4))
+        column = 0
+        for char in col.upper():
+            column = column * 26 + ord(char) - 64
+        if not abs_col:
+            column += col_delta
+        if not abs_row:
+            row += row_delta
+        if column < 1 or row < 1 or column > 16384 or row > 1048576:
+            raise ValueError("共享公式引用超出范围")
+        return f"{abs_col}{_label(column)}{abs_row}{row}"
+
+    try:
+        return re.sub(
+            r"(?<![A-Za-z0-9_])(\$?)([A-Za-z]{1,3})(\$?)([1-9][0-9]{0,6})(?![A-Za-z0-9_(])",
+            replace,
+            text,
+        )
+    except ValueError:
+        return None
+
+
+def _resolve_shared(formulas):
+    masters = {}
+    for item in formulas:
+        if item.get("shared") and item["formula"] != "共享公式":
+            masters[item["shared"]] = item
+    for item in formulas:
+        if item["formula"] != "共享公式" or not item.get("shared"):
+            continue
+        master = masters.get(item["shared"])
+        if not master:
+            item["formula"] = "共享公式 si=" + item["shared"]
+            continue
+        shifted = _shift_formula(master["formula"], master["cell"], item["cell"])
+        item["formula"] = shifted or (
+            "共享公式 si=" + item["shared"] + " 主单元格 " + master["cell"] + " " + master["formula"]
+        )
+
+
+def _formula_display(cell, strings, formats, epoch1904):
+    """按单元格格式还原公式缓存的显示值。无法可靠还原时返回 display=False。"""
+    kind = cell.get("t", "n")
+    if kind in {"str", "inlineStr", "s", "b", "e"}:
         quiet = set()
-        value = _value(cell, strings, formats, epoch1904, quiet, True)
-    return dict(sheet=sheet_name, cell=ref, formula=text, cached=cached, value=value)
+        return _value(cell, strings, formats, epoch1904, quiet, True), True
+    value = cell.findtext("{*}v", "")
+    if kind != "n" or not value:
+        return value, True
+    idx = int(cell.get("s", "0"))
+    fmt = formats[idx].split(";")[0] if 0 <= idx < len(formats) else ""
+    shown = _render_number(value, fmt, epoch1904)
+    if shown is None:
+        return value, False
+    return shown, True
+
+
+def _render_number(value, fmt, epoch1904):
+    code = fmt.strip()
+    plain = code.lower()
+    if not plain or plain in {"general", "0", "@"}:
+        return value
+    if re.fullmatch(r"0{2,64}", plain) and value.isdigit():
+        return value.zfill(len(plain))
+    percent = re.fullmatch(r"(0+)(?:\.(0+))?%", plain)
+    if percent:
+        places = len(percent.group(2) or "")
+        scaled = (Decimal(value) * 100).quantize(
+            Decimal("1") if places == 0 else Decimal("0." + "0" * (places - 1) + "1"),
+            rounding=ROUND_HALF_UP,
+        )
+        return format(scaled, f".{places}f") + "%"
+    fixed = re.fullmatch(r"0(?:\.(0+))?", plain)
+    if fixed:
+        places = len(fixed.group(1) or "")
+        number = Decimal(value).quantize(
+            Decimal("1") if places == 0 else Decimal("0." + "0" * (places - 1) + "1"),
+            rounding=ROUND_HALF_UP,
+        )
+        return format(number, f".{places}f")
+    if not re.search(r"[ymdhs]", plain) or re.search(r"[^ymdhs0\-/\.:\s年月日时分秒\"\\]", plain):
+        return None
+    if not re.fullmatch(r"\d{1,7}(?:\.\d+)?", value):
+        return None
+    days = float(value)
+    if not epoch1904 and 60 <= days < 61:
+        return None
+    start = dt.datetime(1904, 1, 1) if epoch1904 else dt.datetime(1899, 12, 30 if days >= 60 else 31)
+    try:
+        stamp = start + dt.timedelta(days=days)
+    except OverflowError:
+        return None
+    return _render_date(stamp, code)
+
+
+def _render_date(stamp, fmt):
+    tokens = (
+        ("yyyy", f"{stamp.year:04d}"),
+        ("yy", f"{stamp.year % 100:02d}"),
+        ("mm", f"{stamp.month:02d}"),
+        ("dd", f"{stamp.day:02d}"),
+        ("hh", f"{stamp.hour:02d}"),
+        ("ss", f"{stamp.second:02d}"),
+        ("m", str(stamp.month)),
+        ("d", str(stamp.day)),
+        ("h", str(stamp.hour)),
+        ("s", str(stamp.second)),
+    )
+    out, i, lower = [], 0, fmt.lower()
+    while i < len(fmt):
+        if fmt[i] == '"':
+            end = fmt.find('"', i + 1)
+            if end < 0:
+                return None
+            out.append(fmt[i + 1 : end])
+            i = end + 1
+            continue
+        matched = False
+        for token, text in tokens:
+            if lower.startswith(token, i):
+                out.append(text)
+                i += len(token)
+                matched = True
+                break
+        if matched:
+            continue
+        if fmt[i] in "-/.: 年月日时分秒":
+            out.append(fmt[i])
+            i += 1
+            continue
+        return None
+    return "".join(out)
 
 
 def _value(cell, strings, formats, epoch1904, warnings, formula_cache=False):
@@ -452,6 +616,7 @@ def _read_sheet(
     formula_cache=False,
     hidden_error="反馈表包含隐藏行或列，请取消隐藏后核对并重新提交",
     formulas=None,
+    formula_display=False,
 ):
     """流式读取单张工作表，处理完一行即释放该行节点。"""
     percent = {}
@@ -462,6 +627,7 @@ def _read_sheet(
     saw_data = False
     freeze = ""
     header = None
+    formula_from = len(formulas) if formulas is not None else 0
     scan = _open_part(archive, path)
     for event, elem in _pull(scan):
         name = _local(elem.tag)
@@ -508,7 +674,12 @@ def _read_sheet(
                             ref or f"{_label(c)}{r}",
                         )
                     )
-                value = _value(cell, strings, formats, epoch1904, warnings, formula_cache)
+                if formula_display and cell.find("{*}f") is not None:
+                    value, shown = _formula_display(cell, strings, formats, epoch1904)
+                    if not shown:
+                        value = ""
+                else:
+                    value = _value(cell, strings, formats, epoch1904, warnings, formula_cache)
                 if value and track_percent and cell.get("t", "n") == "n":
                     style = int(cell.get("s", "0"))
                     if 0 <= style < len(formats) and "%" in formats[style]:
@@ -566,6 +737,8 @@ def _read_sheet(
         result["percent"] = percent
     if header is not None and header <= len(rows):
         result["headerRow"] = header
+    if formulas is not None:
+        _resolve_shared(formulas[formula_from:])
     return result
 
 
@@ -594,6 +767,7 @@ def read_workbook(
     hidden_error="反馈表包含隐藏行或列，请取消隐藏后核对并重新提交",
     sample_identifiers=False,
     collect_formulas=False,
+    formula_display=False,
 ) -> dict:
     """按流式方式读取 base64 XLSX，不把工作表整页展开成 DOM。"""
     if not isinstance(name, str) or not name.lower().endswith(".xlsx"):
@@ -644,6 +818,7 @@ def read_workbook(
                     formula_cache,
                     hidden_error,
                     formulas,
+                    formula_display,
                 )
                 result.update(name=key, hidden=item.get("state", "visible") != "visible")
                 sheets.append(result)
