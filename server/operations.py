@@ -274,8 +274,8 @@ def overview(service, project):
         _require_project(db, project)
         row = db.execute(
             """SELECT COUNT(*) total,
-            count(*) FILTER (WHERE json_extract(content,'$.status')='已关闭') closed,
-            count(*) FILTER (WHERE json_extract(content,'$.status')!='已关闭' AND json_extract(content,'$.priority')='高') high,
+            count(*) FILTER (WHERE json_extract(content,'$.status')='已关闭' AND ifnull(json_extract(content,'$.closure.kind'),'')!='') closed,
+            count(*) FILTER (WHERE json_extract(content,'$.priority')='高' AND (json_extract(content,'$.status')!='已关闭' OR ifnull(json_extract(content,'$.closure.kind'),'')='')) high,
             count(*) FILTER (WHERE json_extract(content,'$.category')='产品问题') product
             FROM cases WHERE project=?""",
             (project,),
@@ -330,6 +330,7 @@ def record(service, body, person=None):
         "待处理",
         "修复中",
         "待复测",
+        "待复核",
         "已关闭",
     ]:
         raise ValueError("优先级或进展状态无效")

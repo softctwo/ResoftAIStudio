@@ -12,7 +12,7 @@ def indicators(db, project):
             """WITH tickets AS (
           SELECT json_extract(content,'$.priority') priority,json_extract(content,'$.owner') owner,
                  json_extract(content,'$.due') due,json_extract(content,'$.category') category
-          FROM cases WHERE project=? AND json_extract(content,'$.status')!='已关闭')
+          FROM cases WHERE project=? AND (json_extract(content,'$.status')!='已关闭' OR ifnull(json_extract(content,'$.closure.kind'),'')=''))
           SELECT count(*) AS pending,count(*) FILTER(WHERE priority='高') AS high,
           count(*) FILTER(WHERE category='产品问题') AS product,count(*) FILTER(WHERE category='数据问题') AS data,
           count(*) FILTER(WHERE due!='' AND due<?) AS overdue,count(*) FILTER(WHERE owner IN ('','待分派')) AS unassigned
@@ -52,7 +52,7 @@ def _hot(db, project, today):
               SELECT id,updated,json_extract(content,'$.title') title,json_extract(content,'$.priority') priority,
                      json_extract(content,'$.due') due,json_extract(content,'$.owner') owner,json_extract(content,'$.category') category,
                      json_extract(content,'$.status') AS status
-              FROM cases WHERE project=? AND json_extract(content,'$.status')!='已关闭')
+              FROM cases WHERE project=? AND (json_extract(content,'$.status')!='已关闭' OR ifnull(json_extract(content,'$.closure.kind'),'')=''))
               SELECT * FROM open ORDER BY priority='高' DESC,due!='' AND due<? DESC,priority='中' DESC,
                     due='',due,updated DESC,id LIMIT 6""",
         (project, today),

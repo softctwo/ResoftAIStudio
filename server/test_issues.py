@@ -65,13 +65,10 @@ class TestLedger(unittest.TestCase):
         with zipfile.ZipFile(io.BytesIO(data)) as arc:
             self.assertIn(b"dataValidations", arc.read("xl/worksheets/sheet1.xml"))
         args = self.prepare(data)
-        with self.assertRaisesRegex(ValueError, "关闭记录"):
-            self.add(args)
-        self.assertEqual(self.items(), [])
-        self.assertEqual(self.add(args, confirmedClosed=True)["added"], 2)
-        self.assertEqual(self.items(status="已关闭")[0]["owner"], "数据乙")
+        self.assertEqual(self.add(args)["added"], 2)
+        self.assertEqual(self.items(status="待复核")[0]["owner"], "数据乙")
         with self.assertRaisesRegex(ValueError, "不会重复"):
-            self.add(args, confirmedClosed=True)
+            self.add(args)
 
     def test_external_reference_opened_lookup_and_trace(self):
         args = self.prepare(HEADER + OTHER + ROW)
@@ -168,13 +165,13 @@ class TestLedger(unittest.TestCase):
         self.edit(self.items()[0], owner="周甲")
         changed = ROW.replace("赵甲", "张甲").replace("总计存在尾差", "更正证据").replace("处理中", "已关闭")
         v2 = self.prepare(HEADER + changed + OTHER, tracker="sit")
-        self.assertEqual(len(self.op("preview", **v2)["rows"][0]["risks"]), 3)
+        self.assertEqual(len(self.op("preview", **v2)["rows"][0]["risks"]), 4)
         self.assertEqual(self.add(v2)["skipped"], 1)
         self.assertEqual(self.items(q="001")[0]["owner"], "周甲")
         self.assertEqual(self.add(v2, accept=[2])["accepted"], 1)
         item = self.items(q="001")[0]
         self.assertEqual(
-            (item["owner"], item["evidence"], item["status"]), ("张甲", "总计存在尾差", "已关闭")
+            (item["owner"], item["evidence"], item["status"]), ("张甲", "总计存在尾差", "待复核")
         )
         self.assertEqual(self.op("history", id=item["id"])["snapshots"][0]["values"]["evidence"], "更正证据")
         self.assertEqual(self.add(self.prepare(tracker="UAT"))["added"], 1)
@@ -204,7 +201,21 @@ class TestLedger(unittest.TestCase):
         self.assertEqual(len(self.items()), 1)
 
     def test_bulk_rejects_stale_or_closed_and_never_sets_status(self):
-        self.add(self.prepare(HEADER + ROW + OTHER + CLOSED), confirmedClosed=True)
+        self.add(self.prepare(HEADER + ROW + OTHER + CLOSED))
+        pending = self.items(status="待复核")[0]
+        with self.s.db() as db:
+            db.execute("BEGIN IMMEDIATE")
+            operations.write_ticket(
+                db,
+                pending["id"],
+                pending
+                | dict(
+                    status="已关闭",
+                    note="合成关闭",
+                    closure=dict(kind="人工核实", reason="", approver="测试员"),
+                ),
+                pending["updated"],
+            )
         ids = [dict(id=r["id"], version=r["version"]) for r in self.items() if r["status"] != "已关闭"]
         closed = self.items(status="已关闭")[0]
         for items, change in [

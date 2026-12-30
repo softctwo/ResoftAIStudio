@@ -18,6 +18,7 @@ from . import (
     releases,
     implementation_sources,
     interview_form,
+    issue_closure,
     release_proof,
 )
 
@@ -161,7 +162,7 @@ def ledger(db, project):
         total += 1
         h.update(signature(list(r)).encode("ascii"))
         data = json.loads(r["content"])
-        if data["status"] == "已关闭":
+        if issue_closure.settled(data):
             continue
         high += int(data.get("priority") == "高")
         opened.append(

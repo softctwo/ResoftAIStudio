@@ -149,6 +149,14 @@
 .ix-check + .ix-check {
   margin-top: 10px;
 }
+.ix-close {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 12px;
+}
+.ix-close p {
+  margin: 0;
+}
 .ix-steps {
   padding: 0 0 15px;
   border-bottom: 1px solid var(--line);

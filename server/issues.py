@@ -9,7 +9,7 @@ import time
 import unicodedata
 from uuid import uuid4
 
-from . import issue_source as schema, materials, operations
+from . import issue_closure, issue_source as schema, materials, operations
 from .workbench import checked
 
 SCHEMA = """
@@ -121,6 +121,7 @@ def _classify(db, project, tracker, line, values, errors):
         if updates["status"] == "已关闭":
             # Closure evidence must come from this file and be shown even if unchanged from the last import.
             updates["note"] = values["note"]
+            row["risks"].append("关闭须绑定复测轮次或例外理由，否则保持待复核")
             if "note" not in delta:
                 row["changes"].append(
                     dict(
@@ -138,7 +139,7 @@ def _classify(db, project, tracker, line, values, errors):
     ), (incoming, merged)
 
 
-def synchronize(service, project, body, submit):
+def synchronize(service, project, body, submit, person=None):
     label = checked(body.get("tracker", ""), 64)
     if not label or any(c in label for c in "\t\r\n"):
         raise ValueError("请填写稳定的来源台账名称")
@@ -191,11 +192,6 @@ def synchronize(service, project, body, submit):
         )
         if not stats["added"] + stats["updated"]:
             raise ValueError("没有待写入的变更，不会重复建单")
-        if (
-            any(r["status"] == "已关闭" and r["action"] == "新增" for r in review)
-            and body.get("confirmedClosed") is not True
-        ):
-            raise ValueError("请确认历史关闭记录附有复测结论")
         run = uuid4().hex
         now = int(time.time())
         db.execute(
@@ -213,6 +209,16 @@ def synchronize(service, project, body, submit):
                 merged = {k: base[k] for k in (*schema.MUTABLE, "evidence")}
                 merged.update(task="", retest="", history=[])
             merged["actor"] = name
+            if merged.get("status") == "已关闭":
+                merged = issue_closure.import_close(
+                    db,
+                    project,
+                    merged,
+                    person,
+                    name,
+                    body.get("retestRound", ""),
+                    body.get("exception", ""),
+                )
             operations.write_ticket(db, ticket, merged, now, first, project)
             db.execute(
                 """INSERT INTO issue_keys VALUES(?,?,?,?,?,?) ON CONFLICT(project,tracker,external)
@@ -307,13 +313,13 @@ def history(db, project, body):
     return dict(fields=schema.fields(), snapshots=snapshots)
 
 
-def handle(service, body):
+def handle(service, body, person=None):
     project = checked(body.get("project"), 50)
     op = checked(body.get("op"), 20)
     if op == "match":
         return read(service, project, body, True)
     if op in ("preview", "submit"):
-        return synchronize(service, project, body, op == "submit")
+        return synchronize(service, project, body, op == "submit", person)
     with service.db() as db:
         db.execute("BEGIN IMMEDIATE" if op == "bulk" else "BEGIN")
         operations._require_project(db, project)
