@@ -298,3 +298,81 @@ class Pages(unittest.TestCase):
             cover = notice_pages.coverage(db, self.p, self.info["sha"])
         self.assertEqual(cover["covered"], [2, 4, 6])
         self.assertNotIn(2, cover["remaining"])
+
+    def test_failed_analysis_keeps_pages_resumable(self):
+        mapping = "source,target,type,transform,sourceTable,targetTable\ncust_id,client_code,TEXT,COPY,CORE,RPT"
+        key = self.s.submit(
+            dict(
+                title="缺字典失败",
+                project=self.p,
+                jobs=[
+                    dict(
+                        kind="policy",
+                        payload=dict(document=self.doc, mapping=mapping, dictionary=""),
+                        pdfSource=self.info,
+                    )
+                ],
+            )
+        )[0]
+        task = self.s.task(key, self.p)
+        for _ in range(200):
+            if task["status"] != "running":
+                break
+            time.sleep(0.01)
+            task = self.s.task(key, self.p)
+        self.assertEqual(task["status"], "failed")
+        with self.s.db() as db:
+            cover = notice_pages.coverage(db, self.p, self.info["sha"])
+            audits = notice_pages.audits(db, self.p, self.info["sha"])
+        self.assertEqual(cover["covered"], [])
+        self.assertEqual(cover["remaining"], [1, 2, 3, 4, 5, 6, 7, 8])
+        self.assertEqual(audits[0]["pages"], [2, 4])
+        retry = self.result(self.submit())
+        self.assertIn(retry["status"], ("waiting", "done"))
+        with self.s.db() as db:
+            cover = notice_pages.coverage(db, self.p, self.info["sha"])
+        self.assertEqual(cover["covered"], [2, 4])
+
+    def test_legacy_conflicting_slices_block_citation(self):
+        task = self.result(self.submit())
+        changed = "核对说明\n第一条 余额改按万元统计。不得为空。"
+        document = changed + "\n" + self.parts[1]
+        altered = self.info | dict(
+            textSha=digest(document),
+            pages=[
+                dict(number=2, method="text", lines=2, edited=False, sha=digest(changed)),
+                self.info["pages"][1],
+            ],
+        )
+        with self.s.db() as db:
+            db.execute("DELETE FROM notice_files WHERE project=?", (self.p,))
+            db.execute(
+                """INSERT INTO tasks(id,project,batch,kind,title,created,status,prompt,payload)
+                   VALUES(?,?,?,?,?,?,?,?,?)""",
+                (
+                    "legacy-conflict",
+                    self.p,
+                    "legacy",
+                    "policy",
+                    "旧冲突切片",
+                    1,
+                    "done",
+                    "",
+                    json.dumps(dict(document=document, mapping="", dictionary="")),
+                ),
+            )
+            db.execute(
+                "INSERT INTO notice_sources VALUES(?,?,?,?,?)",
+                (
+                    "legacy-conflict",
+                    self.p,
+                    altered["sha"],
+                    altered["textSha"],
+                    json.dumps(altered, ensure_ascii=False),
+                ),
+            )
+            cover = notice_pages.coverage(db, self.p, self.info["sha"])
+            with self.assertRaises(ValueError) as blocked:
+                notice_pages.cite(db, self.p, task["result"]["clauses"][0]["pdf"])
+        self.assertEqual(cover["covered"], [])
+        self.assertIn("不一致", str(blocked.exception))

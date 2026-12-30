@@ -149,100 +149,116 @@ def read(db, project, key):
     return json.loads(r["manifest"]) if r else None
 
 
-def merge(db, project, manifest):
-    row = db.execute(
-        "SELECT total, pages FROM notice_files WHERE project=? AND sha=?",
-        (project, manifest["sha"]),
-    ).fetchone()
-    if not row:
-        rebuilt = _rebuild(db, project, manifest["sha"])
-        if rebuilt:
-            db.execute(
-                "INSERT INTO notice_files VALUES(?,?,?,?,?,?)",
-                (
-                    project,
-                    manifest["sha"],
-                    rebuilt["name"],
-                    rebuilt["total"],
-                    rebuilt["pages"],
-                    int(time.time()),
-                ),
-            )
-            row = db.execute(
-                "SELECT total, pages FROM notice_files WHERE project=? AND sha=?",
-                (project, manifest["sha"]),
-            ).fetchone()
-    incoming = {page["number"]: page for page in manifest["pages"]}
-    if row:
-        if row["total"] != manifest["total"]:
-            raise ValueError("同一原件摘要的总页数不一致，请重新核对 PDF")
-        stored = {page["number"]: page for page in json.loads(row["pages"])}
-        for number, page in incoming.items():
-            old = stored.get(number)
-            if old and old["sha"] != page["sha"]:
-                raise ValueError(f"第 {number} 页核对文字与已归档摘要不一致")
-            stored[number] = page
-        pages = [stored[n] for n in sorted(stored)]
-        db.execute(
-            "UPDATE notice_files SET name=?, pages=?, updated=? WHERE project=? AND sha=?",
-            (
-                manifest["name"],
-                json.dumps(pages, ensure_ascii=False),
-                int(time.time()),
-                project,
-                manifest["sha"],
-            ),
+def _active_manifests(db, project, sha):
+    return [
+        json.loads(row["manifest"])
+        for row in db.execute(
+            """SELECT s.manifest FROM notice_sources s
+               JOIN tasks t ON t.id=s.task AND t.project=s.project
+               WHERE s.project=? AND s.sha=? AND t.status IN ('running','waiting','done')
+               ORDER BY s.rowid""",
+            (project, sha),
         )
-        return
-    db.execute(
-        "INSERT INTO notice_files VALUES(?,?,?,?,?,?)",
-        (
-            project,
-            manifest["sha"],
-            manifest["name"],
-            manifest["total"],
-            json.dumps(manifest["pages"], ensure_ascii=False),
-            int(time.time()),
-        ),
-    )
+    ]
 
 
-def _rebuild(db, project, sha):
+def _assemble(db, project, sha):
     pages = {}
     name = ""
     total = 0
-    for row in db.execute(
-        "SELECT manifest FROM notice_sources WHERE project=? AND sha=? ORDER BY rowid",
-        (project, sha),
-    ):
-        manifest = json.loads(row["manifest"])
+    found = False
+    for manifest in _active_manifests(db, project, sha):
+        found = True
+        if total and manifest["total"] != total:
+            raise ValueError("同一原件摘要的总页数不一致，请重新核对 PDF")
         name = manifest["name"]
         total = manifest["total"]
         for page in manifest["pages"]:
+            old = pages.get(page["number"])
+            if old and old["sha"] != page["sha"]:
+                raise ValueError(f"第 {page['number']} 页核对文字与已归档摘要不一致")
             pages[page["number"]] = page
-    if not pages:
+    if not found:
         return None
     packed = json.dumps([pages[n] for n in sorted(pages)], ensure_ascii=False)
     return dict(name=name, total=total, pages=packed)
 
 
-def coverage(db, project, sha):
-    sha = _digest(sha)
+def _store_file(db, project, sha, name, total, pages):
+    packed = pages if isinstance(pages, str) else json.dumps(pages, ensure_ascii=False)
     row = db.execute(
-        "SELECT name, total, pages FROM notice_files WHERE project=? AND sha=?",
+        "SELECT 1 FROM notice_files WHERE project=? AND sha=?",
         (project, sha),
     ).fetchone()
-    if not row:
-        rebuilt = _rebuild(db, project, sha)
-        if not rebuilt:
+    if row:
+        db.execute(
+            "UPDATE notice_files SET name=?, total=?, pages=?, updated=? WHERE project=? AND sha=?",
+            (name, total, packed, int(time.time()), project, sha),
+        )
+        return
+    db.execute(
+        "INSERT INTO notice_files VALUES(?,?,?,?,?,?)",
+        (project, sha, name, total, packed, int(time.time())),
+    )
+
+
+def merge(db, project, manifest):
+    incoming = {page["number"]: page for page in manifest["pages"]}
+    prior = _assemble(db, project, manifest["sha"])
+    stored = {}
+    if prior:
+        if prior["total"] != manifest["total"]:
+            raise ValueError("同一原件摘要的总页数不一致，请重新核对 PDF")
+        stored = {page["number"]: page for page in json.loads(prior["pages"])}
+        for number, page in incoming.items():
+            old = stored.get(number)
+            if old and old["sha"] != page["sha"]:
+                raise ValueError(f"第 {number} 页核对文字与已归档摘要不一致")
+            stored[number] = page
+    else:
+        stored = incoming
+    _store_file(
+        db,
+        project,
+        manifest["sha"],
+        manifest["name"],
+        manifest["total"],
+        [stored[n] for n in sorted(stored)],
+    )
+
+
+def _source_manifest(db, project, sha):
+    row = db.execute(
+        "SELECT manifest FROM notice_sources WHERE project=? AND sha=? ORDER BY rowid LIMIT 1",
+        (project, sha),
+    ).fetchone()
+    return json.loads(row["manifest"]) if row else None
+
+
+def coverage(db, project, sha):
+    sha = _digest(sha)
+    try:
+        rebuilt = _assemble(db, project, sha)
+    except ValueError:
+        rebuilt = None
+    if not rebuilt:
+        manifest = _source_manifest(db, project, sha)
+        if not manifest:
             return None
-        row = rebuilt
-    covered = [page["number"] for page in json.loads(row["pages"])]
-    remaining = [n for n in range(1, row["total"] + 1) if n not in set(covered)]
+        return dict(
+            sha=sha,
+            name=manifest["name"],
+            total=manifest["total"],
+            covered=[],
+            remaining=list(range(1, manifest["total"] + 1)),
+            slices=audits(db, project, sha),
+        )
+    covered = [page["number"] for page in json.loads(rebuilt["pages"])]
+    remaining = [n for n in range(1, rebuilt["total"] + 1) if n not in set(covered)]
     return dict(
         sha=sha,
-        name=row["name"],
-        total=row["total"],
+        name=rebuilt["name"],
+        total=rebuilt["total"],
         covered=covered,
         remaining=remaining,
         slices=audits(db, project, sha),
@@ -295,12 +311,20 @@ def cite(db, project, mark):
     if source["sha"] != _digest(mark.get("sha")):
         raise ValueError("发文原件摘要不一致，不能引用")
     number = mark.get("number")
-    pages = {page["number"] for page in source["pages"]}
-    assembled = coverage(db, project, source["sha"])
+    pages = {page["number"]: page for page in source["pages"]}
+    try:
+        assembled = _assemble(db, project, source["sha"])
+    except ValueError as err:
+        raise ValueError("发文页码或摘要不一致，不能引用") from err
     if type(number) is not int or number not in pages:
         raise ValueError("发文缺页，不能引用")
-    if assembled and number not in assembled["covered"]:
+    if assembled is None:
         raise ValueError("发文缺页，不能引用")
+    covered = {page["number"]: page for page in json.loads(assembled["pages"])}
+    if number not in covered:
+        raise ValueError("发文缺页，不能引用")
+    if covered[number]["sha"] != pages[number]["sha"]:
+        raise ValueError("发文原件摘要不一致，不能引用")
     return source
 
 
