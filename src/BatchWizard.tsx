@@ -49,6 +49,7 @@ import {
   type Side,
   type Source,
 } from './batch'
+import { BatchFiling, filingReady } from './BatchFiling'
 
 type Samples = Partial<Record<Side, Sample>>
 type StartProps = {
@@ -845,6 +846,10 @@ export function BatchWizard({ project, actor, parent, copy, files, preset, close
   async function submit() {
     if (!confirmed) return fail('请先确认核对范围、金额单位和日期')
     if (!user.trim()) return fail('请填写经办人')
+    if (!parent) {
+      const missing = filingReady(cfg)
+      if (missing) return fail(missing)
+    }
     if (cfg.rules.some((r) => !samples.left?.headers.includes(r.field)))
       return fail('部分规则字段不存在，请重新选择本次字段')
     wait(true)
@@ -955,6 +960,7 @@ export function BatchWizard({ project, actor, parent, copy, files, preset, close
                 </label>
               </div>
             )}
+            {!parent && <BatchFiling project={project} value={cfg} onChange={(filing) => set(filing)} />}
             <div className="bw-sides">
               {sides.map((side) => (
                 <MaterialSide

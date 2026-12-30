@@ -11,7 +11,7 @@ import time
 from uuid import uuid4
 
 from .bootstrap import install
-from . import batch_conditions, batch_cases, batch_queries, book_reviews, issue_closure, logbook
+from . import batch_conditions, batch_cases, batch_filing, batch_queries, book_reviews, issue_closure, logbook
 from . import materials, operations, reconciliation
 from .reconciliation import dump, required
 from .workbench import checked
@@ -101,6 +101,11 @@ def _info(row, full=False):
         reviewed=review.get("decision", ""),
         diff=summary.get("diff"),
         total=summary.get("total"),
+        filing=batch_filing.shown(cfg),
+        filingSeq=int(cfg.get("filingSeq") or 0),
+        origin=cfg.get("origin", ""),
+        replaces=cfg.get("replaces", ""),
+        filingLabel=batch_filing.caption(cfg),
     )
     if full:
         data.update(
@@ -139,7 +144,11 @@ def report_rows(service, project):
                     (SELECT count(*) FROM json_each(batch_runs.summary,'$.conditions') c
                       WHERE json_extract(c.value,'$.triggered')=0 OR json_extract(c.value,'$.holds')>0
                          OR json_extract(c.value,'$.unknown')>0) conditionGaps,
-                    json_extract(review,'$.decision') decision, json_extract(review,'$.created') signed
+                    json_extract(review,'$.decision') decision, json_extract(review,'$.created') signed,
+                    coalesce(json_extract(config,'$.filing'), '原报') filing,
+                    coalesce(json_extract(config,'$.filingSeq'), 0) filingSeq,
+                    coalesce(json_extract(config,'$.origin'), '') origin,
+                    coalesce(json_extract(config,'$.replaces'), '') replaces
                    FROM batch_runs WHERE project=? AND state='ready' ORDER BY revision DESC""",
                 (project,),
             )
@@ -318,8 +327,11 @@ def enqueue(db, project, body, demo=0, *, grid=None, wire=None):
         revision = db.execute("SELECT max(revision)+1 FROM batch_runs WHERE family=?", (family,)).fetchone()[
             0
         ]
+        if body.get("filing") == "重报" or body.get("replaces"):
+            raise ValueError("重报须另开批次并引用被替换批次，不能作为原批复测覆盖验收结论")
         if set(body) - {"parent", "left", "project", "actor", "op"}:
             raise ValueError("复测只允许更换本次材料，基准和口径已锁定")
+        batch_filing.guard_retest(db, project, prior)
         base = json.loads(prior["config"])
         if bool(base.get("grid")) != bool(grid):
             raise ValueError("表样批次需通过报表表样入口预检后复测")
@@ -328,11 +340,15 @@ def enqueue(db, project, body, demo=0, *, grid=None, wire=None):
         if not wire and not isinstance(body.get("left"), dict):
             raise ValueError("请上传新的本次材料")
         cfg = wire or reconciliation.configure(db, project, base | {"left": body["left"]})
+        batch_filing.inherit(cfg, base)
         old, new = (materials.get(db, project, item["left"]["id"]) for item in (base, cfg))
         if new["sha"] == old["sha"] and base["left"]["sheet"] == cfg["left"]["sheet"]:
             raise ValueError("复测文件内容与上一版相同，请选择修复后的数据")
     else:
         cfg = wire or reconciliation.configure(db, project, body.get("config"))
+        if not wire:
+            batch_filing.copy_fields(cfg, body.get("config"))
+        batch_filing.attach(db, project, cfg)
     if grid:
         cfg["grid"] = grid
         for side in reconciliation.SIDES:

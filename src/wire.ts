@@ -70,6 +70,9 @@ export type WirePlan = Record<Side, WireSource> & {
   scheme: string
   units: Pair
   columns: Column[]
+  filing?: import('./batch').Filing
+  origin?: string
+  replaces?: string
 }
 export type WireConfig = { version: number; docs: Pair; headers: Record<Side, string[]>; columns: Column[] }
 export type Peek = {
@@ -128,8 +131,9 @@ export function initial(run?: Batch): WirePlan {
       right: defaults(),
       units: blankPair('元'),
       columns: [],
+      filing: '原报',
     }
-  const { name, date, scheme, left, right, units, wire } = run.config
+  const { name, date, scheme, left, right, units, wire, filing, origin, replaces } = run.config
   return {
     name,
     date,
@@ -138,6 +142,9 @@ export function initial(run?: Batch): WirePlan {
     right: right as WireSource,
     units,
     columns: wire!.columns,
+    filing: filing || '原报',
+    origin,
+    replaces,
   }
 }
 export const spec = (s: WireSource) =>

@@ -7,7 +7,7 @@ import io
 import json
 import re
 
-from . import batches, grid_example, grid_sheet, materials, reconciliation as rec
+from . import batch_filing, batches, grid_example, grid_sheet, materials, reconciliation as rec
 from .standard_spec import digest
 from .workbench import checked
 
@@ -59,6 +59,7 @@ def _prepare(db, project, body):
         if not grid:
             raise ValueError("请选择报表表样批次复测")
         cfg = rec.configure(db, project, base | {"left": _object(body.get("left"))})
+        batch_filing.inherit(cfg, base)
         if cfg["left"]["sheet"] != base["left"]["sheet"]:
             raise ValueError("复测已锁定工作表名称")
         defs = {k: grid[k] for k in ("report", "org", "currency", "layouts")}
@@ -93,6 +94,7 @@ def _prepare(db, project, body):
                 groupTolerance=raw.get("tolerance", "0"),
             ),
         )
+        batch_filing.copy_fields(cfg, raw)
         submit = dict(config=cfg)
     if cfg["sameSource"]:
         raise ValueError("请使用独立的两份表样或不同工作表")

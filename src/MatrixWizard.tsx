@@ -15,6 +15,7 @@ import { Overlay, Spinner } from './common'
 import { batchApi, count, label, sides, uploadFile, type Material, type Batch, type Side } from './batch'
 import { gridPlan, names, type GridPlan, type Inspection, type Preflight } from './reportGrid'
 import GridSheet from './GridSheet'
+import { BatchFiling, filingReady } from './BatchFiling'
 import './reportGrid.css'
 
 type Props = {
@@ -163,7 +164,8 @@ export default function ReportGrid({ project, actor, parent, copy, close, starte
     plan.currency &&
     plan.org &&
     plan.units.left &&
-    plan.units.right
+    plan.units.right &&
+    (parent || !filingReady(plan))
   useEffect(() => {
     let active = true
     batchApi<{ items: Material[] }>(project, 'materials')
@@ -439,6 +441,9 @@ export default function ReportGrid({ project, actor, parent, copy, close, starte
                     />
                   </label>
                 ))}
+                {!parent && (
+                  <BatchFiling project={project} value={plan} onChange={(filing) => update(filing)} />
+                )}
                 <label>
                   经办人
                   <input

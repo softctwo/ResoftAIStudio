@@ -12,7 +12,7 @@ import json
 import tempfile
 import zipfile
 
-from . import batches, batch_queries, mapping_excel, materials, report
+from . import batch_filing, batches, batch_queries, mapping_excel, materials, report
 from .reconciliation import required, SIDES
 from .workbench import checked
 
@@ -106,7 +106,8 @@ def _format(item, internal, public_note):
         ("section", "一、核对范围"),
         (
             "p",
-            f"报送日 {cfg['date']}，{cfg['scheme']}，{label}。本次单位为{cfg['units']['left']}，基准单位为{cfg['units']['right']}。",
+            f"报送日 {cfg['date']}，{cfg['scheme']}，{label}，{batch_filing.caption(cfg)}。"
+            f"本次单位为{cfg['units']['left']}，基准单位为{cfg['units']['right']}。",
         ),
         (
             "p",
