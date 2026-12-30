@@ -299,7 +299,7 @@ class Cross(unittest.TestCase):
         owner = team.Principal("o", "经办", False, {self.project: "owner"})
         approver = team.Principal("a", "复核", False, {self.project: "reviewer"})
         reader = team.Principal("v", "查阅", False, {self.project: "viewer"})
-        for op in ("demo", "submit", "import", "check", "plan", "download", "close", "stop", "unknown"):
+        for op in ("demo", "submit", "import", "check", "plan", "download", "close", "reviewEdition", "stop", "unknown"):
             with self.subTest(op), self.assertRaises(team.Denied):
                 self.call(op, reader)
         first = self.start(self.pair(A1 + A1), person=owner)

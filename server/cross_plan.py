@@ -229,6 +229,9 @@ def review(db, project, body, cfg):
             raise ValueError("复测必须保留报告日、指标、口径、规则及演练属性")
         if any(set(v["headers"]) != set(old["inputs"][k]["headers"]) for k, v in cfg["inputs"].items()):
             raise ValueError("复测须保留每张来源表的字段，列顺序可变")
+    from . import cross_edition
+
+    cross_edition.bind(db, project, body, cfg)
     return hashlib.sha256(
         json.dumps([project, parent, cfg], sort_keys=True, ensure_ascii=False).encode()
     ).hexdigest()

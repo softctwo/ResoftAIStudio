@@ -378,6 +378,12 @@ def _runs(db, project, source, proof, *, with_period=False):
                 )
             if verified and not checks:
                 notes.append("无有效检查")
+            if kind == "cross":
+                from . import cross_edition
+
+                regime = cross_edition.status(db, project, key, cfg)
+                if regime["state"] in ("未绑定", "待复核", "示例"):
+                    notes.append(regime["message"])
         if verified:
             try:
                 notes.extend(proof.one("batch" if kind == "batch" else "task", key)["issues"])

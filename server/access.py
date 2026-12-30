@@ -517,12 +517,13 @@ QUALITY = {
     "download": ("internal", "导出单表测试底稿"),
 }
 CROSS = {
-    **{name: ("read", "") for name in ("runs", "detail", "rows", "inspect", "analyze", "template", "packs", "pack")},
+    **{name: ("read", "") for name in ("runs", "detail", "rows", "inspect", "analyze", "template", "packs", "pack", "editions")},
     **{name: ("batch", "") for name in ("check", "import", "importPack", "packCheck")},
     "demo": ("batch", "装入跨表演练"),
     "submit": ("batch", "提交跨表勾稽"),
     "stop": ("batch", "停止跨表勾稽"),
     "close": ("accept", "确认勾稽复测"),
+    "reviewEdition": ("accept", "复核勾稽制度版本"),
     "plan": ("internal", "导出勾稽口径"),
     "download": ("internal", "导出勾稽底稿"),
 }
