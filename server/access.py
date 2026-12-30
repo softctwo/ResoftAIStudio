@@ -467,6 +467,7 @@ RELEASES = {
     "collect": ("confirm", "采集远程核实回执"),
     "resolve": ("confirm", "登记远程核实结论"),
     "export": ("internal", "导出发布记录"),
+    "ticket": ("internal", "导出变更单"),
     "pkgList": ("read", ""),
     "pkgReg": ("deploy", "登记取数工程包"),
 }

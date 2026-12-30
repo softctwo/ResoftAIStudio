@@ -279,6 +279,7 @@ export function ReleaseDetail({
     fail('')
     try {
       if (type === 'export') await exportRelease(project, 'export', focus)
+      else if (type === 'ticket') await exportRelease(project, 'ticket', focus)
       else report(await releaseApi<Review>(project, 'advise', { id: focus, model }))
     } catch (e) {
       fail((e as Error).message)
@@ -376,9 +377,16 @@ export function ReleaseDetail({
                   任务详情 <ArrowUpRight size={14} />
                 </button>
                 {access.can('internal') && (
-                  <button className="link" disabled={!!busy} onClick={() => action('export')}>
-                    {busy === 'export' ? <Spinner /> : <Download size={15} />}发布记录表
-                  </button>
+                  <>
+                    <button className="link" disabled={!!busy} onClick={() => action('export')}>
+                      {busy === 'export' ? <Spinner /> : <Download size={15} />}发布记录表
+                    </button>
+                    {(row.mode === 'ssh' || row.mode === 'package') && (
+                      <button className="link" disabled={!!busy} onClick={() => action('ticket')}>
+                        {busy === 'ticket' ? <Spinner /> : <Download size={15} />}导出变更单
+                      </button>
+                    )}
+                  </>
                 )}
               </div>
             </div>
@@ -469,6 +477,11 @@ export function ReleaseDetail({
                 <div>
                   恢复预案<b>{row.plan.fallback || '未记录'}</b>
                 </div>
+                {row.fingerprint && (
+                  <div className="wide">
+                    目标指纹<code>{row.fingerprint}</code>
+                  </div>
+                )}
                 {!artifact && row.preflight.rows?.[0]?.[2] && (
                   <div className="wide">
                     预检未通过<b>{row.preflight.rows[0][2]}</b>
@@ -482,6 +495,18 @@ export function ReleaseDetail({
                   制品摘要　·　原版本 {row.receipt.previous || '无'}
                   <code>{row.receipt.sha256}</code>
                 </div>
+              </div>
+            )}
+            {!!row.rollback?.length && (
+              <div className="rl-verify">
+                <b>回退清单</b>
+                <ol className="rl-steps">
+                  {row.rollback.map((item) => (
+                    <li key={item.area}>
+                      {item.area}　{item.step}
+                    </li>
+                  ))}
+                </ol>
               </div>
             )}
             <div className="rl-line">
