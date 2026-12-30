@@ -132,6 +132,28 @@ class Merges(TestCase):
             )
         with self.assertRaisesRegex(ValueError, "禁止"):
             self.publish(r, acceptExceptions=True)
+        self.assertFalse(s["exclusive"])
+        self.assertTrue(s["overlaps"])
+        self.assertTrue(s["overlapKeys"])
+
+    def test_unproven_exclusion_blocks_merge_export_and_shows_overlap_samples(self):
+        book = tg.ledger()
+        book["sheets"][2]["rows"][3][3] = "biz_date=:day8"
+        book["sheets"][2]["rows"][4][3] = "biz_date=:day8"
+        for row in book["sheets"][3]["rows"]:
+            if row[0] == "S04" and row[1] == "T02-F06":
+                row[5] = "常量"
+                row[6] = "2026-11-29"
+        group = self.op("groupStart", **self.prepare(book=book, raw=tg.DATA.replace("abc", "10")))
+        r = self.run_check(self.plan(group), "blocked")
+        self.assertEqual(r["summary"]["duplicate"], 0)
+        self.assertGreater(r["summary"]["reused"], 0)
+        self.assertIn("互斥未证明", r["step"])
+        self.assertFalse(r["summary"]["exclusive"])
+        self.assertTrue(r["summary"]["overlaps"][0]["sample"])
+        self.assertTrue(r["summary"]["overlapKeys"])
+        with self.assertRaisesRegex(ValueError, "禁止"):
+            self.publish(r, acceptExceptions=True)
 
     def test_omitted_scope_multiline_record_and_bound_columns_only(self):
         raw = (

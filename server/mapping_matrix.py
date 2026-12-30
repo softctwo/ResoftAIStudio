@@ -7,7 +7,7 @@ from collections import Counter, defaultdict
 from copy import deepcopy
 import re
 
-from . import etl_design, mapping_engine, mapping_excel, mapping_store
+from . import etl_design, mapping_engine, mapping_excel, mapping_store, scope_proof
 from .reconciliation import required
 from .workbench import checked
 from .meeting_export import sheet
@@ -158,9 +158,18 @@ def branch(book, sid, line, values, fields):
     ), cells
 
 
-def check_scope(branches):
+def scene_scope(branch):
+    mains = [v for v in branch["sources"] if v["role"] == "主表" and v["system"]]
+    if len(mains) != 1:
+        return dict(id=branch["id"], where=branch["where"], system="", table="")
+    main = mains[0]
+    return dict(id=branch["id"], where=branch["where"], system=main["system"], table=main["table"])
+
+
+def check_scope(branches, day):
     scopes = defaultdict(list)
     for s in branches:
+        s["overlaps"] = []
         mains = [v for v in s["sources"] if v["role"] == "主表" and v["system"]]
         if len(mains) == 1:
             v = mains[0]
@@ -176,6 +185,18 @@ def check_scope(branches):
                 s["alerts"].append("同一主表有相同条件，核实重复覆盖")
             else:
                 s["alerts"].append("共用主表，合并前验证互斥与漏取")
+    proof = scope_proof.review([scene_scope(s) for s in branches], day)
+    by_id = {s["id"]: s for s in branches}
+    for item in proof["overlaps"]:
+        text = scope_proof.describe(item)
+        for key in dict.fromkeys((item["left"], item["right"])):
+            branch = by_id.get(key)
+            if not branch:
+                continue
+            branch["overlaps"].append(item)
+            if text not in branch["alerts"]:
+                branch["alerts"].append(text)
+    return proof
 
 
 def build(book, table):
@@ -232,7 +253,7 @@ def build(book, table):
                 variants[i].add(tuple(link[2:12]) + parts)
             else:
                 variants[i].add(None)
-    check_scope(scene)
+    proof = check_scope(scene, book.date)
     for row, values in zip(grid, variants, strict=True):
         row.update(
             variant=len(values) > 1,
@@ -253,7 +274,9 @@ def build(book, table):
             variants=sum(v["variant"] for v in grid),
             hints=sum(v["hints"] for v in scene),
             coverage=sum(bool(s["alerts"]) for s in scene),
+            exclusive=proof["exclusive"],
         ),
+        overlaps=proof["overlaps"],
     )
 
 
@@ -471,7 +494,7 @@ def export(book, result, revision):
                 ],
                 [
                     "范围",
-                    "汇总文字和共用主表仅提示需要补访。场景独立检查通过后，仍须合并核对业务键和覆盖范围。",
+                    "汇总文字只提示补访。共用主表且互斥未证明时，禁止合并导出，并列出重叠样例。场景独立检查通过后，仍须合并核对业务键和覆盖范围。",
                 ],
             ],
             [24, 90],

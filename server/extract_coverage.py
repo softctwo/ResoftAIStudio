@@ -138,6 +138,22 @@ def query(db, kind, limit="", args=()):
     )
 
 
+def overlap_keys(path, limit=5):
+    found = []
+    seen = set()
+    with closing(sqlite3.connect(path)) as db:
+        for (biz,) in db.execute(
+            "SELECT p.biz FROM findings f JOIN pieces p ON f.pos=p.pos WHERE f.kind='reuse' ORDER BY f.num"
+        ):
+            if biz in seen:
+                continue
+            seen.add(biz)
+            found.append(json.loads(biz))
+            if len(found) >= limit:
+                break
+    return found
+
+
 def page(service, project, row, body):
     kind = body.get("kind", "all")
     page = body.get("page", 1)
