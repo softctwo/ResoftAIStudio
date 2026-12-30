@@ -54,20 +54,28 @@ def fingerprint(alias):
     return hashlib.sha256(json.dumps([host, port, user], separators=(",", ":")).encode()).hexdigest()
 
 
-def _path(alias):
+def _root():
     root = folder()
     if root is None:
         raise ValueError("尚未配置发布锁目录，无法确认同一目标是否已有进行中的发布")
-    return root, root / (fingerprint(alias) + ".lock")
+    return root
+
+
+def _files(mark):
+    root = _root()
+    return root, root / (mark + ".lock"), root / (mark + ".guard")
 
 
 @contextmanager
-def _guard(path):
-    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
+def _guard(mark):
+    root, _data, guard = _files(mark)
+    root.mkdir(mode=0o700, parents=True, exist_ok=True)
+    os.chmod(root, 0o700)
+    fd = os.open(guard, os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        os.chmod(path, 0o600)
+        os.chmod(guard, 0o600)
         if os.fstat(fd).st_size < 1:
-            os.write(fd, b"{}")
+            os.write(fd, b"0")
         os.lseek(fd, 0, os.SEEK_SET)
         if os.name == "nt":
             if msvcrt is None:
@@ -78,7 +86,7 @@ def _guard(path):
                 raise ValueError("当前环境无法锁定发布目标")
             fcntl.flock(fd, fcntl.LOCK_EX)
         try:
-            yield fd
+            yield
         finally:
             if os.name == "nt" and msvcrt is not None:
                 os.lseek(fd, 0, os.SEEK_SET)
@@ -89,29 +97,34 @@ def _guard(path):
         os.close(fd)
 
 
-def _read(fd):
-    os.lseek(fd, 0, os.SEEK_SET)
-    raw = os.read(fd, 4096).decode("utf-8", "replace").strip() or "{}"
+def _read(path):
+    if not path.is_file():
+        return {}
+    raw = path.read_text(encoding="utf-8").strip() or "{}"
     try:
         data = json.loads(raw)
     except json.JSONDecodeError:
+        raise ValueError(BUSY) from None
+    if not isinstance(data, dict):
+        raise ValueError(BUSY)
+    return data
+
+
+def _write(path, payload):
+    tmp = path.with_suffix(".tmp")
+    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    tmp.write_text(raw, encoding="utf-8")
+    os.chmod(tmp, 0o600)
+    os.replace(tmp, path)
+    os.chmod(path, 0o600)
+
+
+def holder(alias=None, mark=""):
+    try:
+        key = mark or fingerprint(alias)
+        _root_dir, path, _guard_path = _files(key)
+    except (KeyError, ValueError, OSError, TypeError):
         return {}
-    return data if isinstance(data, dict) else {}
-
-
-def _write(fd, payload):
-    raw = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode()
-    os.lseek(fd, 0, os.SEEK_SET)
-    os.ftruncate(fd, 0)
-    os.write(fd, raw)
-    os.fsync(fd)
-
-
-def holder(alias):
-    root = folder()
-    if root is None:
-        return {}
-    path = root / (fingerprint(alias) + ".lock")
     if not path.is_file():
         return {}
     try:
@@ -122,17 +135,15 @@ def holder(alias):
 
 
 def acquire(alias, job, project, change):
-    root, path = _path(alias)
-    root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    os.chmod(root, 0o700)
     mark = fingerprint(alias)
-    with _guard(path) as fd:
-        current = _read(fd)
+    _root_dir, path, _guard_path = _files(mark)
+    with _guard(mark):
+        current = _read(path)
         held = current.get("job")
         if held and held != job:
             raise ValueError(BUSY)
         _write(
-            fd,
+            path,
             dict(
                 job=job,
                 project=project,
@@ -146,23 +157,24 @@ def acquire(alias, job, project, change):
     return mark
 
 
-def release(alias, job):
-    root = folder()
-    if root is None:
-        return
+def release(alias, job, mark=""):
     try:
-        path = root / (fingerprint(alias) + ".lock")
-    except (KeyError, ValueError, OSError):
+        key = mark or fingerprint(alias)
+        _root_dir, path, _guard_path = _files(key)
+    except (KeyError, ValueError, OSError, TypeError):
         return
-    if not path.is_file():
+    if not path.is_file() and not mark:
         return
-    with _guard(path) as fd:
-        current = _read(fd)
+    with _guard(key):
+        try:
+            current = _read(path)
+        except ValueError:
+            return
         if current.get("job") in ("", None, job):
-            _write(fd, {})
+            _write(path, {})
 
 
-def require_holder(alias, job):
-    current = holder(alias)
+def require_holder(alias, job, mark=""):
+    current = holder(alias, mark)
     if current.get("job") != job:
         raise ValueError(BUSY)

@@ -131,6 +131,8 @@ def init(db):
     cols = {row[1] for row in db.execute("PRAGMA table_info(release_jobs)")}
     if "verify" not in cols:
         db.execute("ALTER TABLE release_jobs ADD COLUMN verify TEXT DEFAULT '{}'")
+    if "lockfp" not in cols:
+        db.execute("ALTER TABLE release_jobs ADD COLUMN lockfp TEXT DEFAULT ''")
     package_release.init(db)
     now = int(time.time())
     for r in db.execute("SELECT * FROM release_jobs WHERE state IN ('deploying','checking')").fetchall():
@@ -145,6 +147,11 @@ def init(db):
     db.execute("""UPDATE tasks SET status='failed',summary='旧版预检已失效，请重新预检',result=json_set(result,'$.canConfirm',json('false'))
               WHERE kind='ssh' AND status='waiting' AND NOT EXISTS(SELECT 1 FROM release_jobs j WHERE j.id=tasks.id)""")
     expire(db, now)
+
+
+def _drop_lock(row):
+    mark = row["lockfp"] if "lockfp" in row.keys() else ""
+    release_lock.release(row["target"], row["id"], mark)
 
 
 def _generation(db, project, target, mode):
@@ -235,7 +242,7 @@ def dispatch(service, project, key, confirmed):
         if r["mode"] in ("ssh", "package"):
             regime_pack.require_replaced(db, project)
         if confirmed and r["mode"] == "ssh":
-            release_lock.require_holder(r["target"], key)
+            release_lock.require_holder(r["target"], key, r["lockfp"] if "lockfp" in r.keys() else "")
         return release_proof.verify(db, r, service)
 
 
@@ -272,7 +279,7 @@ def failed(db, project, key, exc, reason):
     if state in ("uncertain", "recovered"):
         _incident(db, row, reason, now)
     if row["mode"] == "ssh" and state != "uncertain":
-        release_lock.release(row["target"], key)
+        _drop_lock(row)
 
 
 def finish(db, project, key, result, now):
@@ -301,7 +308,7 @@ def finish(db, project, key, result, now):
         if r["mode"] == "package":
             package_release.apply(db, project, receipt)
         if r["mode"] == "ssh" and state == "released":
-            release_lock.release(r["target"], key)
+            _drop_lock(r)
     _event(db, key, "发布智能体", state, result["summary"], now)
 
 
@@ -346,9 +353,11 @@ def approve(db, project, key, digest, person=None, details=None):
             raise ValueError("该环境有待核实的发布记录，请先登记核实结论")
         if other["state"] == "waiting":
             _retire(db, other, "expired", "发布智能体", "其他变更已获确认。", now)
+    mark = ""
     if row["mode"] == "ssh":
         held = release_lock.holder(row["target"])
         occupant = held.get("job")
+        held_mark = held.get("fingerprint") or ""
         if occupant and occupant != key:
             local = db.execute(
                 "SELECT state,resolution FROM release_jobs WHERE id=?", (occupant,)
@@ -357,16 +366,17 @@ def approve(db, project, key, digest, person=None, details=None):
                 local["state"] == "deploying" or (local["state"] == "uncertain" and not local["resolution"])
             )
             if stale:
-                release_lock.release(row["target"], occupant)
+                release_lock.release(row["target"], occupant, held_mark)
             else:
                 raise ValueError(release_lock.BUSY)
-        release_lock.acquire(row["target"], key, project, json.loads(row["plan"]).get("change", ""))
+        mark = release_lock.acquire(row["target"], key, project, json.loads(row["plan"]).get("change", ""))
+        db.execute("UPDATE release_jobs SET lockfp=? WHERE id=?", (mark, key))
     try:
         db.execute("UPDATE release_jobs SET reviewer=?,approved=?,note=? WHERE id=?", (actor, now, note, key))
         _event(db, key, actor, "deploying", "确认制品、目标和变更范围。" + note, now)
     except Exception:
         if row["mode"] == "ssh":
-            release_lock.release(row["target"], key)
+            release_lock.release(row["target"], key, mark)
         raise
 
 
@@ -395,7 +405,7 @@ def decision(db, row, body, person, op):
         )
         db.execute("UPDATE release_jobs SET updated=? WHERE id=?", (now, row["id"]))
         if row["mode"] == "ssh":
-            release_lock.release(row["target"], row["id"])
+            _drop_lock(row)
         if row["ticket"]:
             item = db.execute(
                 "SELECT content FROM cases WHERE id=? AND project=?", (row["ticket"], row["project"])
@@ -642,10 +652,14 @@ def _details(db, row, person):
     extra = {}
     if row["mode"] == "ssh":
         extra["rollback"] = [dict(item) for item in ROLLBACK]
-        try:
-            extra["fingerprint"] = release_lock.fingerprint(row["target"])
-        except (KeyError, ValueError, OSError):
-            extra["fingerprint"] = ""
+        saved = row["lockfp"] if "lockfp" in row.keys() else ""
+        if saved:
+            extra["fingerprint"] = saved
+        else:
+            try:
+                extra["fingerprint"] = release_lock.fingerprint(row["target"])
+            except (KeyError, ValueError, OSError):
+                extra["fingerprint"] = ""
     elif row["mode"] == "package":
         extra["rollback"] = [dict(item) for item in ROLLBACK]
     return _summary(row) | dict(

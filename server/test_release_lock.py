@@ -16,7 +16,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from . import access, deploy, mapping_excel, releases, team, workbench
+from . import access, deploy, mapping_excel, release_lock, releases, team, workbench
 
 
 class ReleaseTargetLock(unittest.TestCase):
@@ -245,3 +245,69 @@ class ReleaseTargetLock(unittest.TestCase):
         self.assertIn("数据库", sheet)
         self.assertIn("调度", sheet)
         self.assertNotIn(self.target["host"], sheet)
+
+    def test_malformed_lock_is_not_treated_as_free(self):
+        mark = release_lock.fingerprint("uat")
+        folder = Path(os.environ["RESOFT_DEPLOY_LOCK_DIR"])
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        path = folder / (mark + ".lock")
+        path.write_text("{not-json")
+        path.chmod(0o600)
+        with self.assertRaisesRegex(ValueError, "同一目标"):
+            release_lock.acquire("uat", "job-a", self.p, "CHG-314")
+
+    def test_concurrent_acquire_keeps_single_holder(self):
+        errors = []
+        winners = []
+
+        def claim(job):
+            try:
+                release_lock.acquire("uat", job, self.p, "CHG-314")
+                winners.append(job)
+            except ValueError as exc:
+                errors.append(str(exc))
+
+        workers = [threading.Thread(target=claim, args=(f"job-{i}",)) for i in range(8)]
+        for worker in workers:
+            worker.start()
+        for worker in workers:
+            worker.join(5)
+        self.assertEqual(len(winners), 1)
+        self.assertEqual(len(errors), 7)
+        self.assertTrue(all("同一目标" in item for item in errors))
+        held = release_lock.holder("uat")
+        self.assertEqual(held.get("job"), winners[0])
+
+    def test_resolve_releases_original_fingerprint_after_alias_repoint(self):
+        first = self.plan(self.s)
+        self.mock(0, False)
+        held = self.confirm(self.s, first)
+        self.assertEqual(held["state"], "uncertain")
+        original = held["fingerprint"]
+        self.target["host"] = "other.example.invalid"
+        self.other_target["host"] = "fixture.example.invalid"
+        self.configure()
+        self.api(
+            self.s,
+            "collect",
+            self.reviewer,
+            id=first["id"],
+            observedVersion="1.0.0",
+            health="UP",
+            sha256="",
+            note="只读核对后登记观察",
+        )
+        self.api(
+            self.s,
+            "resolve",
+            self.reviewer,
+            id=first["id"],
+            note="值守确认仍为原版本",
+            result="已核实原版本运行",
+        )
+        peer = self.peer()
+        second = self.plan(peer, "spare")
+        self.mock()
+        done = self.confirm(peer, second)
+        self.assertEqual(done["state"], "released")
+        self.assertEqual(done["fingerprint"], original)
