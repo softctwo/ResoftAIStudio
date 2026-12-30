@@ -71,7 +71,7 @@ async function check() {
     await second.getByText('任务中心', { exact: true }).first().click()
     await second.getByText('本地预览校验', { exact: true }).first().click({ timeout: 10000 })
     await second.getByText('打开已部署的沙箱应用').click({ timeout: 10000 })
-    const preview = second.frameLocator('iframe[title="G01 核对应用"]')
+    const preview = second.frameLocator('iframe[title="G01 演示应用"]')
     const check = preview.getByRole('button', { name: '核对平衡关系' })
     await check.scrollIntoViewIfNeeded()
     await check.press('Enter', { timeout: 10000 })

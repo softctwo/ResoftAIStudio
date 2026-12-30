@@ -142,6 +142,9 @@ export default function ReleaseDesk(props: Props) {
           )}
         </div>
       </div>
+      <p className="rl-note" role="status">
+        G01 演示应用只用于本地沙箱试算和回滚演练，不能代替跨表勾稽，也不能作为 G01 一致性已核对的依据。
+      </p>
       {error && (
         <div role="alert" className="form-error">
           {error}
@@ -179,15 +182,18 @@ export default function ReleaseDesk(props: Props) {
                   <Boxes size={22} />
                 </div>
                 <div>
-                  <b>G01 核对应用</b>
+                  <b>G01 演示应用</b>
                   <small>
                     {local?.current
                       ? '活动版本 ' + local.current + '　·　上版 ' + (local.previous || '无')
-                      : '静态演示应用　·　仅当前项目可用'}
+                      : '本地沙箱演示　·　仅当前项目可用'}
                   </small>
                 </div>
               </div>
               {local?.error && <p className="form-error">{local.error}</p>}
+              <p className="rl-note">
+                G01 演示应用只演示试算平衡和发布回滚。试算平衡不代表 G01 与总账、EAST 或 1104 已经勾稽。
+              </p>
               <div className="rl-buttons">
                 {local?.current ? (
                   <>
@@ -458,12 +464,12 @@ export default function ReleaseDesk(props: Props) {
           )}
           {current && (
             <Overlay
-              title={'G01 核对应用 · ' + current.version}
+              title={'G01 演示应用 · ' + current.version}
               onClose={() => preview(undefined)}
               size="rl-plan"
             >
               <div className="preview">
-                <iframe title="G01 核对应用" sandbox="allow-scripts" srcDoc={current.html} />
+                <iframe title="G01 演示应用" sandbox="allow-scripts" srcDoc={current.html} />
               </div>
             </Overlay>
           )}

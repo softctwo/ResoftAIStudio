@@ -45,6 +45,7 @@ import {
 import { BatchWizard } from './BatchWizard'
 import { Badge, BatchRecords, Analyze, type Focus, type View } from './BatchRecords'
 import { Acceptance, Basis, ExportBundle } from './BatchReview'
+import './quality.css'
 
 const WireWizard = lazy(() => import('./WireWizard'))
 const WireSpecDesk = lazy(() => import('./WireSpecDesk'))
@@ -543,6 +544,9 @@ export function Batches(
           </button>
         </div>
       </div>
+      <p className="qa-note" role="status">
+        交付批次做的是报送比对，核对两侧材料差异。它不是跨表勾稽，也不能作为 G01 一致性已核对的依据。
+      </p>
       {error && (
         <div className="bw-error" role="alert">
           {error}{' '}

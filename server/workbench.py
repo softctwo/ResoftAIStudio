@@ -231,7 +231,7 @@ class Workbench:
         if seed and seed_examples:
             for n, (kind, title) in enumerate(
                 [
-                    ("compare", "G01 资产负债项目统计表数据比对"),
+                    ("compare", "合成 G01 初始化与历史报送比对"),
                     ("policy", "G01 报送口径调整通知解读"),
                     ("metadata", "监管数据口径梳理与元数据分析"),
                     ("etl", "报送应用 ETL 开发与造数验证"),

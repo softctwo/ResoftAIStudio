@@ -340,6 +340,11 @@ export function TestShell<R extends TestRun>({
       {!matrix && (
         <p className="qa-note">尚未绑定制度规则包。当前计划使用通用字段规则。演练通过不能写入正式验收结论。</p>
       )}
+      {matrix && (
+        <p className="qa-note" role="status">
+          跨表勾稽按计划核对多张来源表。G01 演示应用和报表比对不能代替勾稽计划，也不能据此显示 G01 一致性已核对。
+        </p>
+      )}
       {!runs && !error ? (
         <Spinner />
       ) : runs && !runs.length && !run && !id ? (

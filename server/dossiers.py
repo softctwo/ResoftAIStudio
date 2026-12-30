@@ -8,7 +8,7 @@ import time
 from uuid import uuid4
 import zlib
 
-from . import dossier_sources as sources, knowledge, operations, dossier_receipt, folio_plan
+from . import dossier_sources as sources, g01_entry, knowledge, operations, dossier_receipt, folio_plan
 from .etl_runtime import dump
 from .reconciliation import required
 from . import scope_store
@@ -276,7 +276,7 @@ def _inspect(db, project, r, person):
     )
 
 
-def _index(db, project):
+def _index(service, db, project):
     items = sources.inventory(db, project)
     counts, opened = sources.ledger(db, project)
     archive = []
@@ -299,6 +299,7 @@ def _index(db, project):
             documents=folio_plan.options(list(items.values()), counts),
         ),
         profiles=PROFILES,
+        g01=g01_entry.status(service, db, project),
     )
 
 
@@ -407,7 +408,7 @@ def handle(service, body, person=None):
             db.commit()
             return dossier_advisor.draft(stage, catalog, counts, body.get("model") is True)
         if op == "index":
-            return _index(db, project)
+            return _index(service, db, project)
         if op in ("prepare", "submit"):
             info, opened, errors = _prepare(db, project, body)
             stamp = sources.signature(info)

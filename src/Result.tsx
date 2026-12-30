@@ -275,7 +275,7 @@ export function Result({
                       收起预览
                     </button>
                   </div>
-                  <iframe sandbox="allow-scripts" title="G01 核对应用" srcDoc={preview.html} />
+                  <iframe sandbox="allow-scripts" title="G01 演示应用" srcDoc={preview.html} />
                 </>
               ) : (
                 <button className="link" onClick={showPreview}>

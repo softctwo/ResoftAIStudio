@@ -400,6 +400,12 @@ export default function DossierDesk({
           </div>
         </button>
       </div>
+      {data.g01 && (
+        <p className="qa-note" role="status">
+          <b>{data.g01.label}</b>
+          　{data.g01.message}
+        </p>
+      )}
       <div className="qa-tabs">
         <div>
           {groupNames.map((s, n) => (
