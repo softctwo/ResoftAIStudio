@@ -1,7 +1,8 @@
 """共享发布前的敏感内容扫描。作者：张彦龙
 
-在原有长号码、邮箱、连接串和本机路径之外，识别分隔后的证件号、分组账号片段和项目禁止词。
-硬命中不得放行。禁止词、分隔证件号和账号片段可在说明误报理由后放行，并写入审计。
+在原有长号码、邮箱、连接串和本机路径之外，识别分隔后的证件号、分组账号片段、项目禁止词、
+客户简称、账号后四位和中文地址。硬命中不得放行。禁止词、分隔证件号、账号片段、客户简称、
+账号后四位和中文地址可在说明误报理由后放行，并写入审计。
 """
 
 from __future__ import annotations
@@ -35,6 +36,15 @@ _GROUPED_ACCOUNT = re.compile(r"(?<!\d)(?:\d{4}[\s\-]){2,}\d{4}(?!\d)")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _ID_GROUP = re.compile(r"[\dXx]+")
 _INTRA_SEP = set(" \t-_/·•")
+_ALIAS_LABEL = re.compile(r"(?:客户简称|客户代称|机构简称)\s*[:：]\s*([^\s，。；、]{2,20})")
+_ACCOUNT_TAIL = re.compile(r"(?:账号后四位|账号末四位|后四位|末四位|尾号)\s*[:：]?\s*(\d{4})(?!\d)")
+_ADDRESS = re.compile(
+    r"(?:[\u4e00-\u9fff]{2,12}(?:省|自治区))?"
+    r"[\u4e00-\u9fff]{2,12}市"
+    r"[\u4e00-\u9fff]{1,12}(?:区|县|旗)"
+    r"[\u4e00-\u9fff0-9]{1,20}(?:路|街|道|巷|弄)"
+    r"\d{1,6}号"
+)
 
 
 def _norm(text):
@@ -115,6 +125,41 @@ def _add(hits, kind, snippet, hard):
     hits.append(dict(kind=kind, snippet=snippet, hard=hard))
 
 
+def _tables(db):
+    return {row[0] for row in db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+
+
+def _business_names(db):
+    names = []
+    if db is None:
+        return names
+    tables = _tables(db)
+    if "customer_versions" in tables:
+        for row in db.execute("SELECT DISTINCT system FROM customer_versions"):
+            name = row["system"] if isinstance(row, dict) or hasattr(row, "keys") else row[0]
+            if isinstance(name, str) and len(name.strip()) >= 2:
+                names.append(name.strip())
+    if "atlas_docs" in tables:
+        for row in db.execute("SELECT metadata FROM atlas_docs"):
+            raw = row["metadata"] if isinstance(row, dict) or hasattr(row, "keys") else row[0]
+            try:
+                info = json.loads(raw or "{}")
+            except (TypeError, ValueError):
+                continue
+            name = str(info.get("institution") or "").strip()
+            if len(name) >= 2:
+                names.append(name)
+    seen = set()
+    unique = []
+    for name in names:
+        key = _norm(name).casefold()
+        if key in seen:
+            continue
+        seen.add(key)
+        unique.append(name)
+    return unique
+
+
 def inspect(db, text, project=None, sensitive=None):
     raw = text or ""
     folded = _norm(raw).casefold()
@@ -139,6 +184,16 @@ def inspect(db, text, project=None, sensitive=None):
                 label = _norm(word).casefold()
                 if label in folded:
                     _add(hits, "禁止词", word, False)
+        for name in _business_names(db):
+            label = _norm(name).casefold()
+            if label in folded:
+                _add(hits, "客户简称", name, False)
+    for match in _ALIAS_LABEL.finditer(_norm(raw)):
+        _add(hits, "客户简称", match.group(1), False)
+    for match in _ACCOUNT_TAIL.finditer(folded):
+        _add(hits, "账号后四位", match.group(0), False)
+    for match in _ADDRESS.finditer(_norm(raw)):
+        _add(hits, "中文地址", match.group(0), False)
     for item in _spaced_ids(folded):
         _add(hits, "分隔证件号", item, False)
     for match in _GROUPED_ACCOUNT.finditer(folded):
@@ -156,7 +211,7 @@ def message(hits, override=True):
     extra = "" if len(hits) <= 8 else f" 等 {len(hits)} 处"
     text = "共享前发现敏感内容：" + "；".join(parts) + extra + "。请脱敏后再发布。"
     if override:
-        text += "禁止词、分隔证件号和账号片段可在说明误报理由后放行。"
+        text += "禁止词、分隔证件号、账号片段、客户简称、账号后四位和中文地址可在说明误报理由后放行。"
     return text
 
 

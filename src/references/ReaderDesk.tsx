@@ -189,6 +189,8 @@ export default function ReaderDesk({
   const [error, fail] = useState('')
   const [ack, confirm] = useState(false)
   const [note, write] = useState('')
+  const [exempt, setExempt] = useState(false)
+  const [reason, setReason] = useState('')
   const full = d?.doc
   const table = !!full?.summary.fields
   const current = tab || (table ? 'dictionary' : 'source')
@@ -202,6 +204,8 @@ export default function ReaderDesk({
     write('')
     fail('')
     confirm(false)
+    setExempt(false)
+    setReason('')
   }
   async function execute(op: Mutate | 'original' | 'extract') {
     if (!full || busy) return
@@ -219,6 +223,8 @@ export default function ReaderDesk({
         note,
         confirmed: ack,
         shared: ack && full.space === 'company',
+        screenExempt: exempt,
+        screenReason: reason,
       })
       changed(op === 'discard')
       start()
@@ -364,6 +370,32 @@ export default function ReaderDesk({
                     ? '确认撤回本版，保留历史记录，旧版不会自动恢复适用。'
                     : '已核对原件、页文、适用日期与查阅授权，同意收录。'}
               </label>
+              {action === 'publish' && shared && !!(d.hits || []).length && (
+                <>
+                  <ul className="rg-findings">
+                    {(d.hits || []).map((item) => (
+                      <li key={item.kind + item.snippet}>
+                        {item.hard ? '阻断' : '可说明后放行'} · {item.kind} · {item.snippet}
+                      </li>
+                    ))}
+                  </ul>
+                  {(d.hits || []).some((item) => !item.hard) && !(d.hits || []).some((item) => item.hard) && (
+                    <>
+                      <label className="ref-flag">
+                        <input type="checkbox" checked={exempt} onChange={(e) => setExempt(e.target.checked)} />
+                        以上命中为误报，说明理由后放行
+                      </label>
+                      <input
+                        aria-label="误报理由"
+                        maxLength={200}
+                        value={reason}
+                        onChange={(e) => setReason(e.target.value)}
+                        placeholder="请说明为何这些命中可以进入公司范围"
+                      />
+                    </>
+                  )}
+                </>
+              )}
             </div>
           )}
           <div className="ref-tabs">
